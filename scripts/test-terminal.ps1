@@ -71,6 +71,15 @@ try {
   Ask 'remove the scheduled task' @(@{ name = 'schedule_task'; arguments = @{ action = 'delete'; id = 'all' } }) | Out-Null
   if (Get-ScheduledTask -TaskPath '\ORDO\' -ErrorAction SilentlyContinue) { throw 'the scheduled request is still there' }
 
+  # Other programs: the list, Python (ORDO installs its own the first time), and the window of a program.
+  $o = Ask 'which program can edit a video' @(@{ name = 'find_app'; arguments = @{ need = 'edit video' } })
+  if ($o -notmatch 'kdenlive') { throw 'the list of programs does not work' }
+  $o = Ask 'use python to add 40 and 2' @(@{ name = 'run_python'; arguments = @{ code = "import sys, pandas`nprint('sum', 40 + 2, sys.platform)" } }) '--yes'
+  if ($o -notmatch 'sum 42 win32') { throw 'Python does not work' }
+  $o = Ask 'use the window of notepad' @(@{ name = 'control_windows'; arguments = @{ steps = @(@{ do = 'open'; what = 'notepad' }, @{ do = 'read' }) } }) '--yes'
+  if ($o -match 'ERROR' -or $o -notmatch '(?i)notepad') { throw 'the window of a program is not used' }
+  Stop-Process -Name notepad -ErrorAction SilentlyContinue
+
   # The voices of Windows.
   $o = Ask 'read this aloud: good morning' @(@{ name = 'speak'; arguments = @{ text = 'Good morning. This is ORDO.'; language = 'en'; play = $false; filename = 'hello' } })
   if (Test-Path "$dir\hello.wav") { Write-Host "voice: $((Get-Item "$dir\hello.wav").Length) bytes" }

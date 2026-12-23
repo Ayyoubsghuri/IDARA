@@ -1,56 +1,36 @@
-import { Suspense, lazy } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { BrandMark, TickSpinner } from "@/src/components/brand/Brand";
-import type { RingMode } from "@/src/components/brand/Ring3D";
-import { cn } from "@/src/lib/utils";
+import { Orb, type OrbMode } from "@/src/components/brand/Orb";
+import { Words } from "@/src/components/brand/Words";
 
-const Ring3D = lazy(() => import("@/src/components/brand/Ring3D"));
-
-const STATUS: Record<RingMode, string> = {
-  idle: "Ready · جاهز",
-  thinking: "Thinking · يفكر",
-  working: "Working · ينجز",
-  writing: "Writing · يكتب",
+const STATUS: Record<OrbMode, string> = {
+  idle: "ORDO is ready · جاهز",
+  listening: "ORDO is listening… · يستمع",
+  thinking: "ORDO is thinking… · يفكر",
+  working: "ORDO is working… · ينجز",
+  writing: "ORDO is writing… · يكتب",
 };
 
-/** The main page: the ring turns slowly at rest, and becomes a big, faster circle while the agent works. */
-export function HomePane({ mode }: { mode: RingMode }) {
+/** The main page: a ball of light, quiet at rest, that flows faster and grows while the agent works. */
+export function HomePane({ mode, level, doing }: { mode: OrbMode; level?: () => number; doing?: string }) {
   const busy = mode !== "idle";
   return (
-    <div className="relative h-full min-h-[420px] w-full overflow-hidden bg-background">
-      <Suspense fallback={null}>
-        <Ring3D mode={mode} className={cn("absolute inset-x-0 top-0 transition-[bottom] duration-700", busy ? "bottom-0" : "bottom-[22%]")} />
-      </Suspense>
-
-      <div className="pointer-events-none absolute inset-x-5 top-4 flex items-center justify-between text-[11px] font-medium text-foreground sm:inset-x-7">
-        <span className="flex items-center gap-1.5">
-          <BrandMark className="h-4 w-4" />
-          ORDO
-        </span>
-        <span className="flex items-center gap-1.5" role="status">
-          {busy && <TickSpinner className="h-4 w-4" />}
-          {STATUS[mode]}
-        </span>
-      </div>
-
-      <AnimatePresence>
-        {!busy && (
-          <motion.div
-            initial={{ opacity: 0, y: 26 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 40 }}
-            transition={{ type: "spring", stiffness: 90, damping: 16 }}
-            className="pointer-events-none absolute inset-x-5 bottom-5 flex flex-wrap items-end justify-between gap-x-10 gap-y-3 sm:inset-x-7 sm:bottom-7"
-          >
-            <h2 className="font-display text-[clamp(3rem,7vw,6rem)] font-medium leading-[0.86] tracking-[-0.055em] text-foreground">
-              ORDO
-            </h2>
-            <p dir="rtl" className="max-w-[21rem] text-[15px] leading-relaxed text-foreground">
-              وكيل ذكي للعمل الإداري: ملفات، تقارير وأخبار، <span className="text-accent-text">يعمل على حاسوبك.</span>
-            </p>
-          </motion.div>
+    <div className="relative flex h-full min-h-[420px] w-full flex-col items-center justify-center overflow-hidden px-6 text-center">
+      <Orb
+        mode={mode}
+        level={level}
+        className="aspect-square w-[min(88%,68vh,640px)] min-h-0 shrink transition-transform duration-[1200ms] ease-[cubic-bezier(0.16,1,0.3,1)]"
+        style={{ transform: busy ? "scale(1.12)" : "none" }}
+      />
+      <div className="relative -mt-[min(6vh,56px)] flex min-h-[9.5rem] flex-col items-center gap-3">
+        <p className="text-[12px] font-medium text-muted-foreground" role="status">{STATUS[mode]}</p>
+        {busy ? (
+          doing && <Words text={doing} className="line-clamp-3 max-w-[34rem] font-display text-[21px] font-medium leading-snug tracking-tight text-foreground" />
+        ) : (
+          <>
+            <Words text="وكيل ذكي للعمل الإداري: ملفات، تقارير، عروض وأخبار" className="max-w-[34rem] font-display text-[clamp(1.35rem,2.3vw,1.95rem)] font-medium leading-snug text-foreground" />
+            <Words text="Ask for a file, a report, a presentation or an answer: it makes it." delay={0.45} className="text-[13.5px] text-muted-foreground" />
+          </>
         )}
-      </AnimatePresence>
+      </div>
     </div>
   );
 }

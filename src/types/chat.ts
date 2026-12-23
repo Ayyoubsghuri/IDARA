@@ -173,7 +173,7 @@ export interface WorkspaceSettings {
 }
 
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
-  theme: "light",
+  theme: "dark",
   accent: "ember",
   density: "comfortable",
   width: "focused",
@@ -190,7 +190,7 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   workMore: false,
   browserTools: true,
   videoTools: true,
-  look: 2,
+  look: 3,
 };
 
 export interface StreamEventPayload {
@@ -251,4 +251,5 @@ export interface LocalModel {
   isDefault: boolean;
   /** Used through an API; absent for a model of this computer. */
   provider?: ModelProvider["id"];
+  older?: { year: number; newer: string };
 }

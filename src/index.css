@@ -27,21 +27,21 @@
 }
 
 :root {
-  /* Sand, brown ink and orange. */
-  --background: #e4d7ca;
-  --surface: #f1e9df;
-  --surface-elevated: #ebe1d5;
-  --surface-muted: #dbcdbd;
-  --surface-hover: #d5c5b4;
-  --foreground: #2e2312;
-  --muted-foreground: #57493a;
-  --subtle-foreground: #67594a;
-  --border: #d0c0af;
-  --border-strong: #b9a693;
+  /* Light: warm paper, the fire behind it. */
+  --background: #fbf4ec;
+  --surface: #fffaf4;
+  --surface-elevated: #f7ece0;
+  --surface-muted: #f3e4d5;
+  --surface-hover: #ecd9c6;
+  --foreground: #2a1207;
+  --muted-foreground: #654535;
+  --subtle-foreground: #795848;
+  --border: #ead6c4;
+  --border-strong: #d6b79e;
 
-  --accent: #d4420f;
+  --accent: #c9420a;
   --accent-foreground: #ffffff;
-  --accent-soft: rgba(242, 85, 31, 0.14);
+  --accent-soft: rgba(240, 90, 16, 0.13);
   --accent-text: #a8330a;
   --ring: #e8501f;
 
@@ -49,93 +49,109 @@
   --warning: #91600a;
   --danger: #b3261e;
 
+  /* The fire behind the window, the dark in front of it, and what floats over them. */
+  --fire-1: #ff8a1a;
+  --fire-2: #ff9d47;
+  --fire-3: #ffc492;
+  --fire-4: #ffdcbd;
+  --fire-5: #ffcfa3;
+  --pit: #fbf4ec;
+  --glass: rgba(255, 249, 242, 0.74);
+  --glass-strong: rgba(255, 250, 244, 0.93);
+  --glass-line: rgba(120, 52, 14, 0.17);
+  --bubble-1: #c9480a;
+  --bubble-2: #a53204;
+
+  /* The ball: its dark heart, its embers, its flame, its light. */
+  --orb-0: #1a0401;
+  --orb-1: #8a1f03;
+  --orb-2: #e2560a;
+  --orb-3: #ffa53f;
+  --orb-4: #fff0cf;
+
   color-scheme: light;
 }
 
 .dark {
-  --background: #16120e;
-  --surface: #211b16;
-  --surface-elevated: #1b1612;
-  --surface-muted: #2a231c;
-  --surface-hover: #352c24;
-  --foreground: #f0e7db;
-  --muted-foreground: #bcae9e;
-  --subtle-foreground: #978978;
-  --border: #30281f;
-  --border-strong: #463a2e;
+  --background: #080201;
+  --surface: #180b06;
+  --surface-elevated: #100603;
+  --surface-muted: #25130b;
+  --surface-hover: #341b10;
+  --foreground: #fff3e8;
+  --muted-foreground: #d6bba9;
+  --subtle-foreground: #a98a78;
+  --border: #2f1a10;
+  --border-strong: #52301e;
 
-  --accent: #ff6a33;
-  --accent-foreground: #210e04;
-  --accent-soft: rgba(255, 106, 51, 0.15);
-  --accent-text: #ff8d61;
-  --ring: #ff6a33;
+  --accent: #ff7417;
+  --accent-foreground: #1d0800;
+  --accent-soft: rgba(255, 116, 23, 0.17);
+  --accent-text: #ffa25c;
+  --ring: #ff7a1a;
 
-  --success: #7fc06b;
-  --warning: #e0ab45;
-  --danger: #f58a7d;
+  --success: #86c96f;
+  --warning: #f0b84e;
+  --danger: #ff8f7e;
+
+  --fire-1: #ff8410;
+  --fire-2: #f26208;
+  --fire-3: #b92703;
+  --fire-4: #6b1903;
+  --fire-5: #8c1a02;
+  --pit: #080201;
+  --glass: rgba(16, 5, 2, 0.5);
+  --glass-strong: rgba(20, 8, 4, 0.9);
+  --glass-line: rgba(255, 212, 168, 0.16);
 
   color-scheme: dark;
 }
 
-/* Accent presets ("ember", the orange above, is the default) */
+/* Accent presets ("ember", the fire above, is the default): the fire and the ball take the colour. */
 [data-accent="cobalt"] {
-  --accent: #2563eb;
-  --accent-foreground: #ffffff;
-  --accent-soft: rgba(37, 99, 235, 0.12);
-  --accent-text: #1d4ed8;
-  --ring: #2563eb;
+  --accent: #2563eb; --accent-foreground: #ffffff; --accent-soft: rgba(37, 99, 235, 0.12); --accent-text: #1d4ed8; --ring: #2563eb;
+  --fire-1: #4f8dff; --fire-2: #7eaaff; --fire-3: #b5cdff; --fire-4: #d9e5ff; --fire-5: #c4d6ff; --bubble-1: #2563eb; --bubble-2: #1a45b8;
+  --orb-0: #020617; --orb-1: #12307f; --orb-2: #2563eb; --orb-3: #7db0ff; --orb-4: #eaf3ff;
+  --background: #f5f8fd; --pit: #f5f8fd; --surface: #ffffff; --surface-elevated: #eaf0fa; --surface-muted: #e3ebf8; --surface-hover: #d6e1f3; --foreground: #0d1a33; --muted-foreground: #41516f; --subtle-foreground: #586986; --border: #d3deef; --border-strong: #aabedd; --glass: rgba(248, 251, 255, 0.74); --glass-strong: rgba(250, 252, 255, 0.93); --glass-line: rgba(20, 60, 140, 0.16);
 }
 .dark[data-accent="cobalt"] {
-  --accent: #60a5fa;
-  --accent-foreground: #0f172a;
-  --accent-soft: rgba(96, 165, 250, 0.14);
-  --accent-text: #60a5fa;
-  --ring: #60a5fa;
+  --accent: #60a5fa; --accent-foreground: #061027; --accent-soft: rgba(96, 165, 250, 0.16); --accent-text: #86bcff; --ring: #60a5fa;
+  --fire-1: #3b82f6; --fire-2: #2459d6; --fire-3: #143391; --fire-4: #0c1f58; --fire-5: #10298a;
+  --background: #02040b; --pit: #02040b; --surface: #0a1122; --surface-elevated: #060b18; --surface-muted: #121c35; --surface-hover: #1a2849; --foreground: #eef4ff; --muted-foreground: #b2c1dd; --subtle-foreground: #8294b5; --border: #17233f; --border-strong: #2b3f69; --glass: rgba(3, 8, 22, 0.5); --glass-strong: rgba(7, 13, 29, 0.9); --glass-line: rgba(190, 215, 255, 0.16);
 }
 
 [data-accent="emerald"] {
-  --accent: #059669;
-  --accent-foreground: #ffffff;
-  --accent-soft: #ecfdf5;
-  --accent-text: #047857;
-  --ring: #059669;
+  --accent: #047857; --accent-foreground: #ffffff; --accent-soft: rgba(5, 150, 105, 0.13); --accent-text: #047857; --ring: #059669;
+  --fire-1: #2fbf8d; --fire-2: #6ad3ad; --fire-3: #abe7d0; --fire-4: #d2f3e6; --fire-5: #bfecda; --bubble-1: #047857; --bubble-2: #065f46;
+  --orb-0: #01130d; --orb-1: #065f46; --orb-2: #10a273; --orb-3: #79e6bd; --orb-4: #ecfff7;
+  --background: #f3faf6; --pit: #f3faf6; --surface: #fdfffe; --surface-elevated: #e8f4ee; --surface-muted: #dfefe7; --surface-hover: #cfe5da; --foreground: #0b2219; --muted-foreground: #3d5b4f; --subtle-foreground: #527064; --border: #cfe4d9; --border-strong: #a2c9b7; --glass: rgba(247, 253, 250, 0.74); --glass-strong: rgba(250, 255, 252, 0.93); --glass-line: rgba(6, 80, 56, 0.16);
 }
 .dark[data-accent="emerald"] {
-  --accent: #34d399;
-  --accent-foreground: #052e16;
-  --accent-soft: rgba(52, 211, 153, 0.14);
-  --accent-text: #34d399;
-  --ring: #34d399;
+  --accent: #34d399; --accent-foreground: #03241a; --accent-soft: rgba(52, 211, 153, 0.15); --accent-text: #5fe0b0; --ring: #34d399;
+  --fire-1: #1fb584; --fire-2: #0d8c63; --fire-3: #065a40; --fire-4: #04382a; --fire-5: #065441;
+  --background: #010705; --pit: #010705; --surface: #071510; --surface-elevated: #040e0a; --surface-muted: #0d221a; --surface-hover: #143126; --foreground: #ecfbf4; --muted-foreground: #aeccbf; --subtle-foreground: #7f9f91; --border: #112a20; --border-strong: #234c3c; --glass: rgba(2, 14, 9, 0.5); --glass-strong: rgba(5, 18, 13, 0.9); --glass-line: rgba(180, 245, 218, 0.15);
 }
 
 [data-accent="slate"] {
-  --accent: #18181b;
-  --accent-foreground: #fafafa;
-  --accent-soft: #f4f4f5;
-  --accent-text: #18181b;
-  --ring: #52525b;
+  --accent: #18181b; --accent-foreground: #fafafa; --accent-soft: rgba(24, 24, 27, 0.08); --accent-text: #18181b; --ring: #52525b;
+  --fire-1: #a9acb3; --fire-2: #c3c5ca; --fire-3: #dcdde0; --fire-4: #ececee; --fire-5: #dfe0e3; --bubble-1: #3a3b41; --bubble-2: #202125;
+  --orb-0: #0b0b0d; --orb-1: #37383e; --orb-2: #7b7e87; --orb-3: #c9ccd3; --orb-4: #ffffff;
+  --background: #f6f6f7; --pit: #f6f6f7; --surface: #ffffff; --surface-elevated: #ededef; --surface-muted: #e6e6e9; --surface-hover: #dadade; --foreground: #18181b; --muted-foreground: #4b4b52; --subtle-foreground: #62626a; --border: #dcdce0; --border-strong: #b9b9c0; --glass: rgba(252, 252, 253, 0.76); --glass-strong: rgba(254, 254, 255, 0.94); --glass-line: rgba(24, 24, 27, 0.14);
 }
 .dark[data-accent="slate"] {
-  --accent: #ececef;
-  --accent-foreground: #141416;
-  --accent-soft: rgba(236, 236, 239, 0.12);
-  --accent-text: #d4d4dc;
-  --ring: #a1a1aa;
+  --accent: #ececef; --accent-foreground: #141416; --accent-soft: rgba(236, 236, 239, 0.12); --accent-text: #dcdce3; --ring: #a1a1aa;
+  --fire-1: #8b8e97; --fire-2: #5f626b; --fire-3: #35373d; --fire-4: #202126; --fire-5: #303238;
+  --background: #060607; --pit: #060607; --surface: #131316; --surface-elevated: #0c0c0e; --surface-muted: #1e1e22; --surface-hover: #2a2a30; --foreground: #f5f5f7; --muted-foreground: #bdbdc6; --subtle-foreground: #90909a; --border: #26262b; --border-strong: #44444c; --glass: rgba(9, 9, 11, 0.5); --glass-strong: rgba(15, 15, 18, 0.9); --glass-line: rgba(255, 255, 255, 0.14);
 }
 
 [data-accent="amber"] {
-  --accent: #d97706;
-  --accent-foreground: #ffffff;
-  --accent-soft: #fffbeb;
-  --accent-text: #b45309;
-  --ring: #d97706;
+  --accent: #a85a06; --accent-foreground: #ffffff; --accent-soft: rgba(217, 119, 6, 0.14); --accent-text: #92500a; --ring: #d97706;
+  --fire-1: #ffb61f; --fire-2: #ffc85a; --fire-3: #ffe0a0; --fire-4: #ffeecb; --fire-5: #ffe5b3; --bubble-1: #a85a06; --bubble-2: #7c3f04;
+  --orb-0: #1a0c01; --orb-1: #7a3e04; --orb-2: #dd8a0c; --orb-3: #ffcf57; --orb-4: #fffbe4;
 }
 .dark[data-accent="amber"] {
-  --accent: #fb923c;
-  --accent-foreground: #2a1205;
-  --accent-soft: rgba(251, 146, 60, 0.15);
-  --accent-text: #fb923c;
-  --ring: #fb923c;
+  --accent: #fbb03c; --accent-foreground: #241203; --accent-soft: rgba(251, 176, 60, 0.15); --accent-text: #ffc569; --ring: #fbb03c;
+  --fire-1: #ffb21f; --fire-2: #e58a0a; --fire-3: #9a5203; --fire-4: #573004; --fire-5: #7a4203;
 }
 
 @layer base {
@@ -411,39 +427,71 @@
   .thinking-shimmer { color: inherit; background: none; }
 }
 
-/* Tick-ring loader. */
-.tick-spinner line {
-  stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; transform-origin: 32px 18px;
-  animation: tick-grow 1.4s linear infinite;
+/* ---- The fire behind the window ---- */
+.field { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: var(--pit); }
+.field i { position: absolute; display: block; }
+.field .fire { inset: 0; background: linear-gradient(180deg, var(--fire-1) 0%, var(--fire-2) 26%, var(--fire-3) 52%, var(--fire-4) 80%, var(--fire-5) 100%); }
+.field .pit {
+  inset: -4% 0 -6% 0; border-radius: 180px; background: var(--pit); filter: blur(64px); will-change: transform;
+  transform: translate3d(0, 44%, 0) scale(0.985, 1); transition: transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
-@keyframes tick-grow { 0% { transform: scaleY(1); stroke: #f2551f; } 14% { transform: scaleY(1); } 70%, 100% { transform: scaleY(0.4); } }
-
-/* Stepped sheet between the main page and a file. */
-.block-wipe { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; pointer-events: none; }
-.block-wipe i {
-  flex: 1; margin-bottom: -1px; background: var(--surface-elevated); transform-origin: left;
-  animation: block-wipe 0.6s cubic-bezier(0.65, 0, 0.35, 1) both;
+.field[data-scene="chat"] .pit { transform: translate3d(0, 7.5%, 0) scale(0.985, 1); }
+.field[data-scene="busy"] .pit { transform: translate3d(0, 9.5%, 0) scale(0.962, 1); animation: pit-breath 4.2s ease-in-out 1.2s infinite alternate; }
+@keyframes pit-breath { to { transform: translate3d(0, 13%, 0) scale(0.94, 0.99); } }
+.field .grain {
+  inset: 0; opacity: 0.13;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .3 0 0 0 0 .15 0 0 0 .7 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
 }
-@keyframes block-wipe { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
-.ring-slow { animation: ring-spin 28s linear infinite; }
-.ring-fast { animation: ring-spin 3s ease-in-out infinite; }
-@keyframes ring-spin { to { transform: rotate(-360deg); } }
+/* What floats over the fire: dark glass, so that its words are read on any colour. */
+.glass { background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); }
+.glass-card { background: linear-gradient(180deg, var(--glass), var(--glass-strong)); border: 1px solid var(--glass-line); transition: border-color 0.2s, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
+.glass-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.composer { background: linear-gradient(180deg, var(--glass-strong), color-mix(in srgb, var(--glass-strong) 88%, var(--fire-3))); border: 1px solid var(--glass-line); }
+.composer:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 0 4px var(--accent-soft); }
+
+/* The one round button: talk, send, stop. */
+.fire-button {
+  background: radial-gradient(circle at 34% 24%, var(--orb-3), var(--orb-2) 52%, var(--bubble-2)); color: #fff;
+  box-shadow: 0 6px 20px -6px var(--orb-2), inset 0 1px 0 rgb(255 255 255 / 0.35); transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), filter 0.2s;
+}
+.fire-button:hover { filter: brightness(1.08); transform: scale(1.05); }
+.fire-button:active { transform: scale(0.95); }
+
+.user-bubble {
+  background: linear-gradient(100deg, var(--bubble-2), var(--bubble-1)); color: #fff;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 10px 28px -16px var(--orb-2);
+}
+
+/* Words out of a blur. */
+.word-in { animation: word-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes word-in { from { opacity: 0; filter: blur(10px); transform: translateY(0.25em); } to { opacity: 1; filter: none; transform: none; } }
+
+/* The light goes round the ball. */
+.orb-spinner { animation: orb-turn 1.5s linear infinite; }
+.orb-breath { animation: orb-breath 3.2s ease-in-out infinite alternate; }
+@keyframes orb-turn { to { transform: rotate(360deg); } }
+@keyframes orb-breath { from { transform: scale(0.97); } to { transform: scale(1.03); } }
+
+/* Cards in a row that goes on to the side. */
+.card-row { scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 1rem; }
+.card-row::-webkit-scrollbar { display: none; }
+.card-row > * { scroll-snap-align: start; }
 @media (prefers-reduced-motion: reduce) {
-  .tick-spinner line, .block-wipe i, .ring-slow, .ring-fast { animation: none; }
-  .block-wipe { display: none; }
+  .field .pit { transition: none; animation: none !important; }
+  .word-in, .orb-spinner, .orb-breath { animation: none; }
 }
 
 /* Chart read-out. */
 .chart-tip {
   position: absolute; left: 0; top: 0; z-index: 10; min-width: 11rem; max-width: 17rem; pointer-events: none;
-  padding: 0.6rem 0.75rem; border-radius: 0.75rem; background: #2a2016; color: #f0e7db; font-size: 12.5px;
+  padding: 0.6rem 0.75rem; border-radius: 0.75rem; background: #1d0c05; color: #fff3e8; font-size: 12.5px;
   box-shadow: 0 10px 30px rgb(30 20 8 / 0.22); transition: transform 0.28s cubic-bezier(0.25, 1.35, 0.45, 1);
 }
-.dark .chart-tip { background: #3a3027; }
-.chart-tip p { margin-bottom: 0.3rem; font-size: 11px; color: #c3b5a4; }
+.dark .chart-tip { background: #3a1e11; }
+.chart-tip p { margin-bottom: 0.3rem; font-size: 11px; color: #d6bba9; }
 .chart-tip div { display: flex; align-items: center; gap: 0.5rem; line-height: 1.75; }
 .chart-tip i { width: 9px; height: 9px; border-radius: 2.5px; flex: none; }
 .chart-tip span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chart-tip b { font-weight: 600; font-variant-numeric: tabular-nums; }
-.chart-tip em { font-style: normal; font-weight: 400; color: #c3b5a4; }
+.chart-tip em { font-style: normal; font-weight: 400; color: #d6bba9; }

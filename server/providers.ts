@@ -70,11 +70,13 @@ interface Known extends ModelInfo { context: number; maxOut?: number; adaptive?:
 
 /** Claude models before 4.6 do not decide by themselves how much to think. */
 const oldClaude = (id: string) => /^claude-(3|(opus|sonnet|haiku)-4(-[0-5])?(-\d{8})?$)/.test(id);
+/** OpenAI does not say how much its models take: the smallest of each family. A request that is still too long is shortened and sent again. */
+const usualRoom = (id: string) => (/^(gpt-4o|chatgpt-4o|gpt-4-|o1-(mini|preview))/.test(id) ? 128_000 : /^o\d/.test(id) ? 200_000 : /^gpt-4\.1/.test(id) ? 1_000_000 : 256_000);
 function known(provider: ProviderId, id: string, more: Partial<Known> = {}): Known {
   return {
     name: `${provider}:${id}`, label: id, size: 0, family: PROVIDERS[provider].name, parameterSize: "", quantization: "", provider,
     tools: true, thinking: true, vision: true, isDefault: false,
-    context: provider === "claude" ? (oldClaude(id) ? 200_000 : 1_000_000) : 128_000,
+    context: provider === "claude" ? (oldClaude(id) ? 200_000 : 1_000_000) : usualRoom(id),
     ...(provider === "claude" ? { adaptive: !oldClaude(id), effort: !oldClaude(id) } : {}),
     ...more,
   };
@@ -104,12 +106,24 @@ function said(text: string): [raw: string, model: string, code: string] {
   }
 }
 
+/** Says which models of a list were replaced long ago: "gpt-4o" of 2024 looks like any other name in a menu. */
+const DAY = 86_400;
+function dated(models: Known[], when: Map<string, number>): Known[] {
+  const newest = models.find((m) => when.get(m.label) === Math.max(...models.map((x) => when.get(x.label) ?? 0))) ?? models[0];
+  const best = models[0], now = newest ? when.get(newest.label) ?? 0 : 0;
+  return models.map((m) => {
+    const t = when.get(m.label) ?? 0;
+    return t && now - t > 300 * DAY && m !== best ? { ...m, older: { year: new Date(t * 1000).getUTCFullYear(), newer: best.label } } : m;
+  });
+}
+
 async function claudeList(key: string): Promise<Known[]> {
-  const out: Known[] = [];
+  const out: Known[] = [], when = new Map<string, number>();
   try {
     for await (const m of anthropic(key).models.list({ limit: 100 }, { timeout: 10_000, maxRetries: 1 })) {
       if (m.lifecycle === "retired") continue;
       const c = m.capabilities;
+      when.set(m.display_name || m.id, Date.parse(m.created_at) / 1000 || 0);
       out.push(known("claude", m.id, {
         label: m.display_name || m.id,
         ...(m.max_input_tokens ? { context: m.max_input_tokens } : {}), ...(m.max_tokens ? { maxOut: m.max_tokens } : {}),
@@ -121,27 +135,27 @@ async function claudeList(key: string): Promise<Known[]> {
   }
   // The usual ones first, the others as they come (the newest first).
   const rank = (m: Known) => { const i = USUAL.claude.findIndex((u) => u.name === m.name); return i < 0 ? 99 : i; };
-  return out.sort((a, b) => rank(a) - rank(b));
+  return dated(out.sort((a, b) => rank(a) - rank(b)), when);
 }
 
 async function openaiList(key: string): Promise<Known[]> {
   const all = ((await getJson("openai", "/models", key)).data ?? []) as Array<{ id: string; created?: number }>;
   const ids = new Set(all.map((m) => m.id));
   const special = (id: string) => Number(/pro|mini|nano|codex|latest|preview|chat/i.test(id));
-  return all
+  return dated(all
     // Those that talk and use tools: not the ones for sound, pictures or search, nor the oldest.
     .filter((m) => /^(gpt-|o\d|chatgpt)/i.test(m.id) && !/audio|realtime|image|tts|transcribe|embed|moderation|search|instruct|deep-research|^gpt-3|^gpt-4($|-)/i.test(m.id))
     // "gpt-x-2026-01-31" is a copy of "gpt-x".
     .filter((m) => !(/-\d{4}-\d{2}-\d{2}$/.test(m.id) && ids.has(m.id.replace(/-\d{4}-\d{2}-\d{2}$/, ""))))
     .sort((a, b) => special(a.id) - special(b.id) || (b.created ?? 0) - (a.created ?? 0))
-    .map((m) => known("openai", m.id));
+    .map((m) => known("openai", m.id)), new Map(all.map((m) => [m.id, m.created ?? 0])));
 }
 
 async function xaiList(key: string): Promise<Known[]> {
   const all = ((await getJson("xai", "/language-models", key)).models ?? []) as Array<{ id: string; created?: number; input_modalities?: string[]; context_length?: number | null }>;
-  return all.sort((a, b) => (b.created ?? 0) - (a.created ?? 0)).map((m) => known("xai", m.id, {
+  return dated(all.sort((a, b) => (b.created ?? 0) - (a.created ?? 0)).map((m) => known("xai", m.id, {
     ...(Array.isArray(m.input_modalities) ? { vision: m.input_modalities.includes("image") } : {}), ...(m.context_length ? { context: m.context_length } : {}),
-  }));
+  })), new Map(all.map((m) => [m.id, m.created ?? 0])));
 }
 const LIST: Record<ProviderId, (key: string) => Promise<Known[]>> = { claude: claudeList, openai: openaiList, xai: xaiList };
 
@@ -198,8 +212,8 @@ export async function apiInfo(name: string): Promise<Known> {
   if (!keyOf(m.provider)) throw needKey(m.provider);
   return (await modelsOf(m.provider)).models.find((x) => x.name === name) ?? USUAL[m.provider].find((x) => x.name === name) ?? known(m.provider, m.id);
 }
-/** How long a request may be. Less than these models can take: every word sent is paid for. */
-export const apiRoom = async (name: string) => Math.min((await apiInfo(name)).context, 200_000);
+/** How long a request may be: all that the model can take, with a margin because its words are counted roughly here. */
+export const apiRoom = async (name: string) => Math.floor((await apiInfo(name)).context * 0.9);
 
 // ------------------------------------------------------------------ the conversation
 interface Call { id?: string; function: { name: string; arguments: Record<string, unknown> | string } }

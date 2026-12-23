@@ -58,13 +58,13 @@ async function boot() {
     let win = null;
     const window = () => {
       if (win && !win.isDestroyed()) return win;
-      win = new electron.BrowserWindow({ show: false, width: 1180, height: 800, title: "ORDO", backgroundColor: "#e4d7ca", icon: path.join(ROOT, "build-res", "icon.png"), webPreferences: { sandbox: true, backgroundThrottling: false } });
+      win = new electron.BrowserWindow({ show: false, width: 1180, height: 800, title: "ORDO", backgroundColor: "#080201", icon: path.join(ROOT, "build-res", "icon.png"), webPreferences: { sandbox: true, backgroundThrottling: false } });
       // Closing it only puts it away: the page stays open for the next request.
       win.on("close", (e) => {
         e.preventDefault();
         win.hide();
       });
-      win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent('<body style="margin:0;background:#e4d7ca;color:#2e2312;font:16px Segoe UI,sans-serif;display:grid;place-items:center;height:100vh">ORDO: no page open'));
+      win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent('<body style="margin:0;background:#080201;color:#fff3e8;font:16px Segoe UI,sans-serif;display:grid;place-items:center;height:100vh">ORDO: no page open'));
       return win;
     };
     globalThis.ordoMainWindow = window;

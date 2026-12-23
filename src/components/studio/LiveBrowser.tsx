@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowUpRight, Globe, RotateCw, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { TickSpinner } from "@/src/components/brand/Brand";
+import { OrbSpinner } from "@/src/components/brand/Brand";
 import type { BrowserState } from "@/src/desktop";
 
 const BTN = "grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-surface-hover hover:text-foreground disabled:opacity-35";
@@ -75,7 +75,7 @@ export function LiveBrowser({ picture }: { picture: string }) {
           <RotateCw className="h-3.5 w-3.5" />
         </button>
         <div className="mx-1 flex h-7 min-w-0 flex-1 items-center gap-2 rounded-full bg-surface px-3 text-[11.5px] text-muted-foreground" title={state?.url}>
-          {state?.loading ? <TickSpinner className="h-3.5 w-3.5 shrink-0" /> : <Globe className="h-3.5 w-3.5 shrink-0 text-accent-text" />}
+          {state?.loading ? <OrbSpinner className="h-3.5 w-3.5 shrink-0" /> : <Globe className="h-3.5 w-3.5 shrink-0 text-accent-text" />}
           <span className="truncate" dir="ltr">
             {open ? state?.url : "Page closed · الصفحة مغلقة"}
           </span>

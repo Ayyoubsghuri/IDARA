@@ -1,39 +1,38 @@
+import { useId } from "react";
 import { cn } from "@/src/lib/utils";
 
-/** The logo: the twisted ring, simplified to 14 slanted plates with an orange arc. */
+/** The logo: the O of ORDO, a molten ball in eclipse. The same drawing as public/logo.svg (scripts/build-logo.mjs), light enough for small sizes. */
 export function BrandMark({ className }: { className?: string }) {
-  const N = 14;
+  const id = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const u = (n: string) => `url(#${id}${n})`;
   return (
-    <svg viewBox="0 0 64 64" className={cn("h-5 w-5", className)} aria-hidden="true">
-      {Array.from({ length: N }, (_, i) => {
-        const hot = i < 6;
-        return (
-          <rect
-            key={i}
-            x="28.4"
-            y="3"
-            width="7.2"
-            height="21"
-            rx="3.4"
-            fill={hot ? "#f2551f" : "currentColor"}
-            opacity={hot ? 1 - i * 0.11 : 0.3 + ((i - 6) / (N - 7)) * 0.45}
-            transform={`rotate(${(i * 360) / N} 32 32) rotate(24 32 13.5)`}
-          />
-        );
-      })}
+    <svg viewBox="0 0 64 64" className={cn("h-5 w-5 shrink-0", className)} aria-hidden="true">
+      <defs>
+        <linearGradient id={`${id}a`} x1=".12" y1=".06" x2=".84" y2=".95">
+          <stop offset="0" stopColor="var(--orb-1)" />
+          <stop offset=".42" stopColor="var(--orb-2)" />
+          <stop offset=".7" stopColor="var(--orb-3)" />
+          <stop offset="1" stopColor="var(--orb-3)" />
+        </linearGradient>
+        <radialGradient id={`${id}b`} cx=".8" cy=".66" r=".5">
+          <stop offset="0" stopColor="var(--orb-4)" />
+          <stop offset=".55" stopColor="var(--orb-4)" stopOpacity=".72" />
+          <stop offset="1" stopColor="var(--orb-4)" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${id}c`} cx=".5" cy=".5" r=".5">
+          <stop offset=".68" stopColor="var(--orb-0)" />
+          <stop offset="1" stopColor="var(--orb-0)" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      <circle cx="32" cy="32" r="30.5" fill={u("a")} />
+      <circle cx="32" cy="32" r="30.5" fill={u("b")} />
+      <circle cx="28.8" cy="29.2" r="24" fill={u("c")} />
+      <circle cx="32" cy="32" r="30.2" fill="none" stroke="var(--orb-4)" strokeOpacity=".65" strokeWidth="1" />
     </svg>
   );
 }
 
-/** The tick-ring loader: the ticks grow one after the other, as a hand going round. */
-export function TickSpinner({ className, ticks = 24 }: { className?: string; ticks?: number }) {
-  return (
-    <svg viewBox="0 0 64 64" className={cn("tick-spinner h-4 w-4", className)} aria-hidden="true">
-      {Array.from({ length: ticks }, (_, i) => (
-        <g key={i} transform={`rotate(${(i * 360) / ticks} 32 32)`}>
-          <line x1="32" y1="18" x2="32" y2="3" style={{ animationDelay: `${(i / ticks - 1) * 1.4}s` }} />
-        </g>
-      ))}
-    </svg>
-  );
+/** Something is being done: the light goes round the ball. */
+export function OrbSpinner({ className }: { className?: string }) {
+  return <BrandMark className={cn("orb-spinner h-4 w-4", className)} />;
 }

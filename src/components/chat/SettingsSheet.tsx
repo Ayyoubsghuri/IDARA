@@ -30,7 +30,7 @@ interface SettingsSheetProps {
 }
 
 const ACCENT_OPTIONS: Array<{ id: AccentPreset; label: string; swatch: string }> = [
-  { id: "ember", label: "Ember", swatch: "bg-[#F2551F]" },
+  { id: "ember", label: "Ember", swatch: "bg-[#FF7417]" },
   { id: "cobalt", label: "Cobalt", swatch: "bg-[#2563EB]" },
   { id: "emerald", label: "Emerald", swatch: "bg-[#059669]" },
   { id: "slate", label: "Slate", swatch: "bg-[#18181B] dark:bg-[#E4E4E7]" },

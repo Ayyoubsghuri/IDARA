@@ -6,6 +6,7 @@
 import fs from "fs";
 import path from "path";
 import { UPLOADS, OUT, STATE, rel, safeName, workPath } from "./config.ts";
+import { upTo } from "./room.ts";
 import { Cell, ToolOutput, aggregate, loadFrame, normValue, saveExcel, toNum } from "./files.ts";
 import { GIS_EXT, Geometry, MOROCCO, TableHints, XY, coordinate, csvRows, decode, eachPoint, readGis } from "./gisRead.ts";
 
@@ -136,15 +137,15 @@ function saveLayer(l: Layer) {
 export function layersPrompt(): string {
   const names = layerNames();
   if (!names.length) return "";
-  const lines = names.slice(0, 12).map((n) => {
+  const lines = names.slice(0, upTo(12, 100)).map((n) => {
     try {
       const l = readLayer(n);
-      return `- "${n}": ${l.features.length} ${l.kind}; columns ${l.columns.slice(0, 8).join(", ")}`;
+      return `- "${n}": ${l.features.length} ${l.kind}; columns ${l.columns.slice(0, upTo(8, 200)).join(", ")}`;
     } catch {
       return `- "${n}": damaged (gis_layers restore)`;
     }
   });
-  return `GIS layers saved on this computer (use them by name with gis_query and gis_edit; never import them again):\n${lines.join("\n")}${names.length > 12 ? `\n… ${names.length} in all (gis_layers)` : ""}`;
+  return `GIS layers saved on this computer (use them by name with gis_query and gis_edit; never import them again):\n${lines.join("\n")}${names.length > upTo(12, 100) ? `\n… ${names.length} in all (gis_layers)` : ""}`;
 }
 
 function kindOf(features: GisFeature[]): LayerKind {
@@ -155,7 +156,7 @@ function kindOf(features: GisFeature[]): LayerKind {
 }
 const show = (v: Cell | undefined) => (typeof v === "number" ? v.toLocaleString("en-US", { maximumFractionDigits: 4 }) : String(v ?? ""));
 export function describeLayer(l: Layer, rows = 3): string {
-  const cols = l.columns.slice(0, 30).map((c) => {
+  const cols = l.columns.slice(0, upTo(30, 500)).map((c) => {
     const v = l.features.map((f) => f.p[c]).filter((x) => x !== null && x !== undefined && x !== "");
     if (!v.length) return `${c} (empty)`;
     if (isNumeric(l, c)) {
@@ -167,8 +168,8 @@ export function describeLayer(l: Layer, rows = 3): string {
   });
   return [
     `Layer "${l.name}": ${l.features.length} ${l.kind}.${l.crs ? ` Coordinates read as ${l.crs}.` : ""}`,
-    `Columns: ${cols.join("; ")}${l.columns.length > 30 ? `; … ${l.columns.length} in all` : ""}.`,
-    ...(rows ? [`First ones: ${JSON.stringify(l.features.slice(0, rows).map((f) => Object.fromEntries(Object.entries(f.p).slice(0, 8).map(([k, v]) => [k, typeof v === "string" ? v.slice(0, 60) : v]))))}`] : []),
+    `Columns: ${cols.join("; ")}${l.columns.length > upTo(30, 500) ? `; … ${l.columns.length} in all` : ""}.`,
+    ...(rows ? [`First ones: ${JSON.stringify(l.features.slice(0, rows).map((f) => Object.fromEntries(Object.entries(f.p).slice(0, upTo(8, 500)).map(([k, v]) => [k, typeof v === "string" ? v.slice(0, upTo(60, 5000)) : v]))))}`] : []),
   ].join("\n");
 }
 
@@ -211,7 +212,7 @@ export async function importLayer(a: ImportArgs): Promise<{ layer: Layer; text: 
   const columns = r.columns.filter((c) => features.some((f) => f.p[c] !== undefined && f.p[c] !== null && f.p[c] !== ""));
   const layer: Layer = { name, kind: kindOf(features), columns, features, source: rel(p), crs: r.crs, notes, created, updated: now };
   const kept = saveLayer(layer);
-  const bad = r.bad.length ? `NOT kept, ${r.bad.length} of ${r.bad.length + features.length}: ${r.bad.slice(0, 6).join("; ")}${r.bad.length > 6 ? "; …" : ""}. Tell the user.` : "Every line was kept.";
+  const bad = r.bad.length ? `NOT kept, ${r.bad.length} of ${r.bad.length + features.length}: ${r.bad.slice(0, upTo(6, 1000)).join("; ")}${r.bad.length > upTo(6, 1000) ? "; …" : ""}. Tell the user.` : "Every line was kept.";
   return {
     layer,
     text: [
@@ -308,7 +309,7 @@ export const gis_query = (a: Record<string, any>) => guard(() => {
   const l = needLayer(a.layer);
   const { list, said } = pick(l, a);
   const what = `Layer "${l.name}"${said.length ? ` (${said.join("; ")})` : ""}`;
-  if (!list.length) return { text: `${what}: 0 of ${l.features.length}. ${a.column ? `Values of "${colOf(l, a.column)}": ${[...new Set(l.features.map((f) => String(f.p[colOf(l, a.column)] ?? "")))].slice(0, 15).join(" | ")}.` : ""}` };
+  if (!list.length) return { text: `${what}: 0 of ${l.features.length}. ${a.column ? `Values of "${colOf(l, a.column)}": ${[...new Set(l.features.map((f) => String(f.p[colOf(l, a.column)] ?? "")))].slice(0, upTo(15, 2000)).join(" | ")}.` : ""}` };
   let columns: string[], rows: Array<Record<string, Cell>>;
   if (a.by) {
     const v = a.value_column ? colOf(l, a.value_column) : "";
@@ -326,10 +327,10 @@ export const gis_query = (a: Record<string, any>) => guard(() => {
   }
   const links: string[] = [];
   if (a.output) links.push(saveExcel(`${safeName(String(a.output)).replace(/\.(xlsx?|csv)$/i, "")}.xlsx`, columns, rows, "GIS"));
-  const most = Math.min(rows.length, a.by ? 40 : 25);
-  const short = (r: Record<string, Cell>) => columns.slice(0, 14).map((c) => (typeof r[c] === "string" ? (r[c] as string).slice(0, 60) : r[c] ?? "")).join(" | ");
+  const most = Math.min(rows.length, upTo(a.by ? 40 : 25, 5000)), wide = upTo(14, 500);
+  const short = (r: Record<string, Cell>) => columns.slice(0, wide).map((c) => (typeof r[c] === "string" ? (r[c] as string).slice(0, upTo(60, 5000)) : r[c] ?? "")).join(" | ");
   return {
-    text: `${what}: ${a.by ? `${rows.length} group(s), ${list.length} in all` : `${list.length} of ${l.features.length}`}.\n${columns.slice(0, 14).join(" | ")}\n${rows.slice(0, most).map(short).join("\n")}${rows.length > most ? `\n… ${rows.length - most} more (give output to save all in Excel)` : ""}${links.length ? `\nSaved in Excel: ${rel(links[0])}` : ""}`,
+    text: `${what}: ${a.by ? `${rows.length} group(s), ${list.length} in all` : `${list.length} of ${l.features.length}`}.\n${columns.slice(0, wide).join(" | ")}\n${rows.slice(0, most).map(short).join("\n")}${rows.length > most ? `\n… ${rows.length - most} more (give output to save all in Excel)` : ""}${links.length ? `\nSaved in Excel: ${rel(links[0])}` : ""}`,
     ...(links.length ? { links } : {}),
   };
 });
@@ -480,7 +481,7 @@ export async function describeGis(p: string): Promise<string | null> {
   if ([...GIS_EXT, ".zip"].includes(ext) || (ext === ".json" && /"(FeatureCollection|Topology)"|"geometry"/.test(fs.readFileSync(p, "utf-8").slice(0, 4000)))) {
     try {
       const x = await readGis(p, {}, async () => ({ columns: [], rows: [] }));
-      return `[ملف خرائط مرفق / attached MAP DATA (GIS): "${r}" — ${x.features.length} places, columns: ${x.columns.slice(0, 15).join(", ")}. To use it: ${how}]`;
+      return `[ملف خرائط مرفق / attached MAP DATA (GIS): "${r}" — ${x.features.length} places, columns: ${x.columns.slice(0, upTo(15, 500)).join(", ")}. To use it: ${how}]`;
     } catch (e) {
       return ext === ".json" ? null : `[ملف مرفق / attached file: "${r}" — ${ext === ".zip" ? "a zip" : "map data"} that could not be read: ${err(e)}]`;
     }

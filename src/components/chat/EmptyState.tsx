@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { openGguf } from "./GgufDialog";
 import { LocalTip, MODELS_CHANGED, openModels } from "./ModelsDialog";
 import {
-  ArrowUpRight,
   Cpu,
   ExternalLink,
   FolderOpen,
@@ -15,6 +14,7 @@ import {
   Presentation,
 } from "lucide-react";
 import { motion } from "framer-motion";
+import { Words } from "@/src/components/brand/Words";
 
 interface StarterPrompt {
   title: string;
@@ -79,7 +79,7 @@ interface EmptyStateProps {
 function ChooseModel({ health, chosen, onRefresh }: { health: Health; chosen: string; onRefresh: () => void }) {
   const button = "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-muted-foreground hover:text-foreground cursor-pointer";
   return (
-    <div className="mb-4 rounded-xl border border-accent/40 bg-accent-soft/20 p-3.5 text-[12.5px] leading-relaxed text-foreground">
+    <div className="glass-card rounded-[18px] p-3.5 text-[12.5px] leading-relaxed text-foreground">
       <div className="flex gap-2.5">
         <Cpu className="mt-0.5 h-4 w-4 shrink-0 text-accent-text" />
         <div className="min-w-0 flex-1">
@@ -114,6 +114,12 @@ function ChooseModel({ health, chosen, onRefresh }: { health: Health; chosen: st
   );
 }
 
+/** The question of the first page, in the language of the computer. */
+function greeting() {
+  const l = navigator.language.slice(0, 2);
+  return l === "ar" ? "ماذا ننجز اليوم؟" : l === "fr" ? "Que faisons-nous aujourd’hui ?" : "What are we making today?";
+}
+
 export function EmptyState({ model = "", onSelectStarter }: EmptyStateProps) {
   const [health, setHealth] = useState<Health | null>(null);
 
@@ -139,73 +145,51 @@ export function EmptyState({ model = "", onSelectStarter }: EmptyStateProps) {
   }, [health, ready, refresh]);
 
   return (
-    <div className="flex flex-col py-6">
-      <motion.div
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-        className="mb-5"
-      >
-        <h1 className="font-display text-lg font-semibold tracking-tight text-foreground">
-          ORDO
-        </h1>
-        <p dir="auto" className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-          مساعد ذكي ووكيل للعمل الإداري: تحليل ملفات Excel وWord وPDF، وإنشاء الجداول والمبيانات والتقارير والمراسلات والعروض، وتتبع الأخبار والبحث في الأنترنت.
-        </p>
-        <p className="mt-1 text-[12px] leading-relaxed text-subtle-foreground">
-          {ready && (health?.provider ? `With ${health.label}: messages and file contents are sent to its provider. ` : "Runs 100% on this computer. ")}
-          Attach Excel, CSV, Word or PDF files with the + button.
-        </p>
-      </motion.div>
+    <div className="flex flex-col pb-1 pt-6">
+      <h1 className="max-w-[15ch] font-display text-[clamp(2rem,3.1vw,2.7rem)] font-medium leading-[1.06] tracking-[-0.035em] text-foreground" dir="auto">
+        <Words text={greeting()} step={0.09} />
+      </h1>
+      <p className="word-in mt-3 text-[12.5px] leading-relaxed text-muted-foreground" style={{ animationDelay: "0.5s" }}>
+        {ready && (health?.provider ? `With ${health.label}: messages and file contents are sent to its provider. ` : "Runs 100% on this computer. ")}
+        Attach Excel, CSV, Word or PDF files with the + button.
+      </p>
 
-      {health && !ready && <ChooseModel health={health} chosen={model} onRefresh={refresh} />}
+      {health && !ready && <div className="mt-4"><ChooseModel health={health} chosen={model} onRefresh={refresh} /></div>}
 
-      {window.ordoDesktop && (
-        <button
-          type="button"
-          onClick={() => window.ordoDesktop?.openWorkFolder()}
-          className="mb-3 inline-flex items-center gap-1.5 self-start text-[12px] font-medium text-accent-text hover:underline cursor-pointer"
-        >
-          <FolderOpen className="h-3.5 w-3.5" />
-          Ouvrir le dossier ORDO (fichiers) · فتح مجلد الملفات
-        </button>
-      )}
-
-      <div className="space-y-2">
+      <div className="card-row -mx-4 mt-5 flex gap-2.5 overflow-x-auto px-4 pb-2 pt-1">
         {STARTERS.map((starter, idx) => {
           const Icon = starter.icon;
           return (
             <motion.button
               key={starter.title}
               type="button"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: 0.2,
-                delay: idx * 0.035,
-                ease: [0.16, 1, 0.3, 1],
-              }}
+              initial={{ opacity: 0, y: 14, filter: "blur(10px)" }}
+              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+              transition={{ duration: 0.6, delay: 0.35 + idx * 0.08, ease: [0.16, 1, 0.3, 1] }}
               onClick={() => onSelectStarter(starter.prompt)}
-              className="group flex w-full items-center gap-3 rounded-xl border border-border bg-surface p-3 text-left transition-colors hover:border-border-strong hover:bg-surface-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              title={starter.description}
+              className="glass-card group flex h-[134px] w-[158px] shrink-0 flex-col justify-between rounded-[18px] p-3.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
             >
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-muted-foreground group-hover:text-foreground">
-                <Icon className="h-4 w-4" />
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <p dir="auto" className="truncate text-start font-display text-[13px] font-semibold text-foreground">
-                  {starter.title}
-                </p>
-                <p dir="auto" className="truncate text-start text-[11.5px] text-subtle-foreground">
-                  {starter.description}
-                </p>
-              </div>
-
-              <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-subtle-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-foreground" />
+              <Icon className="h-[18px] w-[18px] text-accent" />
+              <span dir="auto" className="block w-full">
+                <span className="block text-start font-display text-[13.5px] font-semibold leading-snug text-foreground">{starter.title}</span>
+                <span className="mt-1 line-clamp-2 block text-start text-[11.5px] leading-snug text-muted-foreground">{starter.description}</span>
+              </span>
             </motion.button>
           );
         })}
       </div>
+
+      {window.ordoDesktop && (
+        <button
+          type="button"
+          onClick={() => window.ordoDesktop?.openWorkFolder()}
+          className="mt-2 inline-flex items-center gap-1.5 self-start text-[12px] font-medium text-accent-text hover:underline cursor-pointer"
+        >
+          <FolderOpen className="h-3.5 w-3.5" />
+          Ouvrir le dossier ORDO (fichiers) · فتح مجلد الملفات
+        </button>
+      )}
     </div>
   );
 }

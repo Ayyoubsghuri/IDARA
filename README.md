@@ -13,6 +13,7 @@ It answers in Arabic, Darija, French or English and can:
 - **understand your files**: Excel, CSV, Word (.docx), PDF (scans too, read with [Docling](https://github.com/docling-project/docling)), attached with the **+** button;
 - **manipulate Excel**: split by a column (one Excel with a sheet per value, or separate files), filter, sort, select/rename columns, remove duplicates, merge files, statistics per group;
 - create **charts** (interactive, exportable), **spreadsheets** (.xlsx) and **Word reports** (.docx, right-to-left for Arabic);
+- in cmd, **use your other programs and online services** (`ordo`, see [below](#other-programs-and-online-services));
 - show everything in the **File Studio** beside the chat, where you can edit and export (Excel, CSV, Word, PDF, Markdown, SVG).
 
 Every generated file appears as a download link under the answer and is saved in the `travail/resultats` folder.
@@ -53,11 +54,17 @@ The model menu is under the message box. In cmd: `/model`.
 
 - The menu lists the models your key can use. Another one can be written by its name (`claude:<name>`, `openai:<name>`, `xai:<name>` with `/model`).
 - Your messages, and what ORDO reads in your files to answer, are **sent to the provider**, and it bills your key. One request makes several calls:
-  the plan, each tool, the review (*Plan before acting* and *Check the work* can be turned off in the settings, `/fast` in cmd).
+  one for each round of tools, and one to check what was made (*Check the work* in the settings, `/fast` in cmd without it).
   A ChatGPT Plus, Claude Pro or SuperGrok subscription is not an API key.
 - The keys stay in `.ordo-keys.json` in your user folder, readable by you only. ORDO sends each one to its provider and nowhere else;
   the page, the model and the commands it runs do not see them.
 - ORDO never goes to an online model by itself: when Ollama is closed, it says so.
+- They get your files, tables, pages and the conversation **whole** (up to 400,000 characters in one result). The limits of size are only for the models of your
+  computer, whose memory is small. What is not a limit of size holds for every model: the keys, the questions before deleting, running or sending, and no file of yours
+  to a website without your request.
+- They plan by themselves, see the pictures, pages and slides they make, check their work once before you see it, and keep in mind what they read and made in the conversation
+  (until ORDO is closed; after that, the text of the conversation).
+- **Take a recent model for real work.** The menu shows the year of an old one (`gpt-4o` is from 2024) and names a newer one of the same key.
 - These models get **all the tools of ORDO on every request**. A local model gets only those that suit the request, because a long list confuses it.
   The list is about 20,000 tokens per call; the providers can take it from their cache at a lower price. Turning off the web or the videos in the settings makes it shorter.
 - Five small helpers for local models (acronym lookup, calculator, simple statistics, current time, *create document*) stay out of the list:
@@ -102,10 +109,27 @@ It never leaves the folder, except through a command you accepted; in the folder
 | `/gguf` | add a model from a `.gguf` file or a page of Hugging Face |
 | `/model gemma4:e4b` | another model; `/model` alone: choose it with the arrow keys; `/fast` fast mode, `/normal` leaves it, `/workmore` each page planned, written and checked one by one; `/think` show or hide the thinking; `/arabic` when Arabic is shown backwards |
 | `/key claude` | use Claude, ChatGPT or Grok with your API key (it is not shown); `/key claude remove` |
+| `/apps` `/apps edit video` | the programs and services ORDO can use; `/key notion` gives it the key of a service, `/apps remove notion` takes it away |
+| `/skills` | the ways of working it has kept; `/skills remove <name>` |
 | `/readonly` | look only, change nothing |
 | `/open report.docx` `/browser` | open a file, show the web page |
 | `/resume` `/new` `/exit` | last conversation of the folder, a new one, leave |
 | Esc, Tab, ↑ | stop the work, complete a file name, last requests |
+
+### Other programs and online services
+
+Ask in your words, in cmd: *"take the sound out of this video with Audacity"*, *"put these tasks in my Notion"*, *"draw the plan in Blender"*. ORDO looks in its list
+(542 entries: 54 programs it drives by command, 32 command lines, the others online services, 183 of them with a direct connection), says what is not installed, and uses what is there.
+A program that is not in the list is used through its window, like a person does (Windows only).
+
+- It asks (`y` / `n`, or `a` = always for this one, until ORDO is closed) before it runs a program, connects to a service, sends something or clicks in a window, and shows exactly what.
+- A service opens its own sign-in page in your browser, or takes a key: `/key <service>`. The key stays on your computer, goes only to that service, and the model never sees it.
+- What you send to a service goes to its maker, under its conditions. The descriptions of the list are the words of the makers.
+- Local models get these tools only when the request names a program or a service: their list stays short.
+- Also: Python (`run_python`), long commands in the background, the plan with its steps, questions with a list of answers, kept ways of working, and search in earlier conversations.
+
+The programs come from [CLI-Anything](https://github.com/HKUDS/CLI-Anything), the services from
+[Awesome Agent-Native Services](https://github.com/haoruilee/awesome-agent-native-services) and [goose](https://github.com/aaif-goose/goose).
 
 One request without a conversation: `ordo "organize by type"`; `type notes.txt | ordo "summarize"`; `ordo --help` for the options.
 From source: `npm run build:app`, then `node <ORDO folder>/cli/ordo.mjs` in any folder.
@@ -143,10 +167,10 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   WEBM, MP4…). It is transcribed on your computer (fihrIA-ASR, made for Moroccan Darija mixed with French and English; Arabic, French and English too); a voice note sent
   alone is your request, and its text appears in your message. The speech model (about 240 MB) is downloaded once,
   the first time, into `travail/.ordo/models/`; after that it works offline.
-- **Plan first**: for each request the agent first writes a JSON plan in the thinking panel (intent, constraints,
+- **Plan first** (local models): for each request the agent first writes a JSON plan in the thinking panel (intent, constraints,
   missing information, decision, steps, stop condition). It then executes those steps, asks you for what is missing
   (*clarify*), or explains why it cannot do it (*abstain*). Turn it off in Settings → *Plan before acting*.
-- **Checked work**: when the agent says it is done, it reviews the real results (the text of the Word file, the rows of
+- **Checked work**: an online model looks once more at what it made, then answers. With a local model, when the agent says it is done, ORDO reviews the real results (the text of the Word file, the rows of
   the Excel file, the tool outputs) against your request, your files and quality standards (e.g. a letter must
   have all its parts). Problems send it back to fix them, up to twice, before you see the answer.
   Turn it off in Settings → *Check the work*.
@@ -209,7 +233,7 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   template (`{{name}}` or `«name»`), mail merge (one letter per Excel row), merge Word files, pictures and charts inside
   Word reports; PDF merge / split / extract / delete / reorder / rotate / page numbers / watermark / images to PDF;
   conversions (Excel ↔ CSV / JSON / PDF / Word, Word → PDF / text, PowerPoint → PDF, PDF → Word (see below) / text / Excel tables, SVG → PNG…);
-  PowerPoint presentations (right-to-left, with pictures, figures, steps, real charts, tables and notes, in the green design below; "in blue" or "dark" if you ask), shown slide by slide beside the chat and full screen (*Present*); flowcharts of procedures.
+  PowerPoint presentations (right-to-left, with pictures, figures, steps, real charts, tables and notes, in the green design below; "in blue", "dark" or one of 27 other styles if you name it; an online model chooses the one that fits), shown slide by slide beside the chat and full screen (*Present*); flowcharts of procedures.
 
   **A small box above each slide** changes that slide only, its design or its data ("the five biggest services as a pie", "dark background", "add a slide after this one"), with a paperclip for your Excel or picture, and Undo.
 
@@ -278,11 +302,16 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/context.ts` | Every request fits in the context of the model: what matters least is shortened first |
 | `server/pptxView.ts` | Draws a PowerPoint file as slides in HTML, for the side panel and the PDF |
 | `server/slideEdit.ts`, `server/slideBox.ts` | Change one slide of a PowerPoint file (tool `edit_slide`), and the box above each slide |
-| `server/slides.ts`, `data/design/` | Design of the PowerPoint presentations |
+| `server/slides.ts`, `data/design/` | Design of the PowerPoint presentations; the styles (`scripts/build-styles.py`) |
 | `server/news.ts`, `server/newsVideo.ts`, `server/newsSame.ts`, `data/news/` | News search, newspaper PDF, news video, duplicates; list of sites, classifier (from Delon) |
 | `server/browser.ts`, `server/webRead.ts`, `server/webSites.ts` | Browser control and web data; reading pages; YouTube and live information |
 | `server/video.ts`, `server/videoTemplates.ts`, `viewer/video.ts` | Video scenes, the templates and how one is chosen, and the page that draws and encodes the video |
 | `server/splitAsk.ts` | "Split this Excel by service": understood and done without the model |
+| `server/control.ts`, `server/apps.ts`, `server/services.ts`, `data/apps/` | Other programs and online services: the list, how each one is driven, the connections (MCP) and their keys |
+| `server/room.ts` | How much of the data a model is given: limits for the local ones, everything for the others |
+| `server/kept.ts`, `server/apiWork.ts` | Online models: the conversation kept whole, the check before the answer |
+| `server/view.ts` | Pictures of slides, pages and drawings, for a model that sees |
+| `src/components/brand/`, `scripts/build-logo.mjs` | The look: the ball, the fire, the words; the logo and the icon |
 | `server/tools.ts` | Tool declarations given to the model and the dispatcher |
 | `server/prompt.ts` | System prompt = `data/system_prompt.md` + agent instructions |
 | `src/` | React interface (chat, tool trace, File Studio: spreadsheet, chart and document editors) |
@@ -302,3 +331,12 @@ The instructions sent to the model with every request are in `data/system_prompt
 - **Slow or out of memory**: set `ORDO_NUM_CTX=16384` in `.env`, and choose *Low* reasoning.
 - **Arabic PDF export**: PDFs with Arabic open the browser's print dialog; choose *Save as PDF*. Word export (.docx) is
   generated directly.
+
+## Thanks
+
+- [CLI-Anything](https://github.com/HKUDS/CLI-Anything) (Apache-2.0): the programs driven by command. [goose](https://github.com/aaif-goose/goose) (Apache-2.0) and
+  [Awesome Agent-Native Services](https://github.com/haoruilee/awesome-agent-native-services) (CC0): the services. Details in `data/apps/SOURCES.txt`.
+- [ppt-agent-skill](https://github.com/Akxan/ppt-agent-skill) (MIT, © 2025 sunbigfly): the styles of the presentations and their method (`data/design/LICENSE-ppt-agent-skill.txt`).
+- [Agent S](https://github.com/simular-ai/agent-s) (Apache-2.0, Simular): the script that works in the window of a program (`data/apps/pc.ps1`), adapted for ORDO.
+- Ideas, without their code: [OpenManus](https://github.com/FoundationAgents/OpenManus) (plan with steps, questions, Python),
+  [hermes-agent](https://github.com/nousresearch/hermes-agent) (kept ways of working, earlier conversations, commands in the background).

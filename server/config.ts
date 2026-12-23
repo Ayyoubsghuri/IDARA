@@ -36,6 +36,8 @@ export const OLLAMA_HOST = (process.env.OLLAMA_HOST_URL || process.env.OLLAMA_HO
 export const MODEL = (process.env.ORDO_MODEL || "").trim();
 export const NUM_CTX = Number(process.env.ORDO_NUM_CTX || 32768);
 export const MAX_STEPS = Number(process.env.ORDO_MAX_STEPS || 20);
+/** Claude, ChatGPT and Grok do not lose their way in a long work. */
+export const API_STEPS = Number(process.env.ORDO_MAX_STEPS || 100);
 export const PORT = Number(process.env.PORT || 3000);
 
 export function ensureWorkDirs() {

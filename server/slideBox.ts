@@ -6,6 +6,7 @@
 import fs from "fs";
 import path from "path";
 import { WORK, rel } from "./config.ts";
+import { given as resultFor, upTo } from "./room.ts";
 import { chooseSchema, asText, choosePrompt, fillPrompt, namedFiles, type ToolDef } from "./drive.ts";
 import { hexColor } from "./colors.ts";
 import { SLIDE_FIELDS, TOOL_DECLARATIONS, executeTool, formatToolDisplayName } from "./tools.ts";
@@ -37,7 +38,7 @@ export function askedOnly(args: Record<string, any>, prompt: string): Record<str
 const system = (n: number, total: number, spec: object, files: string[]) => `You change ONE slide of a PowerPoint for the user: slide ${n} of ${total}. The user typed a request in the small box above this slide. Do it now with the tool edit_slide, which already knows the file and the slide.
 
 The slide as it is now (JSON):
-${JSON.stringify(spec).slice(0, 7000)}
+${JSON.stringify(spec).slice(0, upTo(7000))}
 
 Rules:
 - Give edit_slide ONLY the fields that change. What you do not give stays as it is.
@@ -59,7 +60,7 @@ export async function changeSlide(b: Box): Promise<{ path: string; message: stri
   const own: ToolDef = { function: { name: "edit_slide", description: "Change this slide. Give only the fields that change.", parameters: { type: "object", properties: SLIDE_FIELDS } } };
   const all = [{ type: "function", ...own }, ...tools] as ToolDef[];
   const messages: Message[] = [
-    { role: "system", content: system(n, deck.refs.length, forModel(spec), b.workFiles.slice(0, 40)) },
+    { role: "system", content: system(n, deck.refs.length, forModel(spec), b.workFiles.slice(0, upTo(40, 2000))) },
     { role: "user", content: [...b.notes, b.prompt].join("\n\n"), ...(b.images.length ? { images: b.images } : {}) },
   ];
   const before = new Set(deck.refs.map((r) => r.id));
@@ -82,7 +83,7 @@ export async function changeSlide(b: Box): Promise<{ path: string; message: stri
     seen.add(key);
     b.say(`${formatToolDisplayName(name)}…`);
     const r = await executeTool(name, given, b.signal);
-    return r.text.slice(0, 7000) + (r.links.length ? `\nFiles: ${r.links.map((l) => l.path).join(", ")}` : "");
+    return resultFor(r.text, 7000) + (r.links.length ? `\nFiles: ${r.links.map((l) => l.path).join(", ")}` : "");
   };
   const use = async (name: string, args: Record<string, any>) => {
     const text = await call(name, args ?? {});
@@ -90,11 +91,11 @@ export async function changeSlide(b: Box): Promise<{ path: string; message: stri
   };
 
   // The file named in the request is opened at once: every model then has its data.
-  for (const p of namedFiles(b.prompt).filter((p) => path.resolve(p) !== deck.path && !/\.pptx$/i.test(p)).slice(0, 2)) {
+  for (const p of namedFiles(b.prompt).filter((p) => path.resolve(p) !== deck.path && !/\.pptx$/i.test(p)).slice(0, upTo(2, 20))) {
     const f = rel(p);
     if (b.files.includes(f)) continue;
     if (/\.(xlsx?|xlsm|ods|csv)$/i.test(f)) await use("read_excel", { path: f });
-    else if (/\.(docx?|pdf|txt|md)$/i.test(f)) await use("read_document", { path: f, max_chars: 6000 });
+    else if (/\.(docx?|pdf|txt|md)$/i.test(f)) await use("read_document", { path: f, max_chars: upTo(6000) });
   }
 
   const json = async (ask: string, format: unknown) => {

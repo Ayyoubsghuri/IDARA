@@ -154,11 +154,16 @@ export class Screen {
     this.w = s.w;
     this.top = Math.max(0, this.rows.length - (this.height - HEAD));
   }
-  /** Everything that must be visible, drawn again. */
+  /**
+   * Everything that must be visible, drawn again. Row by row and never with "erase the screen" (2J): the consoles of Windows
+   * answer it by pushing the whole screen into their history, where every line would then be found several times.
+   */
   paint() {
     if (!this.on) return;
     const shown = this.rows.slice(this.top).map((r, i) => this.show(this.top + i, r));
-    this.out.write(`\x1b[?2026h\x1b[r\x1b[0m\x1b[2J${this.header()}${shown.map((r, i) => `${this.at(HEAD + 1 + i)}${r}`).join("\x1b[0m")}\x1b[?2026l`);
+    let s = `\x1b[?2026h\x1b[r\x1b[0m${this.header()}`;
+    for (let i = 0; i < this.height - HEAD; i++) s += `${this.at(HEAD + 1 + i)}\x1b[0m\x1b[2K${shown[i] ?? ""}`;
+    this.out.write(`${s}${this.at(this.row, this.w + 1)}\x1b[?2026l`);
   }
   top3() {
     if (this.on) this.out.write(`\x1b7${this.header()}\x1b8`);

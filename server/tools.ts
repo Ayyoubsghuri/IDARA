@@ -8,8 +8,11 @@ import { DASH_RE, NEWS_RE, GIS_RE, PICTURE_RE, PHOTO_RE, VIDEO_RE, WEB_RE } from
 import fs from "fs";
 import path from "path";
 import { CLI, OUT, fileUrl, rel, safeName, workPath } from "./config.ts";
+import { upTo, whole } from "./room.ts";
 import { ALOUD_RE, SCHEDULE_RE, compare_documents, schedule_task, speak } from "./extras.ts";
+import { CONTROL_ALIAS, CONTROL_DECLARATIONS, CONTROL_DISPLAY, controlTool } from "./control.ts";
 import { FOLDER_DECLARATIONS, FOLDER_DISPLAY, FOLDER_TOOLS, FolderOutput, chartFile, folderTool } from "./folder.ts";
+import { stylesOf } from "./slides.ts";
 import { safeEvaluateMath } from "./math.ts";
 import { CODE_HELP, run_code } from "./codeRunner.ts";
 import { asTable, extract_tables } from "./tables.ts";
@@ -141,7 +144,7 @@ export const TOOL_DECLARATIONS = [
       copy_to: { type: "array", items: { type: "string" }, description: "optional copies (نسخة إلى): names or posts" },
       date: str("optional date as written in the letter (default today)"),
       city: str("optional place, written before the date"),
-      filename: str('e.g. "lettre_DAI.docx"'),
+      filename: str('e.g. "lettre_demande.docx"'),
     }, ["sender", "recipient", "subject", "body"]),
 
   // ---------------- Files
@@ -571,7 +574,7 @@ export const TOOL_DECLARATIONS = [
     { expression: str("e.g. '(1250 * 0.18) + sqrt(144)'"), label: str("what is calculated") }, ["expression"]),
   fn("analyze_dataset", "Descriptive statistics (count, sum, mean, median, min, max, std dev, trend) for a list of numbers.",
     { name: str("dataset name"), values: { type: "array", items: { type: "number" }, description: "numbers" }, unit: str("unit") }, ["values"]),
-  ...(CLI ? FOLDER_DECLARATIONS : []),
+  ...(CLI ? [...FOLDER_DECLARATIONS, ...CONTROL_DECLARATIONS] : []),
 ];
 
 /** What a terminal always offers: the work on the files of the folder. The rest comes when the request mentions it. */
@@ -640,9 +643,54 @@ const OPTIONAL_TOOLS: Array<[string[], RegExp]> = [
 const SIDE_PANEL = new Set(["open_in_studio", ...(CLI ? ["board"] : []), ...(CLI ? ["list_files"] : [])]);
 const OPTIONAL = new Set(OPTIONAL_TOOLS.flatMap(([n]) => n));
 
+/** What Claude, ChatGPT and Grok read instead: these tools give them everything by default (see room.ts). */
+/** In the window too, a model of an API sees files. (In the terminal it is one of the tools of the folder.) */
+const SEE = fn("look_at_image", "See files.", { paths: { type: "array", items: { type: "string" }, description: "files to look at" } }, ["paths"]) as (typeof TOOL_DECLARATIONS)[number];
+let deckTool: (typeof TOOL_DECLARATIONS)[number] | null = null;
+const LOOK = {
+  is: "SEE files as they are: pictures, photos, scans, SVG drawings, HTML pages, the slides of a PowerPoint, the pages of a PDF. Use it to understand a drawing, and to check what you made. Zoom with part when something is too small to read.",
+  part: 'only this part, sharper: "left,top,width,height" in hundredths, e.g. "0,0,50,50" = the top left quarter (pictures, SVG, HTML)', pages: "only these slides or pages, e.g. [3, 4]", save_as: "also keep this view as a PNG with this name, for a slide or a report",
+};
+const API_WORDS: Record<string, { is?: string; [field: string]: string | undefined }> = {
+  read_excel: { is: "Read an Excel or CSV file: its sheets, its columns with their types, the number of rows, and ALL the rows of a sheet.", rows: "how many rows (default: all of them)", from: "first row to give (default 1): the next part of a very long table" },
+  read_document: { max_chars: "maximum number of characters (default: the whole document)" },
+  search_files: { max_results: "maximum lines (default 1000)" },
+  web_search: { read: "how many pages to read (default 3, max 15; 0 = only the list)" },
+  web_read: { is: "Read the whole text of one or several web pages whose address you know. Fast: up to 40 at once, without showing them. To compare or summarise pages." },
+  search_news: { limit: "how many news (default 100)" },
+  look_at_image: LOOK,
+};
+/** The presentation of a model that can design: every look, more kinds of slides, a real story. */
+const forDeck = (t: (typeof TOOL_DECLARATIONS)[number]) => {
+  const p = structuredClone(t.function.parameters) as { properties: Record<string, any> }, styles = Object.values(stylesOf());
+  p.properties.theme = { type: "string", enum: ["green", "blue", "dark", ...styles.map((s) => s.id)], description: `the look. What the user asks for comes first; else the one that fits the subject and the audience: ${styles.map((s) => `${s.id} = ${s.for}`).join("; ")}; green = plain office document in the green design of ORDO` };
+  p.properties.accent = { type: "string", description: "another main colour, e.g. #1f9d78 (a brand colour of the user)" };
+  p.properties.slides.description = "The slides in the order of the story. Vary them: no two alike in a row.";
+  const s = p.properties.slides.items.properties;
+  s.title.description = 'the message of the slide as a full sentence with its fact: "White wins 53% after 1.e4", never "Overview" or "Analysis"';
+  s.bullets.description = '2 to 6 lines, best as "Title: text" (they become cards or steps); figures as "1,250: families helped", "62%: of the budget spent" (they become large numbers)';
+  s.image.description = 'a picture of the folder, an SVG drawing or an HTML page (it is drawn), a web address, or words to find a free photo ("wheat field Morocco"). A part only, so that it can be read: "tree.svg [0,20,50,40]" = left, top, width, height in hundredths of the drawing';
+  s.compare = { type: "array", items: { type: "object", properties: { title: { type: "string" }, points: { type: "array", items: { type: "string" } } } }, description: "2 or 3 things side by side (before / after, option A / B); the last one is put forward. bullets = one line of conclusion under them" };
+  s.layout = { type: "string", enum: ["columns", "figures", "steps", "list", "statement", "quote", "section", "picture", "photo"], description: "empty = chosen from the content. quote: the words, then a line \"— who\"; section: a page between two parts; picture: a drawing or capture with all the room of the page; photo: a photo on the whole page, the title on it" };
+  s.notes.description = "what the speaker says on this slide: 2 to 4 sentences";
+  return { ...t, function: { ...t.function, parameters: p, description: "Make a PowerPoint (.pptx): real text, tables and charts that can be changed. Before you call it: read the material until you know what it says, decide who will watch it and the one thing they must keep, then write the story: an opening that says why it matters, one message per slide proved by a chart, a table, large figures, a comparison or a picture, and an end that says what to conclude or do. Usually 7 to 14 slides; fewer only for very little material or when the user says so. Real facts only, from the files or the web. The finished slides are shown to you: correct what is weak with edit_slide, or make it again." } } as typeof t;
+};
+const forApi = (t: (typeof TOOL_DECLARATIONS)[number]) => {
+  if (t.function.name === "create_presentation") return deckTool ??= forDeck(t);
+  if (CLI && t.function.name === "run_command") {
+    const p = t.function.parameters as { properties: Record<string, any> };
+    return { ...t, function: { ...t.function, parameters: { ...t.function.parameters, properties: { ...p.properties, background: { type: "boolean", description: "true = it goes on while you work (a server, a long job): follow it with command_output" } } } } };
+  }
+  const w = API_WORDS[t.function.name];
+  if (!w) return t;
+  const { is, ...fields } = w, p = t.function.parameters as { properties: Record<string, any> };
+  const properties = { ...p.properties };
+  for (const [k, d] of Object.entries(fields)) properties[k] = { ...(properties[k] ?? (k === "pages" ? { type: "array", items: { type: "number" } } : /^(part|save_as)$/.test(k) ? { type: "string" } : { type: "number" })), description: d };
+  return { ...t, function: { ...t.function, description: is ?? t.function.description, parameters: { ...t.function.parameters, properties } } };
+};
 /** Every tool, for the models of an API: they choose well in a long list. It is always the same one, so the provider keeps it in its cache. */
 export function allTools(off: Set<string> = new Set()) {
-  return TOOL_DECLARATIONS.filter((t) => !(CLI && SIDE_PANEL.has(t.function.name)) && !off.has(t.function.name));
+  return [...TOOL_DECLARATIONS, ...(CLI ? [] : [SEE])].filter((t) => !(CLI && SIDE_PANEL.has(t.function.name)) && !off.has(t.function.name)).map(forApi);
 }
 /** A smaller tool list helps a small model pick the right tool. `needed` = tools the request plan names. */
 export function selectTools(hasFiles: boolean, lastText: string, needed: string[] = [], off: Set<string> = new Set()) {
@@ -666,6 +714,7 @@ function pickTools(hasFiles: boolean, lastText: string, needed: string[]) {
 
 const DISPLAY: Record<string, string> = {
   ...FOLDER_DISPLAY,
+  ...CONTROL_DISPLAY,
   acronym: "Acronym lookup",
   official_letter: "Official letter",
   extract_tables: "Extract tables",
@@ -832,9 +881,9 @@ async function run(name: string, a: Record<string, any>): Promise<ToolOutput> {
     const list = [a.path].flat().map(String);
     const files = list.some((p) => /[*?]/.test(p)) ? (await import("./folder.ts")).chosen({ paths: list }).map(rel) : list;
     if (!files.length) return { text: `ERROR: no file matches ${list.join(", ")}.` };
-    for (const [i, p] of files.slice(0, 50).entries()) toolSignal?.aborted || (toolStatus?.(`${i + 1} / ${files.length}: ${p}`), all.push(await run(name, { ...a, path: String(p), output: undefined }).catch((e) => ({ text: `ERROR: ${p}: ${e?.message ?? e}` }))));
+    for (const [i, p] of files.slice(0, upTo(50, 1000)).entries()) toolSignal?.aborted || (toolStatus?.(`${i + 1} / ${files.length}: ${p}`), all.push(await run(name, { ...a, path: String(p), output: undefined }).catch((e) => ({ text: `ERROR: ${p}: ${e?.message ?? e}` }))));
     const bad = all.filter((x) => x.text.startsWith("ERROR"));
-    return { text: `${all.length && bad.length === all.length ? "ERROR: " : ""}${all.length - bad.length} of ${files.length} file(s) ${name === "convert_file" ? "converted" : "read"}.${files.length > 50 ? " Only the first 50 were done: do the others in another call." : ""}\n${all.map((x) => x.text).join("\n")}`, links: all.flatMap((x) => x.links ?? []) };
+    return { text: `${all.length && bad.length === all.length ? "ERROR: " : ""}${all.length - bad.length} of ${files.length} file(s) ${name === "convert_file" ? "converted" : "read"}.${files.length > upTo(50, 1000) ? ` Only the first ${upTo(50, 1000)} were done: do the others in another call.` : ""}\n${all.map((x) => x.text).join("\n")}`, links: all.flatMap((x) => x.links ?? []) };
   }
   const note = await readPdfs(name, a);
   const out = await runOne(name, a);
@@ -845,9 +894,10 @@ async function run(name: string, a: Record<string, any>): Promise<ToolOutput> {
 async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput> {
   await tableArgs(name, a);
   if (CLI) {
-    const done = await folderTool(name, a, toolSignal);
+    const done = (await controlTool(name, a, toolSignal, toolStatus)) ?? (await folderTool(name, a, toolSignal));
     if (done) return done;
   }
+  if (name === "look_at_image") return (await import("./folder.ts")).look_at_image(a) as Promise<ToolOutput>;
   switch (name) {
     case "acronym": return { text: acronym({ query: String(a.query ?? a.acronym ?? "") }) };
     case "official_letter": {
@@ -924,7 +974,8 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
 
     case "run_code": return run_code({ code: String(a.code ?? ""), timeout_s: Number(a.timeout_s) || undefined });
     case "create_spreadsheet": {
-      const raw = String(a.name ?? "tableau.xlsx").trim();
+      const raw = String(a.name ?? "tableau.xlsx").trim(), other = /\.(pptx?|docx?|pdf|png|svg|mp4|html?)$/i.exec(raw)?.[1].toLowerCase();
+      if (other && whole()) return { text: `ERROR: create_spreadsheet makes Excel files only, not ${raw}. ${/^ppt/.test(other) ? "For a presentation call create_presentation with the slides." : /^doc|pdf/.test(other) ? "For a document call write_report (then convert_file for a PDF)." : "Use the tool that makes this kind of file."}` };
       const fileName = raw.toLowerCase().endsWith(".xlsx") ? raw : `${raw}.xlsx`;
       const sheetName = String(a.sheetName ?? "Sheet1").trim() || "Sheet1";
       const columns = Array.isArray(a.columns) ? a.columns.map((c: unknown) => String(c ?? "")) : [];
@@ -1092,7 +1143,7 @@ const TOOL_ALIAS: Record<string, string> = {
   edit_document: "edit_word", edit_docx: "edit_word", write_word: "write_report", create_word: "write_report", read_word: "read_document",
   read_pdf: "read_document", read_powerpoint: "read_document", write_excel: "create_spreadsheet", create_excel: "create_spreadsheet",
   run_javascript: "run_code", make_video: "create_video", import_gis: "gis_import", add_layer: "gis_import", import_layer: "gis_import", list_layers: "gis_layers", export_layer: "gis_layers", query_layer: "gis_query", search_gis: "gis_query", edit_layer: "gis_edit", add_points: "gis_edit", generate_video: "create_video", update_video: "edit_video", get_news: "search_news", search_in_file: "search_files", search_file: "search_files", find_in_file: "search_files", grep: "search_files", lookup: "search_files", search_document: "search_files", search_excel: "search_files", fetch_news: "search_news", news: "search_news", newspaper: "news_pdf", create_newspaper: "news_pdf", scrape: "web_scrape", extract_web: "web_scrape", scrape_page: "web_scrape", download_file: "web_download", download: "web_download", search_web: "web_search", google_search: "web_search", internet_search: "web_search", open_url: "browser_open", open_page: "browser_open", browse: "browser_open", open_browser: "browser_open", browser_navigate: "browser_open", read_url: "web_read", fetch_url: "web_read", read_page: "web_read", web_fetch: "web_read", browser_read: "browser_look", browser_action: "browser_do", browser_act: "browser_do", browser_screenshot: "browser_save", screenshot: "browser_save", youtube_search: "youtube", search_youtube: "youtube", youtube_comments: "youtube", get_youtube_comments: "youtube", play_video: "youtube", play_youtube: "youtube", youtube_play: "youtube", youtube_details: "youtube", get_weather: "live_info", weather: "live_info", wikipedia: "live_info", exchange_rate: "live_info", currency: "live_info", prayer_times: "live_info", make_dashboard: "create_dashboard", execute_code: "run_code", text_to_speech: "speak", tts: "speak", read_aloud: "speak", compare_word: "compare_documents", diff: "compare_documents", cron: "schedule_task", schedule: "schedule_task", create_task: "schedule_task", reminder: "schedule_task",
-  ...(CLI ? { list_files: "folder_overview", list_directory: "folder_overview", ls: "folder_overview", dir: "folder_overview", get_files: "folder_overview", cat: "read_file", open_text_file: "read_file", create_file: "write_file", save_file: "write_file", str_replace: "edit_file", rename_file: "rename_files", move_files: "organize_files", organise_files: "organize_files", sort_files: "organize_files", delete_file: "delete_files", remove_file: "delete_files", remove_files: "delete_files", duplicates: "find_duplicates", create_zip: "zip_files", zip: "zip_files", unzip: "zip_files", extract_zip: "zip_files", resize_images: "images", convert_images: "images", compress_images: "images", image_tools: "images", shell: "run_command", bash: "run_command", cmd: "run_command", terminal: "run_command", execute_command: "run_command", run_shell: "run_command", run_terminal: "run_command", transcribe: "transcribe_audio", view_image: "look_at_image", read_image: "look_at_image", describe_image: "look_at_image", undo: "undo_changes", start_file: "open_file", open_folder: "open_file" } : {}),
+  ...(CLI ? { ...CONTROL_ALIAS, list_files: "folder_overview", list_directory: "folder_overview", ls: "folder_overview", dir: "folder_overview", get_files: "folder_overview", cat: "read_file", open_text_file: "read_file", create_file: "write_file", save_file: "write_file", str_replace: "edit_file", rename_file: "rename_files", move_files: "organize_files", organise_files: "organize_files", sort_files: "organize_files", delete_file: "delete_files", remove_file: "delete_files", remove_files: "delete_files", duplicates: "find_duplicates", create_zip: "zip_files", zip: "zip_files", unzip: "zip_files", extract_zip: "zip_files", resize_images: "images", convert_images: "images", compress_images: "images", image_tools: "images", shell: "run_command", bash: "run_command", cmd: "run_command", terminal: "run_command", execute_command: "run_command", run_shell: "run_command", run_terminal: "run_command", transcribe: "transcribe_audio", view_image: "look_at_image", read_image: "look_at_image", describe_image: "look_at_image", undo: "undo_changes", start_file: "open_file", open_folder: "open_file" } : {}),
 };
 
 /** Models often send a list or an object as a JSON string: read it as what the tool declares. */
@@ -1181,7 +1232,8 @@ export async function executeTool(name: string, args: Record<string, unknown>, s
   try {
     name = TOOL_ALIAS[name] ?? name;
     ({ name, args } = webCall(name, args ?? {}));
-    const params: any = TOOL_DECLARATIONS.find((t) => t.function.name === name)?.function.parameters;
+    const said = TOOL_DECLARATIONS.find((t) => t.function.name === name) ?? (name === "look_at_image" ? SEE : undefined);
+    const params: any = (said && whole() ? forApi(said) : said)?.function.parameters;
     args = (fixArgs(params, spelling(params, args ?? {})) ?? {}) as Record<string, unknown>;
     const strange = params ? Object.keys(args).filter((k) => !(k in (params.properties ?? {}))) : [];
     const out = await run(name, args);
@@ -1196,9 +1248,18 @@ export async function executeTool(name: string, args: Record<string, unknown>, s
       }
     }
     const ok = !out.text.startsWith("ERROR");
+    // A model that can see looks at the slides it made, without asking for them.
+    let images = (out as FolderOutput).images;
+    const deck = ok && whole() && /^(create_presentation|edit_slide|edit_powerpoint)$/.test(name) ? out.links?.find((p) => /\.pptx$/i.test(p) && fs.existsSync(p)) : undefined;
+    if (deck && !signal?.aborted) {
+      const { asSent, deckViews } = await import("./view.ts");
+      const views = await deckViews(deck, name === "edit_slide" && Number(args.slide) > 0 ? [Number(args.slide)] : undefined).catch(() => []);
+      images = await Promise.all(views.map(asSent));
+      if (images.length) out.text += `\nThe slides are shown to you in the next message: look at each one as the audience will.`;
+    }
     return {
       ok,
-      images: (out as FolderOutput).images,
+      images,
       text: out.text,
       links: (out.links ?? []).filter((p) => fs.existsSync(p)).map((p) => ({ url: fileUrl(p), title: path.basename(p), path: rel(p) })),
       studio: out.studio,

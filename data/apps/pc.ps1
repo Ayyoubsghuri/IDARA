@@ -1,0 +1,275 @@
+# Uses the programs of this computer through Windows UI Automation: lists the windows, reads one, clicks, types, presses keys,
+# takes its picture. Started by server/windows.ts, which asks the user and decides what is allowed; the steps come in ORDO_STEPS
+# (JSON), the answer is JSON. ASCII only: Windows PowerShell 5.1 reads this file in the code page of the computer.
+# Adapted for ORDO from Agent S, app/windows/scripts/pc-tools/pc.ps1 (https://github.com/simular-ai/Agent-S, Copyright Simular,
+# Apache License 2.0, see LICENSE-Apache-2.0.txt). Changed: several steps in one call, elements found again by their own id
+# instead of their position, only the window that was agreed, never a password field, answers in JSON.
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+Add-Type -Namespace Ordo -Name Native -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, int data, UIntPtr extra);
+[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint what);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+'@
+# Real pixels for the places, the pointer and the pictures on scaled screens.
+[void][Ordo.Native]::SetProcessDPIAware()
+$A = [System.Windows.Automation.AutomationElement]
+$zero = [UIntPtr]::Zero
+$most = 2500
+
+function Fail([string]$message) { throw $message }
+
+# ---- Windows
+function ProcessOf([IntPtr]$handle) {
+    $id = [uint32]0
+    [void][Ordo.Native]::GetWindowThreadProcessId($handle, [ref]$id)
+    try { return (Get-Process -Id $id).ProcessName } catch { return '' }
+}
+function Windows {
+    $all = New-Object System.Collections.ArrayList
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $w = $walker.GetFirstChild($A::RootElement)
+    while ($null -ne $w) {
+        try {
+            $c = $w.Current
+            $h = [IntPtr]$c.NativeWindowHandle
+            if ($h -ne [IntPtr]::Zero -and $c.Name -and -not $c.IsOffscreen -or ($h -ne [IntPtr]::Zero -and $c.Name -and [Ordo.Native]::IsIconic($h))) {
+                [void]$all.Add(@{ id = [string]$h.ToInt64(); title = $c.Name; program = (ProcessOf $h); front = ($h -eq [Ordo.Native]::GetForegroundWindow()) })
+            }
+        } catch { }
+        try { $w = $walker.GetNextSibling($w) } catch { $w = $null }
+    }
+    return , $all
+}
+# The programs ORDO itself runs in (its terminal): never controlled, or it could answer its own questions.
+function Own {
+    $names = New-Object System.Collections.ArrayList
+    $id = $PID
+    for ($i = 0; $i -lt 12; $i++) {
+        $p = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+        if ($null -eq $p) { break }
+        [void]$names.Add(($p.Name -replace '\.exe$', ''))
+        $id = $p.ParentProcessId
+    }
+    return , $names
+}
+function Bring([IntPtr]$h) {
+    if ([Ordo.Native]::GetForegroundWindow() -eq $h) { return }
+    if ([Ordo.Native]::IsIconic($h)) { [void][Ordo.Native]::ShowWindow($h, 9) }
+    # Windows only lets the program in front give its place away; a tap of Alt counts as the user's hand.
+    [Ordo.Native]::keybd_event(0x12, 0, 0, $zero); [Ordo.Native]::keybd_event(0x12, 0, 2, $zero)
+    [void][Ordo.Native]::SetForegroundWindow($h)
+    Start-Sleep -Milliseconds 350
+}
+# The window itself, or the dialog it opened over itself when that one is in front (3: the window at the root of the owners).
+function Top([IntPtr]$h) {
+    $front = [Ordo.Native]::GetForegroundWindow()
+    if ($front -ne [IntPtr]::Zero -and $front -ne $h -and [Ordo.Native]::GetAncestor($front, 3) -eq $h) { return $front }
+    return $h
+}
+function InFront([IntPtr]$h) {
+    $t = Top $h
+    Bring $t
+    if ([Ordo.Native]::GetForegroundWindow() -ne $t) { Fail 'another window is in front: nothing was typed or clicked' }
+    return $t
+}
+# Open menus and lists are windows of their own, without a title.
+function Popups([IntPtr]$h) {
+    $found = @()
+    $id = [uint32]0
+    [void][Ordo.Native]::GetWindowThreadProcessId($h, [ref]$id)
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $w = $walker.GetFirstChild($A::RootElement)
+    while ($null -ne $w) {
+        try {
+            $c = $w.Current
+            if ($c.ProcessId -eq $id -and $c.NativeWindowHandle -ne 0 -and -not $c.Name -and -not $c.IsOffscreen) { $found += [IntPtr]$c.NativeWindowHandle }
+        } catch { }
+        try { $w = $walker.GetNextSibling($w) } catch { $w = $null }
+    }
+    return , $found
+}
+
+# ---- Keys
+$vk = @{ ctrl = 0x11; alt = 0x12; shift = 0x10; enter = 0x0D; tab = 0x09; esc = 0x1B; backspace = 0x08; delete = 0x2E
+    space = 0x20; up = 0x26; down = 0x28; left = 0x25; right = 0x27; home = 0x24; end = 0x23; pageup = 0x21; pagedown = 0x22; insert = 0x2D
+    plus = 0xBB; minus = 0xBD; comma = 0xBC; period = 0xBE }
+for ($i = 1; $i -le 12; $i++) { $vk["f$i"] = 0x6F + $i }
+function KeyCode([string]$name) {
+    $n = $name.ToLowerInvariant()
+    if ($vk.ContainsKey($n)) { return [byte]$vk[$n] }
+    if ($n -match '^[a-z0-9]$') { return [byte][char]$n.ToUpperInvariant() }
+    Fail "unknown key $name"
+}
+function Press([string]$combo) {
+    $codes = @($combo.Split('+') | Where-Object { $_ } | ForEach-Object { KeyCode $_ })
+    foreach ($c in $codes) { [Ordo.Native]::keybd_event($c, 0, 0, $zero) }
+    [array]::Reverse($codes)
+    foreach ($c in $codes) { [Ordo.Native]::keybd_event($c, 0, 2, $zero) }
+    Start-Sleep -Milliseconds 60
+}
+
+# ---- What is in a window
+$cache = New-Object System.Windows.Automation.CacheRequest
+foreach ($p in @($A::NameProperty, $A::ControlTypeProperty, $A::IsEnabledProperty, $A::IsPasswordProperty, $A::IsOffscreenProperty, $A::RuntimeIdProperty, $A::BoundingRectangleProperty, $A::HelpTextProperty)) { $cache.Add($p) }
+$cache.Add([System.Windows.Automation.ValuePattern]::Pattern)
+$cache.Add([System.Windows.Automation.ValuePattern]::ValueProperty)
+$view = [System.Windows.Automation.Automation]::ControlViewCondition
+
+# Goes through a window in a fixed order; $visit gets each element with its depth and says $true to stop.
+function Walk($root, [scriptblock]$visit) {
+    $stack = New-Object System.Collections.Stack
+    $stack.Push(@($root.GetUpdatedCache($cache), 0))
+    $n = 0
+    while ($stack.Count -gt 0 -and $n -lt $most) {
+        $item = $stack.Pop(); $n++
+        if (& $visit $item[0] $item[1]) { return }
+        $children = $null
+        $pushed = $cache.Push()
+        try { $children = $item[0].FindAll([System.Windows.Automation.TreeScope]::Children, $view) } catch { } finally { $cache.Pop() }
+        if ($null -ne $children) { for ($i = $children.Count - 1; $i -ge 0; $i--) { $stack.Push(@($children[$i], ($item[1] + 1))) } }
+    }
+}
+function IdOf($element) { return (@($element.GetRuntimeId()) -join '.') }
+function ValueOf($element) {
+    try { return [string]$element.GetCachedPropertyValue([System.Windows.Automation.ValuePattern]::ValueProperty) } catch { return '' }
+}
+function Look([IntPtr[]]$handles) {
+    $list = New-Object System.Collections.ArrayList
+    foreach ($h in $handles) { Walk ($A::FromHandle($h)) {
+        param($e, $depth)
+        try {
+            $c = $e.Cached
+            $value = ''
+            if (-not $c.IsPassword) { $value = ValueOf $e }
+            if ($value.Length -gt 20000) { $value = $value.Substring(0, 20000) }
+            [void]$list.Add(@{ id = (IdOf $e); role = ($c.ControlType.ProgrammaticName -replace '^ControlType\.', ''); name = [string]$c.Name; value = $value; depth = $depth
+                    off = [bool]$c.IsOffscreen; enabled = [bool]$c.IsEnabled; password = [bool]$c.IsPassword })
+        } catch { }
+        return $false
+    } }
+    return , $list
+}
+function Find([IntPtr[]]$handles, [string]$id) {
+    $script:found = $null
+    foreach ($h in $handles) {
+        try { Walk ($A::FromHandle($h)) { param($e, $depth) if ((IdOf $e) -eq $id) { $script:found = $e; return $true } return $false } } catch { }
+        if ($null -ne $script:found) { return $script:found }
+    }
+    Fail 'this element is not in the window any more: read the window again'
+}
+
+# ---- Actions
+function Pointer($element, [bool]$double, [bool]$right) {
+    $r = $element.Current.BoundingRectangle
+    if ($r.IsEmpty -or $r.Width -le 0) { Fail 'this element has no place on the screen: nothing was clicked' }
+    [void][Ordo.Native]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+    Start-Sleep -Milliseconds 60
+    $down = 0x02; $up = 0x04
+    if ($right) { $down = 0x08; $up = 0x10 }
+    $times = 1
+    if ($double) { $times = 2 }
+    for ($i = 0; $i -lt $times; $i++) { [Ordo.Native]::mouse_event($down, 0, 0, 0, $zero); [Ordo.Native]::mouse_event($up, 0, 0, 0, $zero) }
+}
+function TryPattern($element, $pattern) { try { return $element.GetCurrentPattern($pattern) } catch { return $null } }
+function Click($element, $step) {
+    if ($step.double -or $step.right) { Pointer $element ([bool]$step.double) ([bool]$step.right); return }
+    $p = TryPattern $element ([System.Windows.Automation.InvokePattern]::Pattern)
+    if ($null -ne $p) { try { $p.Invoke(); return } catch { } }
+    $p = TryPattern $element ([System.Windows.Automation.TogglePattern]::Pattern)
+    if ($null -ne $p) { try { $p.Toggle(); return } catch { } }
+    $p = TryPattern $element ([System.Windows.Automation.SelectionItemPattern]::Pattern)
+    if ($null -ne $p) { try { $p.Select(); return } catch { } }
+    $p = TryPattern $element ([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+    if ($null -ne $p) { try { if ([string]$p.Current.ExpandCollapseState -eq 'Collapsed') { $p.Expand() } else { $p.Collapse() }; return } catch { } }
+    Pointer $element $false $false
+}
+function Write-Text($element, [string]$text, [bool]$add) {
+    $c = $element.Current
+    if ($c.IsPassword) { Fail 'this is a field for a password: the user types it' }
+    $p = TryPattern $element ([System.Windows.Automation.ValuePattern]::Pattern)
+    if (-not $add -and $null -ne $p -and -not $p.Current.IsReadOnly) { try { $p.SetValue($text); return } catch { } }
+    try { $element.SetFocus() } catch { Pointer $element $false $false }
+    Start-Sleep -Milliseconds 80
+    if ($add) { Press 'ctrl+end' } else { Press 'ctrl+a' }
+    # Through the clipboard, so that Arabic and signs arrive as they are; what was in it comes back after.
+    $before = $null
+    try { $before = [System.Windows.Forms.Clipboard]::GetText() } catch { }
+    [System.Windows.Forms.Clipboard]::SetText($text)
+    Press 'ctrl+v'
+    Start-Sleep -Milliseconds 250
+    try { if ($before) { [System.Windows.Forms.Clipboard]::SetText($before) } else { [System.Windows.Forms.Clipboard]::Clear() } } catch { }
+}
+function Picture([IntPtr]$h, [string]$file) {
+    $r = $A::FromHandle($h).Current.BoundingRectangle
+    if ($r.IsEmpty -or $r.Width -le 0) { Fail 'this window has no place on the screen' }
+    $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $x = [Math]::Max([int]$r.X, $screen.X); $y = [Math]::Max([int]$r.Y, $screen.Y)
+    $w = [Math]::Min([int]($r.X + $r.Width), $screen.X + $screen.Width) - $x
+    $t = [Math]::Min([int]($r.Y + $r.Height), $screen.Y + $screen.Height) - $y
+    $bitmap = New-Object System.Drawing.Bitmap($w, $t)
+    $g = [System.Drawing.Graphics]::FromImage($bitmap)
+    $g.CopyFromScreen($x, $y, 0, 0, $bitmap.Size)
+    $scale = [Math]::Min(1.0, 1600.0 / [Math]::Max($w, $t))
+    $out = New-Object System.Drawing.Bitmap([int]($w * $scale), [int]($t * $scale))
+    $g2 = [System.Drawing.Graphics]::FromImage($out)
+    $g2.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $g2.DrawImage($bitmap, 0, 0, $out.Width, $out.Height)
+    $out.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose(); $g2.Dispose(); $bitmap.Dispose(); $out.Dispose()
+}
+
+# ---- The steps, in order; the first that fails stops the rest
+$ask = $env:ORDO_STEPS | ConvertFrom-Json
+$results = New-Object System.Collections.ArrayList
+$handle = [IntPtr]::Zero
+$program = ''
+if ($ask.window) {
+    $handle = [IntPtr][int64]$ask.window
+    $program = ProcessOf $handle
+}
+$at = $handle
+foreach ($step in @($ask.steps)) {
+    $r = @{ do = $step.do; ok = $true }
+    try {
+        if ($step.do -ne 'windows' -and $step.do -ne 'wait') {
+            if ($program -ne $ask.program) { Fail 'this window is not open any more' }
+            if ($step.do -eq 'read') { $at = Top $handle } else { $at = InFront $handle }
+        }
+        switch ($step.do) {
+            'windows' { $r.windows = (Windows); $r.own = (Own) }
+            'read' { $r.title = [string]$A::FromHandle($at).Current.Name; $r.elements = (Look (@($at) + (Popups $handle))) }
+            'click' { Click (Find (@($at, $handle) + (Popups $handle)) $step.id) $step }
+            'type' {
+                $e = Find @($at, $handle) $step.id
+                Write-Text $e ([string]$step.text) ([bool]$step.add)
+                if ($step.enter) { try { $e.SetFocus() } catch { }; [void](InFront $handle); Press 'enter' }
+            }
+            'keys' {
+                if ($A::FocusedElement.Current.IsPassword) { Fail 'the cursor is in a field for a password: the user types it' }
+                foreach ($k in @($step.keys)) { [void](InFront $handle); Press $k }
+            }
+            'scroll' { [Ordo.Native]::mouse_event(0x0800, 0, 0, (-120 * [int]$step.lines), $zero) }
+            'picture' { Picture $at $step.file }
+            'wait' { Start-Sleep -Milliseconds ([Math]::Min(30000, [int]$step.ms)) }
+        }
+        if (@('click', 'type', 'keys', 'scroll') -contains $step.do) { Start-Sleep -Milliseconds 350 }
+    } catch {
+        $r.ok = $false
+        $r.why = [string]$_.Exception.Message
+    }
+    [void]$results.Add($r)
+    if (-not $r.ok) { break }
+}
+$json = ConvertTo-Json -InputObject @{ results = $results } -Depth 6 -Compress
+$bytes = [Text.Encoding]::UTF8.GetBytes($json)
+$out = [Console]::OpenStandardOutput()
+$out.Write($bytes, 0, $bytes.Length)
+$out.Flush()

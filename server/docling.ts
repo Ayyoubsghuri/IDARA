@@ -27,7 +27,7 @@ const READY = path.join(HOME, "ready.json");
 const OFF = path.join(HOME, "off");
 const NEED = 4e9; // free space during the installation
 
-const UV: Record<string, Wanted> = {
+export const UV: Record<string, Wanted> = {
   "win32-x64": { url: "https://github.com/astral-sh/uv/releases/download/0.11.32/uv-x86_64-pc-windows-msvc.zip", name: "uv.zip", size: 25726255, sha256: "acfde570451cfdb8689fa159a138ee805ba4e241c466432750302c86254b0984" },
   "linux-x64": { url: "https://github.com/astral-sh/uv/releases/download/0.11.32/uv-x86_64-unknown-linux-gnu.tar.gz", name: "uv.tar.gz", size: 26296576, sha256: "aab924fd522efd06f1c5f3b93a243864fc453132c94b2dc49f1371b528a4b967" },
 };

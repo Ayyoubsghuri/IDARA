@@ -11,13 +11,13 @@ import vm from "vm";
 import { Worker } from "worker_threads";
 import * as XLSX from "xlsx";
 import { OUT, WORK, rel, safeName, workPath } from "./config.ts";
+import { upTo, whole } from "./room.ts";
 import { Cell, ToolOutput, loadFrame, read_document, studioSheet, writeDocx } from "./files.ts";
 import { acronyms } from "./acronyms.ts";
 import { asTable } from "./tables.ts";
 
 const AR = /[\u0600-\u06FF]/;
 const TEXT_EXT = new Set([".txt", ".md", ".json", ".csv", ".tsv", ".html", ".xml", ".svg"]);
-const MAX_LOG = 12000;
 
 export const CODE_HELP = `The code is the body of an async function: use await with every helper, and \`return\` a value to see it.
 Paths are relative to the work folder (uploads/ = user's files). A bare file name is saved in resultats/.
@@ -172,6 +172,7 @@ async function helper(op: string, a: unknown[], st: RunState): Promise<unknown> 
       return { columns: f.columns, rows: f.rows, sheets: f.sheets, sheet: f.sheet };
     }
     case "writeExcel": {
+      if (whole() && /\.(pptx?|docx?|pdf)$/i.test(String(a[0] ?? ""))) throw new Error(`writeExcel makes Excel files only, a name does not change that. For ${path.extname(String(a[0]))} use the tool ${/ppt/i.test(String(a[0])) ? "create_presentation" : "write_report"}`);
       const out = outPath(a[0], ".xlsx");
       const opts = (a[2] ?? {}) as { columns?: string[]; sheet?: string };
       const data = a[1];
@@ -270,9 +271,10 @@ export async function run_code({ code, timeout_s = 60 }: { code: string; timeout
   if (/\brequire\s*\(/.test(src)) return { text: "ERROR: no require / fs here. Use the helpers: " + OPS.join(", ") + ' (with await). For a Word file with a map or image, use write_report with ![caption](resultats/file.svg).' };
   const limit = Math.min(Math.max(Number(timeout_s) || 60, 5), 300) * 1000;
   const st: RunState = { written: [] };
+  const maxLog = upTo(12_000, 190_000), maxValue = upTo(6000, 190_000);
   let logs = "";
   const addLog = (t: string) => {
-    if (logs.length < MAX_LOG) logs += (logs ? "\n" : "") + t;
+    if (logs.length < maxLog) logs += (logs ? "\n" : "") + t;
   };
 
   const outcome = await new Promise<{ value?: unknown; error?: string }>((resolve) => {
@@ -315,11 +317,11 @@ export async function run_code({ code, timeout_s = 60 }: { code: string; timeout
     if (/undefined|not iterable|is not a function|\.then/i.test(outcome.error)) hint = "\nHint: the helpers are async, write `await readExcel(...)`.";
     if (/is not defined/.test(outcome.error)) hint = "\nHint: only these helpers exist (no require, fs or fetch): " + OPS.join(", ") + ".";
     parts.push(`ERROR: ${outcome.error}${hint}`);
-  } else parts.push("OK: the code ran.");
-  if (logs) parts.push(`--- printed output ---\n${logs}${logs.length >= MAX_LOG ? "\n... [output cut]" : ""}`);
+  } else parts.push(whole() && !logs && outcome.value === undefined && !st.written.length && !st.studio ? "The code ran without an error, but it printed nothing, returned nothing and wrote no file: nothing is known or done yet. Print (console.log) or return what you need, or write the file." : "OK: the code ran.");
+  if (logs) parts.push(`--- printed output ---\n${logs}${logs.length >= maxLog ? "\n... [output cut]" : ""}`);
   if (!outcome.error && outcome.value !== undefined) {
     const v = typeof outcome.value === "string" ? outcome.value : JSON.stringify(outcome.value, null, 1);
-    parts.push(`--- returned value ---\n${v.length > 6000 ? v.slice(0, 6000) + " ... [cut]" : v}`);
+    parts.push(`--- returned value ---\n${v.length > maxValue ? v.slice(0, maxValue) + " ... [cut]" : v}`);
   }
   if (st.written.length) parts.push(`--- files written (download links are shown to the user) ---\n${st.written.map(rel).join("\n")}`);
 

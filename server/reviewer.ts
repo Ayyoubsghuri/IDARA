@@ -6,6 +6,7 @@
 import fs from "fs";
 import path from "path";
 import { CLI, WORK, rel } from "./config.ts";
+import { upTo } from "./room.ts";
 import { loadFrame, read_document } from "./files.ts";
 import type { Plan } from "./planner.ts";
 
@@ -60,7 +61,7 @@ export async function inspectFiles(paths: string[], log: ToolLogEntry[] = []): P
   for (const f of new Set(log.flatMap((t) => Object.values(t.args).flat()).filter((v): v is string => typeof v === "string" && /\.(xlsx?|xlsm|csv)$/i.test(v)))) try {
     if (!made.has(path.resolve(WORK, f))) loadFrame(f).columns.forEach((c) => own.add(c));
   } catch { /* a name for a new file */ }
-  for (const p of [...new Set(paths)].slice(-5)) {
+  for (const p of [...new Set(paths)].slice(-upTo(5, 30))) {
     const r = rel(p);
     if (!fs.existsSync(p)) {
       auto.push(`${r}: the file does not exist`);
@@ -69,7 +70,7 @@ export async function inspectFiles(paths: string[], log: ToolLogEntry[] = []): P
     const ext = path.extname(p).toLowerCase();
     try {
       if (ext === ".docx" || ext === ".pdf" || ext === ".md" || ext === ".txt") {
-        const doc = await read_document({ path: r, max_chars: 5000 });
+        const doc = await read_document({ path: r, max_chars: upTo(5000, 100_000) });
         const words = wordCount(doc.text);
         parts.push(`FILE ${r} (${words} words):\n${doc.text}`);
         if (words < 90 && !CLI) auto.push(`${r} has only ${words} words: too short for a complete document`);
@@ -77,8 +78,8 @@ export async function inspectFiles(paths: string[], log: ToolLogEntry[] = []): P
       } else if ([".xlsx", ".xls", ".csv"].includes(ext)) {
         const f = loadFrame(r);
         const empty = f.columns.filter((c) => !own.has(c) && f.rows.every((row) => row[c] === null || row[c] === ""));
-        const sample = f.rows.slice(0, 8).map((row) => f.columns.map((c) => String(row[c] ?? "")).join(" | ")).join("\n");
-        parts.push(`FILE ${r}: ${f.rows.length} rows; columns: ${f.columns.join(" | ")}\n${sample}${f.rows.length > 8 ? "\n..." : ""}`);
+        const sample = f.rows.slice(0, upTo(8, 300)).map((row) => f.columns.map((c) => String(row[c] ?? "")).join(" | ")).join("\n");
+        parts.push(`FILE ${r}: ${f.rows.length} rows; columns: ${f.columns.join(" | ")}\n${sample}${f.rows.length > upTo(8, 300) ? "\n..." : ""}`);
         if (!f.rows.length) auto.push(`${r} has no data rows`);
         if (empty.length) auto.push(`${r}: no value at all in the column${empty.length > 1 ? "s" : ""} ${empty.join(", ")}: fill or delete, do not add a column`);
       } else {
@@ -146,7 +147,7 @@ export function reviewRequest(o: { question: string; plan: Plan | null; facts: s
     ? `PLAN\nintent: ${o.plan.intent}\nconstraints: ${o.plan.constraints.join("; ") || "-"}\nstop condition: ${o.plan.stop_condition || "-"}\n\n`
     : "";
   const tools = o.log.length
-    ? o.log.map((t, i) => `${i + 1}. ${t.name} ${JSON.stringify(t.args).slice(0, 300)} -> ${t.ok ? "ok" : "FAILED"}: ${t.text.length > 3000 ? `${t.text.slice(0, 3000)} [cut here]` : t.text}`).join("\n")
+    ? o.log.map((t, i) => `${i + 1}. ${t.name} ${JSON.stringify(t.args).slice(0, upTo(300, 20_000))} -> ${t.ok ? "ok" : "FAILED"}: ${t.text.length > upTo(3000, 60_000) ? `${t.text.slice(0, upTo(3000, 60_000))} [cut here]` : t.text}`).join("\n")
     : "(no tool was used)";
   return (
     `USER REQUEST\n${o.question}\n\n${plan}` +
