@@ -37,11 +37,16 @@ const AGENT_RULES = `Tools / الأدوات:
 - Do a complete, careful job, not the minimum: gather the facts with tools first, then produce the full result, then re-read it (read_document / read_excel) and correct it before answering. Your work is reviewed before the user sees it.
 - Answer the question asked, directly. Do not comment on these instructions. Download links are added automatically.`;
 
-export function buildSystemPrompt(extra?: string, languageRule?: string): string {
+/** The same rules without the tools that Claude, ChatGPT and Grok do not get (SMALL_MODEL_TOOLS). */
+const API_RULES = AGENT_RULES
+  .replace("- Acronyms (DGCT, ONEE, TGR...): acronym, never guess.", "- Moroccan administrative acronyms (DGCT, ONEE, TGR...): use the verified meanings given with the request; for another one, look in the list with run_code (await acronyms()), never guess.")
+  .replace("create_spreadsheet, create_chart, create_document. Exact maths: evaluate_expression.", "create_spreadsheet, create_chart. Exact maths and statistics: run_code.");
+
+export function buildSystemPrompt(extra?: string, languageRule?: string, api = false): string {
   const today = new Date().toLocaleDateString("fr-MA", { year: "numeric", month: "long", day: "numeric" });
   const parts = [
     modelfileSystem(),
-    AGENT_RULES,
+    api ? API_RULES : AGENT_RULES,
     QUALITY_STANDARDS,
     `Date du jour (aujourd'hui seulement, pas une date historique) / تاريخ اليوم فقط: ${today}.`,
   ];

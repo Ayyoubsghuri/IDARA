@@ -220,7 +220,10 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
       "then do the task with the file tools (split_excel, filter_excel, transform_excel, merge_excel, join_excel, pivot_table, add_column, compare_excel, clean_excel, group_stats), or with run_code for anything else");
   }
   const acr = (t.match(/\b[A-Z][A-Z0-9]{1,6}\b/g) ?? []).filter((x) => acronymHints(x).length);
-  if (has(ACRONYM, t) || (acr.length && !fileTask && !has(LETTER, t)))
+  if (!on("acronym")) {
+    // The meanings found are given with the request.
+    if (has(ACRONYM, t) && !acr.length) use(["run_code"], "if it is a Moroccan administrative acronym, find it in the list with run_code (await acronyms())");
+  } else if (has(ACRONYM, t) || (acr.length && !fileTask && !has(LETTER, t)))
     use(["acronym"], "get the exact meaning with the tool acronym");
   if (has(ORGCHART, t) && !fileTask) use(["create_diagram"], "draw the organisation chart with create_diagram (nodes and edges), only with the names and posts the user or a file gives");
   if (has(LETTER, t) && has(MAKE, t) && !fileTask) use(["official_letter"], "write the letter with official_letter (it adds the header, salutation and signature; you write a full body)");
@@ -234,7 +237,10 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
   else if (has(EXCEL, t) && has(MAKE, t) && !fileTask) use(["create_spreadsheet", "run_code"], "create the Excel file with create_spreadsheet");
   if (has(WORD, t) && (has(MAKE, t) || /\b(docx|word)\b|وورد/i.test(t)) && !has(EXCEL, t) && !tools.has("official_letter"))
     use(["write_report", "create_document"], "write the Word file with write_report (a file exists only if the tool creates it)");
-  if (has(CALC, t) && !fileTask && !tools.size) use(["evaluate_expression", "run_code", "analyze_dataset"], "compute it exactly with evaluate_expression");
+  if (has(CALC, t) && !fileTask && !tools.size) {
+    if (on("evaluate_expression")) use(["evaluate_expression", "run_code", "analyze_dataset"], "compute it exactly with evaluate_expression");
+    else use(["run_code"], "compute it exactly with run_code");
+  }
 
   if (has(DASH_RE, t)) use(["create_dashboard"], fileTask ? "make the dashboard with create_dashboard (excel_path, label_column, value_columns)" : "make the dashboard with create_dashboard, using numbers from a tool");
   if (video) {

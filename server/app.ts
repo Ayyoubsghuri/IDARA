@@ -3,8 +3,9 @@ import fs from "fs";
 import path from "path";
 import { MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
 import { openPage, setBrowserConsent } from "./browser.ts";
-import { BROWSER_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, selectTools, useModel } from "./tools.ts";
+import { BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, selectTools, useModel } from "./tools.ts";
 import { acronymHints } from "./acronyms.ts";
+import { current_time } from "./docTools.ts";
 import { MUSIC_RE, SILENT_RE, TEMPLATE_NAMES, TALL_RE, askedTemplate, chooseTemplate, namedTemplate } from "./videoTemplates.ts";
 import { keepFiles } from "./codeRunner.ts";
 import { makesNew, sameIn } from "./fileAsk.ts";
@@ -495,9 +496,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       writeSse(res, { type: "status", text: "Reading the slide…" });
       const modelInfo = await resolveModel(settings.model);
     useModel(modelInfo.name);
-      const off = new Set([...(settings.browserTools === false ? BROWSER_TOOLS : []), ...(settings.browserTools === false ? ["web_search", "web_read"] : [])]);
+      const off = new Set([...(settings.browserTools === false ? BROWSER_TOOLS : []), ...(settings.browserTools === false ? ["web_search", "web_read"] : []), ...(modelInfo.provider ? SMALL_MODEL_TOOLS : [])]);
       allowWebPictures(settings.browserTools !== false);
       const notes: string[] = [], images: string[] = [], given: string[] = [];
+      if (modelInfo.provider) for (const h of acronymHints(String(prompt))) notes.push(`[verified: ${h}]`);
       for (const f of files.slice(0, 4)) {
         const bytes = String(f.data).replace(/^data:[^,]*,/, "");
         const saved = rel(saveUpload(String(f.name), bytes));
@@ -574,8 +576,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     res.setHeader("X-Accel-Buffering", "no");
     res.flushHeaders?.();
 
-    /** Tools switched off in the settings. */
-    const off = new Set([...(settings.browserTools === false ? BROWSER_TOOLS : []), ...(settings.videoTools === false ? VIDEO_TOOLS : [])]);
+    /** Tools switched off in the settings, and those a model of an API does not need. */
+    const off = new Set([...(modelInfo.provider ? SMALL_MODEL_TOOLS : []), ...(settings.browserTools === false ? BROWSER_TOOLS : []), ...(settings.videoTools === false ? VIDEO_TOOLS : [])]);
     allowWebPictures(settings.browserTools !== false);
     const abort = new AbortController();
     res.on("close", () => {
@@ -745,6 +747,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const same = name === "create_chart" && toolLog.find((l) => l.name === name && l.ok && JSON.stringify([l.args.data, l.args.chartType]) === JSON.stringify([args.data, args.chartType]));
       const result: Awaited<ReturnType<typeof executeTool>> = same
         ? { ok: true, text: "This chart is already made and shown to the user: not made again. Continue with the next step, or answer.", links: [] }
+        : modelInfo.provider && SMALL_MODEL_TOOLS.includes(name)
+          ? { ok: false, text: `ERROR: there is no tool ${name} here. Use run_code to compute, write_report to write a document.`, links: [] }
         : off.has(name)
           ? { ok: false, text: `ERROR: ${name} is switched off in the settings (Customize). Tell the user they can switch it on there.`, links: [] }
           : await executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text }));
@@ -869,7 +873,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
 
       let history = body.messages.slice(-HISTORY_MESSAGES);
       while (history.length > 1 && history[0].role !== "user") history = history.slice(1);
-      const messages = await buildMessages(history, buildSystemPrompt([CLI ? FOLDER_PROMPT : "", settings.systemInstruction].filter(Boolean).join("\n\n"), lang ? LANGUAGE_RULE[lang] : undefined));
+      const messages = await buildMessages(history, buildSystemPrompt([CLI ? FOLDER_PROMPT : "", settings.systemInstruction].filter(Boolean).join("\n\n"), lang ? LANGUAGE_RULE[lang] : undefined, Boolean(modelInfo.provider)));
       const lastMsg = messages[messages.length - 1];
       const latestRequest = lastMsg?.role === "user" ? lastMsg.content : question;
       // Verified meaning of the acronyms in the request.
@@ -877,6 +881,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (hints.length && lastMsg?.role === "user") {
         lastMsg.content += `\n\n(Verified facts / معطيات موثقة:\n- ${hints.join("\n- ")}\nUse these exact names.)`;
       }
+      /** Given to the models of an API in place of the tool current_time. With the request, not in the instructions: those stay the same and are cached. */
+      const now = modelInfo.provider ? `Now in Morocco: ${current_time().text}` : "";
+      if (now && lastMsg?.role === "user") lastMsg.content += `\n\n(${now})`;
       // Name the tools this request needs: the model uses them when told to.
       const geo = [
         ...(lastUser?.attachments ?? []).map((a) => `uploads/${path.basename(String(a.name ?? ""))}`).filter((n) => latestRequest.split("[").some((x) => x.includes(`"${n}"`) && /attached MAP DATA \(|It holds coordinates/.test(x))),
@@ -977,7 +984,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const writeNow = !native && (wanted?.ext === "docx" || wanted?.ext === "pdf") && Boolean(sources.length || found);
       let readNow = !native && !wanted && sources.length > 0 && onlyReads(question);
       const agentPlan = !writeNow && !readNow && useTools && (settings.planFirst ?? true) && !trivial && !direct && !splitAsk && !folder
-        ? await runPlanner(history.map((m) => ({ role: m.role, content: m.content ?? "" })), latest + (hints.length ? `\n(Verified facts: ${hints.join("; ")})` : ""))
+        ? await runPlanner(history.map((m) => ({ role: m.role, content: m.content ?? "" })), latest + (hints.length ? `\n(Verified facts: ${hints.join("; ")})` : "") + (now ? `\n(${now})` : ""))
         : null;
       if (abort.signal.aborted) return;
       // The planner asks for a file, but the user asks to make one.
