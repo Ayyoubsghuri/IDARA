@@ -44,10 +44,13 @@ const nameOf = (w: Win) => (/^applicationframehost$/i.test(w.program) ? w.title 
 const RUN_BOX = /^(run|ex[ée]cuter|تشغيل)$/i;
 const TALKS = /whats\s?app|telegram|slack|teams|discord|signal|outlook|olk|thunderbird|skype|messenger|zoom|gmail|\bmail\b|courrier|instagram|facebook|linkedin|بريد/i;
 const RISKY = /\b(delete|remove|erase|discard|send|submit|publish|post|pay|buy|order|purchase|checkout|subscribe|transfer|confirm|sign (in|up)|log ?in|uninstall|format|reset|share|accept|agree|supprimer|effacer|envoyer|publier|payer|acheter|commander|valider|confirmer|partager|virement|se connecter|s'inscrire|d[ée]sinstaller|r[ée]initialiser|accepter)\b|حذف|إرسال|ارسال|دفع|شراء|نشر|تأكيد|موافق|تسجيل|مشاركة|تحويل/i;
-const KEY = /^((ctrl|alt|shift)\+){0,3}([a-z0-9]|f([1-9]|1[0-2])|enter|tab|esc|backspace|delete|space|up|down|left|right|home|end|pageup|pagedown|insert|plus|minus|comma|period)$/;
+const KEY = /^((ctrl|alt|shift)\+){0,3}([a-z0-9]|f([1-9]|1[0-2])|enter|tab|esc|backspace|delete|space|up|down|left|right|home|end|pageup|pagedown|insert|plus|minus|multiply|divide|comma|period)$/;
 const KEY_NEVER = /^(alt\+(shift\+)?(tab|esc)|ctrl\+esc|ctrl\+shift\+esc|ctrl\+alt\+delete)$/;
 const KEY_STRONG = /(^|\+)delete$|^alt\+f4$|^ctrl\+enter$/;
 const SAME: Record<string, string> = { control: "ctrl", return: "enter", escape: "esc", del: "delete", pgup: "pageup", pgdn: "pagedown", "page down": "pagedown", "page up": "pageup", arrowup: "up", arrowdown: "down", arrowleft: "left", arrowright: "right", spacebar: "space" };
+/** "125*48=" is the keys 1 2 5 multiply 4 8 enter. */
+const SIGNS: Record<string, string> = { "+": "plus", "-": "minus", "−": "minus", "*": "multiply", "×": "multiply", "/": "divide", "÷": "divide", "=": "enter", ".": "period", ",": "comma" };
+const pressed = (k: unknown): string[] => (/^[\d+\-−*×/÷=.,]+$/.test(String(k).trim()) ? [...String(k).trim()].map((c) => SIGNS[c] ?? c) : [keyOf(k)]);
 const keyOf = (k: unknown) => String(k).toLowerCase().trim().split(/\s*\+\s*/).map((x) => SAME[x] ?? x).join("+");
 
 // ------------------------------------------------------------------ the elements, with numbers that stay
@@ -109,7 +112,7 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
       const inside = path.resolve(WORK, what);
       const file = !/^[a-z][\w+.-]*:/i.test(what) && fs.existsSync(inside) ? inside : null;
       if (NEVER.test(path.basename(what).replace(/\.exe$/i, "")) || /^(?!https?:|mailto:)[a-z][\w+.-]+:/i.test(what)) return { text: "ERROR: this is not opened from here. For a command: run_command." };
-      const start = file ?? exe ?? what;
+      const start = file ?? exe ?? ownName(what) ?? what;
       if (!(await agreedFor(`open:${start}`, `opening ${what}`, `OPEN ${what}`, start === what ? "With Windows, as from the Start menu." : start))) return { text: REFUSED };
       say?.(`opening ${what}…`);
       const ps = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
@@ -158,7 +161,7 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
           send.push({ do: "type", id: it.el.id, text, enter: Boolean(s.enter), add: Boolean(s.add) });
         }
       } else if (s.do === "keys") {
-        const keys = (Array.isArray(s.keys) ? s.keys : String(s.keys ?? s.text ?? "").split(/[\s,]+/)).map(keyOf).filter(Boolean);
+        const keys = (Array.isArray(s.keys) ? s.keys : String(s.keys ?? s.text ?? "").split(/[\s,]+/)).flatMap(pressed).filter(Boolean);
         const wrong = keys.find((x: string) => !KEY.test(x) || KEY_NEVER.test(x));
         if (!keys.length || wrong) return { text: `ERROR: ${wrong ? `the keys "${wrong}" are not used here` : "give keys, e.g. [\"ctrl+s\"]"}. To write a text: type.` };
         strong ||= keys.some((x: string) => KEY_STRONG.test(x) || (/(^|\+)enter$/.test(x) && (talks || files)));
@@ -213,6 +216,19 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
     return { text: `ERROR: ${String(e?.message ?? e).slice(0, 600)}` };
   }
 }
+/** The programs that come with Windows, by the names people give them ("calculator" is calc for Windows). */
+const OWN_NAMES: Array<[RegExp, string]> = [
+  [/^(the |la )?(calculator|calculatrice|calc)$|^(ال)?(آلة ال|الة ال|آلة |الة )?(حاسبة)$/i, "calc.exe"],
+  [/^(the |le )?(notepad|bloc[- ]notes)$|^(ال)?مفكرة$/i, "notepad.exe"],
+  [/^(ms |microsoft )?paint$|^(ال)?رسام$/i, "mspaint.exe"],
+  [/^(microsoft |ms )?word$|^وورد$/i, "winword.exe"],
+  [/^(microsoft |ms )?excel$|^(اكسل|إكسل)$/i, "excel.exe"],
+  [/^(microsoft |ms )?power ?point$/i, "powerpnt.exe"],
+  [/^(windows |file |my )?(explorer|files|explorateur( de fichiers)?)$/i, "explorer.exe"],
+  [/^(google )?chrome$/i, "chrome.exe"], [/^(microsoft |ms )?edge$/i, "msedge.exe"], [/^(mozilla )?firefox$/i, "firefox.exe"],
+  [/^(snipping tool|outil capture( d'[ée]cran)?)$/i, "snippingtool.exe"],
+];
+export const ownName = (what: string): string | undefined => OWN_NAMES.find(([re]) => re.test(what.trim().replace(/\.exe$/i, "")))?.[1];
 /** Opens as from the Start menu; returns what went wrong. The value goes through the environment, never in the command. */
 let opener = async (ps: string, what: string, signal?: AbortSignal): Promise<string> => {
   const r = await runProgram(ps, ["-NoProfile", "-NonInteractive", "-Command", "try { Start-Process -FilePath $env:ORDO_OPEN -ErrorAction Stop } catch { [Console]::Error.Write($_.Exception.Message); exit 1 }"], { cwd: WORK, env: smallEnv({ ORDO_OPEN: what }), seconds: 60, signal });

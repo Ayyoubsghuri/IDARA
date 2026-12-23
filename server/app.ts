@@ -30,7 +30,7 @@ import { undoSlides } from "./slideEdit.ts";
 import { addMade, boardRoutes } from "./boardApi.ts";
 import { QUICK, RESEARCH, THERE, needsWeb } from "./research.ts";
 import { askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
-import { CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
+import { usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
 import { FOLDER_PROMPT, type Reply, beginTurn, endTurn, folderPlan, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
 import { allowWebPictures } from "./pictures.ts";
@@ -988,7 +988,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // "open hespress.com", "scroll down": done at once, no planning round.
       const folder = useTools && !api ? withControl(folderPlan(question), modelInfo.provider ? "" : question) : null;
       // The work on the files of the folder is clear by itself: no planning round.
-      if (folder) plan = { tools: [...folder.tools, ...(plan?.tools ?? [])], hint: `(${[...folder.steps, plan?.hint.replace(/^\(|\)$/g, "")].filter(Boolean).join("; ")}.)` };
+      if (folder) plan = { tools: [...folder.tools, ...(plan?.tools ?? [])], hint: `(${[...folder.steps, folder.tools.includes("control_windows") && usesProgram(question) ? "" : plan?.hint.replace(/^\(|\)$/g, "")].filter(Boolean).join("; ")}.)` };
       const page = useTools && !off.has("browser_open") ? await openPage() : "";
       const direct = useTools && !off.has("browser_open") && !lastHasFiles && folder?.tools[0] !== "open_file" ? directWeb(question, page) : null;
       if (direct?.only) plan = null;
@@ -1090,7 +1090,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const writeNow = !native && (wanted?.ext === "docx" || wanted?.ext === "pdf") && Boolean(sources.length || found);
       let readNow = !native && !wanted && sources.length > 0 && onlyReads(question);
       /** Something to do on a page, in a few words ("full screen, and after 10 seconds play the other one"): the model does it with its tools at once. No planner, no reviewer, no long thinking. */
-      const light = !api && useTools && !folder && !splitAsk && !wanted && !kind && !hasOwn && question.length < 300 && (Boolean(direct) || (plan ? plan.tools.every((n) => /^(browser_(open|do|look)|youtube|live_info|speak)$/.test(n) || (n === "web_search" && Boolean(page))) : Boolean(page)));
+      const onPc = Boolean(folder?.tools.includes("control_windows")) && usesProgram(question);
+      const light = !api && useTools && (!folder || onPc) && !splitAsk && !wanted && !kind && !hasOwn && question.length < 300 && (onPc || Boolean(direct) || (plan ? plan.tools.every((n) => /^(browser_(open|do|look)|youtube|live_info|speak)$/.test(n) || (n === "web_search" && Boolean(page))) : Boolean(page)));
       /** A short request without a file to read or to make needs no plan either. */
       const short = light || (!wanted && !hasOwn && !plan && question.trim().split(/\s+/).length <= 12);
       const agentPlan = !short && !api && !writeNow && !readNow && useTools && (settings.planFirst ?? true) && !trivial && !direct && !splitAsk && !folder
@@ -1109,7 +1110,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const steps = agentPlan ? toolSteps(agentPlan) : [];
       if (agentPlan && steps.length) plan = { tools: steps.map((s) => s.action), hint: planHint(agentPlan) };
       if (plan && lastMsg?.role === "user") lastMsg.content += `\n\n${plan.hint}`;
-      if (light && lastMsg?.role === "user") lastMsg.content += "\n\n(A small thing to do on the page: call the tools at once, in the order asked, without long thinking. Do ONLY what is asked: no change of the volume, nothing extra. The step wait of browser_do really waits; youtube with action play finds and plays another song. When all is done, say it in ONE short sentence, only what the tools confirm.)";
+      if (onPc && light && lastMsg?.role === "user") lastMsg.content += "\n\n(Call the tools at once, in the order asked, without long thinking, and do ONLY what is asked. When all is done, say it in ONE or two short sentences, only what the window shows.)";
+      else if (light && lastMsg?.role === "user") lastMsg.content += "\n\n(A small thing to do on the page: call the tools at once, in the order asked, without long thinking. Do ONLY what is asked: no change of the volume, nothing extra. The step wait of browser_do really waits; youtube with action play finds and plays another song. When all is done, say it in ONE short sentence, only what the tools confirm.)";
       if (lang && lastMsg?.role === "user") lastMsg.content += LANGUAGE_HINT[lang];
       // "play the first one", "run starboy": about the page on screen, without a word about the web.
       if (page && !direct && !plan?.tools.some((n) => BROWSER_TOOLS.includes(n)) && lastMsg?.role === "user") {

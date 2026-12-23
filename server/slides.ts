@@ -66,12 +66,47 @@ function baseLook(theme?: string, accent?: string): Look {
     : { page: "F5F5F5", ink: "0B0B0B", soft: "9A9A9A", line: "C4C4C4", blue, card: "FFFFFF", dark: false };
 }
 
-/** The design and the colour follow the words of the user, not a choice of the model: without them, the green one. */
+/** For a model of this computer, ORDO chooses the look from the subject, as the guide of the styles says. Only clear subjects: all others get the green one. */
+const SUBJECTS: Array<[string, RegExp]> = [
+  ["medical_pulse", /\b(medic(al|ine)|m[ée]decine|m[ée]dical\w*|hospitals?|h[ôo]pital|patients?|diabet\w*|cancer|vaccin\w*|disease|maladies?|nurs(e|ing)|pharmac\w*)\b|طب|مستشفى|مرض|الصحة/i],
+  ["kindergarten_pop", /\b(kindergarten|for (kids|children)|kids|preschool|maternelle|pour (les )?enfants)\b|للأطفال|روضة/i],
+  ["dark_tech", /\b(artificial intelligence|AI|IA|intelligence artificielle|machine learning|software|programming|cyber ?security|cybers[ée]curit[ée]|cloud computing|blockchain|data science|logiciels?)\b|الذكاء الاصطناعي|البرمجة|الأمن السيبراني/],
+  ["cyberpunk_neon", /\b(video games?|jeux vid[ée]o|esports?|gaming)\b|ألعاب الفيديو/i],
+  ["champagne_gold", /\b(wedding|mariage|award ceremony|remise des prix)\b|زفاف|عرس/i],
+  ["earth_concrete", /\b(architecture|construction|civil engineering|g[ée]nie civil|urbanisme|bridges?)\b|العمارة|البناء/i],
+  ["safari_savanna", /\b(safari|wildlife|travel guide|voyage|desert trip|road trip)\b|السفر|رحلة/i],
+  ["botanic_forest", /\b(forests?|for[êe]ts?|biodiversity|biodiversit[ée]|climate change|changement climatique|deforestation)\b|الغابات|التنوع البيولوجي|تغير المناخ/i],
+  ["fresh_green", /\b(nutrition|healthy (food|eating)|organic food|agricultur\w*|farming|vegetables?|alimentation)\b|التغذية|الفلاحة|الزراعة/i],
+  ["sakura_wabi", /\b(japan(ese)?|japon(ais)?)\b|اليابان/i],
+  ["noir_film", /\b(cinema|cin[ée]ma|film history|photograph(y|ers?)|photographie)\b|السينما|التصوير الفوتوغرافي/i],
+  ["luxury_purple", /\b(luxury|luxe|jewel\w*|haute couture|perfumes?|parfums?)\b|الفخامة|المجوهرات|العطور/i],
+  ["candy_pastel", /\b(cakes?|pastry|p[âa]tisserie|sweets|desserts?)\b|الحلويات/i],
+  ["vibrant_rainbow", /\b(marketing campaign|social media|r[ée]seaux sociaux|festival)\b|وسائل التواصل|مهرجان/i],
+  ["xiaomi_orange", /\b(product launch|lancement (de|d'un) produit|electric cars?|smartphones?)\b|إطلاق منتج/i],
+  ["ember", /\b(start-?ups?|pitch deck|investors?)\b|شركة ناشئة/i],
+];
+/** The style the user names: "in bauhaus style", "theme black and gold", "dark tech". A single common word counts only next to style, theme, look or design. */
+function namedStyle(asked: string): string | undefined {
+  const t = ` ${asked.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+  return Object.values(stylesOf()).find((s) => [s.id, s.name].some((n) => {
+    const w = n.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    return (/^(dark_tech|cyberpunk_neon|bauhaus_block|liquid_glass|kindergarten_pop|luxury_purple|chrome_y2k|retro_70s)$/.test(s.id) && n === s.id && t.includes(` ${w} `))
+      || new RegExp(` ${w} (style|theme|look|design) | (style|theme|look|design) (is |of |like )?${w} `).test(t);
+  }))?.id;
+}
+export function subjectStyle(asked: string): string | undefined {
+  const last = asked.split("\n").pop() ?? "";
+  if (/\b(green|vert)\b|أخضر/i.test(last)) return undefined;
+  const id = namedStyle(last) ?? SUBJECTS.find(([, re]) => re.test(last))?.[0];
+  return id && stylesOf()[id] ? id : undefined;
+}
+/** The design and the colour follow the words of the user, then the subject, not a choice of the model: without them, the green one. */
 export function askedLook(args: Record<string, unknown>, asked: string): Record<string, unknown> {
   const { theme: _t, accent, ...rest } = args;
   const dark = /\bdark\b|\bsombres?\b|\bblack (theme|design|background|slides?)|\bfond noir\b|داكن|غامق|(خلفية|تصميم) (سوداء|أسود)/i.test(asked), blue = /\bblue\b|\bbleue?s?\b|[أا]?زرقا?ء?(?![\u0600-\u06ff])/i.test(asked);
+  const style = namedStyle(asked.split("\n").pop() ?? "") ?? (dark || blue ? undefined : subjectStyle(asked));
   const colour = /#[0-9a-f]{3,6}\b|\b(colou?rs?|couleurs?|red|orange|yellow|purple|violet|pink|brown|gold|rouge|jaune|rose|marron|dor[ée]e?)\b|لون|ألوان|[أا]حمر|برتقالي|[أا]صفر|بنفسجي|وردي|ذهبي/i.test(asked);
-  return { ...rest, ...(dark ? { theme: "dark" } : blue ? { theme: "blue" } : {}), ...(accent && colour ? { accent } : {}) };
+  return { ...rest, ...(style ? { theme: style } : dark ? { theme: "dark" } : blue ? { theme: "blue" } : {}), ...(accent && colour ? { accent } : {}) };
 }
 
 /** A model of an API chooses the look for the subject; a style the user names is still the one that is used. */

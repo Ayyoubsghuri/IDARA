@@ -233,7 +233,7 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   template (`{{name}}` or `«name»`), mail merge (one letter per Excel row), merge Word files, pictures and charts inside
   Word reports; PDF merge / split / extract / delete / reorder / rotate / page numbers / watermark / images to PDF;
   conversions (Excel ↔ CSV / JSON / PDF / Word, Word → PDF / text, PowerPoint → PDF, PDF → Word (see below) / text / Excel tables, SVG → PNG…);
-  PowerPoint presentations (right-to-left, with pictures, figures, steps, real charts, tables and notes, in the green design below; "in blue", "dark" or one of 27 other styles if you name it; an online model chooses the one that fits), shown slide by slide beside the chat and full screen (*Present*); flowcharts of procedures.
+  PowerPoint presentations (right-to-left, with pictures, figures, steps, real charts, tables and notes, in the green design below; "in blue", "dark" or one of 27 other styles if you name it; else ORDO picks one for a clear subject such as medicine or AI, and an online model chooses the one that fits), shown slide by slide beside the chat and full screen (*Present*); flowcharts of procedures.
 
   **A small box above each slide** changes that slide only, its design or its data ("the five biggest services as a pie", "dark background", "add a slide after this one"), with a paperclip for your Excel or picture, and Undo.
 
