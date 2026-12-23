@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
 import { openPage, setBrowserConsent } from "./browser.ts";
-import { BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, selectTools, useModel } from "./tools.ts";
+import { BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, allTools, executeTool, formatToolDisplayName, selectTools, useModel } from "./tools.ts";
 import { acronymHints } from "./acronyms.ts";
 import { current_time } from "./docTools.ts";
 import { MUSIC_RE, SILENT_RE, TEMPLATE_NAMES, TALL_RE, askedTemplate, chooseTemplate, namedTemplate } from "./videoTemplates.ts";
@@ -998,15 +998,17 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       }
       const steps = agentPlan ? toolSteps(agentPlan) : [];
       if (agentPlan && steps.length) plan = { tools: steps.map((s) => s.action), hint: planHint(agentPlan) };
-      if (plan && lastMsg?.role === "user") lastMsg.content += `\n\n${plan.hint}`;
+      if (plan && lastMsg?.role === "user") lastMsg.content += `\n\n${plan.hint}${modelInfo.provider ? "\n(You have all your tools at every step: when a step needs one that is not named here, use it.)" : ""}`;
       if (lang && lastMsg?.role === "user") lastMsg.content += LANGUAGE_HINT[lang];
       // "play the first one", "run starboy": about the page on screen, without a word about the web.
       if (page && !direct && !plan?.tools.some((n) => BROWSER_TOOLS.includes(n)) && lastMsg?.role === "user") {
         lastMsg.content += `\n\n(The user has this web page ${CLI ? "open in ORDO's browser" : "open in the side panel"}: ${page} . If the request is about it, use browser_do (target = the words on the element) or browser_look to see it first; do not only describe it. To play a song or a video, click its title. If the request is about something else, ignore the page.)`;
       }
-      const tools = selectTools(hasFiles, question, [...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(page || direct ? BROWSER_TOOLS : [])], off);
+      /** The tools that the plan and the words of the request speak of. */
+      const likely = selectTools(hasFiles, question, [...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(page || direct ? BROWSER_TOOLS : [])], off);
+      const tools = modelInfo.provider ? allTools(off) : likely;
       /** Those of the plan are described whole, the others in one line when room is short. */
-      const keepTools = new Set([...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(direct ? [direct.name] : [])]);
+      const keepTools = new Set([...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(direct ? [direct.name] : []), ...(modelInfo.provider ? likely.map((t) => t.function.name) : [])]);
       let think: string | boolean | undefined = thinkOption;
       let reasoningCounter = 0;
       let loopRetried = false;
@@ -1019,7 +1021,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       setBrowserConsent(question);
       setScheduleConsent(question);
       // A web task is many small steps (open, read, click, type...).
-      const maxSteps = tools.some((t) => BROWSER_TOOLS.includes(t.function.name)) ? MAX_STEPS * 2 : MAX_STEPS;
+      const onWeb = (names: string[]) => names.some((n) => BROWSER_TOOLS.includes(n));
+      let maxSteps = onWeb(likely.map((t) => t.function.name)) ? MAX_STEPS * 2 : MAX_STEPS;
       const reviewOn = useTools && !readNow && (settings.reviewWork ?? true) && !direct?.only && !(folder && !agentPlan && !FILE_WORK.test(question));
       messages.push(...opened);
       if (opened.length) toolsRan = true;
@@ -1120,6 +1123,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
 
       for (let step = 0; step < maxSteps; step++) {
         if (abort.signal.aborted) break;
+        // With every tool at hand, the work can turn to the web on the way.
+        if (onWeb(toolLog.map((l) => l.name))) maxSteps = MAX_STEPS * 2;
         let reasoningId = "";
         let reasoningStart = 0;
         const closeReasoning = () => {

@@ -1,9 +1,7 @@
 ## New in {{VERSION}}
 
-- **Fewer tools with Claude, ChatGPT and Grok**: five helpers made for the small models of a computer are not sent to them (acronym lookup, calculator, simple statistics, current time, the second "create document"). Nothing is lost: the date, the time and the meaning of the acronyms come with the request, they calculate with code, and Word reports are made as before. The models of your computer keep every tool.
-- **Claude, ChatGPT and Grok**: add your own API key (Settings → **AI models**, or `/key` in cmd) and choose their models in the model menu, next to those of your computer. Any other model of these providers can be written by its name.
-- **No model is imposed or downloaded any more**: "Install the model" is gone, and `setup.bat` only installs the app. Take any model of Ollama, a GGUF file, or an API key. `qwen3.6:35b-a3b` stays as a tip for local use.
-- ORDO never goes to an online model by itself: if Ollama is closed, it says so. The keys stay on your computer, out of reach of the model and of the commands it runs.
+- **All the tools with Claude, ChatGPT and Grok**: these models now have every tool of ORDO on every request (Excel, Word, PDF, PowerPoint, web, news, videos, map data, files…), instead of 6 to 30 chosen from the words of your message. Only the five small helpers made for local models stay out. They can go from one kind of work to another by themselves. The models of your computer keep a short list, because a long one confuses them.
+- The list of tools makes each call to these models longer (about 20,000 tokens). It is always the same one, so the providers can take it from their cache at a lower price. Tools switched off in the settings are not sent.
 
 ## Download
 

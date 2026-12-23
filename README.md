@@ -58,7 +58,9 @@ The model menu is under the message box. In cmd: `/model`.
 - The keys stay in `.ordo-keys.json` in your user folder, readable by you only. ORDO sends each one to its provider and nowhere else;
   the page, the model and the commands it runs do not see them.
 - ORDO never goes to an online model by itself: when Ollama is closed, it says so.
-- Five small helpers for local models (acronym lookup, calculator, simple statistics, current time, *create document*) are not sent to these models:
+- These models get **all the tools of ORDO on every request**. A local model gets only those that suit the request, because a long list confuses it.
+  The list is about 20,000 tokens per call; the providers can take it from their cache at a lower price. Turning off the web or the videos in the settings makes it shorter.
+- Five small helpers for local models (acronym lookup, calculator, simple statistics, current time, *create document*) stay out of the list:
   they do the same with the other tools.
 - Claude: when one of its recent models declines a request, Anthropic may answer with another Claude model in the same call.
   Claude Opus 5.6 needs an account with 30-day data retention.

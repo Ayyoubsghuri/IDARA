@@ -27,6 +27,8 @@ function claude(b, req) {
   need(!b.fallbacks || betas.includes("server-side-fallback-2026-07-01"), "fallbacks: Extra inputs are not permitted");
   need(!b.thinking.block_binding || betas.includes("thinking-binding-controls-2026-08-01"), "block_binding: Extra inputs are not permitted");
   need(!b.tool_choice || b.tools?.length, "tool_choice may only be specified while providing tools");
+  need((JSON.stringify(b).match(/"cache_control":/g) ?? []).length <= 4, "A maximum of 4 blocks with cache_control may be provided");
+  if (Array.isArray(b.system)) for (const x of b.system) need(x.type === "text" && x.text.trim(), "system: text content blocks must be non-empty");
   for (const t of b.tools ?? []) need(/^[a-zA-Z0-9_-]{1,64}$/.test(t.name), "tool name"), schemaOk(t.input_schema, t.name);
   need(b.messages[0].role === "user" && b.messages.at(-1).role === "user", "the conversation must end with a user message");
   b.messages.forEach((m, i) => {
@@ -49,6 +51,7 @@ function responses(b, who) {
   need(b.store === false, "store");
   if (who === "xai") need(!b.reasoning?.summary, "Argument not supported: reasoning.summary");
   need(!b.instructions, "instructions is not supported");
+  need((b.tools?.length ?? 0) <= 128, "Invalid 'tools': array too long. Expected an array with maximum length 128");
   for (const t of b.tools ?? []) need(t.type === "function" && t.strict === false, "tools"), schemaOk(t.parameters, t.name);
   const open = new Set();
   let text = "", done = 0, replay = false;

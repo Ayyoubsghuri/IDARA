@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.27.0 (2026-12-23)
+
+- **All the tools with Claude, ChatGPT and Grok**: these models now have every tool of ORDO on every request (Excel, Word, PDF, PowerPoint, web, news, videos, map data, files…), instead of 6 to 30 chosen from the words of your message. Only the five small helpers made for local models stay out. They can go from one kind of work to another by themselves. The models of your computer keep a short list, because a long one confuses them.
+- The list of tools makes each call to these models longer (about 20,000 tokens). It is always the same one, so the providers can take it from their cache at a lower price. Tools switched off in the settings are not sent.
+
 ## 1.26.1 (2026-12-23)
 
 - **Fewer tools with Claude, ChatGPT and Grok**: five helpers made for the small models of a computer are not sent to them (acronym lookup, calculator, simple statistics, current time, the second "create document"). Nothing is lost: the date, the time and the meaning of the acronyms come with the request, they calculate with code, and Word reports are made as before. The models of your computer keep every tool.
