@@ -335,14 +335,16 @@ async function askClaude(a: Ask): Promise<ApiReply> {
     if (t.calls.length) messages.push({ role: "user", content: t.calls.map((c) => ({ type: "tool_result" as const, tool_use_id: c.id, content: c.result })) });
   }
   const adaptive = info.adaptive !== false, passes = PASSES_ON.test(a.id);
+  // Kept by Anthropic for a few minutes, then read again at a small part of the price: the tools, the instructions, the conversation.
+  const kept = { cache_control: { type: "ephemeral" as const } };
   const params: Parameters<Anthropic["beta"]["messages"]["stream"]>[0] = {
     model: a.id,
     max_tokens: Math.min(64_000, info.maxOut ?? 64_000),
     messages,
-    cache_control: { type: "ephemeral" },
+    ...kept,
     betas: [...(passes ? ["server-side-fallback-2026-07-01"] : []), ...(checks && adaptive ? ["thinking-binding-controls-2026-08-01"] : [])],
-    ...(a.system ? { system: a.system } : {}),
-    ...(a.tools.length ? { tools: a.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })), ...(a.noCall ? { tool_choice: { type: "none" as const } } : {}) } : {}),
+    ...(a.system ? { system: [{ type: "text" as const, text: a.system, ...kept }] } : {}),
+    ...(a.tools.length ? { tools: a.tools.map((t, i) => ({ name: t.name, description: t.description, input_schema: t.parameters, ...(i === a.tools.length - 1 ? kept : {}) })), ...(a.noCall ? { tool_choice: { type: "none" as const } } : {}) } : {}),
     ...(adaptive ? { thinking: { type: "adaptive" as const, display: "summarized" as const, ...(checks ? { block_binding: { prefix_mismatch_behavior: "drop_block" as const } } : {}) } } : {}),
     ...(info.effort !== false ? { output_config: { effort: a.effort } } : {}),
     ...(passes ? { fallbacks: "default" as const } : {}),

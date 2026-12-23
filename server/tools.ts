@@ -640,7 +640,11 @@ const OPTIONAL_TOOLS: Array<[string[], RegExp]> = [
 const SIDE_PANEL = new Set(["open_in_studio", ...(CLI ? ["board"] : []), ...(CLI ? ["list_files"] : [])]);
 const OPTIONAL = new Set(OPTIONAL_TOOLS.flatMap(([n]) => n));
 
-/** A smaller tool list helps the model pick the right tool. `needed` = tools the request plan names. */
+/** Every tool, for the models of an API: they choose well in a long list. It is always the same one, so the provider keeps it in its cache. */
+export function allTools(off: Set<string> = new Set()) {
+  return TOOL_DECLARATIONS.filter((t) => !(CLI && SIDE_PANEL.has(t.function.name)) && !off.has(t.function.name));
+}
+/** A smaller tool list helps a small model pick the right tool. `needed` = tools the request plan names. */
 export function selectTools(hasFiles: boolean, lastText: string, needed: string[] = [], off: Set<string> = new Set()) {
   return pickTools(hasFiles, lastText, needed).filter((t) => !off.has(t.function.name));
 }
