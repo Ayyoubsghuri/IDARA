@@ -229,7 +229,7 @@ export async function workMore(w: Work): Promise<{ ok: boolean; text: string }> 
       const total = pieces.reduce((n, p) => n + p.text.length, 0);
       if (!total) throw new Error("no text could be read in this file");
       // A model with room reads the document itself; a small one reads it part by part and keeps notes.
-      if (total < upTo(7000, 500_000)) {
+      if (total < upTo(7000, 300_000)) {
         const text = pieces.map((p) => `[${p.where}] ${p.text}`).join("\n");
         notes.push({ file, text });
         card.end(true, clip(text, 3000));
@@ -257,7 +257,9 @@ export async function workMore(w: Work): Promise<{ ok: boolean; text: string }> 
       card.end(false, e instanceof Error ? e.message : String(e));
     }
   }
-  const room = upTo(Math.min(24_000, Math.round(NUM_CTX * 0.75)), 1_000_000);
+  const room = upTo(Math.min(24_000, Math.round(NUM_CTX * 0.75)), 400_000);
+  // The plan sees all the material once. Each page gets the beginning of it and its own passages, not everything again.
+  const perPage = upTo(room * 0.5, 60_000);
   /** The same share for each file, so that the first does not hide the others. */
   const share = (max: number) => {
     let each = Math.floor(max / Math.max(1, notes.length));
@@ -349,10 +351,10 @@ export async function workMore(w: Work): Promise<{ ok: boolean; text: string }> 
   const done: Page[] = [];
 
   /** The documents are written whole in every request: no need to give their passages again. */
-  const inFull = allOfIt() && notes.every((n) => material(room * 0.5).includes(n.text) && all.filter((x) => x.file === n.file).every((x) => n.text.includes(x.text)));
+  const inFull = allOfIt() && notes.every((n) => material(perPage).includes(n.text) && all.filter((x) => x.file === n.file).every((x) => n.text.includes(x.text)));
   /** What is needed for this page: its passages first, the whole of the tables that it speaks of. */
   const forPage = (p: PagePlan): string => {
-    const ask = [...new Set([p.title, p.says, p.data, ...p.search].flatMap((t) => keywords(t)))], max = room * 0.4;
+    const ask = [...new Set([p.title, p.says, p.data, ...p.search].flatMap((t) => keywords(t)))], max = upTo(room * 0.4, 30_000);
     const weight = new Map(ask.map((k) => [k, Math.log(1 + all.length / (1 + all.filter((x) => x.key.includes(k)).length))]));
     const best = all.map((x) => ({ x, s: ask.reduce((n, k) => n + (x.key.includes(k) ? weight.get(k)! : 0), 0) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
     const out: string[] = [];
@@ -363,7 +365,7 @@ export async function workMore(w: Work): Promise<{ ok: boolean; text: string }> 
     return out.length ? `PASSAGES FOR THIS ${N.one.toUpperCase()}:\n${out.join("\n\n")}` : "";
   };
   // The same first words for every page: the model reads them once, not once for each page.
-  const common = material(room * 0.5), rulesOfAll = `You write the ${N.many} of a ${w.kind === "video" ? "video" : w.kind === "pptx" ? "PowerPoint" : "report"} for professional use in Morocco, ONE at a time: "${plan.title}". Give all your care to the one you are asked for: it must be excellent, precise and useful, never basic or general.
+  const common = material(perPage), rulesOfAll = `You write the ${N.many} of a ${w.kind === "video" ? "video" : w.kind === "pptx" ? "PowerPoint" : "report"} for professional use in Morocco, ONE at a time: "${plan.title}". Give all your care to the one you are asked for: it must be excellent, precise and useful, never basic or general.
 THE WHOLE PLAN:
 ${outline}
 

@@ -168,7 +168,7 @@ const fits = (g: string) => new RegExp(`^${g.split("*").map((s) => s.replace(/[.
 export async function search_files(a: { query: string; path?: string; paths?: string[] | string; folder?: string; pattern?: string; max_results?: number }): Promise<ToolOutput> {
   const query = String(a.query ?? "").trim();
   if (!flat(query)) return { text: "ERROR: give query: the text, name or number to search" };
-  const max = Math.min(upTo(200, 5000), Math.max(1, Number(a.max_results) || upTo(40, 1000)));
+  const max = Math.min(upTo(200, 5000), Math.max(1, Number(a.max_results) || upTo(40, 100)));
   const named = [a.path, ...(Array.isArray(a.paths) ? a.paths : a.paths ? [a.paths] : [])].filter(Boolean).map(String);
   let files: string[] = [];
   for (const n of named) {

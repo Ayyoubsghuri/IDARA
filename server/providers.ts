@@ -217,10 +217,10 @@ export const apiRoom = async (name: string) => Math.floor((await apiInfo(name)).
 
 // ------------------------------------------------------------------ the conversation
 interface Call { id?: string; function: { name: string; arguments: Record<string, unknown> | string } }
-interface Message { role: string; content: string; thinking?: string; tool_calls?: Call[]; tool_name?: string; images?: string[] }
+interface Message { role: string; content: string; thinking?: string; tool_calls?: Call[]; tool_name?: string; images?: string[]; loads?: string[] }
 type Turn =
   | { role: "user"; text: string; images: string[] }
-  | { role: "assistant"; text: string; calls: Array<{ id: string; name: string; args: Record<string, unknown>; result: string }>; raw?: any[] };
+  | { role: "assistant"; text: string; calls: Array<{ id: string; name: string; args: Record<string, unknown>; result: string; /** The tools fetched by this call. */ loads?: string[] }>; raw?: any[] };
 
 /**
  * The answers exactly as the provider gave them, thinking included: it wants them back like that while the work goes on.
@@ -255,12 +255,12 @@ export function turnsOf(messages: Message[], model: string): { system: string; t
       if (i === 0) system = text;
       else user(text);
     } else if (m.role === "assistant" && m.tool_calls?.length) {
-      const results: string[] = [];
-      while (messages[i + 1]?.role === "tool") results.push(String(messages[++i].content ?? ""));
+      const results: string[] = [], loads: Array<string[] | undefined> = [];
+      while (messages[i + 1]?.role === "tool") results.push(String(messages[++i].content ?? "")), loads.push(messages[i].loads);
       const kept = answers.get(m.tool_calls), raw = kept && kept.model === model && kept.ids.length === m.tool_calls.length ? kept : null;
       turns.push({
         role: "assistant", text, ...(raw ? { raw: raw.blocks } : {}),
-        calls: m.tool_calls.map((c, j) => ({ id: raw?.ids[j] ?? `call_${++n}`, name: c.function.name, args: argsOf(c.function.arguments), result: results[j]?.trim() ? results[j] : results[j] === undefined ? "(not done)" : "(empty)" })),
+        calls: m.tool_calls.map((c, j) => ({ id: raw?.ids[j] ?? `call_${++n}`, name: c.function.name, args: argsOf(c.function.arguments), result: results[j]?.trim() ? results[j] : results[j] === undefined ? "(not done)" : "(empty)", ...(loads[j]?.length ? { loads: loads[j] } : {}) })),
       });
       for (const extra of results.slice(m.tool_calls.length)) user(extra);
     } else if (m.role === "assistant") {
@@ -284,16 +284,18 @@ function onlyJson(s: string): string {
   return a >= 0 && b > a ? s.slice(a, b + 1) : s;
 }
 
-export interface ApiReply { role: "assistant"; content: string; thinking: string; tool_calls: Call[] }
+/** In tokens. `read` = all that was sent, `cached` = the part of it that the provider still had, at a small part of the price. */
+export interface Used { read: number; cached: number; wrote: number }
+export interface ApiReply { role: "assistant"; content: string; thinking: string; tool_calls: Call[]; used?: Used }
 type Say = (t: string) => void;
-interface Ask { model: string; id: string; key: string; system: string; turns: Turn[]; tools: Array<{ name: string; description: string; parameters: any }>; noCall: boolean; effort: "low" | "medium" | "high"; signal: AbortSignal; think: Say; write: Say }
+interface Ask { model: string; id: string; key: string; system: string; turns: Turn[]; tools: Array<{ name: string; description: string; parameters: any; later?: boolean }>; noCall: boolean; /** The conversation, for the cache of the provider. */ talk?: string; effort: "low" | "medium" | "high"; signal: AbortSignal; think: Say; write: Say }
 
 /** One request, in the form of Ollama's /api/chat, to the provider of the model. */
 export async function apiChat(body: Record<string, any>, signal: AbortSignal, onThinking: Say, onContent: Say): Promise<ApiReply> {
   const m = apiModel(body.model)!, key = keyOf(m.provider)?.key;
   if (!key) throw needKey(m.provider);
   let messages = body.messages as Message[];
-  const tools = ((body.tools ?? []) as Array<{ function: any }>).map((t) => ({ name: t.function.name, description: t.function.description ?? "", parameters: t.function.parameters ?? { type: "object", properties: {} } }));
+  const tools = ((body.tools ?? []) as Array<{ function: any; later?: boolean }>).map((t) => ({ name: t.function.name, description: t.function.description ?? "", parameters: t.function.parameters ?? { type: "object", properties: {} }, ...(t.later ? { later: true } : {}) }));
   // Calls in the conversation go with the tools they come from: without tools they are told as text.
   if (!tools.length && messages.some((x) => x.tool_calls?.length)) {
     messages = messages.flatMap((x) => (x.role === "assistant" && x.tool_calls?.length ? (x.content?.trim() ? [{ role: "assistant", content: x.content }] : []) : [x]));
@@ -306,7 +308,7 @@ export async function apiChat(body: Record<string, any>, signal: AbortSignal, on
     else turns.push({ role: "user", text: ask, images: [] });
   }
   const effort = body.think === "low" || body.think === false ? "low" : body.think === "high" ? "high" : "medium";
-  const ask: Ask = { model: body.model, id: m.id, key, system, turns, tools, noCall: body.tool_choice === "none", effort, signal, think: onThinking, write: onContent };
+  const ask: Ask = { model: body.model, id: m.id, key, system, turns, tools, noCall: body.tool_choice === "none", effort, signal, think: onThinking, write: onContent, ...(body.talk ? { talk: String(body.talk) } : {}) };
   const reply = m.provider === "claude" ? await askClaude(ask) : await askResponses(m.provider, ask);
   if (body.format) reply.content = onlyJson(reply.content);
   return reply;
@@ -327,7 +329,17 @@ const PASSES_ON = /^claude-(fable-5-[12]|opus-5(-[56])?|sonnet-5-[56])$/;
 /** These check that their earlier thinking comes back in an unchanged conversation. ORDO shortens old results: that thinking is then left out. */
 const CHECKS = /^claude-(fable-5-[12]|opus-5-[56]|sonnet-5-[56]|haiku-5-5)$/;
 
+/** These can be told of all the tools and read only those they fetch: the list stays the same, and so does the cache. */
+export const hidesTools = (name: string) => /^claude:claude-(?!3)/.test(name) && !/^claude:claude-(opus|sonnet|haiku)-4(-[01])?(-\d{8})?$/.test(name) && !/^claude:claude-sonnet-4-5/.test(name);
+
+/** Models that turned out not to take hidden tools. */
+const plain = new Set<string>();
+
 async function askClaude(a: Ask): Promise<ApiReply> {
+  if (plain.has(a.model)) {
+    const got = new Set(a.turns.flatMap((t) => (t.role === "assistant" ? t.calls.flatMap((c) => c.loads ?? []) : [])));
+    a = { ...a, tools: a.tools.filter((t) => !t.later || got.has(t.name)).map(({ later: _l, ...t }) => t) };
+  }
   const info = await apiInfo(a.model), checks = CHECKS.test(a.id);
   const messages: Anthropic.Beta.BetaMessageParam[] = [];
   for (const t of a.turns) {
@@ -346,11 +358,18 @@ async function askClaude(a: Ask): Promise<ApiReply> {
       role: "assistant",
       content: t.raw ?? [...(t.text.trim() ? [{ type: "text" as const, text: t.text.trimEnd() }] : []), ...t.calls.map((c) => ({ type: "tool_use" as const, id: c.id, name: c.name, input: c.args }))],
     });
-    if (t.calls.length) messages.push({ role: "user", content: t.calls.map((c) => ({ type: "tool_result" as const, tool_use_id: c.id, content: c.result })) });
+    if (t.calls.length) {
+      const shows = t.calls.map((c) => (c.name === "more_tools" ? c.loads ?? [] : []).filter((n) => a.tools.some((x) => x.later && x.name === n)));
+      messages.push({ role: "user", content: [
+        ...t.calls.map((c, i) => ({ type: "tool_result" as const, tool_use_id: c.id, content: shows[i].length ? shows[i].map((n) => ({ type: "tool_reference" as const, tool_name: n })) : c.result })),
+        // What was said with the tools themselves (their rules) comes after all the results.
+        ...t.calls.flatMap((c, i) => (shows[i].length && c.result.includes("\n") ? [{ type: "text" as const, text: c.result }] : [])),
+      ] });
+    }
   }
   const adaptive = info.adaptive !== false, passes = PASSES_ON.test(a.id);
   // Kept by Anthropic for a few minutes, then read again at a small part of the price: the tools, the instructions, the conversation.
-  const kept = { cache_control: { type: "ephemeral" as const } };
+  const kept = { cache_control: { type: "ephemeral" as const } }, lastOwn = a.tools.map((t) => !t.later).lastIndexOf(true);
   const params: Parameters<Anthropic["beta"]["messages"]["stream"]>[0] = {
     model: a.id,
     max_tokens: Math.min(64_000, info.maxOut ?? 64_000),
@@ -358,7 +377,7 @@ async function askClaude(a: Ask): Promise<ApiReply> {
     ...kept,
     betas: [...(passes ? ["server-side-fallback-2026-07-01"] : []), ...(checks && adaptive ? ["thinking-binding-controls-2026-08-01"] : [])],
     ...(a.system ? { system: [{ type: "text" as const, text: a.system, ...kept }] } : {}),
-    ...(a.tools.length ? { tools: a.tools.map((t, i) => ({ name: t.name, description: t.description, input_schema: t.parameters, ...(i === a.tools.length - 1 ? kept : {}) })), ...(a.noCall ? { tool_choice: { type: "none" as const } } : {}) } : {}),
+    ...(a.tools.length ? { tools: a.tools.map((t, i) => ({ name: t.name, description: t.description, input_schema: t.parameters, ...(t.later ? { defer_loading: true } : i === lastOwn ? kept : {}) })), ...(a.noCall ? { tool_choice: { type: "none" as const } } : {}) } : {}),
     ...(adaptive ? { thinking: { type: "adaptive" as const, display: "summarized" as const, ...(checks ? { block_binding: { prefix_mismatch_behavior: "drop_block" as const } } : {}) } } : {}),
     ...(info.effort !== false ? { output_config: { effort: a.effort } } : {}),
     ...(passes ? { fallbacks: "default" as const } : {}),
@@ -378,6 +397,10 @@ async function askClaude(a: Ask): Promise<ApiReply> {
       if (a.signal.aborted || e instanceof ApiError) throw e;
       // The connection was cut in the middle, before anything was shown: the same request again.
       if (!(e instanceof Anthropic.APIError) && !wrote && attempt < 2) continue;
+      if (e instanceof Anthropic.APIError && e.status === 400 && /defer_loading|tool.?reference/i.test(e.message) && !plain.has(a.model)) {
+        plain.add(a.model);
+        return askClaude(a);
+      }
       const said = fromClaude(e, a.id);
       throw said instanceof ApiError ? said : explain("claude", 0, String(e), a.id);
     }
@@ -392,12 +415,13 @@ function readClaude(a: Ask, m: Anthropic.Beta.BetaMessage): ApiReply {
   if (!used.length && !content.trim() && (m.stop_reason === "max_tokens" || m.stop_reason === "model_context_window_exceeded")) throw cutShort("claude");
   const calls: Call[] = used.map((b) => ({ id: b.id, function: { name: b.name, arguments: argsOf(b.input) } }));
   if (calls.length && from < 0) answers.set(calls, { model: a.model, blocks: m.content, ids: used.map((b) => b.id) });
-  return { role: "assistant", content, thinking: "", tool_calls: calls };
+  const u = m.usage, cached = u?.cache_read_input_tokens ?? 0;
+  return { role: "assistant", content, thinking: "", tool_calls: calls, used: { read: (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + cached, cached, wrote: u?.output_tokens ?? 0 } };
 }
 
 // ------------------------------------------------------------------ ChatGPT and Grok: the "Responses" API
 /** What a model turned out not to accept: not sent to it again. */
-const without = new Map<string, Set<"summary" | "reasoning" | "include">>();
+const without = new Map<string, Set<"summary" | "reasoning" | "include" | "cache">>();
 
 async function askResponses(provider: "openai" | "xai", a: Ask): Promise<ApiReply> {
   const input: any[] = a.system ? [{ role: "system", content: a.system }] : [];
@@ -421,6 +445,8 @@ async function askResponses(provider: "openai" | "xai", a: Ask): Promise<ApiRepl
       model: a.id, input, stream: true,
       // Nothing is kept by the provider for later: the thinking comes back closed (encrypted), to be given again.
       store: false, ...(no.has("include") ? {} : { include: ["reasoning.encrypted_content"] }),
+      // The calls of one conversation go to the same place: its beginning is then found in the cache.
+      ...(a.talk && !no.has("cache") ? { prompt_cache_key: a.talk } : {}),
       ...(no.has("reasoning") ? {} : { reasoning: { effort: a.effort, ...(no.has("summary") ? {} : { summary: "auto" }) } }),
       ...(a.tools.length ? { tools: a.tools.map((t) => ({ type: "function", name: t.name, description: t.description, parameters: t.parameters, strict: false })), tool_choice: a.noCall ? "none" : "auto" } : {}),
     };
@@ -430,7 +456,7 @@ async function askResponses(provider: "openai" | "xai", a: Ask): Promise<ApiRepl
       if (!res.ok) {
         const [raw, , code] = said(await res.text().catch(() => ""));
         // Not every model has a depth of thinking, or shows it: asked again without what it refuses.
-        const refused = res.status !== 400 && res.status !== 422 ? null : /summar/i.test(raw) ? "summary" : /encrypted|include/i.test(raw) ? "include" : /reasoning|effort/i.test(raw) ? "reasoning" : null;
+        const refused = res.status !== 400 && res.status !== 422 ? null : /prompt_cache|cache.?key/i.test(raw) ? "cache" : /summar/i.test(raw) ? "summary" : /encrypted|include/i.test(raw) ? "include" : /reasoning|effort/i.test(raw) ? "reasoning" : null;
         if (refused && !no.has(refused)) {
           no.add(refused);
           continue;
@@ -519,5 +545,6 @@ async function readResponses(provider: "openai" | "xai", a: Ask, res: Response, 
           : i.type === "message" ? [{ role: "assistant", content: (i.content ?? []).map((c: any) => c.text ?? "").join("") }].filter((x) => x.content.trim()) : []);
     answers.set(calls, { model: a.model, blocks, ids: calls.map((c) => c.id!) });
   }
-  return { role: "assistant", content, thinking: "", tool_calls: calls };
+  const u = end.response?.usage;
+  return { role: "assistant", content, thinking: "", tool_calls: calls, used: { read: u?.input_tokens ?? 0, cached: u?.input_tokens_details?.cached_tokens ?? 0, wrote: u?.output_tokens ?? 0 } };
 }

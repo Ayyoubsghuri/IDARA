@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AlertCircle, Check, Copy, Loader2, Pencil, RotateCcw, X } from "lucide-react";
 import { motion } from "framer-motion";
-import { ChatMessage, ReferenceItem, WorkspaceSettings } from "@/src/types/chat";
+import { ChatMessage, ReferenceItem, TokensUsed, WorkspaceSettings } from "@/src/types/chat";
 import { BrandMark, OrbSpinner } from "@/src/components/brand/Brand";
 import { cn } from "@/src/lib/utils";
 import { MarkdownContent } from "./MarkdownContent";
@@ -10,6 +10,11 @@ import { ToolCallCard } from "./ToolCallCard";
 import { ReferencesStrip } from "./ReferencesStrip";
 import { AttachmentPreview } from "./AttachmentPreview";
 import { Button } from "@/src/components/ui/button";
+
+const thousands = (n: number) =>
+  n < 1000 ? String(n) : n < 99_500 ? `${(n / 1000).toFixed(1)}k` : n < 1e6 ? `${Math.round(n / 1000)}k` : `${(n / 1e6).toFixed(1)}M`;
+const tokensTitle = (u: TokensUsed) =>
+  `${u.read.toLocaleString("en-US")} read${u.cached ? `, ${Math.round((100 * u.cached) / u.read)}% of them from the provider's cache (much cheaper)` : ""}\n${u.wrote.toLocaleString("en-US")} written\n${u.calls} call${u.calls > 1 ? "s" : ""} to the model`;
 
 interface MessageItemProps {
   message: ChatMessage;
@@ -228,6 +233,11 @@ export function MessageItem({
           )}
           {message.status === "stopped" && (
             <span className="ml-1 text-warning">Stopped</span>
+          )}
+          {message.meta?.used && (
+            <span className="ml-1 tabular-nums" title={tokensTitle(message.meta.used)}>
+              {thousands(message.meta.used.read + message.meta.used.wrote)} tokens
+            </span>
           )}
         </div>
       )}

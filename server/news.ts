@@ -408,12 +408,12 @@ export async function search_news(a: Query & { to_excel?: boolean }): Promise<Ne
     if (!ok) return { text: "ERROR: none of the news sites answered: there is probably no internet connection. Tell the user." };
     return { text: `No news found from ${day(r.from)} to ${day(r.to)} (${ok} of ${all} news sites read).${r.older ? ` There are ${r.older} older ones.${noTopic(a.query) && day(r.from) === day(r.to) ? " Tell the user there is no news today, and ask if they want those of the last days; do not search another period yourself." : " Try more days."}` : " Try other words, with | between alternatives in Arabic and French, or more days."}` };
   }
-  const limit = Math.min(upTo(60, 500), Math.max(1, Math.trunc(Number(a.limit) || upTo(20, 100))));
+  const limit = Math.min(upTo(60, 500), Math.max(1, Math.trunc(Number(a.limit) || upTo(20, 50))));
   const shown = r.list.slice(0, limit);
   writeState("last.json", r.list.slice(0, 200).map((x) => x.id));
   const cats = new Map<string, number>();
   for (const x of r.list) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  const room = Math.max(60, Math.floor(upTo(6200, 380_000) / shown.length) - 190);
+  const room = Math.max(60, Math.floor(upTo(6200, 24_000) / shown.length) - 190);
   const files: string[] = [];
   if (a.to_excel) {
     const name = safeName(`akhbar_${(a.query ? String(a.query) : "اليوم").slice(0, 40)}_${day(new Date())}`);

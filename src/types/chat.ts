@@ -61,7 +61,18 @@ export interface ChatMessage {
     durationMs?: number;
     thinkingLevel?: ThinkingLevel;
     model?: string;
+    used?: TokensUsed;
   };
+}
+
+/** What an answer used at Claude, ChatGPT or Grok, all its calls together. */
+export interface TokensUsed {
+  /** All that was sent. */
+  read: number;
+  /** The part of it that the provider still had: much cheaper. */
+  cached: number;
+  wrote: number;
+  calls: number;
 }
 
 export interface Conversation {
@@ -223,6 +234,8 @@ export interface StreamEventPayload {
   references?: ReferenceItem[];
   error?: string;
   model?: string;
+  /** done: the tokens of an online model */
+  used?: TokensUsed;
 }
 
 /** An installed Ollama model, as listed by /api/models. */

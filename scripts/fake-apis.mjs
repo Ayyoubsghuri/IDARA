@@ -29,7 +29,8 @@ function claude(b, req) {
   need(!b.tool_choice || b.tools?.length, "tool_choice may only be specified while providing tools");
   need((JSON.stringify(b).match(/"cache_control":/g) ?? []).length <= 4, "A maximum of 4 blocks with cache_control may be provided");
   if (Array.isArray(b.system)) for (const x of b.system) need(x.type === "text" && x.text.trim(), "system: text content blocks must be non-empty");
-  for (const t of b.tools ?? []) need(/^[a-zA-Z0-9_-]{1,64}$/.test(t.name), "tool name"), schemaOk(t.input_schema, t.name);
+  for (const t of b.tools ?? []) need(/^[a-zA-Z0-9_-]{1,64}$/.test(t.name), "tool name"), schemaOk(t.input_schema, t.name), need(!(t.defer_loading && t.cache_control), `tools.${t.name}: cache_control cannot be set on a tool with defer_loading`);
+  need(!b.tools?.length || b.tools.some((t) => !t.defer_loading), "At least one tool must have defer_loading=false");
   need(b.messages[0].role === "user" && b.messages.at(-1).role === "user", "the conversation must end with a user message");
   b.messages.forEach((m, i) => {
     const c = typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content;
@@ -41,6 +42,7 @@ function claude(b, req) {
       need(uses.every((id, k) => next[k]?.type === "tool_result" && uses.includes(next[k].tool_use_id)), `messages.${i}: tool_use ids were found without tool_result blocks immediately after`);
     }
     for (const x of c) if (x.type === "tool_result") need(b.messages[i - 1]?.content.some((u) => u.type === "tool_use" && u.id === x.tool_use_id), `messages.${i}: unexpected tool_use_id`);
+    for (const x of c) if (x.type === "tool_result" && Array.isArray(x.content)) for (const y of x.content) need(y.type !== "tool_reference" || b.tools?.some((t) => t.name === y.tool_name), `messages.${i}: Tool reference '${y.tool_name}' not found in available tools`);
     for (const x of c) if (x.type === "thinking") need(x.signature === "sig", "Invalid signature in thinking block");
   });
   const flat = JSON.stringify(b.messages), last = b.messages.at(-1).content, text = typeof last === "string" ? last : last.filter((x) => x.type === "text").map((x) => x.text).join("\n");
@@ -80,8 +82,9 @@ http.createServer(async (req, res) => {
   const key = String(req.headers.authorization ?? "").replace("Bearer ", "");
   if (key !== KEYS[who]) return who === "xai" ? fail(400, `Incorrect API key provided: ${key}`) : fail(401, `Incorrect API key provided: ${key}`, who === "claude" ? "authentication_error" : "invalid_api_key");
   if (/models$/.test(route)) return res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(MODELS[who]));
-  let raw = "";
-  for await (const c of req) raw += c;
+  const parts = [];
+  for await (const c of req) parts.push(c);
+  const raw = Buffer.concat(parts).toString("utf-8");
   const b = JSON.parse(raw);
   const special = /TEST:(\w+)/.exec(raw)?.[1];
   if (special === "credit") return fail(who === "openai" ? 429 : 400, "Your credit balance is too low", "insufficient_quota");
@@ -100,7 +103,7 @@ http.createServer(async (req, res) => {
   const call = s.call && s.done < calls.length ? calls[s.done] : null;
   const say = (type, o) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...o })}\n\n`);
   if (who === "claude") {
-    say("message_start", { message: { id: "m", type: "message", role: "assistant", model: b.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
+    say("message_start", { message: { id: "m", type: "message", role: "assistant", model: b.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 200, cache_read_input_tokens: 9000, cache_creation_input_tokens: 800, output_tokens: 1 } } });
     say("content_block_start", { index: 0, content_block: { type: "thinking", thinking: "", signature: "" } });
     say("content_block_delta", { index: 0, delta: { type: "thinking_delta", thinking: "I look at it." } });
     say("content_block_delta", { index: 0, delta: { type: "signature_delta", signature: "sig" } });
@@ -132,6 +135,6 @@ http.createServer(async (req, res) => {
     for (const w of words(s.text).split(/(?<= )/)) say("response.output_text.delta", { delta: w });
     say("response.output_item.done", { output_index: 1, item: { type: "message", id: "msg_1", role: "assistant", content: [{ type: "output_text", text: words(s.text) }] } });
   }
-  say("response.completed", { response: { status: "completed" } });
+  say("response.completed", { response: { status: "completed", usage: { input_tokens: 10000, input_tokens_details: { cached_tokens: 9000 }, output_tokens: 9 } } });
   res.end();
 }).listen(PORT, "127.0.0.1");

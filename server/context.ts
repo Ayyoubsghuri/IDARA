@@ -14,7 +14,7 @@ export function tokens(s: string): number {
 }
 const ofMessage = (m: FitMessage) => 6 + tokens(m.content ?? "") + tokens(m.thinking ?? "") + (m.tool_calls?.length ? tokens(JSON.stringify(m.tool_calls)) : 0) + (m.images?.length ?? 0) * 1200;
 export const size = (body: Record<string, any>) =>
-  (body.messages as FitMessage[]).reduce((n, m) => n + ofMessage(m), 0) + (body.tools ? tokens(JSON.stringify(body.tools)) : 0);
+  (body.messages as FitMessage[]).reduce((n, m) => n + ofMessage(m), 0) + (body.tools ? tokens(JSON.stringify((body.tools as Array<{ later?: boolean }>).filter((t) => !t.later))) : 0);
 
 /** The beginning and the end of a text; the middle goes. */
 export function middleCut(s: string, max: number): string {

@@ -652,12 +652,12 @@ const LOOK = {
   part: 'only this part, sharper: "left,top,width,height" in hundredths, e.g. "0,0,50,50" = the top left quarter (pictures, SVG, HTML)', pages: "only these slides or pages, e.g. [3, 4]", save_as: "also keep this view as a PNG with this name, for a slide or a report",
 };
 const API_WORDS: Record<string, { is?: string; [field: string]: string | undefined }> = {
-  read_excel: { is: "Read an Excel or CSV file: its sheets, its columns with their types, the number of rows, and ALL the rows of a sheet.", rows: "how many rows (default: all of them)", from: "first row to give (default 1): the next part of a very long table" },
-  read_document: { max_chars: "maximum number of characters (default: the whole document)" },
-  search_files: { max_results: "maximum lines (default 1000)" },
+  read_excel: { is: "Read an Excel or CSV file: its sheets, its columns with their types, the number of rows, and the rows: all of a small table, the first of a long one. The tools for Excel and run_code work on all the rows without reading them here.", rows: "how many rows (default: as many as a good look needs)", from: "first row to give (default 1): the next part of a very long table" },
+  read_document: { max_chars: "how much in one piece (default: the whole document, or its first 25 pages or so and the way to the rest)" },
+  search_files: { max_results: "maximum lines (default 100)" },
   web_search: { read: "how many pages to read (default 3, max 15; 0 = only the list)" },
   web_read: { is: "Read the whole text of one or several web pages whose address you know. Fast: up to 40 at once, without showing them. To compare or summarise pages." },
-  search_news: { limit: "how many news (default 100)" },
+  search_news: { limit: "how many news (default 50)" },
   look_at_image: LOOK,
 };
 /** The presentation of a model that can design: every look, more kinds of slides, a real story. */
@@ -773,6 +773,8 @@ const DISPLAY: Record<string, string> = {
   find_pictures: "Find pictures",
   edit_picture: "Edit picture",
   browser_save: "Save page",
+  more_tools: "Fetch tools",
+  read_result: "Read on",
   youtube: "YouTube",
   live_info: "Live information",
   search_news: "Search news",
