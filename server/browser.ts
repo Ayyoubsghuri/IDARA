@@ -980,9 +980,9 @@ async function act(d: Driver, s: Step): Promise<string> {
       const r = await evaluate<string>(d, `(async () => { ${LIB} const m = all('video,audio').sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0]; if (!m) return '';
         const n = ${Number.isFinite(n) ? n : 0};
         switch ('${action}') { case 'play': await Promise.race([m.play(), new Promise((r) => setTimeout(r, 4000))]); break; case 'pause': m.pause(); break; case 'mute': m.muted = true; break; case 'unmute': m.muted = false; if (!m.volume) m.volume = 1; break;
-          case 'seek': m.currentTime = Math.max(0, ${/^[+-]/.test(value)} ? m.currentTime + n : n); break; case 'speed': m.playbackRate = Math.min(4, Math.max(0.25, n || 1)); break; case 'volume': m.volume = Math.min(1, Math.max(0, n > 1 ? n / 100 : n)); m.muted = false; break;
-          case 'fullscreen': if (document.fullscreenElement) await document.exitFullscreen(); else await m.requestFullscreen(); break; }
-        return (m.paused ? 'paused' : 'playing') + ' at ' + Math.round(m.currentTime) + ' s'; })()`);
+          case 'seek': m.currentTime = Math.max(0, ${/^[+-]/.test(value)} ? m.currentTime + n : n); break; case 'speed': m.playbackRate = Math.min(4, Math.max(0.25, n || 1)); break; case 'volume': m.volume = Math.min(1, Math.max(0, ${/^[+-]/.test(value)} ? m.volume + n / 100 : n > 1 ? n / 100 : n)); m.muted = false; break;
+          case 'fullscreen': if (document.fullscreenElement) { if (${/^(off|exit|no|false|0)$/i.test(value) || !value}) await document.exitFullscreen(); } else if (${!/^(off|exit|no|false|0)$/i.test(value)}) await m.requestFullscreen(); break; }
+        return (m.paused ? 'paused' : 'playing') + ' at ' + Math.round(m.currentTime) + ' s' + (document.fullscreenElement ? ', in full screen' : ', not in full screen'); })()`);
       if (!r) throw new Error("there is no video or sound on this page (open its page or click it first)");
       return `${action}: ${r}`;
     }
@@ -1110,7 +1110,8 @@ async function webSearch(a: Record<string, any>): Promise<BrowserResult> {
   // Read the first pages at once: one call is often enough to answer.
   const n = Math.min(upTo(5, 15), Math.max(0, a.read === undefined ? 3 : Math.trunc(Number(a.read)) || 0));
   const pages = n ? (await inParallel(found.slice(0, n + 2), 5, (f) => fetchPage(d, f.url, 8000))).filter((p) => p.text.length > 200).slice(0, n) : [];
-  const each = pages.length ? Math.floor(upTo(4600, 27_000) / pages.length) : 0;
+  // The research before a document reads more of each page than a question in the chat.
+  const each = pages.length ? Math.floor(upTo(a.deep === true ? 14_000 : 4600, a.deep === true ? 60_000 : 27_000) / pages.length) : 0;
   return {
     text: [
       `Searched the web for "${q}": ${found.length} results${pages.length ? `, ${pages.length} read` : ""}. If the answer is below, answer with its source. To read others: web_read (urls). To use a site: browser_open.`,

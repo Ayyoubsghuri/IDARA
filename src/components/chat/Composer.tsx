@@ -532,7 +532,7 @@ export function Composer({
                 </button>
               </TooltipTrigger>
               <TooltipContent className="max-w-64">
-                {settings.workMore ? "On: " : "Off. When on: "}each page, slide or scene is planned, then written and checked one by one. Slower, much better documents.
+                {settings.workMore ? "On: " : "Off. When on: "}each page, slide or scene is planned, then written and checked one by one. Slower, much better documents. (Presentations with a model of your computer are always made this way, only with less thinking; write "quick" for a fast draft.)
               </TooltipContent>
             </Tooltip>
           </div>

@@ -91,6 +91,7 @@ const restTool = declare(REST, "Read on in a result that was cut: its next part,
 /** The tools of one request. `start` = those the model reads from the first call; `more` = those it has fetched. */
 export class Toolbox {
   private all: Tool[];
+  /** Told once that a subject of the world needs more than a search or two. */ warned = false;
   constructor(off: Set<string>, public start: string[], private more: Set<string>, /** The provider hides the others itself and shows them when they are fetched: the list never changes. */ private hides: boolean) {
     this.all = allTools(off) as Tool[];
     this.start = start.filter((n) => this.known(n) && !BASE.includes(n));

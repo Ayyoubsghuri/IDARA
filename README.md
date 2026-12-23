@@ -248,6 +248,9 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
 - **Work more** (the switch under the chat box, `/workmore` in cmd; off by default): for Word, PowerPoint, PDF and videos. ORDO reads all your files, writes
   what each page, slide or scene will say, then makes them one at a time: it takes the data that page needs, writes it, checks every figure against your files,
   reads it again and improves it. At the end it reads the whole, and only then makes the file. It takes several times longer and gives much better documents.
+  With a model of your computer, a presentation, and a report on a subject, are always made this way, also with the switch off (write "quick" for a fast draft).
+- **Research before writing**: for a subject without a file ("make a PowerPoint about …", "do a research on …") ORDO first reads the web from several sides, writes each fact
+  down with its source, searches again for what is missing, and puts the sources on the slides, at the end of the report or under the answer.
 - **Board**: a tab beside the chat where files, web pages, notes, claims, questions and decisions are cards joined by links. Ask some of them or all: each
   sentence of the answer has a number that opens the page, slide or row it comes from. **Make** turns the chosen cards into a Word, PowerPoint, PDF, Excel, chart or video;
   the chat fills it ("make a mind map of the water programme"). Opens and saves `.canvas` files. Idea from [Knovum](https://github.com/madebyzan/knovum).
@@ -282,6 +285,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `cli/arabic.mjs` | Arabic in reading order in the window of cmd (Windows draws it backwards) |
 | `server/tables.ts` | Tables of Word and PDF files used as Excel data |
 | `server/workMore.ts` | Work more: the plan, then each page written, checked and improved alone, then the file |
+| `server/research.ts` | The research before a document or an answer on a subject: searches, facts with their sources |
 | `server/board.ts`, `boardApi.ts` | The Board: cards, layout, previews, answers with their sources, the `board` tool |
 | `server/editPicture.ts` | Work on photos |
 | `server/docTools.ts` | Word editing / templates / mail merge, PDF tools, conversions, PowerPoint, diagrams, file tools, memory |
