@@ -69,6 +69,13 @@
   --orb-3: #ffa53f;
   --orb-4: #fff0cf;
 
+  /* The logo: by day its heart is light. */
+  --mark-0: var(--surface);
+  --mark-1: color-mix(in srgb, var(--orb-1) 45%, var(--orb-2));
+  --mark-2: var(--orb-2);
+  --mark-3: var(--orb-3);
+  --mark-4: color-mix(in srgb, var(--orb-3) 70%, var(--orb-4));
+
   color-scheme: light;
 }
 
@@ -103,6 +110,10 @@
   --glass: rgba(16, 5, 2, 0.5);
   --glass-strong: rgba(20, 8, 4, 0.9);
   --glass-line: rgba(255, 212, 168, 0.16);
+
+  --mark-0: var(--orb-0);
+  --mark-1: var(--orb-1);
+  --mark-4: var(--orb-4);
 
   color-scheme: dark;
 }

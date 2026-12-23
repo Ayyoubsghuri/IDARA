@@ -850,9 +850,20 @@ export function imageReport(md: string): string {
   return (ok.length ? `\nImages inserted: ${ok.join(", ")}` : "") + (bad.length ? `\nWARNING: image not found: ${bad.join(", ")}. Use list_files for the exact name.` : "");
 }
 
+/**
+ * The title printed on top of a document. None on a letter, which begins with its own header, and none when the text already
+ * begins with it: the same words twice.
+ */
+export function titleFor(title: string, content: string): string {
+  const plain = (t: string) => t.replace(/[#*_]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  const first = content.split("\n").map(plain).filter(Boolean).slice(0, 10);
+  const letter = first.some((l) => /^(المملكة المغربية|royaume du maroc|(الموضوع|objet|subject)\s*:)/.test(l));
+  return letter || (first[0] && first[0] === plain(title)) ? "" : title.trim();
+}
+
 export async function write_report(args: { filename: string; title: string; content: string; table_from?: string; sheet?: string }): Promise<ToolOutput> {
-  const title = String(args.title ?? "تقرير");
   const content = String(args.content ?? "");
+  const title = titleFor(String(args.title ?? ""), content);
   let table: Frame | undefined;
   if (args.table_from) table = loadFrame(args.table_from, args.sheet ?? "");
   const out = await writeDocx(String(args.filename || "rapport.docx"), title, content, table);

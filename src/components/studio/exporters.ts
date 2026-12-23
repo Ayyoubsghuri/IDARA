@@ -88,11 +88,10 @@ export async function exportDocumentToDocx(name: string, docData: DocumentData) 
     body += `\n\n| ${docData.tableColumns.join(" | ")} |\n| ${docData.tableColumns.map(() => "---").join(" | ")} |\n`;
     body += docData.tableRows.map((r) => `| ${r.map((c) => String(c ?? "")).join(" | ")} |`).join("\n");
   }
-  const title = name.replace(/\.(pdf|md|txt|docx)$/i, "");
   const res = await fetch("/api/export/docx", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: sanitizeFileName(name, "docx"), title: docData.subtitle || title, body }),
+    body: JSON.stringify({ name: sanitizeFileName(name, "docx"), title: docData.subtitle ?? "", body }),
   });
   if (!res.ok) {
     alert("Word export failed.");
@@ -216,7 +215,7 @@ export function exportDocumentToPdf(name: string, docData: DocumentData) {
     const title = name.replace(/\.(pdf|md|txt|docx)$/i, "");
     printAsPdf(
       title,
-      `<h1>${escapeHtml(title)}</h1>${docData.subtitle ? `<p class="sub">${escapeHtml(docData.subtitle)}</p>` : ""}${markdownToHtml(docData.body)}${
+      `${docData.subtitle ? `<h1>${escapeHtml(docData.subtitle)}</h1>` : ""}${markdownToHtml(docData.body)}${
         docData.tableColumns?.length && docData.tableRows?.length ? tableHtml(docData.tableColumns, docData.tableRows) : ""
       }`
     );
@@ -236,31 +235,15 @@ export function exportDocumentToPdf(name: string, docData: DocumentData) {
     }
   };
 
-  // Document Title
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(20);
-  pdf.setTextColor(18, 18, 22);
-  const titleText = name
-    .replace(/\.(pdf|md|txt|docx)$/i, "")
-    .replace(/[-_]+/g, " ")
-    .replace(/\b\w/g, (ch) => ch.toUpperCase());
-  const titleLines = pdf.splitTextToSize(titleText, maxWidth);
-  pdf.text(titleLines, margin, y);
-  y += titleLines.length * 24 + 4;
-
+  // The title of the document, when it has one: never the name of the file.
   if (docData.subtitle) {
-    pdf.setFont("helvetica", "normal");
-    pdf.setFontSize(10.5);
-    pdf.setTextColor(100, 100, 112);
-    const subLines = pdf.splitTextToSize(docData.subtitle, maxWidth);
-    pdf.text(subLines, margin, y);
-    y += subLines.length * 14 + 12;
+    pdf.setFont("helvetica", "bold");
+    pdf.setFontSize(20);
+    pdf.setTextColor(18, 18, 22);
+    const titleLines = pdf.splitTextToSize(docData.subtitle, maxWidth);
+    pdf.text(titleLines, margin, y);
+    y += titleLines.length * 24 + 10;
   }
-
-  // Hairline rule
-  pdf.setDrawColor(220, 220, 226);
-  pdf.line(margin, y, pageWidth - margin, y);
-  y += 20;
 
   // Render simplified markdown lines cleanly
   const lines = docData.body.split("\n");
@@ -352,8 +335,7 @@ export function exportDocumentToPdf(name: string, docData: DocumentData) {
 }
 
 export function exportDocumentToMarkdown(name: string, docData: DocumentData) {
-  let content = `# ${name.replace(/\.(pdf|md|txt|docx)$/i, "")}\n\n`;
-  if (docData.subtitle) content += `*${docData.subtitle}*\n\n`;
+  let content = docData.subtitle ? `# ${docData.subtitle}\n\n` : "";
   content += docData.body;
   if (
     docData.tableColumns?.length &&

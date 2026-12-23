@@ -46,8 +46,8 @@ function loadSettings(): WorkspaceSettings {
     const raw = window.localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const saved = JSON.parse(raw);
-    // Settings saved before the look of fire and dark: start on it once, the user can change it back.
-    if (saved.look !== DEFAULT_SETTINGS.look) Object.assign(saved, { theme: DEFAULT_SETTINGS.theme, accent: DEFAULT_SETTINGS.accent, look: DEFAULT_SETTINGS.look });
+    // Settings saved before light became the start: light once, the user can change it back. Colours older than look 3 start anew.
+    if (saved.look !== DEFAULT_SETTINGS.look) Object.assign(saved, { theme: DEFAULT_SETTINGS.theme, ...(saved.look === 3 ? {} : { accent: DEFAULT_SETTINGS.accent }), look: DEFAULT_SETTINGS.look });
     return { ...DEFAULT_SETTINGS, ...saved };
   } catch {
     return DEFAULT_SETTINGS;
@@ -304,7 +304,6 @@ export default function App() {
         type: "document",
         updatedAt: now,
         document: {
-          subtitle: `Prepared ${new Date().toLocaleDateString()}`,
           format: "pdf",
           body: `## Overview\n\nSummarize your findings, goals, and key decisions here. Click **Download PDF** to export a clean multi-page report.\n\n## Key Points\n\n- Edit headings, bullet points, and tables live.\n- Click **Embed table** to attach data directly from your active Excel workbook.`,
         },

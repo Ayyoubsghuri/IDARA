@@ -1,9 +1,12 @@
 ## New in {{VERSION}}
 
+- **ORDO starts in light mode**, with a light logo: a ring of fire around a light heart, in the window, on the opening screen and as the icon of the app. If you already use ORDO, it turns light once and keeps your colours. Dark: Settings (**Customize workspace**) → **dark**, and it is remembered, also by the opening screen.
 - **About half the tokens with Claude, ChatGPT and Grok**: a presentation made from a file, then corrected, went from 339,000 tokens sent to 173,000 (ChatGPT) and from 349,000 to 187,000 (Claude). Most of it was the description of all 92 tools, sent again with every call. Now a request starts with about 20 tools, and the model fetches any other by its name when it needs it: no tool was taken away.
 - **Long results come in parts**: the model gets the first part of a long document, table, page or output, and reads on, or looks for words in it, when it needs more. What it read long ago is shortened. Nothing is refused, and it can ask for up to about 100,000 tokens in one piece.
 - **You see what an answer used**: the tokens are under each answer in the window (hold the mouse on them for the details) and in cmd, with the part that came from the provider's cache, which costs much less.
-- Models of your computer work exactly as before.
+- Models of your computer are not touched by this: they get the same tools and data as before.
+- **No more file name printed on top of a document**: the preview, the PDF and the Word export show only what is written in it, and a title only when the document has one. A letter never gets one.
+- One logo instead of two while ORDO thinks.
 
 ## Download
 

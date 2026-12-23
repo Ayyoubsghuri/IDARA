@@ -128,7 +128,7 @@ export function DocumentEditor({
             <input
               type="text"
               value={doc.subtitle ?? ""}
-              placeholder="Subtitle or prepared date line…"
+              placeholder="Title (optional)"
               onChange={(e) => updateDoc({ subtitle: e.target.value })}
               className="mb-2 border-b border-border pb-2 text-xs text-muted-foreground placeholder:text-subtle-foreground/60 focus:border-border-strong focus:outline-none"
             />
@@ -146,16 +146,12 @@ export function DocumentEditor({
         {(viewMode === "preview" || viewMode === "split") && (
           <div className="relay-scroll overflow-y-auto rounded-xl border border-border bg-[#ffffff] p-6 text-[#18181b] sm:p-8">
             <div className="mx-auto max-w-xl">
-              <h2 dir="auto" className="font-display text-xl font-bold tracking-tight text-[#111113]">
-                {file.name
-                  .replace(/\.(pdf|md|txt|docx)$/i, "")
-                  .replace(/[-_]+/g, " ")
-                  .replace(/\b\w/g, (ch) => ch.toUpperCase())}
-              </h2>
+              {/* Only a title that the document has: never the name of the file. */}
               {doc.subtitle && (
-                <p className="mt-1 text-xs text-[#71717a]">{doc.subtitle}</p>
+                <h1 dir="auto" className="mb-4 font-display text-xl font-bold tracking-tight text-[#111113]">
+                  {doc.subtitle}
+                </h1>
               )}
-              <hr className="my-4 border-t border-[#e4e4e7]" />
 
               <div className="doc-paper prose-light [&_a]:text-[#2563eb] [&_h1]:text-[#111113] [&_h2]:text-[#111113] [&_h3]:text-[#18181b] [&_p]:text-[#27272a] [&_li]:text-[#27272a] [&_strong]:text-[#111113] [&_code]:bg-[#f4f4f5] [&_code]:text-[#18181b] [&_code]:border-[#e4e4e7]">
                 <MarkdownContent content={doc.body || "*Start typing to preview your PDF report.*"} />

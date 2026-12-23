@@ -184,7 +184,7 @@ export interface WorkspaceSettings {
 }
 
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
-  theme: "dark",
+  theme: "light",
   accent: "ember",
   density: "comfortable",
   width: "focused",
@@ -201,7 +201,7 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   workMore: false,
   browserTools: true,
   videoTools: true,
-  look: 3,
+  look: 4,
 };
 
 export interface StreamEventPayload {

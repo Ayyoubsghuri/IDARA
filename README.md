@@ -259,7 +259,7 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
 - Generated HTML, SVG, PDF and images open in the side panel (*Preview* tab).
 - The reasoning depth selector (Low / Medium / High) controls how much the model thinks before answering.
 - The settings panel lets you turn the tools off or add your own extra instructions.
-- **Themes** (settings panel): *Ember* (fire, the one at the start), *Horizon* (blue sky and stars), *Cobalt*, *Emerald*, *Slate*, *Amber*, each in light and dark.
+- **Themes** (settings panel): *Ember* (fire, the one at the start), *Horizon* (blue sky and stars), *Cobalt*, *Emerald*, *Slate*, *Amber*, each in light (the one at the start) and dark.
 
 ## Configuration
 
