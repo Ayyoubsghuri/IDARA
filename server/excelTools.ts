@@ -7,6 +7,7 @@ import fs from "fs";
 import path from "path";
 import * as XLSX from "xlsx";
 import { OUT, rel, safeName, workPath } from "./config.ts";
+import { upTo } from "./room.ts";
 import { trimSheets, Cell, Frame, ToolOutput, aggregate, checkColumns, columnTypes, loadFrame, normValue, resolveColumn, saveExcel, studioSheet, toNum } from "./files.ts";
 import { safeEvaluateMath } from "./math.ts";
 
@@ -105,8 +106,8 @@ export function join_excel(args: {
     `Joined on ${lo} = ${ro}, ${how} join: ${rows.length} rows, ${columns.length} columns saved to ${rel(out)}.`,
     `Matched ${A.rows.length - unmatched.length} of ${A.rows.length} left rows; added columns: ${takeCols.map(outName).join(", ")}.`,
   ];
-  if (unmatched.length) lines.push(`WARNING: ${unmatched.length} left rows have no match: ${[...new Set(unmatched)].slice(0, 15).join(", ")}${unmatched.length > 15 ? "…" : ""}`);
-  if (rightOnly.length) lines.push(`${rightOnly.length} right rows were not used: ${rightOnly.slice(0, 10).map((r) => String(r[ro] ?? "")).join(", ")}${rightOnly.length > 10 ? "…" : ""}`);
+  if (unmatched.length) lines.push(`WARNING: ${unmatched.length} left rows have no match: ${[...new Set(unmatched)].slice(0, upTo(15, 5000)).join(", ")}${unmatched.length > upTo(15, 5000) ? "…" : ""}`);
+  if (rightOnly.length) lines.push(`${rightOnly.length} right rows were not used: ${rightOnly.slice(0, upTo(10, 5000)).map((r) => String(r[ro] ?? "")).join(", ")}${rightOnly.length > upTo(10, 5000) ? "…" : ""}`);
   if (dupKeys) lines.push(`NOTE: ${dupKeys} keys appear several times in the right file, so those rows were repeated.`);
   return { text: lines.join("\n"), links: [out], studio: studioSheet(path.basename(out), A.sheet, columns, rows) };
 }
@@ -154,7 +155,7 @@ export function pivot_table(args: { path: string; rows: string; columns?: string
     rows.push(tr);
   }
   const out = saveExcel(xlsxName(args.output, `pivot_${safeName(rc)}${cc ? "_" + safeName(cc) : ""}.xlsx`), columns, rows, "pivot");
-  const preview = [columns.join(" | "), ...rows.slice(0, 30).map((r) => columns.map((c) => r[c] ?? "").join(" | "))].join("\n");
+  const preview = [columns.join(" | "), ...rows.slice(0, upTo(30, 5000)).map((r) => columns.map((c) => r[c] ?? "").join(" | "))].join("\n");
   return { text: `Pivot table (${op}${vc ? ` of ${vc}` : ""}, rows: ${rc}${cc ? `, columns: ${cc}` : ""}) saved to ${rel(out)}:\n${preview}`, links: [out], studio: studioSheet(path.basename(out), "pivot", columns, rows) };
 }
 
@@ -217,7 +218,7 @@ export function add_column(args: { path: string; name: string; formula?: string;
   const out = saveExcel(xlsxName(args.output, `${safeName(path.parse(args.path).name)}_${safeName(name)}.xlsx`), columns, rows, f.sheet);
   const empty = rows.filter((r) => r[name] === null || r[name] === "").length;
   return {
-    text: `Added column '${name}' (${kind}${kind === "formula" ? `: ${args.formula}` : col ? ` of ${col}` : ""}) to ${rows.length} rows, saved to ${rel(out)}. First values: ${rows.slice(0, 5).map((r) => r[name]).join(", ")}${empty ? `\nWARNING: ${empty} rows got no value.` : ""}`,
+    text: `Added column '${name}' (${kind}${kind === "formula" ? `: ${args.formula}` : col ? ` of ${col}` : ""}) to ${rows.length} rows, saved to ${rel(out)}. First values: ${rows.slice(0, upTo(5, 50)).map((r) => r[name]).join(", ")}${empty ? `\nWARNING: ${empty} rows got no value.` : ""}`,
     links: [out],
     studio: studioSheet(path.basename(out), f.sheet, columns, rows),
   };
@@ -258,7 +259,7 @@ export function compare_excel(args: { old_path: string; new_path: string; key?: 
   return {
     text: `Compared by ${key}: ${count("changed")} changed cells, ${count("added")} added rows, ${count("removed")} removed rows (old ${A.rows.length} rows, new ${B.rows.length}). Saved to ${rel(out)}.` +
       (colDiff.length ? `\n${colDiff.join("; ")}` : "") +
-      (changes.length ? "\n" + changes.slice(0, 25).map((c) => `${c[key]}: ${c.change}${c.column ? ` ${c.column}: ${c.old} → ${c.new}` : ""}`).join("\n") : "\nNo difference."),
+      (changes.length ? "\n" + changes.slice(0, upTo(25, 5000)).map((c) => `${c[key]}: ${c.change}${c.column ? ` ${c.column}: ${c.old} → ${c.new}` : ""}`).join("\n") : "\nNo difference."),
     links: [out],
     studio: changes.length ? studioSheet(path.basename(out), "comparaison", columns, changes) : undefined,
   };
@@ -339,7 +340,7 @@ export function describe_excel(args: { path: string; sheet?: string }): ToolOutp
     } else {
       const counts = new Map<string, number>();
       for (const v of vals) counts.set(String(v).trim(), (counts.get(String(v).trim()) ?? 0) + 1);
-      const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `${k} (${v})`).join(", ");
+      const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, upTo(6, 60)).map(([k, v]) => `${k} (${v})`).join(", ");
       lines.push(`- ${c} (${types[c]}): ${counts.size} distinct values${empty ? `, ${empty} empty` : ""}; most frequent: ${top}`);
     }
   }

@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ReasoningStep } from "@/src/types/chat";
 import { cn, formatDuration } from "@/src/lib/utils";
-import { TickSpinner } from "@/src/components/brand/Brand";
+import { OrbSpinner } from "@/src/components/brand/Brand";
 import { useStickToBottom } from "@/src/lib/useStickToBottom";
 import {
   Collapsible,
@@ -59,7 +59,7 @@ export function ReasoningPanel({ steps, defaultOpen = false, live = false }: Rea
           ) : (
             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-subtle-foreground transition-colors group-hover:text-foreground" />
           )}
-          {live && <TickSpinner className="h-4 w-4 text-foreground" />}
+          {live && <OrbSpinner className="h-4 w-4" />}
           <span className={cn("tabular-nums", live && "thinking-shimmer")}>{label}</span>
         </button>
       </CollapsibleTrigger>

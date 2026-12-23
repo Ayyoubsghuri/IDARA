@@ -34,8 +34,8 @@ import { SpreadsheetEditor } from "./SpreadsheetEditor";
 import { ChartStudio } from "./ChartStudio";
 import { DocumentEditor } from "./DocumentEditor";
 import { HomePane } from "./HomePane";
-import { BlockWipe } from "@/src/components/brand/BlockWipe";
-import type { RingMode } from "@/src/components/brand/Ring3D";
+import type { OrbMode } from "@/src/components/brand/Orb";
+import { useBlurIn } from "@/src/lib/useBlurIn";
 import { WebPreview } from "./WebPreview";
 
 const BoardPane = lazy(() => import("./BoardPane").then((m) => ({ default: m.BoardPane })));
@@ -43,7 +43,11 @@ import { importSpreadsheetFile } from "./exporters";
 
 interface FileStudioPaneProps {
   activeTab: WorkspaceTab;
-  ringMode: RingMode;
+  agentMode: OrbMode;
+  /** How loud the user speaks. */
+  level?: () => number;
+  /** The tool at work. */
+  doing?: string;
   onTabChange: (tab: WorkspaceTab) => void;
   files: StudioFile[];
   activeFileId: string | null;
@@ -64,7 +68,9 @@ interface FileStudioPaneProps {
 
 export function FileStudioPane({
   activeTab,
-  ringMode,
+  agentMode,
+  level,
+  doing,
   onTabChange,
   files,
   activeFileId,
@@ -82,6 +88,7 @@ export function FileStudioPane({
   onMake,
 }: FileStudioPaneProps) {
   const pillId = useId();
+  const canvasRef = useBlurIn<HTMLDivElement>(activeTab);
   const importInputRef = useRef<HTMLInputElement>(null);
 
   const spreadsheets = useMemo(
@@ -189,10 +196,10 @@ export function FileStudioPane({
   };
 
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col bg-background">
+    <section className="flex h-full min-w-0 flex-1 flex-col">
       {/* Top Studio Tab Bar */}
-      <div className="app-titlebar titlebar-end flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
-        <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
+      <div className="app-titlebar titlebar-end flex h-14 shrink-0 items-center justify-between gap-2 px-3">
+        <div className="glass card-row flex h-9 min-w-0 items-center gap-0.5 overflow-x-auto rounded-full px-[3px]">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -202,17 +209,17 @@ export function FileStudioPane({
                 type="button"
                 onClick={() => onTabChange(tab.id)}
                 className={cn(
-                  "relative isolate inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors whitespace-nowrap cursor-pointer",
+                  "relative isolate inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors whitespace-nowrap cursor-pointer",
                   active
-                    ? "text-foreground"
-                    : "text-subtle-foreground hover:bg-surface hover:text-foreground"
+                    ? "text-white"
+                    : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                {active && <LiquidPill id={`studio-tabs-${pillId}`} />}
+                {active && <LiquidPill id={`studio-tabs-${pillId}`} className="bg-[linear-gradient(100deg,var(--bubble-2),var(--bubble-1))]" />}
                 <Icon className="h-3.5 w-3.5 shrink-0" />
                 <span>{tab.label}</span>
                 {tab.count ? (
-                  <span className="font-mono text-[10.5px] text-subtle-foreground tabular-nums">
+                  <span className="font-mono text-[10.5px] tabular-nums opacity-75">
                     {tab.count}
                   </span>
                 ) : null}
@@ -221,11 +228,11 @@ export function FileStudioPane({
           })}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="glass flex h-9 shrink-0 items-center gap-0.5 rounded-full px-1">
           <button
             type="button"
             onClick={onToggleExpand}
-            className="hidden h-7 w-7 items-center justify-center rounded-md text-subtle-foreground transition-colors hover:bg-surface-muted hover:text-foreground lg:inline-flex cursor-pointer"
+            className="hidden h-7 w-7 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface-hover hover:text-accent-text lg:inline-flex cursor-pointer"
             aria-label={isExpanded ? "Restore split view" : "Expand studio"}
             title={isExpanded ? "Restore split view" : "Expand studio"}
           >
@@ -238,7 +245,7 @@ export function FileStudioPane({
           <button
             type="button"
             onClick={onClosePane}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-subtle-foreground transition-colors hover:bg-surface-muted hover:text-foreground cursor-pointer"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface-hover hover:text-accent-text cursor-pointer"
             aria-label="Hide file studio"
             title="Hide file studio"
           >
@@ -248,11 +255,10 @@ export function FileStudioPane({
       </div>
 
       {/* Main Studio Canvas */}
-      <div className="relative min-h-0 flex-1">
-      <BlockWipe play={activeTab === "home" ? "home" : "file"} />
-      <div className={cn("relay-scroll h-full overflow-y-auto", activeTab !== "home" && activeTab !== "board" && "p-3.5 sm:p-5", activeTab === "board" && "overflow-hidden")}>
+      <div className={cn("relative min-h-0 flex-1", activeTab !== "home" && "mx-2.5 mb-2.5 overflow-hidden rounded-2xl border border-border bg-background")}>
+      <div ref={canvasRef} className={cn("relay-scroll h-full overflow-y-auto", activeTab !== "home" && activeTab !== "board" && "p-3.5 sm:p-5", activeTab === "board" && "overflow-hidden")}>
         {activeTab === "board" && <Suspense fallback={null}><BoardPane settings={settings} onMake={onMake} /></Suspense>}
-        {activeTab === "home" && <HomePane mode={ringMode} />}
+        {activeTab === "home" && <HomePane mode={agentMode} level={level} doing={doing} />}
         {activeTab === "files" && (
           <div className="mx-auto max-w-3xl space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">

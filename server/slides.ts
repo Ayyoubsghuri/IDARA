@@ -15,7 +15,30 @@ const H = 7.5;
 const X0 = 0.55;
 let X1 = W - 0.55;
 
-export interface Look { page: string; ink: string; soft: string; line: string; blue: string; card: string; dark: boolean; green?: boolean; /** Colour of the headings. */ title?: string; /** Size of the texts, 1 = as designed. */ size?: number; /** In the presentation of someone else: its own background, no number, no capitals. */ plain?: boolean }
+export interface Look { page: string; ink: string; soft: string; line: string; blue: string; card: string; dark: boolean; green?: boolean; /** Colour of the headings. */ title?: string; /** Size of the texts, 1 = as designed. */ size?: number; /** In the presentation of someone else: its own background, no number, no capitals. */ plain?: boolean;
+  /** One of the styles of data/design/styles.json. */ style?: Style }
+/** A style: its colours, the font of its titles, its corners and what is drawn behind. */
+export interface Style {
+  id: string; name: string; for: string; page: string; to: string; ink: string; soft: string; line: string; card: string; edge: string; accent: string; ramp: string[]; round: number; font: string; art: string; dark: boolean;
+  stops?: string[]; glow?: Array<{ x: number; y: number; color: string; opacity: number }>;
+}
+let styleList: Record<string, Style> | null = null;
+export function stylesOf(): Record<string, Style> {
+  if (styleList) return styleList;
+  try {
+    const all = JSON.parse(fs.readFileSync(path.join(DATA_DIR, "design", "styles.json"), "utf-8")).styles as Record<string, Omit<Style, "id">>;
+    styleList = Object.fromEntries(Object.entries(all).map(([id, s]) => [id, { id, ...s }]));
+  } catch {
+    styleList = {};
+  }
+  return styleList;
+}
+/** "dark tech", "Dark_Tech", "Bauhaus style" → the name of the style. */
+export function styleNamed(v: unknown): string | undefined {
+  const flat = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\b(style|theme|look|design)\b/g, "").replace(/\s+/g, " ").trim(), q = flat(String(v ?? ""));
+  if (!q) return undefined;
+  return Object.values(stylesOf()).find((s) => flat(s.id) === q || flat(s.name) === q)?.id;
+}
 /** What the user asked for one slide. */
 export interface Touch { background?: string; text?: string; title?: string; size?: number }
 export const blend = (a: string, b: string, k: number) => [0, 2, 4].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
@@ -35,6 +58,8 @@ export function lookOf(theme?: string, accent?: string, touch: Touch = {}): Look
 }
 function baseLook(theme?: string, accent?: string): Look {
   const blue = (accent ?? "#6f93b5").replace("#", "").toUpperCase();
+  const style = theme ? stylesOf()[theme] : undefined;
+  if (style) return { page: style.page, ink: style.ink, soft: style.soft, line: style.line, blue: accent ? blue : style.accent, card: style.card, dark: style.dark, green: true, style: accent ? { ...style, accent: blue, ramp: [blue, ...style.ramp.slice(1)] } : style };
   if (theme === "green") return { page: "FBF8F4", ink: "333333", soft: "6B7570", line: "D5DDD8", blue: accent ? blue : "5C8276", card: "FFFFFF", dark: false, green: true };
   return theme === "dark"
     ? { page: "0E0F11", ink: "F5F5F5", soft: "8B8F94", line: "3A3D41", blue, card: "17191C", dark: true }
@@ -49,10 +74,18 @@ export function askedLook(args: Record<string, unknown>, asked: string): Record<
   return { ...rest, ...(dark ? { theme: "dark" } : blue ? { theme: "blue" } : {}), ...(accent && colour ? { accent } : {}) };
 }
 
+/** A model of an API chooses the look for the subject; a style the user names is still the one that is used. */
+export function apiLook(args: Record<string, unknown>, asked: string): Record<string, unknown> {
+  const last = asked.split("\n").pop() ?? "";
+  const named = Object.keys(stylesOf()).find((id) => id.includes("_") && new RegExp(`\\b${id.replace(/_/g, "[ _-]")}\\b`, "i").test(last));
+  return named ? { ...args, theme: named } : args;
+}
+
 export interface Picture { data: string; w: number; h: number }
 export interface Slide {
   title: string; subtitle?: string; label?: string; bullets: string[]; layout?: string; notes?: string;
   table?: { columns: string[]; rows: unknown[][] }; img?: Picture | null;
+  /** Two or three things side by side. */ compare?: Array<{ title: string; points: string[] }>;
   chart?: { type: string; data: Array<{ label: string; value: number }> };
 }
 
@@ -68,6 +101,81 @@ const onColor = (hex: string) => {
 export function ribbons(ground: string, ribbon: string) {
   const c = ["M173-162C250 302 518 454 826 648S1152 972 1171 1296", "M2074-130C1728 302 1382 432 960 605S250 929 192 1296", "M691-130C864 216 1306 389 1613 562S1958 929 2150 1188"];
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"><rect width="1920" height="1080" fill="#${ground}"/><g fill="none" stroke="#${ribbon}" stroke-width="177">${c.map((d) => `<path d="${d}"/>`).join("")}</g></svg>`;
+}
+
+/** Black or white, whichever is read best on this colour. */
+const readable = (hex: string) => {
+  const v = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)), l = 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  return 1.05 / (l + 0.05) >= 3.4 ? "FFFFFF" : "140A06";
+};
+/** What is behind the pages of a style: quiet on a page, stronger on the cover. */
+export function styleGround(st: Style, cover: boolean): string {
+  const W = 1920, H = 1080, k = cover ? 1 : 0.42, A = st.accent, B = st.ramp[1] ?? A, defs: string[] = [], out: string[] = [];
+  const spot = (x: number, y: number, r: number, color: string, o: number, ry = r) => {
+    const id = `g${defs.length}`;
+    defs.push(`<radialGradient id="${id}"><stop offset="0" stop-color="#${color}" stop-opacity="${(o * k).toFixed(3)}"/><stop offset="1" stop-color="#${color}" stop-opacity="0"/></radialGradient>`);
+    out.push(`<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${ry}" fill="url(#${id})"/>`);
+  };
+  // The same drawing every time: no chance in it.
+  let seed = 7;
+  const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const stops = st.stops ?? [st.page, st.to];
+  const ground = `<linearGradient id="bg" x1="0" y1="0" x2="${st.stops ? 1 : 0.25}" y2="1">${stops.map((c, i) => `<stop offset="${i / (stops.length - 1)}" stop-color="#${cover ? c : blend(st.page, c, st.stops ? 0.35 : 0.6)}"/>`).join("")}</linearGradient>`;
+  for (const g of st.glow ?? []) spot((g.x * W) / 100, (g.y * H) / 100, 780, g.color, g.opacity * 0.8);
+  const line = (d: string, color: string, w: number, o: number) => out.push(`<path d="${d}" fill="none" stroke="#${color}" stroke-width="${w}" stroke-opacity="${(o * k).toFixed(3)}"/>`);
+  switch (st.art) {
+    case "dots":
+      for (let x = 60; x < W; x += 60) for (let y = 60; y < H; y += 60) out.push(`<circle cx="${x}" cy="${y}" r="1.6" fill="#${st.ink}" fill-opacity="${cover ? 0.13 : 0.06}"/>`);
+      if (!st.glow) spot(W * 0.8, H * 0.2, 800, A, 0.3);
+      break;
+    case "glow": spot(W * 0.72, H * 1.05, 900, A, 0.5, 620); break;
+    case "lines":
+      for (let y = 0; y < H; y += 6) out.push(`<rect y="${y}" width="${W}" height="1.5" fill="#${st.ink}" fill-opacity="${cover ? 0.04 : 0.022}"/>`);
+      spot(W * 0.92, H * 0.1, 700, B, 0.4), spot(W * 0.05, H, 700, A, 0.28);
+      if (cover) line(`M0 ${H - 42}H${W}`, A, 3, 0.9), line(`M0 ${H - 30}H${W * 0.62}`, B, 3, 0.9);
+      break;
+    case "stars":
+      for (let i = 0; i < 260; i++) out.push(`<circle cx="${(next() * W).toFixed(0)}" cy="${(next() * H).toFixed(0)}" r="${(0.6 + next() * 1.8).toFixed(1)}" fill="#${st.ink}" fill-opacity="${((0.15 + next() * 0.5) * k).toFixed(2)}"/>`);
+      if (cover) for (let i = 0; i < 9; i++) line(`M0 ${(H * 0.72 + i * i * 5).toFixed(0)}H${W}`, B, 1.5, 0.5);
+      if (cover) for (let i = -9; i < 10; i++) line(`M${W / 2 + i * 40} ${H * 0.72}L${W / 2 + i * 330} ${H}`, B, 1.5, 0.5);
+      break;
+    case "frame":
+      out.push(`<rect x="36" y="36" width="${W - 72}" height="${H - 72}" fill="none" stroke="#${A}" stroke-opacity="${cover ? 0.9 : 0.35}" stroke-width="2"/>`);
+      if (cover) out.push(`<rect x="50" y="50" width="${W - 100}" height="${H - 100}" fill="none" stroke="#${A}" stroke-opacity=".45" stroke-width="1"/>`, `<path d="M${W - 330} ${H / 2}l130-130 130 130-130 130z" fill="none" stroke="#${A}" stroke-opacity=".5" stroke-width="2"/>`, `<path d="M${W - 290} ${H / 2}l90-90 90 90-90 90z" fill="#${A}" fill-opacity=".12" stroke="#${A}" stroke-opacity=".6"/>`);
+      break;
+    case "soft": spot(W * 0.95, H * 0.05, 900, A, 0.2), spot(W * 0.05, H, 760, B, 0.13); if (cover) out.push(`<path d="M${W} ${H * 0.35}C${W * 0.8} ${H * 0.5} ${W * 0.86} ${H * 0.8} ${W * 0.62} ${H}H${W}Z" fill="#${A}" fill-opacity=".12"/>`); break;
+    case "rule":
+      if (cover) out.push(`<rect x="${W - 260}" y="${H / 2 - 60}" width="100" height="7" fill="#${A}"/>`, `<rect x="${W - 420}" width="420" height="${H}" fill="#${A}" fill-opacity=".09"/>`, `<rect x="${W - 420}" width="3" height="${H}" fill="#${A}" fill-opacity=".5"/>`);
+      else out.push(`<rect x="0" y="0" width="12" height="${H}" fill="#${A}" fill-opacity=".8"/>`);
+      break;
+    case "pulse": {
+      const y = cover ? H * 0.72 : H - 26, s = cover ? 1 : 0.22;
+      line(`M${cover ? W * 0.6 : 0} ${y}H${W * (cover ? 0.72 : 0.52)}l${30 * s}-${40 * s} ${30 * s} ${40 * s}h${40 * s}l${26 * s}-${190 * s} ${40 * s} ${290 * s} ${34 * s}-${150 * s} ${22 * s} ${50 * s}H${W}`, A, cover ? 6 : 3, cover ? 0.9 : 1.4);
+      spot(W * 0.9, H * 0.1, 700, B, 0.22);
+      break;
+    }
+    case "blocks": for (const [x, y, w, h, o] of [[1500, 0, 420, 300, 0.1], [1680, 300, 240, 480, 0.06], [1260, 780, 660, 300, 0.08]]) out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#${st.ink}" fill-opacity="${(o * k).toFixed(3)}"/>`); if (cover) out.push(`<rect x="1680" y="780" width="240" height="300" fill="#${A}"/>`); break;
+    case "orbs": spot(W * 0.88, H * 0.12, 520, "FFFFFF", 0.4), spot(W * 0.1, H * 0.95, 620, "FFFFFF", 0.22); if (cover) out.push(`<circle cx="${W * 0.86}" cy="${H * 0.62}" r="210" fill="#FFFFFF" fill-opacity=".16" stroke="#FFFFFF" stroke-opacity=".5" stroke-width="2"/>`, `<circle cx="${W * 0.72}" cy="${H * 0.86}" r="90" fill="#FFFFFF" fill-opacity=".14" stroke="#FFFFFF" stroke-opacity=".4" stroke-width="2"/>`); break;
+    case "bubbles": [[0.93, 0.12, 170], [0.82, 0.02, 90], [0.98, 0.42, 80], [0.03, cover ? 1.09 : 0.97, 150], [0.72, 1.03, 80], [0.9, 0.95, 120]].forEach(([x, y, r], i) => out.push(`<circle cx="${W * x}" cy="${H * y}" r="${r * (cover ? 1.25 : 0.7)}" fill="#${st.ramp[i % st.ramp.length]}" fill-opacity="${cover ? 0.55 : 0.28}"/>`)); break;
+    case "shapes":
+      if (cover) out.push(`<rect x="1440" y="0" width="480" height="540" fill="#${A}"/>`, `<circle cx="1440" cy="810" r="270" fill="#${B}"/>`, `<path d="M1440 540H1920V1080Z" fill="#FFD60A"/>`);
+      else out.push(`<rect x="${W - 60}" width="60" height="60" fill="#${A}"/>`, `<circle cx="${W - 30}" cy="90" r="30" fill="#${B}"/>`, `<path d="M${W - 60} 120H${W}V180Z" fill="#FFD60A"/>`);
+      break;
+    case "sun": out.push(`<circle cx="${W * 0.87}" cy="${H * (cover ? 0.42 : 0.1)}" r="${cover ? 250 : 120}" fill="#${A}" fill-opacity="${cover ? 0.85 : 0.13}"/>`); if (cover) [0, 1, 2].forEach((i) => line(`M${W * 0.55} ${H * 0.86 + i * 34}C${W * 0.68} ${H * 0.8 + i * 34} ${W * 0.8} ${H * 0.93 + i * 34} ${W} ${H * 0.84 + i * 34}`, st.ink, 2, 0.3)); break;
+    case "hills": spot(W * 0.8, H * 0.35, 420, A, 0.5); [0.8, 0.87, 0.94].forEach((y, i) => out.push(`<path d="M0 ${H * (y + (cover ? 0 : 0.07))}C${W * 0.25} ${H * (y - 0.12 + i * 0.03)} ${W * 0.45} ${H * (y + 0.06)} ${W * 0.65} ${H * (y - 0.05)}S${W * 0.9} ${H * (y - 0.1)} ${W} ${H * y}V${H}H0Z" fill="#${st.dark ? st.ramp[2] ?? A : B}" fill-opacity="${((0.13 + i * 0.09) * k).toFixed(3)}"/>`)); break;
+    case "stripes": st.ramp.slice(0, 4).forEach((c, i) => line(`M${W * 0.72 + i * 58} ${H + 40}V${H * 0.72}C${W * 0.72 + i * 58} ${H * 0.35 + i * 30} ${W * 0.84} ${H * 0.2 + i * 58} ${W + 60} ${H * 0.2 + i * 58}`, c, 56, cover ? 0.95 : 0.3)); break;
+    case "band": out.push(`<rect width="${W}" height="${cover ? 34 : 12}" fill="#${A}"/>`, `<rect y="${cover ? 34 : 12}" width="${W}" height="${cover ? 8 : 3}" fill="#${B}"/>`); if (cover) out.push(`<rect y="${H - 42}" width="${W}" height="42" fill="#${A}"/>`); break;
+    case "ember":
+      if (cover) {
+        defs.push(`<linearGradient id="fire" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8A12"/><stop offset=".3" stop-color="#F4570C"/><stop offset=".55" stop-color="#A31606"/><stop offset=".8" stop-color="#2A0603"/><stop offset="1" stop-color="#0B0504"/></linearGradient>`, `<radialGradient id="pit" cx=".18" cy="1.02" r=".98"><stop offset="0" stop-color="#050202"/><stop offset=".62" stop-color="#050202" stop-opacity=".94"/><stop offset="1" stop-color="#050202" stop-opacity="0"/></radialGradient>`,
+          `<radialGradient id="orb" cx=".62" cy=".36" r=".75"><stop offset="0" stop-color="#FFF3D9"/><stop offset=".28" stop-color="#FFC06A"/><stop offset=".6" stop-color="#C44A08"/><stop offset="1" stop-color="#2B0702"/></radialGradient>`);
+        out.push(`<rect width="${W}" height="${H}" fill="url(#fire)"/><rect width="${W}" height="${H}" fill="url(#pit)"/>`);
+        spot(W * 0.83, H * 0.5, 430, "FFB45A", 0.5);
+        out.push(`<circle cx="${W * 0.83}" cy="${H * 0.5}" r="215" fill="url(#orb)" stroke="#FFDDA8" stroke-opacity=".8" stroke-width="3"/>`);
+      } else spot(W * 0.5, H * 1.12, 1300, "D9260B", 1.05, 420), spot(W, -40, 700, "FF7A1A", 0.6, 380);
+      break;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs>${ground}${defs.join("")}</defs><rect width="${W}" height="${H}" fill="url(#bg)"/>${out.join("")}</svg>`;
 }
 
 /** "Population: 315 000 inhabitants" → its two parts. */
@@ -112,7 +220,7 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
   const { look: L, rtl } = o;
   const thin = "Segoe UI Light", body = "Segoe UI";
   const right = rtl ? "right" : "left";
-  const blueInk = onColor(L.blue);
+  const blueInk = L.style ? readable(L.blue) : onColor(L.blue);
   /** Everything is placed as for a page read from the left; an Arabic page is its mirror. */
   const mx = (x: number, w: number) => (rtl ? W - x - w : x);
   let s: any;
@@ -122,12 +230,12 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
     const flip = (b - a) * (y2 - y1) < 0;
     s.addShape(pres.ShapeType.line, { x: Math.min(a, b), y: Math.min(y1, y2), w: Math.abs(b - a), h: Math.abs(y2 - y1), line: { color, width }, ...(flip ? { flipV: true } : {}) });
   };
-  type T = { size: number; color?: string; light?: boolean; bold?: boolean; valign?: string; align?: string; spacing?: number; shrink?: boolean };
+  type T = { size: number; face?: string; color?: string; light?: boolean; bold?: boolean; valign?: string; align?: string; spacing?: number; shrink?: boolean };
   const text = (t: any, x: number, y: number, w: number, h: number, p: T) => {
     const plain = Array.isArray(t) ? t.map((r: any) => r.text).join("") : String(t);
     const ar = AR.test(plain) || (rtl && !/[A-Za-z]/.test(plain));
     const align = p.align ?? right;
-    s.addText(t, { x: mx(x, w), y, w, h, margin: 0, fontFace: p.light ? thin : body, fontSize: p.size, bold: p.bold, color: p.color ?? L.ink, align, valign: p.valign ?? "top", rtlMode: ar, charSpacing: ar ? 0 : p.spacing ?? 0, fit: p.shrink === false ? "none" : "shrink", lineSpacingMultiple: ar ? 1 : 0.95 });
+    s.addText(t, { x: mx(x, w), y, w, h, margin: 0, fontFace: p.face && !ar ? p.face : p.light ? thin : body, fontSize: p.size, bold: p.bold, color: p.color ?? L.ink, align, valign: p.valign ?? "top", rtlMode: ar, charSpacing: ar ? 0 : p.spacing ?? 0, fit: p.shrink === false ? "none" : "shrink", lineSpacingMultiple: ar ? 1 : 0.95 });
   };
   /** The mountains are in black ink: they need a light ground. On an Arabic page the characters are on the right. */
   const inked = (name: string, x: number, y: number, w: number, h: number) => {
@@ -332,7 +440,7 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
     const shown = across ? [...data].reverse() : data;
     const top = Math.max(...data.map((q) => q.value));
     const type = line ? pres.charts.LINE : pie ? pres.charts.DOUGHNUT : pres.charts.BAR;
-    const ramp = L.green ? [L.blue, "DD8A2E", "7D5FBD", "93992A", "BF4F74", "4472BD"] : [L.blue, L.dark ? "F5F5F5" : "111111", "A9A9A9", shade(L.blue, -0.35), shade(L.blue, 0.3), "5E5E5E"];
+    const ramp = L.style ? [...L.style.ramp, ...["DD8A2E", "7D5FBD", "93992A", "4472BD"]] : L.green ? [L.blue, "DD8A2E", "7D5FBD", "93992A", "BF4F74", "4472BD"] : [L.blue, L.dark ? "F5F5F5" : "111111", "A9A9A9", shade(L.blue, -0.35), shade(L.blue, 0.3), "5E5E5E"];
     s.addChart(type, [{ name: " ", labels: shown.map((q) => q.label), values: shown.map((q) => q.value) }], {
       x: mx(x, w), y, w, h, showLegend: pie, legendPos: "b", legendFontSize: 13, legendColor: L.ink, legendFontFace: body,
       chartColors: pie ? ramp.slice(0, data.length) : line ? [L.blue] : shown.map((q) => (q.value === top ? L.blue : L.green ? mintOf(0.42) : L.dark ? "4A5057" : "C9CED3")),
@@ -347,11 +455,15 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
   };
 
   // ---- the green design: cream pages with ribbons, cards without borders, green figures, the message in a mint band
-  const mintOf = (k: number) => blend(L.dark ? blend(L.page, "FFFFFF", 0.05) : "FFFFFF", L.blue, L.dark ? k * 1.4 : k).toUpperCase();
+  const st = L.style, face = st?.font;
+  const mintOf = (k: number) => blend(st ? L.card : L.dark ? blend(L.page, "FFFFFF", 0.05) : "FFFFFF", L.blue, Math.min(1, L.dark ? k * 1.4 : k)).toUpperCase();
   // The deep tone of the colour is for words: it must be read on a card.
   const [mint, leaf] = [mintOf(0.2), L.dark ? blend(L.blue, "FFFFFF", 0.5).toUpperCase() : shade(L.blue, bright(L.blue) > 0.6 ? -0.45 : -0.14)];
   const caps = (t: string) => (AR.test(t) || L.plain ? t : t.toLocaleUpperCase());
-  const box = (x: number, y: number, w: number, h: number, fill = L.card) => s.addShape(pres.ShapeType.roundRect, { x: mx(x, w), y, w, h, rectRadius: Math.min(0.2, h / 4), fill: { color: fill }, line: { color: fill, width: 0 } });
+  const box = (x: number, y: number, w: number, h: number, fill = L.card) => {
+    const r = st ? st.round / 80 : 0.2, edge = st && (fill === L.card || fill === mint);
+    s.addShape(r ? pres.ShapeType.roundRect : pres.ShapeType.rect, { x: mx(x, w), y, w, h, ...(r ? { rectRadius: Math.min(r, h / 4) } : {}), fill: { color: fill }, line: edge ? { color: st.edge, width: 0.75 } : { color: fill, width: 0 } });
+  };
   /** Two rings, one in the other: the mark of the pages. */
   const mark = (x: number, y: number, d: number, color: string) => {
     if (L.plain) return;
@@ -360,26 +472,27 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
   const greenCover = () => {
     s = pres.addSlide();
     s.background = o.back?.cover ? { data: o.back.cover } : { color: L.blue };
-    const c = onColor(L.blue);
+    const c = st ? L.ink : onColor(L.blue), strong = st ? leaf : c;
     const img = o.slides[0]?.img && o.only === "cover" ? o.slides[0].img : null, iw = W * 0.4;
     if (img) {
       // The picture fills the side of the page, cut to its shape.
       const k = Math.max(iw / img.w, H / img.h), [w, h] = [img.w * k, img.h * k];
       s.addImage({ data: img.data, x: mx(W - iw, iw), y: 0, w, h, sizing: { type: "crop", x: (w - iw) / 2, y: (h - H) / 2, w: iw, h: H } });
     }
-    const X1 = W - 0.55 - (img ? iw : 0), wide1 = Math.min(7.5, X1 - X0 - 0.95);
+    // Where the drawing of the style is on the side, the words stay beside it.
+    const X1 = W - 0.55 - (img ? iw : st && /^(ember|sun|shapes|frame|rule|stripes)$/.test(st.art) ? W * 0.3 : 0), wide1 = Math.min(7.5, X1 - X0 - 0.95);
     mark(X0, 0.6, 0.62, c);
     text(o.subtitle, X0 + 0.95, 0.56, wide1, 0.72, { size: sized(o.subtitle, wide1 - 0.1, 0.72, 17, 11), color: c, valign: "middle" });
     const figs = o.slides.flatMap((d) => d.bullets.map(figureOf)).filter((q) => q && q.text.length <= 48 && q.value.length <= 11).filter((q, i, all) => all.findIndex((x) => x!.value === q!.value) === i).slice(0, 3) as Array<{ value: string; text: string }>;
     const t = o.title.replace(/\*\*/g, "").trim();
     const size = sized(t, X1 - X0, 2.3, 66, 26);
-    if (o.label) text(caps(o.label), X0, 2.0, X1 - X0, 0.36, { size: 15, bold: true, color: c });
-    text(t, X0, 2.4, X1 - X0, 2.4, { size, bold: true, color: L.title ?? c });
+    if (o.label) text(caps(o.label), X0, 2.0, X1 - X0, 0.36, { size: 15, bold: true, color: strong });
+    text(t, X0, 2.4, X1 - X0, 2.4, { size, bold: !st, face, color: L.title ?? c });
     const fw = Math.min(2.95, (X1 - X0 + 0.35) / Math.max(1, figs.length));
     figs.forEach((q, i) => {
       const x = X0 + i * fw;
-      if (i) line(x - 0.2, 5.55, x - 0.2, 6.85, mintOf(0.6), 0.75);
-      text(q.value, x, 5.45, fw - 0.35, 0.7, { size: sized(q.value, fw - 0.35, 0.7, 32, 14), bold: true, color: c, valign: "middle" });
+      if (i) line(x - 0.2, 5.55, x - 0.2, 6.85, st ? st.line : mintOf(0.6), 0.75);
+      text(q.value, x, 5.45, fw - 0.35, 0.7, { size: sized(q.value, fw - 0.35, 0.7, 32, 14), bold: true, color: strong, valign: "middle" });
       text(q.text, x, 6.2, fw - 0.35, 0.7, { size: 12, color: c });
     });
   };
@@ -389,16 +502,17 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
     const k = d.label || o.label || "";
     if (k) s.addText(caps(k), { x: mx(X0, 9), y: 0.42, w: 9, h: 0.28, margin: 0, fontFace: AR.test(k) ? "Traditional Arabic" : "Georgia", fontSize: AR.test(k) ? 15 : 11.5, color: leaf, align: right, charSpacing: AR.test(k) ? 0 : 1, rtlMode: AR.test(k) });
     if (!L.plain) s.addText(`${n} / ${o.total ?? o.slides.length}`, { x: mx(X1 - 1.2, 1.2), y: 0.42, w: 1.2, h: 0.28, margin: 0, fontFace: body, fontSize: 11, color: L.soft, align: rtl ? "left" : "right", rtlMode: false });
-    const t = caps(d.title), y = k ? 0.72 : 0.5;
+    // A title that is a sentence is read faster in small letters.
+    const t = st ? d.title : caps(d.title), y = k ? 0.72 : 0.5;
     const size = sized(t, X1 - X0, 1.15, 32, 18);
-    text(t, X0, y, X1 - X0, 1.2, { size, bold: true, color: L.title });
+    text(t, X0, y, X1 - X0, 1.2, { size, bold: !st, face, color: L.title });
     let at = y + Math.min(2, lines(t, size * 1.06, X1 - X0)) * size * 1.3 / 72 + 0.06;
     if (d.subtitle) (text(d.subtitle, X0, at, X1 - X0, 0.4, { size: 15, color: L.soft }), (at += 0.42));
     return Math.max(1.7, at + 0.2);
   };
   const bottomG = H - 0.5;
   const greenFigures = (f: Array<NonNullable<ReturnType<typeof figureOf>>>, y: number) => {
-    const n = f.length, gap = 0.25, w = (X1 - X0 - gap * (n - 1)) / n, h = Math.min(4.2, bottomG - y);
+    const n = f.length, gap = 0.25, w = (X1 - X0 - gap * (n - 1)) / n, h = Math.min(st ? 4.8 : 4.2, bottomG - y);
     const z = Math.min(...f.map((q) => sized(q.value, w - 0.5, 1.3, 66, 20)));
     const zt = Math.min(...f.map((q) => sized(q.text, w - 0.6, h * 0.26, 20, 10)));
     f.forEach((q, i) => {
@@ -411,7 +525,7 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
       text(q.text, x + 0.3, y + h * 0.66, w - 0.6, h * 0.27, { size: zt, bold: true, color: c, align: "center", valign: "top" });
       if (q.pct !== null) {
         const bw = w - 0.8, by = y + h * 0.6;
-        s.addShape(pres.ShapeType.roundRect, { x: mx(x + 0.4, bw), y: by, w: bw, h: 0.1, rectRadius: 0.05, fill: { color: last ? mintOf(0.75) : mint }, line: { type: "none" } });
+        s.addShape(pres.ShapeType.roundRect, { x: mx(x + 0.4, bw), y: by, w: bw, h: 0.1, rectRadius: 0.05, fill: { color: last ? blend(L.blue, blueInk, 0.3).toUpperCase() : mint }, line: { type: "none" } });
         if (q.pct > 1) s.addShape(pres.ShapeType.roundRect, { x: mx(x + 0.4, (bw * q.pct) / 100), y: by, w: (bw * q.pct) / 100, h: 0.1, rectRadius: 0.05, fill: { color: last ? blueInk : L.blue }, line: { type: "none" } });
       }
     });
@@ -420,10 +534,10 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
   const greenCards = (d: Slide, y: number) => {
     const n = d.bullets.length, gap = 0.25, two = n > 4 || n === 4;
     const cols = two ? 2 : n, rows = Math.ceil(n / cols);
-    const w = (X1 - X0 - gap * (cols - 1)) / cols, h = Math.min(rows > 1 ? 2.6 : 4, (bottomG - y - gap * (rows - 1)) / rows);
+    const w = (X1 - X0 - gap * (cols - 1)) / cols, h = Math.min(rows > 1 ? 2.6 : st ? 4.8 : 4, (bottomG - y - gap * (rows - 1)) / rows);
     const parts = d.bullets.map((b) => parted(b) ?? { head: "", body: bare(b) });
     const zh = Math.min(...parts.map((p) => (p.head ? sized(p.head, w - 0.6, 0.8, 20, 11) : 20)));
-    const zb = Math.min(...parts.map((p) => sized(p.body, w - 0.65, h - (p.head ? lines(p.head, zh * 1.06, w - 0.6) * zh * 1.34 / 72 + 0.6 : 0.5), p.head ? 16 : 20, 9)));
+    const zb = Math.min(...parts.map((p) => sized(p.body, w - 0.65, h - (p.head ? lines(p.head, zh * 1.06, w - 0.6) * zh * 1.34 / 72 + 0.6 : 0.5), p.head ? (st ? 19 : 16) : st ? 24 : 20, 9)));
     parts.forEach((p, i) => {
       const [c, r] = [i % cols, Math.floor(i / cols)];
       const alone = i === n - 1 && c === 0 && cols > 1;
@@ -442,12 +556,14 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
     const n = d.bullets.length, gap = 0.3, w = (X1 - X0 - gap * (n - 1)) / n, r = 0.92;
     const parts = d.bullets.map((b) => parted(b) ?? { head: "", body: bare(b) });
     const zh = Math.min(...parts.map((p) => (p.head ? sized(p.head, w - 0.05, 0.62, 18, 10) : 18)));
-    const rail = y + 0.2 + r + 0.85;
-    const zb = Math.min(...parts.map((p) => sized(p.body, w - 0.1, bottomG - rail - 0.35, 15, 9)));
+    const rail0 = y + 0.2 + r + 0.85;
+    const zb = Math.min(...parts.map((p) => sized(p.body, w - 0.1, bottomG - rail0 - 0.35, st ? 20 : 15, 9)));
+    // Few words: the road is in the middle of the page, not at its top.
+    const down = st ? Math.max(0, (bottomG - rail0 - 0.3 - Math.max(...parts.map((p) => lines(p.body, zb, w - 0.1))) * zb * 1.34 / 72) * 0.42) : 0, rail = rail0 + down;
     line(X0, rail, X1, rail, leaf, 1.5);
     for (let x = X0; x < X1; x += 0.18) line(x, rail - 0.1, x, rail, leaf, 0.5);
     parts.forEach((p, i) => {
-      const x = X0 + i * (w + gap), at = y + 0.2;
+      const x = X0 + i * (w + gap), at = y + 0.2 + down;
       s.addShape(pres.ShapeType.ellipse, { x: mx(x, r), y: at, w: r, h: r, fill: { type: "none" }, line: { color: L.ink, width: 1 } });
       for (const a of [-1.3, 0.18]) s.addShape(pres.ShapeType.ellipse, { x: mx(x + r / 2 + (Math.cos(a) * r) / 2 - 0.065, 0.13), y: at + r / 2 + (Math.sin(a) * r) / 2 - 0.065, w: 0.13, h: 0.13, fill: { color: L.blue }, line: { type: "none" } });
       s.addText(String(i + 1), { x: mx(x, r), y: at, w: r, h: r, margin: 0, align: "center", valign: "middle", fontSize: 26, bold: true, fontFace: body, color: leaf });
@@ -456,9 +572,70 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
       text(p.body, x, rail + 0.28, w, bottomG - rail - 0.3, { size: zb });
     });
   };
+  /** Two or three things face to face; the last one is the strong one. Under them, what to conclude. */
+  const versus = (d: Slide, y: number) => {
+    const all = d.compare!.slice(0, 3), n = all.length, gap = 0.3, w = (X1 - X0 - gap * (n - 1)) / n, end = d.bullets.map(bare).join(" "), h = bottomG - y - (end ? 0.95 : 0);
+    const words = (c: { points: string[] }) => c.points.map(bare);
+    const zt = Math.min(...all.map((c) => sized(c.title, w - 0.6, 0.6, 22, 12)));
+    const tall = (c: { points: string[] }, z: number) => words(c).reduce((k, p) => k + lines(p, z, w - 0.95) * z * 1.34 / 72, 0);
+    const zb = Math.min(...all.map((c) => { for (let z = 24; z > 9; z--) if (tall(c, z) + 0.13 * c.points.length <= h - 1.25) return z; return 9; }));
+    const apart = Math.min(0.42, Math.max(0.13, Math.min(...all.map((c) => (h - 1.35 - tall(c, zb)) / Math.max(1, c.points.length)))));
+    all.forEach((c, i) => {
+      const x = X0 + i * (w + gap), deep = i === n - 1, ink = deep ? blueInk : L.ink;
+      box(x, y, w, h, deep ? L.blue : L.card);
+      text(c.title, x + 0.3, y + 0.22, w - 0.6, 0.6, { size: zt, bold: true, color: deep ? blueInk : leaf, valign: "middle" });
+      line(x + 0.3, y + 0.92, x + w - 0.3, y + 0.92, deep ? blueInk : L.line, 1);
+      let at = y + 1.08;
+      for (const p of words(c)) {
+        const ph = lines(p, zb, w - 0.95) * zb * 1.34 / 72;
+        s.addShape(pres.ShapeType.ellipse, { x: mx(x + 0.32, 0.1), y: at + (zb * 1.2) / 144 - 0.03, w: 0.1, h: 0.1, fill: { color: deep ? blueInk : L.blue }, line: { type: "none" } });
+        text(p, x + 0.6, at, w - 0.9, ph + 0.05, { size: zb, color: ink });
+        at += ph + apart;
+      }
+    });
+    if (end) {
+      box(X0, y + h + 0.2, X1 - X0, 0.75, mint);
+      text(end, X0 + 0.3, y + h + 0.2, X1 - X0 - 0.6, 0.75, { size: sized(end, X1 - X0 - 0.7, 0.7, 17, 10), bold: true, valign: "middle" });
+    }
+  };
+  /** The words of someone, alone on the page. */
+  const quoted = (d: Slide, y: number) => {
+    const said = d.bullets.map(bare).filter((b) => !/^[—–-]/.test(b)).join("\n").replace(/^["«“]\s*|\s*["»”]$/g, ""), who = d.bullets.map(bare).find((b) => /^[—–-]/.test(b)) ?? "", h = bottomG - y;
+    s.addText("“", { x: mx(X0 - 0.05, 2.2), y: y - 0.25, w: 2.2, h: 2, margin: 0, fontFace: "Georgia", fontSize: 150, color: L.blue, align: right, valign: "top" });
+    text(said, X0 + 1.5, y + 0.55, X1 - X0 - 2.6, h - 1.5, { size: sized(said, X1 - X0 - 2.7, h - 1.6, 36, 15), face: "Georgia", valign: "middle" });
+    if (who) (line(X0 + 1.5, bottomG - 0.72, X0 + 2.4, bottomG - 0.72, L.blue, 2), text(who, X0 + 1.5, bottomG - 0.6, X1 - X0 - 2.6, 0.45, { size: 16, color: L.soft }));
+  };
+  /** A page between two parts, in the ground of the cover. */
+  const divider = (d: Slide, i: number) => {
+    s = pres.addSlide();
+    s.background = o.back?.cover ? { data: o.back.cover } : { color: L.blue };
+    const c = st ? L.ink : onColor(L.blue), w = X1 - X0 - (st && /^(ember|sun|shapes|frame|rule|stripes)$/.test(st.art) ? W * 0.3 : 1), k = d.label || "";
+    if (k) text(caps(k), X0, 2.0, w, 0.4, { size: 16, bold: true, color: st ? leaf : c });
+    text(d.title, X0, 2.45, w, 1.9, { size: sized(d.title, w, 1.8, 54, 24), bold: !st, face, color: c });
+    const more = [d.subtitle, ...d.bullets.map(bare)].filter(Boolean).join("\n");
+    if (more) text(more, X0, 4.5, w, 1.9, { size: sized(more, w, 1.8, 20, 12), color: c });
+    text(`${i + 1} / ${o.total ?? o.slides.length}`, X0, H - 0.75, 2, 0.3, { size: 11, color: c });
+  };
+  /** A photo on the whole page, the words on a band at its foot. */
+  const photo = (d: Slide, i: number) => {
+    s = pres.addSlide();
+    s.background = { color: L.page };
+    const g = d.img!, k = Math.max(W / g.w, H / g.h), [w, h] = [g.w * k, g.h * k], more = [d.subtitle, ...d.bullets.map(bare)].filter(Boolean).join(" · "), bh = more ? 2.0 : 1.4;
+    s.addImage({ data: g.data, x: 0, y: 0, w, h, sizing: { type: "crop", x: (w - W) / 2, y: (h - H) / 2, w: W, h: H } });
+    s.addShape(pres.ShapeType.rect, { x: 0, y: H - bh, w: W, h: bh, fill: { color: "0B0B0B", transparency: 28 }, line: { type: "none" } });
+    text(d.title, X0, H - bh + 0.2, X1 - X0, 0.95, { size: sized(d.title, X1 - X0, 0.9, 34, 16), bold: !st, face, color: "FFFFFF", valign: "middle" });
+    if (more) text(more, X0, H - 0.8, X1 - X0, 0.55, { size: sized(more, X1 - X0, 0.5, 16, 10), color: "E8E8E8" });
+    text(`${i + 1} / ${o.total ?? o.slides.length}`, X1 - 1.2, 0.35, 1.2, 0.3, { size: 11, color: "FFFFFF", align: rtl ? "left" : "right" });
+  };
   const greenSlide = (d: Slide, i: number) => {
     const asked = String(d.layout ?? "").toLowerCase();
+    if (/^(section|divider|chapter)/.test(asked) && !d.table && !d.chart && !d.img) return divider(d, i);
+    if (/^(photo|full)/.test(asked) && d.img && !L.plain) return photo(d, i);
     const n = d.bullets.length, y = greenPage(d, i + 1);
+    if (d.compare && d.compare.length > 1) return versus(d, y);
+    if (/^quote/.test(asked) && n && !d.table && !d.chart && !d.img) return quoted(d, y);
+    // A drawing or a capture alone: all the room of the page.
+    if (/^picture/.test(asked) && d.img && !n && !d.table && !d.chart) return picture(d.img, X0, y - 0.1, X1 - X0, H - 0.3 - (y - 0.1));
     const f = d.bullets.map(figureOf);
     const parts = [d.chart && ((x: number, w: number, at: number, h: number) => chart(d.chart!, x, at, w, h)), d.table && ((x: number, w: number, at: number, h: number) => table(d.table!, x, at, w, h)), d.img && ((x: number, w: number, at: number, h: number) => picture(d.img!, x, at, w, h))].filter(Boolean) as Array<(x: number, w: number, at: number, h: number) => void>;
     if (!parts.length) {
@@ -478,7 +655,7 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
     // One line of words with a chart or a table: the message, in the band. More: a card beside.
     const band = n === 1, side = n > 1 ? 4.3 : 0;
     // A short table does not leave an empty card under it.
-    const full = bottomG - y - (band ? 0.95 : 0), h = d.table && parts.length === 1 && !side ? Math.min(full, (d.table.rows.length + 1) * 0.62 + 0.4) : full, x0 = X0 + (side ? side + 0.25 : 0), w = (X1 - x0 - 0.25 * (parts.length - 1)) / parts.length;
+    const full = bottomG - y - (band ? 0.95 : 0), h = d.table && parts.length === 1 && !side ? Math.min(full, (d.table.rows.length + 1) * (st ? 0.85 : 0.62) + 0.4) : full, x0 = X0 + (side ? side + 0.25 : 0), w = (X1 - x0 - 0.25 * (parts.length - 1)) / parts.length;
     if (side) (box(X0, y, side, h, mint), list(d.bullets, X0 + 0.25, y + 0.15, side - 0.5, h - 0.3, 17));
     parts.forEach((draw, k) => {
       const x = x0 + k * (w + 0.25);

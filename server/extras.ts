@@ -8,6 +8,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { CLI, OUT, ROOT, STATE, WORK, rel, safeName, workPath } from "./config.ts";
+import { upTo } from "./room.ts";
 import { ToolOutput, read_document, writeDocx } from "./files.ts";
 import { agreed } from "./folder.ts";
 
@@ -199,10 +200,10 @@ export async function compare_documents(a: Record<string, any>): Promise<ToolOut
   const cell = (s: string) => s.replace(/\|/g, "/").slice(0, 1500) || "—";
   const name = `${path.parse(String(a.old_file)).name} ↔ ${path.parse(String(a.new_file)).name}`;
   const out = await writeDocx(`comparaison_${safeName(path.parse(String(a.new_file)).name)}.docx`, `Comparaison : ${name}`,
-    `${n("changed")} modifié(s), ${n("added")} ajouté(s), ${n("removed")} supprimé(s)\n\n| | ${path.basename(String(a.old_file))} | ${path.basename(String(a.new_file))} |\n| --- | --- | --- |\n${list.slice(0, 400).map((c) => `| ${{ changed: "Modifié", added: "Ajouté", removed: "Supprimé" }[c.kind]} | ${cell(c.before)} | ${cell(c.after)} |`).join("\n")}`);
+    `${n("changed")} modifié(s), ${n("added")} ajouté(s), ${n("removed")} supprimé(s)\n\n| | ${path.basename(String(a.old_file))} | ${path.basename(String(a.new_file))} |\n| --- | --- | --- |\n${list.slice(0, upTo(400, 5000)).map((c) => `| ${{ changed: "Modifié", added: "Ajouté", removed: "Supprimé" }[c.kind]} | ${cell(c.before)} | ${cell(c.after)} |`).join("\n")}`);
   let size = 0;
-  const lines = list.map((c) => (c.kind === "changed" ? `~ ${words(c.before, c.after)}` : c.kind === "added" ? `+ ${c.after}` : `- ${c.before}`).slice(0, 900));
-  const shown = lines.filter((l) => (size += l.length) < 6000);
+  const lines = list.map((c) => (c.kind === "changed" ? `~ ${words(c.before, c.after)}` : c.kind === "added" ? `+ ${c.after}` : `- ${c.before}`).slice(0, upTo(900, 20_000)));
+  const shown = lines.filter((l) => (size += l.length) < upTo(6000, 380_000));
   return { text: `${total}. Table of all the differences: ${rel(out)}\n(~ changed, with [-old-] {+new+}; + added; - removed)\n${shown.join("\n")}${shown.length < lines.length ? `\n… ${lines.length - shown.length} more in the file` : ""}`, links: [out] };
 }
 

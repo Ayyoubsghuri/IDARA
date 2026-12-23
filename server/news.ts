@@ -6,6 +6,7 @@
 import fs from "fs";
 import path from "path";
 import { DATA_DIR, OUT, STATE, fileUrl, rel, safeName } from "./config.ts";
+import { upTo } from "./room.ts";
 import { urlProblem } from "./browser.ts";
 import { saveExcel } from "./files.ts";
 import { electron, htmlToPdf } from "./render.ts";
@@ -407,12 +408,12 @@ export async function search_news(a: Query & { to_excel?: boolean }): Promise<Ne
     if (!ok) return { text: "ERROR: none of the news sites answered: there is probably no internet connection. Tell the user." };
     return { text: `No news found from ${day(r.from)} to ${day(r.to)} (${ok} of ${all} news sites read).${r.older ? ` There are ${r.older} older ones.${noTopic(a.query) && day(r.from) === day(r.to) ? " Tell the user there is no news today, and ask if they want those of the last days; do not search another period yourself." : " Try more days."}` : " Try other words, with | between alternatives in Arabic and French, or more days."}` };
   }
-  const limit = Math.min(60, Math.max(1, Math.trunc(Number(a.limit) || 20)));
+  const limit = Math.min(upTo(60, 500), Math.max(1, Math.trunc(Number(a.limit) || upTo(20, 100))));
   const shown = r.list.slice(0, limit);
   writeState("last.json", r.list.slice(0, 200).map((x) => x.id));
   const cats = new Map<string, number>();
   for (const x of r.list) cats.set(x.category, (cats.get(x.category) ?? 0) + 1);
-  const room = Math.max(60, Math.floor(6200 / shown.length) - 190);
+  const room = Math.max(60, Math.floor(upTo(6200, 380_000) / shown.length) - 190);
   const files: string[] = [];
   if (a.to_excel) {
     const name = safeName(`akhbar_${(a.query ? String(a.query) : "اليوم").slice(0, 40)}_${day(new Date())}`);
@@ -509,7 +510,7 @@ export async function read_news(a: { article?: unknown; url?: string }): Promise
     if (bad) return { text: `ERROR: ${bad}.` };
     try {
       const p = readArticle(await getText(url, 15000));
-      if (p.text) return { text: `${INFO}\n${p.title}\n${url}\n\n${p.text.slice(0, 6500)}\n--- END OF NEWS ---` };
+      if (p.text) return { text: `${INFO}\n${p.title}\n${url}\n\n${p.text.slice(0, upTo(6500, 390_000))}\n--- END OF NEWS ---` };
     } catch (e) {
       return { text: `ERROR: ${url} did not open (${why(e)}). Try it with the browser tool.` };
     }
@@ -519,7 +520,7 @@ export async function read_news(a: { article?: unknown; url?: string }): Promise
   x = await complete(x);
   keep([x]);
   if (x.text.length < 80) return { text: `ERROR: the text of "${x.title}" (${x.source}) could not be read here${isGoogle(x.link) ? "; open its link with the browser tool to read it on the site" : ""}: ${x.link}` };
-  return { text: `${INFO}\n${x.title}\n${x.source} · ${x.date.slice(0, 16).replace("T", " ")} · ${x.category}\n${x.link}\n\n${x.text.slice(0, 6500)}${x.text.length > 6500 ? "…" : ""}\n--- END OF NEWS ---` };
+  return { text: `${INFO}\n${x.title}\n${x.source} · ${x.date.slice(0, 16).replace("T", " ")} · ${x.category}\n${x.link}\n\n${x.text.slice(0, upTo(6500, 390_000))}${x.text.length > upTo(6500, 390_000) ? "…" : ""}\n--- END OF NEWS ---` };
 }
 
 // ---------------------------------------------------------------- newspaper
@@ -752,7 +753,7 @@ export async function gatherNews(a: NewsArgs, max: number, what: "newspaper" | "
     day: day(new Date()),
     title: String(a.title ?? "").trim() || (!noTopic(a.query) ? `أخبار ${alternatives(String(a.query))[0].slice(0, 24)}` : "أخبار اليوم"),
     note: removed ? `${removed} duplicate article${removed > 1 ? "s" : ""} of the same stories removed before making it.` : "No duplicate article was found.",
-    shown: `${INFO}\n${list.slice(0, 25).map((x, i) => `[${i + 1}] ${clip(x.title, 110)} (${[x.source, ...(x.also ?? []).slice(0, 3)].join(", ")})`).join("\n")}\n--- END OF NEWS ---`,
+    shown: `${INFO}\n${list.slice(0, upTo(25, 500)).map((x, i) => `[${i + 1}] ${clip(x.title, upTo(110, 300))} (${[x.source, ...(x.also ?? []).slice(0, 3)].join(", ")})`).join("\n")}\n--- END OF NEWS ---`,
   };
 }
 

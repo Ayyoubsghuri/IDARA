@@ -21,8 +21,21 @@ const COLOR = out.isTTY && !process.env.NO_COLOR;
 
 // ------------------------------------------------------------------ drawing
 const paint = (code) => (s) => (COLOR ? `\x1b[${code}m${s}\x1b[0m` : String(s));
-const orange = paint("38;2;242;85;31");
-const sand = paint("38;2;214;192;170");
+const orange = paint("38;2;255;122;20");
+const sand = paint("38;2;255;205;160");
+/** The colours of the ball of ORDO, from its light to its dark side. */
+const FIRE = [[255, 236, 205], [255, 178, 92], [255, 122, 20], [226, 74, 8], [150, 32, 4]];
+const fire = (x) => {
+  const at = Math.max(0, Math.min(0.9999, x)) * (FIRE.length - 1);
+  const [a, b] = [FIRE[Math.floor(at)], FIRE[Math.floor(at) + 1]];
+  return paint(`38;2;${a.map((v, i) => Math.round(v + (b[i] - v) * (at % 1))).join(";")}`);
+};
+/** Letters that go from one colour of the fire to the other. */
+const burning = (s, from = 0, to = 1) => [...s].map((c, i, all) => fire(from + ((to - from) * i) / Math.max(1, all.length - 1))(c)).join("");
+/** The logo: the O of ORDO, a ball of fire lit from the left. */
+const LOGO = [burning("▄▀▀▄", 0, 0.75), burning("▀▄▄▀", 0.2, 1)];
+/** The line under the name: fire that goes out. A few steps only, it is drawn again with every line of the text. */
+const embers = (n) => Array.from({ length: 16 }, (_, i) => fire(0.25 + (0.75 * i) / 15)("─".repeat(Math.floor(((i + 1) * n) / 16) - Math.floor((i * n) / 16)))).join("");
 const dim = paint("2");
 const bold = paint("1");
 const red = paint("31");
@@ -46,9 +59,9 @@ const cut = (s, n) => (width(s) > n ? `${[...s].slice(0, Math.max(1, n - 1)).joi
 const top = { folder: "", model: "" };
 /** The name, the model and the folder: they stay at the top of the window. */
 const screen = new Screen(out, width, (n) => [
-  cut2(`  ${orange("▄▀▄")}  ${bold("ORDO")} ${dim(VERSION)}`, top.model ? `${dim("   ")}${top.model} ${dim(`· ${state.fast ? "fast" : "normal"} mode${state.more ? " · work more" : ""}${state.readonly ? " · read-only" : ""}`)}` : "", n),
-  cut2(`  ${orange("▀▄▀")}  `, sand(cut(top.folder, n - 8)), n),
-  dim("─".repeat(n)),
+  cut2(`  ${LOGO[0]}  ${bold(burning("ORDO", 0, 0.6))} ${dim(VERSION)}`, top.model ? `${dim("   ")}${top.model} ${dim(`· ${state.fast ? "fast" : "normal"} mode${state.more ? " · work more" : ""}${state.readonly ? " · read-only" : ""}`)}` : "", n),
+  cut2(`  ${LOGO[1]}  `, sand(cut(top.folder, n - 9)), n),
+  embers(n),
 ]);
 const cut2 = (a, b, n) => (width(a + b) <= n ? a + b : a);
 const put = (s) => screen.write(s);
@@ -124,7 +137,7 @@ const spin = {
     const t0 = Date.now();
     this.timer = setInterval(() => {
       const s = Math.round((Date.now() - t0) / 1000);
-      put(`\r\x1b[2K${orange("◐◓◑◒"[i++ % 4])} ${dim(cut(`${this.text}${s > 2 ? ` ${s} s` : ""}${onKey ? "  (Esc to stop)" : ""}`, columns() - 4))}`);
+      put(`\r\x1b[2K${fire(0.35 + 0.3 * Math.sin(i / 2))("◐◓◑◒"[i++ % 4])} ${dim(cut(`${this.text}${s > 2 ? ` ${s} s` : ""}${onKey ? "  (Esc to stop)" : ""}`, columns() - 4))}`);
     }, 120);
   },
   stop() {
@@ -145,7 +158,10 @@ const COMMANDS = {
   "/history": "what was changed, request by request",
   "/readonly": "look only: nothing can be changed (again to allow changes)",
   "/model": "choose the model with the arrow keys (/models is the same)",
-  "/key": "use Claude, ChatGPT or Grok with your API key (/key claude, /key claude remove)",
+  "/key": "use Claude, ChatGPT or Grok with your API key (/key claude, /key claude remove); /key notion: the key of a service",
+  "/apps": "the programs and services ORDO can use: /apps edit video looks for one, /apps remove notion",
+  "/skills": "the ways of working ORDO has saved (/skills remove <name>)",
+  "/learn": "save how this work was done, to do it the same way next time",
   "/gguf": "add a model from a .gguf file or a page of Hugging Face",
   "/fast": "fast mode: no plan and no review",
   "/normal": "normal mode: plan, work, review (leaves /fast)",
@@ -192,7 +208,7 @@ function arabicTyping(rl, prompt) {
   rl.on("close", () => process.stdin.off("keypress", place));
 }
 /** One line of the user; null = leave. Several pasted lines are one message. */
-function readLine(prompt) {
+function readLine(prompt, keep = true) {
   screen.room(4);
   screen.typing(true);
   return new Promise((resolve) => {
@@ -230,7 +246,7 @@ function readLine(prompt) {
       clearTimeout(timer);
       timer = setTimeout(() => {
         const text = got.join("\n").trim();
-        if (text && past[0] !== text && got.length === 1) past.unshift(text);
+        if (keep && text && past[0] !== text && got.length === 1) past.unshift(text);
         end(text);
       }, 40);
     });
@@ -257,6 +273,7 @@ function keys(on) {
   if (!TTY) return;
   if (on) {
     process.stdin.setRawMode(true);
+    process.stdin.off("data", key); // a list or a question can open during the work: never two listeners
     process.stdin.on("data", key);
     process.stdin.resume();
   } else {
@@ -357,7 +374,10 @@ const call = async (url, body, signal) => {
 const folder = async (action, more = {}) => (await call("/api/folder", { action, ...more })).json();
 
 // ------------------------------------------------------------------ one request
-const state = { model: "", fast: false, think: true, more: false, readonly: false, yes: false, messages: [] };
+const state = { model: "", fast: false, think: true, more: false, readonly: false, yes: false, messages: [], session: "" };
+/** Each conversation is kept under its own name (search_past finds it again). */
+const newSession = () => (state.session = `${new Date().toISOString().slice(0, 19).replace(/\D/g, "")}-${crypto.randomBytes(3).toString("hex")}`);
+newSession();
 const CONFIG = path.join(os.homedir(), ".ordo-terminal.json");
 try {
   const c = JSON.parse(fs.readFileSync(CONFIG, "utf-8"));
@@ -381,19 +401,37 @@ async function confirm(q) {
   const c = q.danger ? red : yellow;
   print(`\n${c("▌")} ${bold(clean(q.title))}`);
   for (const l of clean(q.detail).split("\n")) print(`${c("▌")}   ${l}`);
-  if (state.yes && !q.danger) return print(`${c("▌")} ${dim("yes (--yes)")}`), true;
-  if (state.task) return print(`${c("▌")} ${dim("not done: a scheduled request cannot be given a yes")}`), false;
-  if (!TTY) return print(`${c("▌")} ${dim("not done: nobody can answer here (run ordo without a pipe)")}`), false;
-  put(`${c("▌")} Do it? ${bold("y")} = yes, ${bold("n")} = no  `);
-  const ok = await new Promise((done) => {
+  if (state.yes && !q.danger) return print(`${c("▌")} ${dim("yes (--yes)")}`), { ok: true };
+  if (state.task) return print(`${c("▌")} ${dim("not done: a scheduled request cannot be given a yes")}`), { ok: false };
+  if (!TTY) return print(`${c("▌")} ${dim("not done: nobody can answer here (run ordo without a pipe)")}`), { ok: false };
+  const all = q.always && !q.danger ? clean(q.always) : "";
+  put(`${c("▌")} Do it? ${bold("y")} = yes, ${bold("n")} = no${all ? `, ${bold("a")} = always for ${cut(all, 50)} (until ORDO is closed)` : ""}  `);
+  const said = await new Promise((done) => {
     onKey = (k) => {
       // Only a key pressed now counts, not text pasted before.
-      if (/^(y|o|ن|غ)$/i.test(k)) done(true);
-      else if (/^(n|ى|\x1b|\r|\n|\x03)$/i.test(k)) done(false);
+      if (/^(y|o|ن|غ)$/i.test(k)) done("yes");
+      else if (all && /^(a|ش)$/i.test(k)) done("always");
+      else if (/^(n|ى|\x1b|\r|\n|\x03)$/i.test(k)) done("no");
     };
   });
-  print(ok ? green("yes") : red("no"));
-  return ok;
+  print(said === "no" ? red("no") : green(said));
+  return { ok: said !== "no", always: said === "always" };
+}
+/** A question of ORDO in the middle of the work: an answer of the list, or the user's own words. */
+async function question(q) {
+  spin.stop();
+  print(`\n${orange("▌")} ${bold(clean(q.title))}`);
+  if (state.task || !TTY) return print(`${orange("▌")} ${dim("nobody can answer here: ORDO decides")}`), { ok: false };
+  const choices = (q.choices ?? []).map(clean);
+  if (choices.length) {
+    const i = await pick("Your answer", [...choices, dim("Something else…")]);
+    if (i !== null && i < choices.length) return print(`${orange("▌")} ${green(choices[i])}`), { ok: true, text: choices[i] };
+    if (i === null) return print(`${orange("▌")} ${dim("no answer")}`), { ok: false };
+  }
+  onKey = null;
+  keys(false);
+  const text = await readLine(`${orange("▌")} `, false).catch(() => null);
+  return text?.trim() ? { ok: true, text: text.trim() } : { ok: false };
 }
 
 async function request(text) {
@@ -408,17 +446,19 @@ async function request(text) {
   let problem = "";
   let changes = null;
   let lastThought = "";
+  let held = "";
   const to = (m) => {
     spin.stop();
     if (mode === m) return;
     if (mode === "answer") answer.end();
     if (mode === "think") print();
     if (mode && m) print();
+    if (m === "answer") answer.blank = true;
     mode = m;
   };
   spin.start("Thinking");
   try {
-    const res = await call("/api/chat", { messages: state.messages, settings: { model: state.model || undefined, thinkingLevel: state.fast ? "low" : "medium", planFirst: !state.fast, reviewWork: !state.fast, workMore: Boolean(state.more) } }, stop.signal);
+    const res = await call("/api/chat", { messages: state.messages, session: state.session, settings: { model: state.model || undefined, thinkingLevel: state.fast ? "low" : "medium", planFirst: !state.fast, reviewWork: !state.fast, workMore: Boolean(state.more) } }, stop.signal);
     const dec = new TextDecoder();
     let buf = "";
     for await (const part of res.body) {
@@ -435,24 +475,44 @@ async function request(text) {
           const t = clean(e.text);
           if (state.think && out.isTTY) {
             to("think");
-            const sent = lastThought === "" || lastThought.endsWith("\n") ? `  ${t}` : t;
-            put(dim(sent.replace(/\n(?=.)/g, "\n  ")));
-            lastThought = t || lastThought;
+            // Empty lines are written when text follows them, one at most.
+            const all = held + t;
+            const end = /\s*$/.exec(all)[0];
+            held = end;
+            const body = (lastThought ? all : all.trimStart()).slice(0, end ? -end.length : undefined);
+            if (body.trim()) put(dim(`${lastThought ? "" : "  "}${body.replace(/\n\s*\n/g, "\n\n").replace(/\n(?=[^\n])/g, "\n  ")}`)), (lastThought = body);
           } else spin.text = `Thinking: ${(lastThought = (lastThought + t).slice(-300)).split("\n").pop().slice(-60)}`;
         } else if (e.type === "reasoning_done") {
           if (mode === "think") to("");
-          lastThought = "";
+          lastThought = held = "";
           spin.start("Working");
         } else if (e.type === "tool_call") {
           to("tool");
+          if (e.toolCall.name === "show_plan" || e.toolCall.name === "ask_user") continue;
           print(`${orange("●")} ${bold(e.toolCall.displayName)} ${dim(cut(clean(argLine(e.toolCall.arguments)), columns() - width(e.toolCall.displayName) - 4))}`);
           spin.start(e.toolCall.displayName);
         } else if (e.type === "tool_status") {
-          spin.text = cut(clean(e.text), columns() - 8);
+          // An address to open (a sign-in) stays on the screen, whole.
+          if (/https?:\/\/\S{50,}/.test(e.text) && /sign in/.test(e.text)) to("tool"), print(`  ${clean(e.text)}`), spin.start("Working");
+          else spin.text = cut(clean(e.text), columns() - 8);
         } else if (e.type === "tool_result") {
           to("tool");
           const ok = e.toolCall.status === "completed";
-          const lines = clean(e.toolCall.result?.output ?? "").split("\n").filter((l) => l.trim());
+          // What is said to the model only is left out.
+          const lines = clean(e.toolCall.result?.output ?? "").split("\n").filter((l) => l.trim() && !/^(The slides are shown to you|Shown to you in the next message)/.test(l) && !(e.toolCall.name === "create_presentation" && l.startsWith("NOTE:")));
+          if (e.toolCall.name === "show_plan" && ok) {
+            // The whole plan is drawn, each step with its state.
+            for (const l of lines) {
+              const [, s, t] = /^\[(.)\] (.*)$/.exec(l) ?? [];
+              print(t === undefined ? `${orange("●")} ${bold(cut(l, columns() - 4))}` : `  ${s === "✓" ? green("✓") : s === "→" ? orange("→") : s === "!" ? red("!") : dim("·")} ${s === "✓" ? dim(cut(t, columns() - 6)) : cut(t, columns() - 6)}`);
+            }
+            spin.start("Working");
+            continue;
+          }
+          if (e.toolCall.name === "ask_user") {
+            spin.start("Working");
+            continue;
+          }
           const secs = e.toolCall.durationMs > 1500 ? dim(` ${(e.toolCall.durationMs / 1000).toFixed(1)} s`) : "";
           lines.slice(0, ok ? 3 : 2).forEach((l, i) => print(`  ${dim(i ? " " : "└")} ${(ok ? dim : red)(cut(l, columns() - 8))}${i ? "" : secs}`));
           if (lines.length > 3 && ok) print(`    ${dim(`… ${lines.length - 3} more lines`)}`);
@@ -463,9 +523,10 @@ async function request(text) {
           answer.push(e.text);
         } else if (e.type === "confirm") {
           to("tool");
-          const ok = await confirm(e);
+          const reply = await (e.words ? question(e) : confirm(e));
+          keys(true);
           watch();
-          await call("/api/confirm", { id: e.id, ok });
+          await call("/api/confirm", { id: e.id, ...reply });
           spin.start("Working");
         } else if (e.type === "error") problem = clean(e.error);
         else if (e.type === "changes") changes = e;
@@ -498,7 +559,7 @@ async function request(text) {
   }
   if (said.trim()) state.messages.push({ role: "assistant", content: said });
   else state.messages.pop();
-  void folder("save", { messages: state.messages.slice(-30) }).catch(() => {});
+  void folder("save", { messages: state.messages, session: state.session, model: state.model }).catch(() => {});
   void refresh();
   if (state.task?.open && changes?.created.length) await folder("open", { path: changes.created[0] }).catch(() => {});
   return !problem && !stop.signal.aborted;
@@ -516,6 +577,12 @@ function useModel(name) {
   saveConfig();
   screen.top3();
   print(`  Model: ${bold(name)}`);
+  if (/^(claude|openai|xai):/.test(name)) void aged(name);
+}
+/** A model that was replaced since: its name does not say so, and the work it does is weaker. */
+async function aged(name, older) {
+  older ??= (await call(`/api/health?model=${encodeURIComponent(name)}`).then((r) => r.json()).catch(() => ({}))).older;
+  if (older) print(`  ${yellow(`This model is from ${older.year}.`)} ${dim("Your key also gives")} ${older.newer}${dim(", newer and much better at whole pieces of work: /model")}`);
 }
 /** A model dropped on the window writes its path, alone. */
 const isModelPath = (t) => /^(["']?)([a-z]:[\\/]|\\\\|~?\/|\.{1,2}[\\/])[^"'\n]*\.gguf\1$/i.test(t) && !COMMANDS[t.split(/\s/)[0].toLowerCase()];
@@ -575,7 +642,7 @@ async function apiKey(arg) {
   const { providers } = await (await call("/api/models")).json();
   const [who = "", what = ""] = arg.toLowerCase().split(/\s+/);
   let p = who && providers.find((x) => [x.id, x.name.toLowerCase(), x.company.toLowerCase()].includes(who));
-  if (who && !p) return print(`  ${red(`${cut(who, 20)} is not known.`)} /key claude, /key chatgpt or /key grok`);
+  if (who && !p) return appKey(who, what);
   if (!TTY) return print(providers.map((x) => `  ${x.key ? orange("●") : " "} ${x.name}  ${dim(x.key ? "has a key" : `no key: set ${x.variable}`)}`).join("\n"));
   if (!p) {
     const i = await pick("Use with your API key", providers.map((x) => `${x.name}${dim(`  ${x.company}${x.key ? "  has a key" : ""}`)}`));
@@ -597,6 +664,48 @@ async function apiKey(arg) {
   print(`  ${green("The key is saved on this computer.")} ${r.note ? dim(r.note) : ""}`);
   if (r.model) useModel(r.model);
   else print(`  Choose the model by its name: ${orange(`/model ${p.id}:<name>`)}`);
+}
+/** /key <name>: the key of a program or an online service. The model never sees it. */
+async function appKey(who, what) {
+  const s = await folder("app_key", { name: who }).catch((e) => ({ error: e.message }));
+  if (s.error) return print(`  ${red(s.error)}`);
+  const title = clean(s.title);
+  if (what === "remove") {
+    if (!s.has) return print(`  No key is kept for ${title}.`);
+    await folder("app_key", { name: who, key: null });
+    return print(`  The key of ${title} is removed.`);
+  }
+  if (!TTY) return print(`  ${title}: ${s.has ? "has a key" : "no key"}`);
+  if (!s.known) print(`  ${yellow(`${title} is not in ORDO's list.`)} ${dim("Its key is kept under this name; you are asked each time before it is sent anywhere.")}`);
+  else print(dim(`  ${title}${s.site ? `  ${clean(s.site)}` : ""}\n  The key stays on this computer and is only given to this program or service. The model does not see it.`));
+  const key = await secret(`Key of ${title}`);
+  if (!key) return print(dim("  Nothing changed."));
+  const r = await folder("app_key", { name: who, key }).catch((e) => ({ error: e.message }));
+  print(r.error ? `  ${red(r.error)}` : `  ${green(`The key of ${title} is saved.`)} ${dim(`/key ${who} remove takes it away.`)}`);
+}
+/** /apps: the programs and services ORDO can use. */
+async function apps(arg) {
+  const [, remove] = /^remove\s+(.+)$/i.exec(arg) ?? [];
+  if (remove) {
+    const { gone } = await folder("apps", { remove });
+    return print(gone ? `  ${clean(gone)} is taken away, with its key and sign-in.` : `  ${red(`${cut(remove, 40)} is not connected.`)}`);
+  }
+  if (arg) return print((await folder("apps", { words: arg })).text.split("\n").map((l) => `  ${/^\s*→/.test(l) ? dim(clean(l)) : clean(l)}`).join("\n"));
+  const { services, here, known } = await folder("apps");
+  print(`  ${bold("Programs ORDO can drive on this computer")}\n  ${here.length ? here.map(clean).join(", ") : dim("none found yet")}`);
+  print(`\n  ${bold("Online services and others you connected")}`);
+  for (const s of services) print(`  ${s.connected ? orange("●") : " "} ${clean(s.name)}  ${dim(cut(clean(s.what), columns() - 30))}${s.key ? dim("  key") : ""}${s.signed ? dim("  signed in") : ""}`);
+  if (!services.length) print(dim("  none yet: say for example \"connect to notion\""));
+  print(dim(`\n  ${known} are known: ${bare(orange("/apps edit video"))} looks for one, /key <name> gives its key, /apps remove <name> takes it away.`));
+}
+/** /skills: the ways of working ORDO has saved. */
+async function skillList(arg) {
+  const [, remove] = /^remove\s+(.+)$/i.exec(arg) ?? [];
+  const r = await folder("skills", remove ? { remove } : {});
+  if (remove) return print(r.gone ? `  The skill ${clean(r.gone)} is deleted.` : `  ${red(`There is no skill ${cut(remove, 40)}.`)}`);
+  for (const s of r.skills) print(`  ${orange(clean(s.name))}  ${dim(cut(clean(s.about), columns() - width(s.name) - 6))}`);
+  if (!r.skills.length) print("  No skill is saved yet.");
+  print(dim(`  ${"/learn"} saves what was just done as a skill. Skills made elsewhere (a folder with SKILL.md) go in:\n  ${clean(r.folder)}`));
 }
 /** The .gguf files of this computer, to choose one. */
 async function chooseGguf() {
@@ -700,7 +809,7 @@ async function command(line) {
     case "/models": {
       if (/\.gguf["']?$|^(https?:\/\/)?(huggingface|hf)\.co\//i.test(arg)) return await addGguf(arg), true;
       const { models = [], default: def, providers = [] } = await (await call("/api/models")).json();
-      const kind = (m) => `${m.provider ? dim(`  ${providers.find((p) => p.id === m.provider)?.name ?? m.provider}, API`) : m.vision ? dim("  sees pictures") : ""}${m.tools === false ? dim("  simple model: ORDO guides it") : ""}`;
+      const kind = (m) => `${m.provider ? dim(`  ${providers.find((p) => p.id === m.provider)?.name ?? m.provider}, API${m.older ? `, older (${m.older.year})` : ""}`) : m.vision ? dim("  sees pictures") : ""}${m.tools === false ? dim("  simple model: ORDO guides it") : ""}`;
       if (arg) {
         const m = models.find((x) => x.name === arg) ?? models.find((x) => x.name.startsWith(arg) || x.label.startsWith(arg) || x.name.split(":").slice(1).join(":").startsWith(arg));
         const id = /^(claude|openai|xai):\S+$/.exec(arg)?.[1];
@@ -725,6 +834,16 @@ async function command(line) {
     case "/key":
     case "/keys":
       await apiKey(arg);
+      return true;
+    case "/apps":
+      await apps(arg);
+      return true;
+    case "/skills":
+      await skillList(arg);
+      return true;
+    case "/learn":
+      if (!state.messages.length && !arg) return print("  Do something first, then /learn saves how it was done. Or say what to learn: /learn how we name the files"), true;
+      await request(`Save a skill with the tool skill (action save)${arg ? `, about: ${arg}` : ": the way the work of this conversation was done, so that it is done the same way next time"}. Write the general method, not the details of this one case: when to use it, the steps in order with the tools and exact commands that worked, the mistakes to avoid (those made here, and what the user corrected), and how to check the result. No key, password or personal detail in it.`);
       return true;
     case "/gguf":
       await (arg ? addGguf(arg) : chooseGguf());
@@ -773,11 +892,13 @@ async function command(line) {
       if (!(await folder("browser")).ok) print("  This needs the installed app.");
       return true;
     case "/resume":
+      newSession();
       state.messages = (await folder("load")).messages;
       print(state.messages.length ? `  Continuing. The last request was: ${sand(clean(cut([...state.messages].reverse().find((m) => m.role === "user")?.content ?? "", 100)))}` : "  No conversation kept for this folder.");
       return true;
     case "/new":
       state.messages = [];
+      newSession();
       print("  New conversation.");
       return true;
     case "/clear":
@@ -867,8 +988,8 @@ async function main() {
     if (TTY && COLOR && process.env.TERM !== "dumb") screen.start();
     if (!screen.on) {
       print();
-      print(`  ${orange("▄▀▄")}  ${bold("ORDO")} ${dim(VERSION)}`);
-      print(`  ${orange("▀▄▀")}  ${sand(where)}`);
+      print(`  ${LOGO[0]}  ${bold(burning("ORDO", 0, 0.6))} ${dim(VERSION)}`);
+      print(`  ${LOGO[1]}  ${sand(where)}`);
       print();
     }
   }
@@ -899,7 +1020,8 @@ async function main() {
     const ok = health.ready && (await request(ask));
     return leave(ok ? 0 : 1);
   }
-  if (health.ready) print(`  ${dim(`${files.length} file${files.length === 1 ? "" : "s"} here · ${model}${state.fast ? " · fast (/normal to leave it)" : ""} · /help`)}`);
+  if (health.ready) print(`  ${dim(`${files.length} file${files.length === 1 ? "" : "s"} here${state.fast ? " · fast (/normal to leave it)" : ""} · /help`)}`);
+  if (health.ready && health.older) await aged(model, health.older);
   if (wide) print(`  ${yellow("This is a very large folder. Better: open the folder of your work, then type ordo there.")}`);
   for (;;) {
     print();

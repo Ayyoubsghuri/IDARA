@@ -4,7 +4,6 @@ import {
   Layers,
   Mic,
   Plus,
-  SlidersHorizontal,
   Square,
 } from "lucide-react";
 import {
@@ -51,7 +50,8 @@ interface ComposerProps {
   isStreaming: boolean;
   settings: WorkspaceSettings;
   onUpdateSettings: (patch: Partial<WorkspaceSettings>) => void;
-  onOpenSettings: () => void;
+  /** The user speaks (how to stop), how loud, or has finished (null). */
+  onVoice?: (v: { cancel: () => void; done: () => void; startedAt: number } | number | null) => void;
 }
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -112,7 +112,7 @@ export function Composer({
   isStreaming,
   settings,
   onUpdateSettings,
-  onOpenSettings,
+  onVoice,
 }: ComposerProps) {
   const { models, providers, refresh: refreshModels, defaultModel } = useModels();
   const currentModel = settings.model || defaultModel;
@@ -251,6 +251,7 @@ export function Composer({
       const stopLevel = followLevel(stream, (peak) => {
         loudest = Math.max(loudest, peak);
         setLevel(peak);
+        onVoice?.(peak);
         if (loudest >= 0.004) setMicProblem((p) => (p ? null : p));
         else if (Date.now() - started > 3000)
           setMicProblem((p) => p ?? { text: "No sound comes from this microphone. Check that it is not muted, or choose another one.", settings: Boolean(window.ordoDesktop?.mic) });
@@ -261,6 +262,7 @@ export function Composer({
       recorder.onstop = async () => {
         stopLevel();
         setLevel(0);
+        onVoice?.(null);
         stream.getTracks().forEach((track) => track.stop());
         if (droppedRef.current === recorder) return;
         const mimeType = recorder.mimeType || "audio/webm";
@@ -279,6 +281,12 @@ export function Composer({
       recorderRef.current = recorder;
       recorder.start();
       setIsRecording(true);
+      const end = (keep: boolean) => {
+        if (!keep) droppedRef.current = recorder;
+        if (recorder.state !== "inactive") recorder.stop();
+        setIsRecording(false);
+      };
+      onVoice?.({ cancel: () => end(false), done: () => end(true), startedAt: started });
     } catch (e) {
       setMicProblem(await explainMic(e));
     } finally {
@@ -347,14 +355,14 @@ export function Composer({
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
         className={cn(
-          "flex min-h-[108px] flex-col justify-between rounded-2xl border bg-surface transition-colors duration-150",
+          "composer flex min-h-[124px] flex-col justify-between rounded-[26px] transition-[border-color,box-shadow] duration-200",
           isDragging
-            ? "border-accent bg-accent-soft/20"
-            : "border-border focus-within:border-border-strong"
+            ? "border-accent! ring-4 ring-accent/25"
+            : ""
         )}
       >
         {attachments.length > 0 && (
-          <div className="border-b border-border px-3 pt-3 pb-2.5">
+          <div className="border-b border-border px-3.5 pt-3.5 pb-2.5">
             <AttachmentPreview
               attachments={attachments}
               onRemove={onRemoveAttachment}
@@ -363,7 +371,7 @@ export function Composer({
           </div>
         )}
 
-        <div className="px-4 pt-3.5 pb-1">
+        <div className="px-[18px] pt-4 pb-1">
           <textarea
             ref={textareaRef}
             value={value}
@@ -376,7 +384,7 @@ export function Composer({
                 : "اسأل ORDO… / Posez votre question ou joignez un fichier Excel, Word, PDF"
             }
             dir="auto"
-            className="max-h-[160px] min-h-[26px] w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-foreground placeholder:text-subtle-foreground focus:outline-none"
+            className="max-h-[160px] min-h-[26px] w-full resize-none bg-transparent text-[14.5px] leading-relaxed text-foreground placeholder:text-subtle-foreground focus:outline-none"
             aria-label="Message input"
           />
         </div>
@@ -403,7 +411,7 @@ export function Composer({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-subtle-foreground transition-colors hover:bg-surface-muted hover:text-foreground cursor-pointer"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-muted text-foreground transition-colors hover:bg-surface-hover cursor-pointer"
                   aria-label="Attach files"
                 >
                   <Plus className="h-4 w-4" />
@@ -419,7 +427,7 @@ export function Composer({
               onOpenChange={(open) => open && refreshModels()}
               onValueChange={(val) => (val === ADD_GGUF ? openGguf() : val === ADD_KEY ? openModels() : val && onUpdateSettings({ model: val }))}
             >
-              <SelectTrigger aria-label="Model" title={currentModel || "Choose a model"} className="min-w-0 shrink px-1.5 [&>span]:truncate max-[1700px]:[&>svg]:hidden">
+              <SelectTrigger aria-label="Model" title={currentModel || "Choose a model"} className="h-9 min-w-0 shrink rounded-full bg-surface-muted px-3 text-foreground hover:bg-surface-hover [&>span]:truncate">
                 <SelectValue placeholder="Choose a model">{currentModel ? modelLabel(currentModel, models) : "Choose a model"}</SelectValue>
               </SelectTrigger>
               <SelectContent side="top" align="start" className="w-[300px]">
@@ -443,6 +451,7 @@ export function Composer({
                               {m.label}
                               {m.isDefault && <span className="ml-1.5 text-[10.5px] font-medium text-accent-text">default</span>}
                             </span>
+                            {m.older && <span className="text-[11px] font-normal text-subtle-foreground">older model ({m.older.year}), {m.older.newer} does better</span>}
                             {!m.provider && (
                               <span className="text-[11px] font-normal text-subtle-foreground">
                                 {[m.family, m.parameterSize, gb(m.size)].filter(Boolean).join(" · ")}
@@ -479,7 +488,7 @@ export function Composer({
                 })
               }
             >
-              <SelectTrigger aria-label="Reasoning depth" className="shrink-0 px-1.5 max-[1700px]:[&>svg]:hidden" disabled={current?.thinking === false}>
+              <SelectTrigger aria-label="Reasoning depth" className="h-9 shrink-0 rounded-full px-2 [&>svg]:hidden" disabled={current?.thinking === false}>
                 <SelectValue>
                   {current?.thinking === false
                     ? "No thinking"
@@ -512,7 +521,7 @@ export function Composer({
                   aria-pressed={settings.workMore ?? false}
                   onClick={() => onUpdateSettings({ workMore: !(settings.workMore ?? false) })}
                   className={cn(
-                    "inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 text-[12px] font-medium transition-colors cursor-pointer",
+                    "inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[12px] font-medium transition-colors cursor-pointer",
                     settings.workMore
                       ? "border-accent bg-accent-soft text-accent-text"
                       : "border-transparent text-subtle-foreground hover:bg-surface-muted hover:text-foreground"
@@ -528,80 +537,57 @@ export function Composer({
             </Tooltip>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={() => void handleToggleRecording()}
-                  className={cn(
-                    "inline-flex h-7 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-medium transition-colors cursor-pointer",
-                    isRecording
-                      ? "bg-danger/15 text-danger"
-                      : "text-subtle-foreground hover:bg-surface-muted hover:text-foreground"
-                  )}
-                  aria-label={isRecording ? "Stop recording" : "Record audio clip"}
-                >
-                  {isRecording ? (
-                    <>
-                      <Square className="h-2.5 w-2.5 fill-current" />
-                      <span className="font-mono tabular-nums">
-                        {formatTimer(recordSeconds)}
-                      </span>
-                      <span className="flex h-3.5 items-center gap-[2px]" aria-hidden="true">
-                        {[0.5, 0.8, 1, 0.7].map((k, i) => (
-                          <span key={i} className="w-[2px] rounded-full bg-current transition-[height] duration-75" style={{ height: `${Math.max(15, Math.min(100, Math.sqrt(level) * 130 * k))}%` }} />
-                        ))}
-                      </span>
-                    </>
-                  ) : (
-                    <Mic className="h-4 w-4" />
-                  )}
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>
-                {isRecording ? "Stop & attach voice clip" : "Record audio clip"}
-              </TooltipContent>
-            </Tooltip>
-
-            {!isRecording && <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-subtle-foreground transition-colors hover:bg-surface-muted hover:text-foreground cursor-pointer"
-                  aria-label="Agent tools and settings"
-                >
-                  <SlidersHorizontal className="h-4 w-4" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent>Tools & customization</TooltipContent>
-            </Tooltip>}
+          <div className="flex shrink-0 items-center gap-1">
+            {(isRecording || canSend || isStreaming) && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleRecording()}
+                    className={cn(
+                      "inline-flex h-9 min-w-9 items-center justify-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors cursor-pointer",
+                      isRecording ? "bg-danger/15 text-danger" : "text-muted-foreground hover:bg-surface-muted hover:text-foreground"
+                    )}
+                    aria-label={isRecording ? "Stop recording" : "Record audio clip"}
+                  >
+                    {isRecording ? (
+                      <>
+                        <Square className="h-2.5 w-2.5 fill-current" />
+                        <span className="font-mono tabular-nums">{formatTimer(recordSeconds)}</span>
+                        <span className="flex h-3.5 items-center gap-[2px]" aria-hidden="true">
+                          {[0.5, 0.8, 1, 0.7].map((k, i) => (
+                            <span key={i} className="w-[2px] rounded-full bg-current transition-[height] duration-75" style={{ height: `${Math.max(15, Math.min(100, Math.sqrt(level) * 130 * k))}%` }} />
+                          ))}
+                        </span>
+                      </>
+                    ) : (
+                      <Mic className="h-4 w-4" />
+                    )}
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>{isRecording ? "Stop & attach voice clip" : "Record audio clip"}</TooltipContent>
+              </Tooltip>
+            )}
 
             {isStreaming ? (
-              <button
-                type="button"
-                onClick={onStop}
-                className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-85 cursor-pointer"
-                aria-label="Stop generating"
-              >
-                <Square className="h-3 w-3 fill-current" />
+              <button type="button" onClick={onStop} className="fire-button inline-flex h-10 w-10 items-center justify-center rounded-full cursor-pointer" aria-label="Stop generating">
+                <Square className="h-3.5 w-3.5 fill-current" />
+              </button>
+            ) : canSend ? (
+              <button type="button" onClick={onSubmit} className="fire-button inline-flex h-10 w-10 items-center justify-center rounded-full cursor-pointer" aria-label="Send message">
+                <ArrowUp className="h-[18px] w-[18px]" />
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={onSubmit}
-                disabled={!canSend}
-                className={cn(
-                  "inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer",
-                  canSend
-                    ? "bg-foreground text-background hover:opacity-90"
-                    : "bg-surface-hover text-subtle-foreground cursor-not-allowed"
-                )}
-                aria-label="Send message"
-              >
-                <ArrowUp className="h-3.5 w-3.5" />
-              </button>
+              !isRecording && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button type="button" onClick={() => void handleToggleRecording()} className="fire-button inline-flex h-10 w-10 items-center justify-center rounded-full cursor-pointer" aria-label="Record audio clip">
+                      <Mic className="h-[18px] w-[18px]" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Record audio clip</TooltipContent>
+                </Tooltip>
+              )
             )}
           </div>
         </div>

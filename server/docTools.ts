@@ -12,11 +12,15 @@ import fs from "fs";
 import path from "path";
 import JSZip from "jszip";
 import { CLI, OUT, STATE, WORK, rel, safeName, workPath } from "./config.ts";
+import { upTo, whole } from "./room.ts";
 import { trimSheets, Cell, ToolOutput, findImage, loadFrame, writeDocx } from "./files.ts";
 
 const AR = /[\u0600-\u06FF]/;
+/** The tool that makes each kind of file: a spreadsheet called "slides.pptx" is not a presentation. */
+const MAKER: Record<string, string> = { ".pptx": "create_presentation", ".xlsx": "create_spreadsheet", ".docx": "write_report", ".mp4": "create_video" };
 const outFile = (name: string | undefined, fallback: string, ext: string) => {
-  const n = safeName(name || fallback);
+  const n = safeName(name || fallback), said = path.extname(n).toLowerCase();
+  if (whole() && MAKER[said] && said !== ext && MAKER[ext]) throw new Error(`this tool makes ${ext} files, not ${said}. For "${n}" call ${MAKER[said]}; a file cannot be turned into another kind by changing its name.`);
   return path.join(OUT, n.toLowerCase().endsWith(ext) ? n : `${n.replace(/\.[a-z0-9]+$/i, "")}${ext}`);
 };
 const exists = (file: string) => {
@@ -311,7 +315,7 @@ export async function mail_merge(args: { template: string; excel_path: string; f
   const folder = path.join(OUT, safeName(args.output_folder || `${path.parse(p).name}_publipostage`));
   fs.mkdirSync(folder, { recursive: true });
   const made: string[] = [];
-  const rows = f.rows.slice(0, Math.min(500, Number(args.limit) || 500));
+  const rows = f.rows.slice(0, Math.min(upTo(500, 10_000), Number(args.limit) || upTo(500, 10_000)));
   const fc = args.filename_column ? f.columns.find((c) => c.trim().toLowerCase() === args.filename_column!.trim().toLowerCase()) : undefined;
   for (let i = 0; i < rows.length; i++) {
     const zip = await JSZip.loadAsync(buf);
@@ -323,7 +327,7 @@ export async function mail_merge(args: { template: string; excel_path: string; f
     made.push(out);
   }
   return {
-    text: `Mail merge: ${made.length} Word files created in ${rel(folder)} (placeholders: ${names.join(", ")}).${missing.length ? `\nWARNING: no column for: ${missing.join(", ")}` : ""}\n${made.slice(0, 10).map(rel).join("\n")}${made.length > 10 ? "\n…" : ""}`,
+    text: `Mail merge: ${made.length} Word files created in ${rel(folder)} (placeholders: ${names.join(", ")}).${missing.length ? `\nWARNING: no column for: ${missing.join(", ")}` : ""}\n${made.slice(0, upTo(10, 1000)).map(rel).join("\n")}${made.length > upTo(10, 1000) ? "\n…" : ""}`,
     links: made.slice(0, 30),
   };
 }
@@ -537,7 +541,7 @@ export async function convert_file(args: { path: string; to: string; output?: st
   }
   if (tableExt.includes(ext) && (to === "pdf" || to === "docx" || to === "html")) {
     const f = loadFrame(args.path, args.sheet ?? "");
-    const md = [`| ${f.columns.join(" | ")} |`, `| ${f.columns.map(() => "---").join(" | ")} |`, ...f.rows.slice(0, 2000).map((r) => `| ${f.columns.map((c) => String(r[c] ?? "").replace(/\|/g, "/")).join(" | ")} |`)].join("\n");
+    const md = [`| ${f.columns.join(" | ")} |`, `| ${f.columns.map(() => "---").join(" | ")} |`, ...f.rows.slice(0, upTo(2000, 20_000)).map((r) => `| ${f.columns.map((c) => String(r[c] ?? "").replace(/\|/g, "/")).join(" | ")} |`)].join("\n");
     if (to === "docx") {
       const out = await writeDocx(`${base}.docx`, path.parse(p).name, md);
       return { text: `Converted ${args.path} to ${rel(out)}`, links: [out] };
@@ -652,7 +656,7 @@ export async function convert_file(args: { path: string; to: string; output?: st
     return data ? writeOut(`.${to}`, data) : { text: noRenderer };
   }
   if ([".png", ".jpg", ".jpeg"].includes(ext) && to === "pdf") return pdf_tools({ action: "images_to_pdf", paths: [args.path], output: args.output || `${base}.pdf` });
-  return { text: `ERROR: cannot convert ${ext} to ${to}. Supported: Excel/CSV ↔ csv, json, xlsx, md, pdf, docx, html; Word → pdf, txt, md, html, xlsx (tables); PowerPoint → pdf, txt, md; PDF → txt, md, docx, xlsx (tables); md/txt → docx, pdf, html; svg → png, pdf; html → pdf, png; images → pdf.` };
+  return { text: `ERROR: cannot convert ${ext} to ${to}.${MAKER[`.${to}`] && !whole() ? "" : to === "pptx" ? " A presentation is made with create_presentation: read this file, then give it the slides." : ""} Supported: Excel/CSV ↔ csv, json, xlsx, md, pdf, docx, html; Word → pdf, txt, md, html, xlsx (tables); PowerPoint → pdf, txt, md; PDF → txt, md, docx, xlsx (tables); md/txt → docx, pdf, html; svg → png, pdf; html → pdf, png; images → pdf.` };
 }
 
 // ------------------------------------------------------------------ PowerPoint
@@ -683,6 +687,15 @@ type Notes = string[];
 const said = (e: any) => String(e?.message ?? e);
 async function slidePicture(src: string, notes: Notes): Promise<Picture | null> {
   try {
+    // A page or a drawing of the user, or a part of it: "tree.svg [0, 20, 50, 40]" (left, top, width, height in hundredths).
+    const asked = /^(.*\.(?:html?|svg|png|jpe?g|webp|pptx|pdf))\s*[[(#]\s*([\d.,;\s%]+)[\])]?\s*$/i.exec(src), drawn = /\.html?$/i.test(src) && !/^https?:/i.test(src);
+    if (asked || drawn) {
+      const { partOf, viewsOf } = await import("./view.ts");
+      const file = findImage(asked ? asked[1] : src)?.path ?? exists(asked ? asked[1] : src);
+      const [v] = await viewsOf(file, { part: asked ? partOf(asked[2]) : undefined });
+      if (!v) throw new Error(`${src} could not be drawn`);
+      return { data: `data:image/png;base64,${v.png.toString("base64")}`, w: v.w, h: v.h };
+    }
     const found = findImage(src);
     if (!found || !/\.svg$/i.test(found.path)) {
       const g = await getPicture(src);
@@ -690,9 +703,9 @@ async function slidePicture(src: string, notes: Notes): Promise<Picture | null> 
       return { data: `data:image/${g.ext === "png" ? "png" : "jpeg"};base64,${g.data.toString("base64")}`, w: g.w, h: g.h };
     }
     if (found.note) notes.push(found.note);
-    const { svgToPng } = await import("./render.ts");
+    const { svgView } = await import("./view.ts");
     const svg = fs.readFileSync(found.path, "utf-8");
-    const r = await svgToPng(svg).catch(() => null);
+    const v = await svgView(svg).catch(() => null), r = v && { png: v.png, width: v.w, height: v.h };
     const vb = svg.match(/viewBox="[\d.\-]+ [\d.\-]+ ([\d.]+) ([\d.]+)"/);
     if (r) return { data: `data:image/png;base64,${r.png.toString("base64")}`, w: r.width, h: r.height };
     return { data: `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`, w: Number(vb?.[1] ?? 900), h: Number(vb?.[2] ?? 600) };
@@ -723,10 +736,11 @@ export async function slidePage(raw: SlideSpec, notes: Notes, kept?: Picture | n
   const img = kept !== undefined ? kept : s.image ? await slidePicture(s.image, notes) : null;
   if (s.image && !img) notes.push(`slide "${s.title ?? ""}" has NO image (${s.image})`);
   const bullets = s.bullets as string[];
-  if (!bullets.length && !table && !img && !data.length && !s.subtitle && !/section|title|closing/i.test(String(s.layout ?? ""))) notes.push(`slide "${s.title ?? ""}" is EMPTY: give bullets, table, chart or image`);
+  const compare = (Array.isArray((raw as any)?.compare) ? (raw as any).compare : []).map((c: any) => ({ title: String(c?.title ?? c?.label ?? ""), points: (Array.isArray(c?.points ?? c?.bullets) ? c.points ?? c.bullets : [c?.points ?? c?.text ?? ""]).map(String).filter(Boolean) })).filter((c: any) => c.title || c.points.length);
+  if (!bullets.length && !compare.length && !table && !img && !data.length && !s.subtitle && !/section|title|closing/i.test(String(s.layout ?? ""))) notes.push(`slide "${s.title ?? ""}" is EMPTY: give bullets, table, chart or image`);
   return {
     title: String(s.title ?? ""), subtitle: s.subtitle ? String(s.subtitle) : undefined, label: (raw as any)?.label ? String((raw as any).label).slice(0, 40) : undefined, bullets, layout: s.layout, table, img,
-    notes: s.notes ? String(s.notes) : undefined, chart: data.length ? { type: String(given.type ?? given.kind ?? (raw as any).chart_type ?? "bar"), data } : undefined,
+    ...(compare.length > 1 ? { compare } : {}), notes: s.notes ? String(s.notes) : undefined, chart: data.length ? { type: String(given.type ?? given.kind ?? (raw as any).chart_type ?? "bar"), data } : undefined,
   };
 }
 
@@ -743,6 +757,19 @@ export async function deckBuffer(o: Omit<Parameters<typeof drawSlides>[1], "back
   if (o.rtl) pres.rtlMode = true;
   const { svgToPng } = await import("./render.ts");
   const { look } = o;
+  const styled = async (cover: boolean) => {
+    const st = look.style!, key = `${st.id}${st.accent}${cover}`, known = grounds.get(key);
+    if (known) return known;
+    const { styleGround } = await import("./slides.ts");
+    const r = await svgToPng(styleGround(st, cover)).catch(() => null);
+    if (r) {
+      const { createCanvas, loadImage } = (await import("@napi-rs/canvas")) as any;
+      const c = createCanvas(1920, 1080);
+      c.getContext("2d").drawImage(await loadImage(r.png), 0, 0, 1920, 1080);
+      grounds.set(key, `data:image/jpeg;base64,${(await c.encode("jpeg", 90)).toString("base64")}`);
+    }
+    return grounds.get(key);
+  };
   const picture = async (a: string, b: string) => {
     if (!look.green || look.plain) return undefined;
     const known = grounds.get(a + b);
@@ -754,13 +781,25 @@ export async function deckBuffer(o: Omit<Parameters<typeof drawSlides>[1], "back
     return grounds.get(a + b);
   };
   const back = {
-    cover: o.only === "page" ? undefined : await picture(look.blue, blend(look.blue, "FFFFFF", 0.06)),
-    page: o.only === "cover" ? undefined : await picture(look.page, blend(look.page, look.blue, look.dark ? 0.14 : 0.075)),
+    cover: look.style && !look.plain ? (o.only !== "page" || o.slides.some((d) => /^(section|divider|chapter)/i.test(d.layout ?? "")) ? await styled(true) : undefined) : o.only === "page" && !o.slides.some((d) => /^(section|divider|chapter)/i.test(d.layout ?? "")) ? undefined : await picture(look.blue, blend(look.blue, "FFFFFF", 0.06)),
+    page: o.only === "cover" ? undefined : look.style && !look.plain ? await styled(false) : await picture(look.page, blend(look.page, look.blue, look.dark ? 0.14 : 0.075)),
   };
   drawSlides(pres, { ...o, back });
   return (await pres.write({ outputType: "nodebuffer" })) as Buffer;
 }
 
+/** What makes a deck look like no work was put in it, told to a model that can do better. */
+function deckNotes(pages: Slide[]): string[] {
+  const out: string[] = [];
+  const shows = (p: Slide) => Boolean(p.img || p.chart || p.table || p.compare?.length || /figures|steps|quote|statement|section|photo|picture/.test(p.layout ?? "") || p.bullets.filter((b) => /^\W*[\d.,\s]+\s*(%|[^\s:]{0,6})\s*[:：]/.test(b)).length > 1);
+  const plain = pages.filter((p) => !shows(p)).length;
+  if (pages.length < 5) out.push(`only ${pages.length} slide(s) after the title: enough only if the user asked for so few`);
+  if (pages.length > 2 && plain > pages.length / 2) out.push(`${plain} of ${pages.length} slides are only lines of text: show the facts (chart, table, large figures, compare, steps, a drawing or a part of one)`);
+  const empty = pages.filter((p) => /^(overview|introduction|agenda|contents?|analysis|details?|key (points|features|findings)|features|results?|summary|conclusions?|background|aper[çc]u|analyse|d[ée]tails|r[ée]sultats?|r[ée]sum[ée]|sommaire|مقدمة|تمهيد|تحليل|نتائج|خلاصة|خاتمة|تفاصيل)$/i.test(p.title.trim()));
+  if (empty.length) out.push(`titles that say nothing: ${empty.map((p) => `"${p.title}"`).join(", ")}. Write the message of the slide with its fact`);
+  if (pages.length > 2 && !pages.some((p) => p.notes)) out.push("no notes for the speaker");
+  return out;
+}
 export async function create_presentation(args: { filename?: string; title?: string; subtitle?: string; slides: SlideSpec[]; theme?: string; accent?: string; label?: string }): Promise<ToolOutput> {
   const slides = Array.isArray(args.slides) ? args.slides : [];
   const rtl = AR.test(JSON.stringify(args));
@@ -778,7 +817,8 @@ export async function create_presentation(args: { filename?: string; title?: str
   const accent = args.accent ? hexColor(args.accent) : undefined;
   if (args.accent && !accent) notes.push(`colour not understood: ${args.accent}`);
   // The green design is the one of the house; the blue and the dark ones are for those who ask.
-  const theme = /dark|sombre|noir|داكن/i.test(String(args.theme ?? "")) ? "dark" : /blue|bleu|أزرق/i.test(String(args.theme ?? "")) ? "blue" : "green";
+  const { styleNamed } = await import("./slides.ts");
+  const theme = styleNamed(args.theme) ?? (/dark|sombre|noir|داكن/i.test(String(args.theme ?? "")) ? "dark" : /blue|bleu|أزرق/i.test(String(args.theme ?? "")) ? "blue" : "green");
   const title = String(args.title || pages[0]?.title || "Présentation"), subtitle = String(args.subtitle ?? ""), label = args.label ? String(args.label).slice(0, 40) : undefined;
   const buf = await deckBuffer({ title, subtitle, slides: pages, look: lookOf(theme, accent), rtl, label });
   const out = outFile(args.filename, "presentation.pptx", ".pptx");
@@ -787,6 +827,7 @@ export async function create_presentation(args: { filename?: string; title?: str
   const { rememberDeck, forgetVersions } = await import("./slideEdit.ts");
   forgetVersions(out);
   await rememberDeck(buf, { title, subtitle, label, pages, theme, accent }).catch(() => {});
+  if (whole()) notes.push(...deckNotes(pages));
   return { text: `PowerPoint saved: ${rel(out)} (${slides.length + 1} slides including the title slide${imagesIn ? `, ${imagesIn} image(s) inserted` : ""})${notes.length ? `\nNOTE: ${notes.join("; ")}` : ""}`, links: [out] };
 }
 
@@ -910,10 +951,10 @@ export function find_files(args: { pattern?: string; folder?: string }): ToolOut
   const hits = walk(root).filter((p) => (re ? re.test(path.basename(p)) || re.test(rel(p)) : rel(p).toLowerCase().includes(pat.toLowerCase())));
   return {
     text: hits.length
-      ? hits.slice(0, 200).map((p) => {
+      ? hits.slice(0, upTo(200, 4000)).map((p) => {
           const st = fs.statSync(p);
           return `${rel(p)}  (${Math.max(1, Math.round(st.size / 1024))} KB, ${st.mtime.toISOString().slice(0, 16).replace("T", " ")})`;
-        }).join("\n") + (hits.length > 200 ? `\n… ${hits.length} files in total` : "")
+        }).join("\n") + (hits.length > upTo(200, 4000) ? `\n… ${hits.length} files in total` : "")
       : `No file matches "${pat}".`,
   };
 }
@@ -962,6 +1003,9 @@ export function file_manage(args: { action: string; path: string; to?: string })
   let dest = args.to.includes("/") || args.to.includes("\\") ? workPath(args.to) : path.join(path.dirname(p), safeName(args.to));
   if (fs.existsSync(dest) && fs.statSync(dest).isDirectory()) dest = path.join(dest, path.basename(p));
   if (fs.existsSync(dest)) return { text: `ERROR: ${rel(dest)} already exists` };
+  // "tableau.pptx.xlsx" moved to "tableau.pptx" would only be a presentation that does not open.
+  const [was, will] = [p, dest].map((f) => path.extname(f).toLowerCase());
+  if (was !== will && fs.statSync(p).isFile() && /^\.(xlsx|docx|pptx|pdf|png|jpe?g|mp4)$/.test(will)) return { text: `ERROR: a new name does not turn a ${was || "file"} into a ${will}. Use convert_file${MAKER[will] ? `, or make the file itself with ${MAKER[will]}` : ""}.` };
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   if (action === "copy") fs.cpSync(p, dest, { recursive: true });
   else if (action === "move" || action === "rename") fs.renameSync(p, dest);
@@ -992,8 +1036,8 @@ export function memory_tool(args: { action?: string; text?: string; id?: number 
     if (!text) return { text: "ERROR: give the text to remember" };
     if (m.some((x) => x.text === text)) return { text: "Already remembered." };
     const id = (m.reduce((a, x) => Math.max(a, x.id), 0) || 0) + 1;
-    m.push({ id, text: text.slice(0, 500), at: new Date().toISOString().slice(0, 10) });
-    writeMemory(m.slice(-100));
+    m.push({ id, text: text.slice(0, upTo(500, 4000)), at: new Date().toISOString().slice(0, 10) });
+    writeMemory(m.slice(-1000));
     return { text: `Remembered (#${id}): ${text}` };
   }
   if (action === "forget") {
@@ -1002,13 +1046,13 @@ export function memory_tool(args: { action?: string; text?: string; id?: number 
     writeMemory(keep);
     return { text: m.length - keep.length ? `Forgot ${m.length - keep.length} note(s).` : "No matching note." };
   }
-  return { text: m.length ? m.map((x) => `#${x.id} (${x.at}): ${x.text}`).join("\n") : "Memory is empty." };
+  return { text: m.length ? m.slice(-upTo(100, 1000)).map((x) => `#${x.id} (${x.at}): ${x.text}`).join("\n") : "Memory is empty." };
 }
 
 /** Notes the user asked ORDO to remember, for the system prompt. */
 export function memoryPrompt(): string {
-  const m = readMemory();
-  return m.length ? `ما طلب المستخدم تذكره / Notes the user asked you to remember (use them when relevant):\n${m.map((x) => `- ${x.text}`).join("\n")}` : "";
+  const m = readMemory().slice(-upTo(100, 1000));
+  return m.length ? `ما طلب المستخدم تذكره / Notes the user asked you to remember (use them when relevant):\n${m.map((x) => `- ${x.text.slice(0, upTo(500, 4000))}`).join("\n")}` : "";
 }
 
 // ------------------------------------------------------------------ time

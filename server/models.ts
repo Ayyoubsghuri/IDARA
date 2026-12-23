@@ -22,6 +22,8 @@ export interface ModelInfo {
   isDefault: boolean;
   /** Used through an API: what is sent to it leaves the computer. Absent for a local model. */
   provider?: ProviderId;
+  /** The year of a model that its provider has replaced since, and the name of a newer one of the same key. */
+  older?: { year: number; newer: string };
 }
 
 interface ShowInfo {

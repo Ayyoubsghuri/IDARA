@@ -620,6 +620,7 @@ const STYLE = `:root{--f:'Segoe UI','Noto Sans Arabic','Noto Naskh Arabic',Tahom
 export const SLIDE_STYLE = STYLE;
 /** Text that is taller than its box although the file says that it fits (another font on this computer): a little smaller. */
 const FIT = `function fit(root){for(const t of root.querySelectorAll('.t')){const over=()=>t.scrollHeight>t.clientHeight+2;if(!t.classList.contains('fit')||!over())continue;const f=[...t.querySelectorAll('span,p')].map(e=>[e,parseFloat(e.style.fontSize)]).filter(x=>x[1]);for(let k=.96;k>.5&&over();k-=.04)for(const[e,z]of f)e.style.fontSize=z*k+'px'}}fit(document);`;
+export const SLIDE_FIT = FIT;
 
 /** The page of the side panel: the slides one under the other, a small box above each one to change it, and full screen to present them. */
 export function deckPage(d: Deck, title: string, undo = 0): string {

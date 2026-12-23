@@ -6,12 +6,13 @@ import { OUT, UPLOADS, fileUrl, rel } from "./config.ts";
 import { addMade, askBoard, boards, createBoard, deleteBoard, exportCanvas, findOnBoard, importCanvas, keepPage, patchBoard, preview, readBoard, sizeOf, stale, tidyBoard, type Ask, type Board, exactPdf } from "./board.ts";
 import { saveUpload } from "./files.ts";
 import { executeTool } from "./tools.ts";
+import { modelIsApi, upTo } from "./room.ts";
 import { transcribePcm } from "./transcribe.ts";
 
 export { addMade };
 type Chat = (settings: any, signal: AbortSignal) => Promise<Ask["chat"]>;
 
-export function boardRoutes(app: Express, o: { sse: (res: Response, m: Record<string, unknown>) => void; chat: Chat; friendly: (m: string) => string }): void {
+export function boardRoutes(app: Express, o: { sse: (res: Response, m: Record<string, unknown>) => void; chat: Chat; /** Claude, ChatGPT or Grok answers. */ online: (settings: any) => Promise<boolean>; friendly: (m: string) => string }): void {
   const full = (b: Board) => ({ ...b, stale: stale(b) });
   const answer = (res: Response, work: () => unknown) => Promise.resolve().then(work).then((v) => res.json(v ?? { ok: true }), (e) => res.status(400).json({ error: e instanceof Error ? e.message : String(e) }));
 
@@ -74,8 +75,9 @@ export function boardRoutes(app: Express, o: { sse: (res: Response, m: Record<st
     res.on("close", () => (clearInterval(alive), !res.writableFinished && abort.abort()));
     try {
       if (!String(question).trim()) throw new Error("write a question");
+      modelIsApi(await o.online(settings));
       const r = await askBoard({
-        board: String(board), cards: Array.isArray(cards) ? cards.map(String) : [], question: String(question).slice(0, 4000), before: Array.isArray(before) ? before : [], signal: abort.signal,
+        board: String(board), cards: Array.isArray(cards) ? cards.map(String) : [], question: String(question).slice(0, upTo(4000)), before: Array.isArray(before) ? before : [], signal: abort.signal,
         say: (text) => o.sse(res, { type: "status", text }), write: (text) => o.sse(res, { type: "text", text }), chat: await o.chat(settings, abort.signal),
       });
       o.sse(res, { type: "done", ...r });

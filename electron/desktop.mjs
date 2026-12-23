@@ -13,11 +13,13 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, ".."); // contains dist/, data/ and build/server.mjs
 const PREFERRED_PORT = 37321; // fixed so conversations saved in the browser storage survive restarts
 
+// Behind the native window buttons: nothing, the fire of the window goes on under them.
 const THEMES = {
-  dark: { color: "#16120e", symbolColor: "#f0e7db" },
-  light: { color: "#e4d7ca", symbolColor: "#2e2312" },
+  dark: { color: "#00000000", symbolColor: "#ffffff" },
+  light: { color: "#00000000", symbolColor: "#2a1207" },
 };
-const TITLEBAR_HEIGHT = 47; // ORDO's top bar is 48px including its 1px bottom border
+const GROUND = { dark: "#080201", light: "#fbf4ec" };
+const TITLEBAR_HEIGHT = 55; // ORDO's top bar is 56px
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -71,12 +73,12 @@ function createWindow() {
     minHeight: 600,
     show: false,
     title: "ORDO",
-    backgroundColor: THEMES.light.color,
+    backgroundColor: GROUND.dark,
     icon: path.join(ROOT, "build-res", "icon.png"),
     titleBarStyle: "hidden",
     ...(isMac
-      ? { trafficLightPosition: { x: 14, y: 16 } }
-      : { titleBarOverlay: { ...THEMES.light, height: TITLEBAR_HEIGHT } }),
+      ? { trafficLightPosition: { x: 14, y: 20 } }
+      : { titleBarOverlay: { ...THEMES.dark, height: TITLEBAR_HEIGHT } }),
     webPreferences: {
       preload: path.join(here, "preload.cjs"),
       contextIsolation: true,
@@ -134,7 +136,7 @@ ipcMain.on("titlebar:theme", (event, dark) => {
   if (w && process.platform !== "darwin") {
     try {
       w.setTitleBarOverlay({ ...(dark ? THEMES.dark : THEMES.light), height: TITLEBAR_HEIGHT });
-      w.setBackgroundColor(dark ? THEMES.dark.color : THEMES.light.color);
+      w.setBackgroundColor(dark ? GROUND.dark : GROUND.light);
     } catch {
       /* window without overlay */
     }

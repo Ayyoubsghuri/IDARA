@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AlertCircle, Check, Copy, Loader2, Pencil, RotateCcw, X } from "lucide-react";
 import { motion } from "framer-motion";
 import { ChatMessage, ReferenceItem, WorkspaceSettings } from "@/src/types/chat";
-import { TickSpinner } from "@/src/components/brand/Brand";
+import { BrandMark, OrbSpinner } from "@/src/components/brand/Brand";
 import { cn } from "@/src/lib/utils";
 import { MarkdownContent } from "./MarkdownContent";
 import { ReasoningPanel } from "./ReasoningPanel";
@@ -97,7 +97,7 @@ export function MessageItem({
               </div>
             </div>
           ) : (
-            <div className="w-full rounded-xl border border-border bg-surface-muted px-4 py-3 text-foreground">
+            <div className="user-bubble max-w-[88%] rounded-[20px] rounded-ee-md px-4 py-2.5">
               <p
                 dir="auto"
                 className={cn(
@@ -140,8 +140,9 @@ export function MessageItem({
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-      className={cn("group min-w-0", isCompact ? "py-2" : "py-3.5")}
+      className={cn("group relative min-w-0 ps-8", isCompact ? "py-2" : "py-3.5")}
     >
+      {isStreaming ? <OrbSpinner className={cn("absolute start-0 h-[22px] w-[22px]", isCompact ? "top-2" : "top-3.5")} /> : <BrandMark className={cn("absolute start-0 h-[22px] w-[22px]", isCompact ? "top-2" : "top-3.5")} />}
       {hasReasoning && (
         <ReasoningPanel
           steps={message.reasoning!}
@@ -167,8 +168,7 @@ export function MessageItem({
 
       {showWaiting && (
         <div className="flex items-center gap-2 py-1 text-[13px] text-muted-foreground">
-          <TickSpinner className="h-4 w-4 text-foreground" />
-          <span>Thinking…</span>
+          <span className="thinking-shimmer">ORDO is thinking…</span>
         </div>
       )}
 

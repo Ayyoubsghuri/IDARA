@@ -20,8 +20,10 @@ import {
   WorkspaceTab,
 } from "@/src/types/chat";
 import { PALETTE } from "@/src/lib/palette";
-import type { RingMode } from "@/src/components/brand/Ring3D";
+import type { OrbMode } from "@/src/components/brand/Orb";
 import { BrandMark } from "@/src/components/brand/Brand";
+import { Field } from "@/src/components/brand/Field";
+import { VoiceStage } from "@/src/components/chat/VoiceStage";
 import { cn, deriveConversationTitle, uid } from "@/src/lib/utils";
 import { ConversationsModal } from "@/src/components/chat/ConversationsModal";
 import { EmptyState } from "@/src/components/chat/EmptyState";
@@ -44,7 +46,7 @@ function loadSettings(): WorkspaceSettings {
     const raw = window.localStorage.getItem(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const saved = JSON.parse(raw);
-    // Settings saved before the sand and orange look: start on it once, the user can change it back.
+    // Settings saved before the look of fire and dark: start on it once, the user can change it back.
     if (saved.look !== DEFAULT_SETTINGS.look) Object.assign(saved, { theme: DEFAULT_SETTINGS.theme, accent: DEFAULT_SETTINGS.accent, look: DEFAULT_SETTINGS.look });
     return { ...DEFAULT_SETTINGS, ...saved };
   } catch {
@@ -471,6 +473,7 @@ export default function App() {
           signal: controller.signal,
           body: JSON.stringify({
             ...(fromBoard.current ? { board: fromBoard.current } : {}),
+            session: convId,
             messages: historyForApi.map((m) => ({
               role: m.role,
               content: m.content,
@@ -799,14 +802,33 @@ export default function App() {
     }
   };
 
-  // What the agent is doing now: it drives the ring on the main page.
-  const ringMode: RingMode = useMemo(() => {
+  // What the agent is doing now: it drives the ball on the main page.
+  const agentMode: OrbMode = useMemo(() => {
     const last = activeConversation?.messages[activeConversation.messages.length - 1];
     if (!isStreaming || last?.role !== "assistant" || last.status !== "streaming") return "idle";
     if (last.toolCalls?.some((c) => c.status === "running")) return "working";
     if (last.reasoning?.some((r) => r.status === "thinking") || !last.content) return "thinking";
     return "writing";
   }, [activeConversation, isStreaming]);
+
+  /** What it is doing, in a few words: the tool at work. */
+  const doing = useMemo(() => {
+    const last = activeConversation?.messages[activeConversation.messages.length - 1];
+    const call = isStreaming ? last?.toolCalls?.filter((c) => c.status === "running").pop() : undefined;
+    return call ? call.progress || call.displayName : "";
+  }, [activeConversation, isStreaming]);
+
+  // The user is speaking: the chat gives its place to the ball, which moves with the voice.
+  const [voice, setVoice] = useState<{ cancel: () => void; done: () => void; startedAt: number } | null>(null);
+  const loud = useRef(0);
+  const voiceLevel = useCallback(() => loud.current, []);
+  const handleVoice = useCallback((v: { cancel: () => void; done: () => void; startedAt: number } | number | null) => {
+    if (typeof v === "number") loud.current = v;
+    else {
+      loud.current = 0;
+      setVoice(v);
+    }
+  }, []);
 
   const lastAssistantId = useMemo(() => {
     const msgs = activeConversation?.messages ?? [];
@@ -819,21 +841,22 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <TooltipProvider delayDuration={300}>
-        <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
+        <div className="relative flex h-screen w-full overflow-hidden bg-background text-foreground">
+          <Field scene={isStreaming ? "busy" : activeConversation || voice ? "chat" : "home"} />
           {/* Left Pane — Agent Chat Stream */}
           <div
             className={cn(
-              "flex h-full min-w-0 flex-col bg-background",
+              "relative z-[1] flex h-full min-w-0 flex-col",
               isRightExpanded
                 ? "hidden"
                 : showRightPane
-                  ? "w-full lg:w-[390px] xl:w-[430px] lg:shrink-0 lg:border-r lg:border-border"
+                  ? "w-full lg:w-[400px] xl:w-[450px] lg:shrink-0"
                   : "mx-auto w-full max-w-3xl"
             )}
           >
             <header
               className={cn(
-                "app-titlebar titlebar-start titlebar-end-sm flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-3.5",
+                "app-titlebar titlebar-start titlebar-end-sm flex h-14 shrink-0 items-center justify-between gap-2 px-3.5",
                 !showRightPane && "titlebar-end"
               )}
             >
@@ -841,24 +864,26 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSidebarOpen(true)}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-subtle-foreground transition-colors hover:bg-surface-muted hover:text-foreground cursor-pointer"
+                  className="glass inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:text-accent-text cursor-pointer"
                   aria-label="Open conversations"
                   title="Conversations"
                 >
                   <PanelLeft className="h-4 w-4" />
                 </button>
 
-                <BrandMark className="h-[18px] w-[18px] shrink-0" />
-                <span className="truncate font-display text-[13.5px] font-semibold tracking-tight text-foreground">
-                  {activeConversation?.title ?? "ORDO"}
+                <span className="glass inline-flex h-9 min-w-0 items-center gap-2 rounded-full pe-3.5 ps-1.5">
+                  <BrandMark className="h-6 w-6" />
+                  <span dir="auto" className="truncate font-display text-[13px] font-semibold tracking-tight text-foreground">
+                    {activeConversation?.title ?? "ORDO"}
+                  </span>
                 </span>
               </div>
 
-              <div className="flex shrink-0 items-center gap-0.5">
+              <div className="glass flex h-9 shrink-0 items-center gap-0.5 rounded-full px-1">
                 <button
                   type="button"
                   onClick={handleNewChat}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-subtle-foreground transition-colors hover:bg-surface-muted hover:text-foreground cursor-pointer"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface-hover hover:text-accent-text cursor-pointer"
                   aria-label="New chat"
                   title="New chat (Ctrl+K)"
                 >
@@ -868,7 +893,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSettingsOpen(true)}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-subtle-foreground transition-colors hover:bg-surface-muted hover:text-foreground cursor-pointer"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface-hover hover:text-accent-text cursor-pointer"
                   aria-label="Customize workspace"
                   title="Customize workspace"
                 >
@@ -886,10 +911,10 @@ export default function App() {
                     }
                   }}
                   className={cn(
-                    "inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors cursor-pointer",
+                    "inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer",
                     showRightPane
                       ? "text-foreground lg:hidden"
-                      : "text-subtle-foreground hover:bg-surface-muted hover:text-foreground"
+                      : "text-foreground hover:bg-surface-hover hover:text-accent-text"
                   )}
                   aria-label="Toggle file studio"
                   title="Toggle file studio"
@@ -899,7 +924,8 @@ export default function App() {
               </div>
             </header>
 
-            <div ref={chatBoxRef} className="relay-scroll chat-stream-mask flex-1 overflow-y-auto px-4">
+            {voice && <VoiceStage level={voiceLevel} onClose={() => voice.cancel()} onDone={() => voice.done()} startedAt={voice.startedAt} beside={showRightPane && workspaceTab === "home"} />}
+            <div ref={chatBoxRef} className={cn("relay-scroll chat-stream-mask flex-1 overflow-y-auto px-4", voice && "hidden")}>
               <div ref={chatContentRef} className="flex min-h-full flex-col justify-end py-5">
                 {!activeConversation ? (
                   <div className="my-auto">
@@ -946,17 +972,19 @@ export default function App() {
                 isStreaming={isStreaming}
                 settings={settings}
                 onUpdateSettings={updateSettings}
-                onOpenSettings={() => setSettingsOpen(true)}
+                onVoice={handleVoice}
               />
             </div>
           </div>
 
           {/* Right Pane — File Studio (Excel, Charts, PDF, Files, Trace) */}
           {showRightPane && (
-            <div className="hidden min-w-0 flex-1 lg:flex">
+            <div className="relative z-[1] hidden min-w-0 flex-1 lg:flex">
               <FileStudioPane
                 activeTab={workspaceTab}
-                ringMode={ringMode}
+                agentMode={voice ? "listening" : agentMode}
+                level={voiceLevel}
+                doing={doing}
                 onTabChange={setWorkspaceTab}
                 files={studioFiles}
                 activeFileId={activeFileId}
@@ -996,7 +1024,9 @@ export default function App() {
             <SheetContent side="right" className="w-full max-w-[600px] p-0" hideClose>
               <FileStudioPane
                 activeTab={workspaceTab}
-                ringMode={ringMode}
+                agentMode={voice ? "listening" : agentMode}
+                level={voiceLevel}
+                doing={doing}
                 onTabChange={setWorkspaceTab}
                 files={studioFiles}
                 activeFileId={activeFileId}

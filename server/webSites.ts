@@ -1,5 +1,6 @@
 /** Tools for what people ask most of the web: YouTube, and live figures (weather, exchange rates, prayer times, places, encyclopedia). */
 import { BrowserResult, FENCE, FENCE_END, evaluate, goTo, openPage, picture, report, sleep, withDriver } from "./browser.ts";
+import { upTo } from "./room.ts";
 
 const num = (v: unknown, d: number, max: number) => Math.min(max, Math.max(0, v === undefined || v === null || v === "" ? d : Math.trunc(Number(v)) || 0));
 
@@ -73,7 +74,7 @@ export async function youtube(a: Record<string, any>): Promise<BrowserResult> {
         const n = Math.max(1, num(a.count, 10, 50));
         const rows = found.slice(0, n).map((v) => [v.title, v.channel, v.views, v.date, v.length, link(v)]);
         return {
-          text: `${rows.length} videos on YouTube for "${query}". To play one: youtube action play with its url. Its details and comments: action details.\n${FENCE}\n${rows.slice(0, 20).map((r, i) => `${i + 1}. ${r.filter(Boolean).join(" | ")}`).join("\n")}\n${FENCE_END}`,
+          text: `${rows.length} videos on YouTube for "${query}". To play one: youtube action play with its url. Its details and comments: action details.\n${FENCE}\n${rows.slice(0, upTo(20, 50)).map((r, i) => `${i + 1}. ${r.filter(Boolean).join(" | ")}`).join("\n")}\n${FENCE_END}`,
           ...(a.to_excel === true || a.to_excel === "true" ? { table: { name: String(a.filename || `youtube ${query}`), columns: ["title", "channel", "views", "date", "length", "link"], rows } } : { picture: await picture(d) }),
         };
       }
@@ -107,7 +108,7 @@ export async function youtube(a: Record<string, any>): Promise<BrowserResult> {
       if (!lines.length) return { text: `ERROR: YouTube gives no transcript for "${v.title}" (${page}). Tell the user; its description and comments can be read with action details.` };
       const all = lines.join(" ").replace(/\s+/g, " ");
       const from = num(a.from, 0, 1e7);
-      return { text: `Transcript of "${v.title}" (${page}), characters ${from}–${Math.min(all.length, from + 7000)} of ${all.length}${all.length > from + 7000 ? ` (rest: from = ${from + 7000})` : ""}.\n${FENCE}\n${all.slice(from, from + 7000)}\n${FENCE_END}`, picture: await picture(d) };
+      return { text: `Transcript of "${v.title}" (${page}), characters ${from}–${Math.min(all.length, from + upTo(7000, 380_000))} of ${all.length}${all.length > from + upTo(7000, 380_000) ? ` (rest: from = ${from + upTo(7000, 380_000)})` : ""}.\n${FENCE}\n${all.slice(from, from + upTo(7000, 380_000))}\n${FENCE_END}`, picture: await picture(d) };
     }
     const want = num(a.comments ?? a.count, 10, 500);
     let comments: string[][] = [];
@@ -134,8 +135,8 @@ export async function youtube(a: Record<string, any>): Promise<BrowserResult> {
     const text = [
       `YouTube video read${want ? `, with ${comments.length} comment(s)${comments.length < want ? ` (${want} were asked: YouTube shows no more, or comments are closed)` : ""}` : ""}.`,
       FENCE,
-      ...facts.map(([k, x]) => `${k}: ${String(x).slice(0, 700)}`),
-      ...(comments.length ? ["Comments (author | text | likes | date | replies):", ...comments.slice(0, 40).map((c, i) => `${i + 1}. ${c.map((x) => x.replace(/\s+/g, " ").slice(0, 220)).join(" | ")}`)] : []),
+      ...facts.map(([k, x]) => `${k}: ${String(x).slice(0, upTo(700))}`),
+      ...(comments.length ? ["Comments (author | text | likes | date | replies):", ...comments.slice(0, upTo(40)).map((c, i) => `${i + 1}. ${c.map((x) => x.replace(/\s+/g, " ").slice(0, upTo(220))).join(" | ")}`)] : []),
       FENCE_END,
     ].join("\n");
     if (a.to_excel !== true && a.to_excel !== "true") return { text, picture: await picture(d) };
@@ -200,7 +201,7 @@ export async function live_info(a: Record<string, any>): Promise<BrowserResult> 
       const r = await get(`https://${lang}.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=3&prop=extracts|info&exintro=1&explaintext=1&inprop=url&gsrsearch=${encodeURIComponent(q)}`);
       const pages = Object.values<any>(r.query?.pages ?? {}).sort((x, y) => x.index - y.index);
       if (!pages.length) return { text: `ERROR: Wikipedia has nothing on "${q}". Use web_search.` };
-      return { text: `From Wikipedia (whole article: web_read):\n${FENCE}\n${pages.map((p, i) => `### ${p.title} — ${p.fullurl}\n${String(p.extract ?? "").slice(0, i ? 700 : 3500)}`).join("\n\n")}\n${FENCE_END}` };
+      return { text: `From Wikipedia (whole article: web_read):\n${FENCE}\n${pages.map((p, i) => `### ${p.title} — ${p.fullurl}\n${String(p.extract ?? "").slice(0, upTo(i ? 700 : 3500))}`).join("\n\n")}\n${FENCE_END}` };
     }
     return { text: "ERROR: what must be weather, exchange, prayer_times, place or encyclopedia." };
   });

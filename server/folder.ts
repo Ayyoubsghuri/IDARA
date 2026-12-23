@@ -9,16 +9,37 @@ import path from "path";
 import JSZip from "jszip";
 import { withoutKeys } from "./keys.ts";
 import { CLI, FOLDER_STATE, STATE, WORK, inFolder, rel, safeName, workPath } from "./config.ts";
+import { upTo, whole } from "./room.ts";
 import { SCHEDULE_RE } from "./extras.ts";
 import type { ToolOutput } from "./files.ts";
 import { electron, htmlToPng, runInPage } from "./render.ts";
 
 // ------------------------------------------------------------------ questions to the user
-type Ask = (q: { title: string; detail: string; danger: boolean }) => Promise<boolean>;
+/** always: what "a" (yes, and do not ask again for it) covers. choices: a question with an answer in words. */
+export interface Question { title: string; detail: string; danger: boolean; always?: string; choices?: string[]; words?: boolean }
+export interface Reply { ok: boolean; always?: boolean; text?: string }
+type Ask = (q: Question) => Promise<Reply>;
 let ask: Ask | null = null;
 export const setAsk = (f: Ask | null) => (ask = f);
-const REFUSED = "ERROR: not done: the user said no. Do not try it another way; ask what they want instead.";
-export const agreed = async (title: string, detail: string, danger = false) => (ask ? ask({ title, detail, danger }) : false);
+export const REFUSED = "ERROR: not done: the user said no. Do not try it another way; ask what they want instead.";
+export const agreed = async (title: string, detail: string, danger = false) => (ask ? (await ask({ title, detail, danger })).ok : false);
+/** What the user said yes to until ORDO is closed: a program, a service. */
+const trusted = new Set<string>();
+/** Like agreed; the user can also say yes for all the time ORDO is open. A dangerous thing is asked every time. */
+export async function agreedFor(key: string, name: string, title: string, detail: string, danger = false) {
+  if (!danger && trusted.has(key)) return true;
+  if (!ask) return false;
+  const r = await ask({ title, detail, danger, ...(danger ? {} : { always: name }) });
+  if (r.ok && r.always && !danger) trusted.add(key);
+  return r.ok;
+}
+/** A question to the user in the middle of the work: their words, or null when nobody answers. */
+export async function askWords(title: string, choices: string[]) {
+  if (!ask) return null;
+  const r = await ask({ title, detail: "", danger: false, words: true, choices });
+  return r.ok ? r.text ?? "" : null;
+}
+export const isReadOnly = () => readOnly;
 
 // ------------------------------------------------------------------ journal of the changes
 interface Change { kind: "created" | "changed" | "deleted" | "moved" | "folder"; path: string; to?: string; backup?: string }
@@ -65,6 +86,43 @@ function beforeWrite(file: string) {
 }
 /** A file written by something else than Node's functions (a download of the browser). */
 export const madeFile = (p: string) => beforeWrite(p);
+/** Another program works in the folder (use_app, run_python): the files it may change are copied first, those it makes are noted. */
+export async function watchedRun<T>(words: string, run: () => Promise<T>): Promise<{ result: T; made: string[]; changed: string[]; lost: string[] }> {
+  blocked();
+  const before = new Map(walkFolder(WORK, 20000).map((p) => [p, real.statSync(p, { throwIfNoEntry: false })] as const));
+  const low = words.toLowerCase().replace(/\\\\?/g, "/");
+  const copies = new Map<string, string>();
+  let size = 0;
+  for (const [p, s] of before) {
+    if (!s || !turn || p.startsWith(STATE) || !low.includes(path.basename(p).toLowerCase()) || (size += s.size) > 2e9) continue;
+    const copy = path.join(BACKUPS, turn.id, `run_${copies.size}_${Date.now().toString(36)}_${path.basename(p).slice(-80)}`);
+    real.mkdirSync(path.dirname(copy), { recursive: true });
+    real.copyFileSync(p, copy);
+    copies.set(p, copy);
+  }
+  const made: string[] = [], changed: string[] = [], lost: string[] = [];
+  try {
+    return { result: await run(), made, changed, lost };
+  } finally {
+    const after = new Set(walkFolder(WORK, 20000));
+    const known = (p: string) => turn?.changes.some((c) => (c.kind === "created" || c.kind === "changed") && c.path === p);
+    for (const p of after) {
+      const old = before.get(p), now = real.statSync(p, { throwIfNoEntry: false });
+      if (!now || (old && old.mtimeMs === now.mtimeMs && old.size === now.size)) continue;
+      (old ? changed : made).push(p);
+      if (!turn || known(p)) continue;
+      if (!old) turn.changes.push({ kind: "created", path: p });
+      else if (copies.has(p)) turn.changes.push({ kind: "changed", path: p, backup: copies.get(p) });
+      else lost.push(p);
+    }
+    for (const p of before.keys()) if (!after.has(p) && !real.existsSync(p)) {
+      if (turn && copies.has(p)) turn.changes.push({ kind: "deleted", path: p, backup: copies.get(p) });
+      else lost.push(p);
+    }
+    for (const [p, copy] of copies) if (!turn?.changes.some((c) => c.backup === copy)) real.rmSync(copy, { force: true });
+    if (turn) saveJournal();
+  }
+}
 /** Instead of deleting: the file goes to the journal. */
 function takeAway(file: string) {
   blocked();
@@ -196,7 +254,7 @@ export function undoLast(): string {
 }
 
 // ------------------------------------------------------------------ the files of the folder
-const SKIP = /^(\.|node_modules$|__pycache__$|\$RECYCLE\.BIN$|System Volume Information$|venv$)/i;
+const SKIP = /^(\.|node_modules$|__pycache__$|site-packages$|\$RECYCLE\.BIN$|System Volume Information$|venv$)/i;
 export function walkFolder(dir = WORK, max = 5000, deep = true): string[] {
   const out: string[] = [];
   const go = (d: string) => {
@@ -206,6 +264,8 @@ export function walkFolder(dir = WORK, max = 5000, deep = true): string[] {
     } catch {
       return; // a folder Windows keeps closed
     }
+    // An environment of Python, whatever its name: thousands of files that are not the user's.
+    if (d !== dir && list.some((e) => e.name === "pyvenv.cfg")) return;
     // The files of this folder first, then those below.
     for (const e of list) if (e.isFile() && !SKIP.test(e.name) && !/^(~\$|desktop\.ini$|thumbs\.db$)/i.test(e.name) && out.length < max) out.push(path.join(d, e.name));
     if (deep) for (const e of list) if (e.isDirectory() && !SKIP.test(e.name) && out.length < max) go(path.join(d, e.name));
@@ -242,6 +302,8 @@ export function chosen(a: Record<string, any>, deep = false): string[] {
   return [...new Set(out)];
 }
 const listed = (l: string[], n = 15) => l.slice(0, n).join("\n") + (l.length > n ? `\n… and ${l.length - n} more` : "");
+/** The same list for the model, which may take all of it. */
+const told = (l: string[], n = 15) => listed(l, upTo(n, 5000));
 const free = (p: string, taken: Set<string>) => {
   const e = path.extname(p);
   let q = p;
@@ -268,10 +330,10 @@ function folder_overview(a: Record<string, any>): ToolOutput {
   return {
     text: [
       `${files.length}${files.length >= 5000 ? "+" : ""} files, ${human(files.reduce((n, f) => n + f.s.size, 0))}, in ${dirs.size} folder(s).`,
-      `Types: ${[...types].sort((x, y) => y[1].n - x[1].n).slice(0, 20).map(([e, t]) => `${e} ${t.n} (${human(t.size)})`).join(", ")}`,
-      dirs.size > 1 ? `Folders: ${[...dirs].slice(0, 40).map(([d, n]) => `${rel(d) || "."} (${n})`).join(", ")}` : "",
-      files.length > 60 ? `Largest:\n${listed([...files].sort((x, y) => y.s.size - x.s.size).map(line), 8)}\nLatest:\n${listed([...files].sort((x, y) => +y.s.mtime - +x.s.mtime).map(line), 12)}` : "",
-      `Files:\n${listed(files.map(line), 60)}`,
+      `Types: ${[...types].sort((x, y) => y[1].n - x[1].n).slice(0, upTo(20)).map(([e, t]) => `${e} ${t.n} (${human(t.size)})`).join(", ")}`,
+      dirs.size > 1 ? `Folders: ${[...dirs].slice(0, upTo(40)).map(([d, n]) => `${rel(d) || "."} (${n})`).join(", ")}` : "",
+      files.length > upTo(60, 5000) ? `Largest:\n${listed([...files].sort((x, y) => y.s.size - x.s.size).map(line), 8)}\nLatest:\n${listed([...files].sort((x, y) => +y.s.mtime - +x.s.mtime).map(line), 12)}` : "",
+      `Files:\n${told(files.map(line), 60)}`,
     ].filter(Boolean).join("\n"),
   };
 }
@@ -285,8 +347,8 @@ function read_file(a: Record<string, any>): ToolOutput {
   const from = Math.max(1, Math.trunc(Number(a.from_line)) || 1);
   const part: string[] = [];
   let size = 0;
-  for (let i = from - 1; i < all.length && part.length < (Number(a.lines) || 400) && size < 7000; i++) {
-    part.push(`${i + 1}\t${all[i].slice(0, 1000)}`);
+  for (let i = from - 1; i < all.length && part.length < (Number(a.lines) || upTo(400, 1e9)) && size < upTo(7000, 390_000); i++) {
+    part.push(`${i + 1}\t${all[i].slice(0, upTo(1000, 100_000))}`);
     size += part[part.length - 1].length + 1;
   }
   const end = from + part.length - 1;
@@ -323,7 +385,7 @@ async function moveAll(moves: Array<[string, string]>, title: string): Promise<T
   step.forEach(([a, t, b], i) => {
     if (first[i] && !put(t, b, rel(a)) && t !== a) real.existsSync(t) && fs.renameSync(t, a);
   });
-  return { text: `${moves.length - failed.length} file(s) done.\n${listed(lines, 30)}${failed.length ? `\nNOT done: ${failed.join(", ")}` : ""}` };
+  return { text: `${moves.length - failed.length} file(s) done.\n${told(lines, 30)}${failed.length ? `\nNOT done: ${failed.join(", ")}` : ""}` };
 }
 
 async function organize_files(a: Record<string, any>): Promise<ToolOutput> {
@@ -399,7 +461,7 @@ async function delete_files(a: Record<string, any>): Promise<ToolOutput> {
   const names = list.map((p) => (real.statSync(p).isDirectory() ? `${rel(p)}/ (folder, ${walkFolder(p).length} files)` : `${rel(p)} (${human(real.statSync(p).size)})`));
   if (!(await agreed(`DELETE ${list.length} item${list.length > 1 ? "s" : ""}`, listed(names, 30), true))) return { text: REFUSED };
   for (const p of list) if (real.existsSync(p)) fs.rmSync(p, { recursive: true, force: true });
-  return { text: `Deleted ${list.length} item(s): ${names.slice(0, 20).join(", ")}. The user can get them back with /undo.` };
+  return { text: `Deleted ${list.length} item(s): ${names.slice(0, upTo(20, 5000)).join(", ")}. The user can get them back with /undo.` };
 }
 
 async function find_duplicates(a: Record<string, any>): Promise<ToolOutput> {
@@ -422,7 +484,7 @@ async function find_duplicates(a: Record<string, any>): Promise<ToolOutput> {
   const sets = [...same.values()].filter((l) => l.length > 1).map((l) => l.sort((x, y) => x.length - y.length || +real.statSync(x).mtime - +real.statSync(y).mtime));
   if (!sets.length) return { text: "No duplicate files: every file has a different content." };
   const extra = sets.flatMap((s) => s.slice(1));
-  const text = `${sets.length} file(s) exist several times; the ${extra.length} extra copies take ${human(extra.reduce((n, p) => n + real.statSync(p).size, 0))}:\n${listed(sets.map((s) => `${rel(s[0])}  =  ${s.slice(1).map(rel).join("  =  ")}`), 40)}`;
+  const text = `${sets.length} file(s) exist several times; the ${extra.length} extra copies take ${human(extra.reduce((n, p) => n + real.statSync(p).size, 0))}:\n${told(sets.map((s) => `${rel(s[0])}  =  ${s.slice(1).map(rel).join("  =  ")}`), 40)}`;
   if (a.delete_copies !== true) return { text: `${text}\nTo delete the extra copies: delete_copies = true.` };
   const r = await delete_files({ paths: extra.map(rel) });
   return { text: r.text.startsWith("ERROR") ? r.text : `${text}\n${r.text}` };
@@ -446,7 +508,7 @@ async function zip_files(a: Record<string, any>): Promise<ToolOutput> {
   if (!/\.zip$/i.test(src)) return { text: "ERROR: only .zip archives. For .rar / .7z use run_command with 7z or tar if they are installed." };
   const z = await JSZip.loadAsync(real.readFileSync(src));
   const entries = Object.values(z.files).filter((f) => !f.dir);
-  if (action === "list") return { text: `${entries.length} files:\n${listed(entries.map((f) => f.name), 100)}` };
+  if (action === "list") return { text: `${entries.length} files:\n${told(entries.map((f) => f.name), 100)}` };
   const dest = workPath(String(a.to || path.join(rel(path.dirname(src)), path.parse(src).name)));
   let bytes = 0;
   const made: string[] = [];
@@ -463,7 +525,7 @@ async function zip_files(a: Record<string, any>): Promise<ToolOutput> {
     fs.writeFileSync(q, b);
     made.push(q);
   }
-  return { text: `${made.length} files extracted in ${rel(dest)}/ (${human(bytes)}):\n${listed(made.map(rel), 30)}` };
+  return { text: `${made.length} files extracted in ${rel(dest)}/ (${human(bytes)}):\n${told(made.map(rel), 30)}` };
 }
 
 async function images(a: Record<string, any>): Promise<ToolOutput> {
@@ -473,7 +535,7 @@ async function images(a: Record<string, any>): Promise<ToolOutput> {
   const action = String(a.action ?? "info");
   if (action === "info") {
     const rows: string[] = [];
-    for (const p of files.slice(0, 60)) {
+    for (const p of files.slice(0, upTo(60, 5000))) {
       const i = await loadImage(real.readFileSync(p));
       rows.push(`${rel(p)}: ${i.width}×${i.height}, ${human(real.statSync(p).size)}`);
     }
@@ -535,30 +597,30 @@ async function images(a: Record<string, any>): Promise<ToolOutput> {
     after += b.length;
     made.push(out);
   }
-  return { text: `${made.length} picture(s) in ${rel(path.dirname(made[0]))}/ : ${human(before)} → ${human(after)}\n${listed(made.map(rel), 20)}`, links: made.slice(0, 20) };
+  return { text: `${made.length} picture(s) in ${rel(path.dirname(made[0]))}/ : ${human(before)} → ${human(after)}\n${told(made.map(rel), 20)}`, links: made.slice(0, 20) };
 }
 
 async function convert_files(a: Record<string, any>): Promise<ToolOutput> {
   const files = chosen(a);
   if (!files.length) return { text: "ERROR: no file matches. Give paths, or pattern such as *.docx." };
   const { convert_file } = await import("./docTools.ts"), { inUse } = await import("./models.ts");
-  const told: string[] = [];
+  const notesOf: string[] = [];
   const done: string[] = [];
   const failed: string[] = [];
-  for (const p of files.slice(0, 200)) {
+  for (const p of files.slice(0, upTo(200, 5000))) {
     try {
       const r = await convert_file({ path: rel(p), to: String(a.to ?? "pdf"), output: path.parse(p).name, layout: a.layout }, { model: inUse.name });
       if (r.text.startsWith("ERROR")) failed.push(`${rel(p)}: ${r.text.slice(7, 160)}`);
       else {
         done.push(`${rel(p)} → ${/ to (.+)$/m.exec(r.text)?.[1] ?? r.text.slice(0, 100)}`);
         const notes = /\nTell the user:\n([\s\S]*?)(?:\n\(For a copy|$)/.exec(r.text)?.[1];
-        if (notes) told.push(`${rel(p)}\n${notes}`);
+        if (notes) notesOf.push(`${rel(p)}\n${notes}`);
       }
     } catch (e: any) {
       failed.push(`${rel(p)}: ${e?.message ?? e}`);
     }
   }
-  return { text: `${done.length ? "" : "ERROR: "}${done.length} of ${files.length} file(s) converted.\n${listed(done, 40)}${failed.length ? `\nNOT converted:\n${listed(failed, 10)}` : ""}${told.length ? `\nTell the user:\n${told.slice(0, 10).join("\n")}` : ""}` };
+  return { text: `${done.length ? "" : "ERROR: "}${done.length} of ${files.length} file(s) converted.\n${told(done, 40)}${failed.length ? `\nNOT converted:\n${told(failed, 10)}` : ""}${notesOf.length ? `\nTell the user:\n${notesOf.slice(0, upTo(10)).join("\n")}` : ""}` };
 }
 
 async function replace_in_files(a: Record<string, any>): Promise<ToolOutput> {
@@ -592,12 +654,12 @@ async function replace_in_files(a: Record<string, any>): Promise<ToolOutput> {
       skipped.push(`${rel(p)} (${e?.message ?? e})`);
     }
   }
-  const rest = skipped.length ? `\nNot read: ${listed(skipped, 8)}` : "";
+  const rest = skipped.length ? `\nNot read: ${told(skipped, 8)}` : "";
   if (!hits.length) return { text: `"${find}" was not found in the ${files.length} files (exact spelling, capitals included).${rest}` };
   const lines = hits.map((h) => `${rel(h.p)}: ${h.n}`);
   if (hits.length > 1 && !(await agreed(`Replace "${find}" by "${to}" in ${hits.length} files`, listed(lines, 25)))) return { text: REFUSED };
   for (const h of hits) await h.write();
-  return { text: `Replaced ${hits.reduce((n, h) => n + h.n, 0)} time(s) in ${hits.length} file(s):\n${listed(lines, 40)}${rest}`, links: hits.slice(0, 10).map((h) => h.p) };
+  return { text: `Replaced ${hits.reduce((n, h) => n + h.n, 0)} time(s) in ${hits.length} file(s):\n${told(lines, 40)}${rest}`, links: hits.slice(0, 10).map((h) => h.p) };
 }
 
 async function transcribe_audio(a: Record<string, any>): Promise<ToolOutput> {
@@ -605,7 +667,7 @@ async function transcribe_audio(a: Record<string, any>): Promise<ToolOutput> {
   if (!files.length) return { text: "ERROR: give paths (or pattern) of audio or video files: mp3, wav, m4a, ogg, opus, mp4, webm…" };
   const { transcribePcm } = await import("./transcribe.ts");
   const out: string[] = [];
-  for (const p of files.slice(0, 20)) {
+  for (const p of files.slice(0, upTo(20, 200))) {
     if (real.statSync(p).size > 200e6) {
       out.push(`${rel(p)}: too big (200 MB at most)`);
       continue;
@@ -630,8 +692,33 @@ async function transcribe_audio(a: Record<string, any>): Promise<ToolOutput> {
 
 export interface FolderOutput extends ToolOutput { images?: string[] }
 
-async function look_at_image(a: Record<string, any>): Promise<FolderOutput> {
-  const files = chosen(a).filter((p) => /\.(png|jpe?g|webp|bmp|gif)$/i.test(p)).slice(0, 4);
+export async function look_at_image(a: Record<string, any>): Promise<FolderOutput> {
+  if (whole()) {
+    const { SEEN, asSent, partOf, viewsOf } = await import("./view.ts");
+    const all = [...(Array.isArray(a.paths) ? a.paths : [a.paths ?? a.path]).filter(Boolean).map((p: unknown) => workPath(String(p))), ...(a.pattern ? chosen({ pattern: a.pattern }) : [])];
+    const missing = all.filter((p) => !real.existsSync(p) || real.statSync(p).isDirectory()), files = all.filter((p) => !missing.includes(p) && SEEN.test(p)).slice(0, 20);
+    if (missing.length && !files.length) return { text: `ERROR: not found: ${missing.map(rel).join(", ")}. find_files gives the exact names.` };
+    if (!files.length) return { text: "ERROR: give paths of pictures, SVG, HTML, PowerPoint or PDF files. A Word or Excel file is read with read_document or read_excel." };
+    const pages = (Array.isArray(a.pages) ? a.pages : a.pages ? [a.pages] : []).map(Number).filter((n: number) => n > 0), part = partOf(a.part);
+    const images: string[] = [], told: string[] = [], links: string[] = [];
+    for (const p of files) {
+      const views = await viewsOf(p, { part, pages });
+      if (!views.length) told.push(`${rel(p)}: could not be drawn here`);
+      for (const v of views.slice(0, 20 - images.length)) {
+        images.push(await asSent(v));
+        told.push(`${rel(p)}${v.name === path.basename(p) ? "" : `, ${v.name}`}${part ? `, part ${part.join(",")}` : ""} (${v.w}×${v.h})`);
+        if (a.save_as && !links.length) {
+          const out = workPath(String(a.save_as).replace(/(\.png)?$/i, ".png"));
+          real.mkdirSync(path.dirname(out), { recursive: true });
+          real.writeFileSync(out, v.png);
+          links.push(out);
+        }
+      }
+    }
+    if (!images.length) return { text: `ERROR: ${told.join("; ")}` };
+    return { text: `Shown to you in the next message, in this order:\n${told.join("\n")}${links.length ? `\nSaved: ${rel(links[0])}` : ""}${missing.length ? `\nNot found: ${missing.map(rel).join(", ")}` : ""}`, images, links };
+  }
+  const files = chosen(a).filter((p) => /\.(png|jpe?g|webp|bmp|gif)$/i.test(p)).slice(0, upTo(4, 20));
   if (!files.length) return { text: "ERROR: give paths of pictures (png, jpg, webp, bmp, gif)." };
   const { createCanvas, loadImage } = (await import("@napi-rs/canvas")) as any;
   const out: string[] = [];
@@ -659,7 +746,7 @@ async function open_file(a: Record<string, any>): Promise<ToolOutput> {
   return { text: err ? `ERROR: ${err}` : `Opened ${rel(p) || "the folder"} on the user's screen.` };
 }
 
-const DESTROYS = /\b(del|erase|rd|rmdir|rm|format|diskpart|reg|shutdown|taskkill|cipher|bcdedit|sfc|net|netsh|sc|schtasks|icacls|takeown|attrib|vssadmin|wmic|remove-item|ri|clear-content|set-executionpolicy|invoke-expression|iex)\b|curl|wget|invoke-webrequest|\biwr\b|powershell.*-e(nc|c)?\b|>\s*[a-z]:\\/i;
+export const DESTROYS = /\b(del|erase|rd|rmdir|rm|format|diskpart|reg|shutdown|taskkill|cipher|bcdedit|sfc|net|netsh|sc|schtasks|icacls|takeown|attrib|vssadmin|wmic|remove-item|ri|clear-content|set-executionpolicy|invoke-expression|iex)\b|curl|wget|invoke-webrequest|\biwr\b|powershell.*-e(nc|c)?\b|>\s*[a-z]:\\/i;
 async function run_command(a: Record<string, any>, signal?: AbortSignal): Promise<ToolOutput> {
   const command = String(a.command ?? "").trim();
   if (!command) return { text: "ERROR: give command." };
@@ -668,6 +755,7 @@ async function run_command(a: Record<string, any>, signal?: AbortSignal): Promis
   const win = process.platform === "win32";
   const env = Object.fromEntries(Object.entries(withoutKeys()).filter(([k]) => !/^(ORDO_|ELECTRON_|NODE_ENV$|PORT$)/.test(k)));
   const limit = Math.min(600, Math.max(5, Number(a.timeout_s) || 120));
+  const most = upTo(7000, 390_000);
   return new Promise((done) => {
     // Verbatim: cmd reads the quotes itself. Code page 65001: the output is UTF-8.
     const p = win
@@ -699,7 +787,8 @@ async function run_command(a: Record<string, any>, signal?: AbortSignal): Promis
       process.removeListener("exit", onExit);
       signal?.removeEventListener("abort", onAbort);
       const t = out.toString("utf-8").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r\n/g, "\n").trim();
-      const text = t.length > 7000 ? `${t.slice(0, 2500)}\n… (${t.length - 6500} characters left out) …\n${t.slice(-4000)}` : t;
+      const first = Math.floor(most / 2.8), last = Math.floor(most / 1.75);
+      const text = t.length > most ? `${t.slice(0, first)}\n… (${t.length - first - last} characters left out) …\n${t.slice(-last)}` : t;
       done({ text: `${err || why || code ? "ERROR: " : ""}${err ? err.message : why || `exit code ${code}`}\n${text || "(no output)"}` });
     };
     p.on("error", (e) => end(null, e));

@@ -20,11 +20,11 @@ const AR = /[\u0600-\u06ff]/;
 /** What a slide holds, with its own colours. */
 export interface Spec {
   cover?: boolean; title: string; subtitle?: string; label?: string; bullets: string[]; layout?: string; notes?: string;
-  table?: { columns: string[]; rows: unknown[][] }; chart?: { type: string; data: Array<{ label: string; value: number }> };
+  table?: { columns: string[]; rows: unknown[][] }; chart?: { type: string; data: Array<{ label: string; value: number }> }; compare?: Slide["compare"];
   /** The picture: its file in the store. */ picture?: { file: string; w: number; h: number };
   theme?: string; accent?: string; background?: string; title_color?: string; text_color?: string; text_size?: number;
 }
-const FIELDS = ["title", "subtitle", "label", "bullets", "chart", "table", "image", "notes", "layout", "accent", "background", "title_color", "text_color", "text_size"];
+const FIELDS = ["title", "subtitle", "label", "bullets", "chart", "table", "compare", "image", "notes", "layout", "accent", "background", "title_color", "text_color", "text_size"];
 
 // ---------------------------------------------------------------- memory
 function store(xml: string, spec: Spec): void {

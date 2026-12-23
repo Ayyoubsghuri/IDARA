@@ -6,6 +6,7 @@ import fs from "fs";
 import path from "path";
 import * as XLSX from "xlsx";
 import { CLI, WORK, rel, workPath } from "./config.ts";
+import { given, upTo } from "./room.ts";
 import { wordText } from "./docxText.ts";
 import { ToolOutput, normValue, oldWord, read_document, trimSheets } from "./files.ts";
 import { doclingPages } from "./docling.ts";
@@ -94,7 +95,7 @@ export const near1 = (a: string, b: string): boolean => {
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
 };
 
-const show = (u: Unit, mark = "» ") => `${mark}${u.where}: ${u.shown.replace(/\s+/g, " ").slice(0, 2500)}`;
+const show = (u: Unit, mark = "» ") => `${mark}${u.where}: ${u.shown.replace(/\s+/g, " ").slice(0, upTo(2500, 50_000))}`;
 
 export interface FileHits { total: number; exact: boolean; lines: string[]; close: string[]; searched: number }
 /** In one file: the words as written, else all of them on the same line in any order; `close` = nearly the same. */
@@ -119,7 +120,7 @@ export async function searchOne(a: { path: string; query: string; max?: number }
     if (!u.row && hits.length <= 6) for (let k = Math.max(0, i - 2); k <= Math.min(units.length - 1, i + 2); k++) {
       if (given.has(k) || (units[k].row && k !== i)) continue;
       given.add(k);
-      lines.push(hits.includes(units[k]) ? show(units[k]) : show(units[k], "  ").slice(0, 400));
+      lines.push(hits.includes(units[k]) ? show(units[k]) : show(units[k], "  ").slice(0, upTo(400)));
     } else if (!given.has(i)) {
       given.add(i);
       lines.push(show(u));
@@ -141,8 +142,8 @@ export const fileUnits = (p: string): Promise<{ units: Shown[]; about: string[] 
 /** What a file holds, without its text. */
 export async function outlineOne(a: { path: string }): Promise<string> {
   const o = await opened(a.path);
-  const titles = o.units.filter((u) => !u.row && u.text.length < 90 && /^(#+ |\d+[.)-]|[IVX]+[.)-]|(article|chapitre|partie|annexe|section)\b|(الفصل|المادة|الباب|القسم|أولا|ثانيا|ثالثا|رابعا)|.*:$)/i.test(u.text)).slice(0, 40).map((u) => `  ${u.where}: ${u.text}`);
-  return [...o.about, `${o.size} characters`, titles.length ? `Titles:\n${titles.join("\n")}` : "", `First lines:\n${o.units.slice(0, 5).map((u) => show(u, "  ").slice(0, 300)).join("\n")}`].filter(Boolean).join("\n");
+  const titles = o.units.filter((u) => !u.row && u.text.length < 90 && /^(#+ |\d+[.)-]|[IVX]+[.)-]|(article|chapitre|partie|annexe|section)\b|(الفصل|المادة|الباب|القسم|أولا|ثانيا|ثالثا|رابعا)|.*:$)/i.test(u.text)).slice(0, upTo(40, 3000)).map((u) => `  ${u.where}: ${u.text}`);
+  return [...o.about, `${o.size} characters`, titles.length ? `Titles:\n${titles.join("\n")}` : "", `First lines:\n${o.units.slice(0, upTo(5, 30)).map((u) => show(u, "  ").slice(0, upTo(300, 2000))).join("\n")}`].filter(Boolean).join("\n");
 }
 
 const SEARCHED = /\.(docx?|pdf|pptx|txt|md|xlsx|xls|xlsm|ods|csv|tsv|json|html?|xml|log|ini|ya?ml|sql)$/i;
@@ -167,7 +168,7 @@ const fits = (g: string) => new RegExp(`^${g.split("*").map((s) => s.replace(/[.
 export async function search_files(a: { query: string; path?: string; paths?: string[] | string; folder?: string; pattern?: string; max_results?: number }): Promise<ToolOutput> {
   const query = String(a.query ?? "").trim();
   if (!flat(query)) return { text: "ERROR: give query: the text, name or number to search" };
-  const max = Math.min(200, Math.max(1, Number(a.max_results) || 40));
+  const max = Math.min(upTo(200, 5000), Math.max(1, Number(a.max_results) || upTo(40, 1000)));
   const named = [a.path, ...(Array.isArray(a.paths) ? a.paths : a.paths ? [a.paths] : [])].filter(Boolean).map(String);
   let files: string[] = [];
   for (const n of named) {
@@ -206,7 +207,7 @@ export async function search_files(a: { query: string; path?: string; paths?: st
   // The words as written before the words in any order.
   found.sort((x, y) => Number(y.r.exact) - Number(x.r.exact));
   const later = files.length - done ? `\n(${files.length - done} more files were not searched: it was taking too long. Give path, folder or pattern.)` : "";
-  const bad = failed.length ? `\n${failed.slice(0, 6).join("\n")}${failed.length > 6 ? `\n… and ${failed.length - 6} more files` : ""}` : "";
+  const bad = failed.length ? `\n${failed.slice(0, upTo(6)).join("\n")}${failed.length > upTo(6) ? `\n… and ${failed.length - 6} more files` : ""}` : "";
   const where = files.length === 1 ? rel(files[0]) : `${done - failed.length} files`;
   if (!found.length)
     return { text: `"${query}" is NOT written in ${where} (${lines} lines searched).${bad}${close.length ? `\nNearly the same, perhaps a typing mistake (ask the user):\n${close.join("\n")}` : ""}${later}` };
@@ -217,7 +218,7 @@ export async function search_files(a: { query: string; path?: string; paths?: st
     left -= l.length;
     return l.length ? `${rel(p)}${r.exact ? "" : " (all the words, not in this order)"}:\n${l.join("\n")}` : "";
   }).filter(Boolean);
-  return { text: `"${query}" found: ${total} line(s) in ${found.length > 12 ? `${found.length} files` : found.map((f) => `${rel(f.p)} (${f.r.total})`).join(", ")}.\n${parts.join("\n").slice(0, 14_000)}${total > max ? `\n(the first ${max} are shown; max_results for more, or filter_excel / run_code to take them all)` : ""}${bad}${later}` };
+  return { text: `"${query}" found: ${total} line(s) in ${found.length > 12 ? `${found.length} files` : found.map((f) => `${rel(f.p)} (${f.r.total})`).join(", ")}.\n${given(parts.join("\n"), 14_000)}${total > max ? `\n(the first ${max} are shown; max_results for more, or filter_excel / run_code to take them all)` : ""}${bad}${later}` };
 }
 
 /** Tool: what is in a file, before reading it. */

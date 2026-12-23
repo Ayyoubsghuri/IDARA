@@ -4,6 +4,7 @@
  * real tool list, and then executed by the agent loop (or turned into a question / an abstention).
  */
 import { CLI } from "./config.ts";
+import { upTo } from "./room.ts";
 import { TOOL_DECLARATIONS } from "./tools.ts";
 import { detectLanguage } from "./answerFilter.ts";
 
@@ -58,7 +59,7 @@ function toolCatalog(off: Set<string>): string {
     const req = new Set(f.parameters.required ?? []);
     const params = Object.keys(f.parameters.properties ?? {}).map((p) => (req.has(p) ? `${p}*` : p));
     const desc = f.name === "run_code" ? "Run JavaScript on files and data for any task the other tools cannot do." : f.description.split(/(?<=\.)\s/)[0];
-    return `- ${f.name}(${params.join(", ")}): ${desc.slice(0, 170)}`;
+    return `- ${f.name}(${params.join(", ")}): ${desc.slice(0, upTo(170, 2000))}`;
   }).join("\n");
 }
 
@@ -94,14 +95,14 @@ TOOLS (* = required argument)
 ${toolCatalog(off)}
 
 FILES IN THE WORK FOLDER
-${files.length ? files.slice(0, 60).join("\n") : "(none)"}${tables.length ? `\n\nCOLUMNS OF THE TABLES (exact names, to use in "args")\n${tables.join("\n")}` : ""}`;
+${files.length ? files.slice(0, upTo(60, 2000)).join("\n") : "(none)"}${tables.length ? `\n\nCOLUMNS OF THE TABLES (exact names, to use in "args")\n${tables.join("\n")}` : ""}`;
 }
 
 /** The request the planner sees: recent conversation + the latest message. */
 export function plannerRequest(history: Array<{ role: string; content: string }>, latest: string): string {
   const past = history
-    .slice(-7, -1)
-    .map((m) => `${m.role === "user" ? "User" : "ORDO"}: ${m.content.length > 700 ? m.content.slice(0, 700) + " …" : m.content}`)
+    .slice(-upTo(7, 1e6), -1)
+    .map((m) => `${m.role === "user" ? "User" : "ORDO"}: ${m.content.length > upTo(700) ? m.content.slice(0, upTo(700)) + " …" : m.content}`)
     .join("\n\n");
   return `${past ? `CONVERSATION SO FAR\n${past}\n\n` : ""}LATEST REQUEST\n${latest}\n\nWrite the JSON plan.`;
 }

@@ -10,7 +10,7 @@ export type ProviderId = "claude" | "openai" | "xai";
 export const KEY_VARS: Record<ProviderId, string> = { claude: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", xai: "XAI_API_KEY" };
 export const KEYS_FILE = path.resolve(process.env.ORDO_KEYS_FILE || path.join(os.homedir(), ".ordo-keys.json"));
 
-function saved(): Partial<Record<ProviderId, string>> {
+function saved(): Record<string, string | undefined> {
   try {
     const o = JSON.parse(fs.readFileSync(KEYS_FILE, "utf-8"));
     return o && typeof o === "object" ? o : {};
@@ -27,7 +27,12 @@ export function keyOf(id: ProviderId): { key: string; from: "saved" | "env" } | 
   return env ? { key: env, from: "env" } : null;
 }
 
-export function saveKey(id: ProviderId, key: string | null): void {
+/** The key of a program or an online service ("app:mailchimp"), and the sign-in made in the browser ("sign:notion"). */
+export const appKey = (name: string) => saved()[`app:${name}`] || null;
+export const signIn = (name: string) => saved()[`sign:${name}`] || null;
+export const savedKeys = () => Object.keys(saved()).filter((k) => /^(app|sign):/.test(k));
+
+export function saveKey(id: ProviderId | `app:${string}` | `sign:${string}`, key: string | null): void {
   const all = saved();
   if (key) all[id] = key;
   else delete all[id];
