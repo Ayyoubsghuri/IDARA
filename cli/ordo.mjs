@@ -145,6 +145,7 @@ const COMMANDS = {
   "/history": "what was changed, request by request",
   "/readonly": "look only: nothing can be changed (again to allow changes)",
   "/model": "choose the model with the arrow keys (/models is the same)",
+  "/key": "use Claude, ChatGPT or Grok with your API key (/key claude, /key claude remove)",
   "/gguf": "add a model from a .gguf file or a page of Hugging Face",
   "/fast": "fast mode: no plan and no review",
   "/normal": "normal mode: plan, work, review (leaves /fast)",
@@ -544,6 +545,59 @@ async function addGguf(source) {
   useModel(s.model);
   return true;
 }
+/** One line typed or pasted without showing it: it goes to no history. null = Esc. */
+async function secret(title) {
+  if (!TTY) return null;
+  let text = "";
+  const show = () => (spin.text = `${title}: paste it, then Enter${text ? `  (${text.length} characters)` : ""}`);
+  keys(true);
+  const got = await new Promise((done) => {
+    onKey = (chunk) => {
+      for (const k of chunk.replace(/\x1b\[20[01]~/g, "").match(/\x1b[[O][A-Z~\d;]*[A-Z~]?|[\s\S]/g) ?? []) {
+        if (k === "\r" || k === "\n") {
+          if (text) return done(text);
+        } else if (k === "\x1b" || k === "\x03") return done(null);
+        else if (k === "\x7f" || k === "\b") text = text.slice(0, -1);
+        else if (/^[\x21-\x7e]$/.test(k)) text += k;
+      }
+      show();
+    };
+    show();
+    spin.start(spin.text);
+  });
+  spin.stop();
+  onKey = null;
+  keys(false);
+  return got;
+}
+/** /key: the API key of Claude, ChatGPT or Grok. It is never shown, and stays on this computer. */
+async function apiKey(arg) {
+  const { providers } = await (await call("/api/models")).json();
+  const [who = "", what = ""] = arg.toLowerCase().split(/\s+/);
+  let p = who && providers.find((x) => [x.id, x.name.toLowerCase(), x.company.toLowerCase()].includes(who));
+  if (who && !p) return print(`  ${red(`${cut(who, 20)} is not known.`)} /key claude, /key chatgpt or /key grok`);
+  if (!TTY) return print(providers.map((x) => `  ${x.key ? orange("●") : " "} ${x.name}  ${dim(x.key ? "has a key" : `no key: set ${x.variable}`)}`).join("\n"));
+  if (!p) {
+    const i = await pick("Use with your API key", providers.map((x) => `${x.name}${dim(`  ${x.company}${x.key ? "  has a key" : ""}`)}`));
+    if (i === null) return print(dim("  Nothing changed."));
+    p = providers[i];
+  }
+  if (what === "remove") {
+    if (p.key === "env") return print(`  This key comes from ${p.variable}: remove it there.`);
+    await call("/api/keys", { provider: p.id, action: "remove" });
+    return print(`  The ${p.name} key is removed.`);
+  }
+  print(`  ${dim(`A key is made at ${p.keyPage}`)}\n  ${dim(`Your messages and what ORDO reads in your files are then sent to ${p.company}, which bills your key.`)}`);
+  const key = await secret(`${p.name} API key`);
+  if (!key) return print(dim("  Nothing changed."));
+  spin.start("Trying the key");
+  const r = await call("/api/keys", { provider: p.id, key }).then((x) => x.json(), (e) => ({ error: e.message }));
+  spin.stop();
+  if (r.error) return print(`  ${red(r.error)}`);
+  print(`  ${green("The key is saved on this computer.")} ${r.note ? dim(r.note) : ""}`);
+  if (r.model) useModel(r.model);
+  else print(`  Choose the model by its name: ${orange(`/model ${p.id}:<name>`)}`);
+}
 /** The .gguf files of this computer, to choose one. */
 async function chooseGguf() {
   spin.start("Looking for .gguf files");
@@ -645,25 +699,33 @@ async function command(line) {
     case "/model":
     case "/models": {
       if (/\.gguf["']?$|^(https?:\/\/)?(huggingface|hf)\.co\//i.test(arg)) return await addGguf(arg), true;
-      const { models = [], default: def, error } = await (await call("/api/models")).json();
-      if (error) return print(`  ${red(error)}`), true;
+      const { models = [], default: def, providers = [] } = await (await call("/api/models")).json();
+      const kind = (m) => `${m.provider ? dim(`  ${providers.find((p) => p.id === m.provider)?.name ?? m.provider}, API`) : m.vision ? dim("  sees pictures") : ""}${m.tools === false ? dim("  simple model: ORDO guides it") : ""}`;
       if (arg) {
-        const m = models.find((x) => x.name === arg) ?? models.find((x) => x.name.startsWith(arg) || x.label.startsWith(arg));
+        const m = models.find((x) => x.name === arg) ?? models.find((x) => x.name.startsWith(arg) || x.label.startsWith(arg) || x.name.split(":").slice(1).join(":").startsWith(arg));
+        const id = /^(claude|openai|xai):\S+$/.exec(arg)?.[1];
+        // A model of a provider that is not in its list: its name is enough, with a key.
+        if (!m && id) return providers.find((p) => p.id === id)?.key ? useModel(arg) : print(`  ${red("It needs an API key:")} /key ${id}`), true;
         if (!m) return print(`  ${red(`${arg} is not installed.`)} To install it: ollama pull ${arg}`), true;
         return useModel(m.name), true;
       }
       if (TTY) {
         const now = models.findIndex((m) => m.name === (state.model || def) || m.name === `${state.model || def}:latest`);
-        const i = await pick("Choose the model", [...models.map((m) => `${m.label}${m.vision ? dim("  sees pictures") : ""}${m.tools === false ? dim("  simple model: ORDO guides it") : ""}`), orange("+ Add a GGUF model")], Math.max(0, now));
-        if (i === models.length) await chooseGguf();
+        const i = await pick("Choose the model", [...models.map((m) => `${m.label}${kind(m)}`), orange("+ Claude, ChatGPT, Grok with an API key"), orange("+ Add a GGUF model")], Math.max(0, now));
+        if (i === models.length) await apiKey("");
+        else if (i === models.length + 1) await chooseGguf();
         else if (i === null) print(dim("  Model not changed."));
         else useModel(models[i].name);
         return true;
       }
-      for (const m of models) print(`  ${m.name === (state.model || def) ? orange("●") : " "} ${m.name}${m.vision ? dim("  sees pictures") : ""}${m.tools === false ? dim("  simple model: ORDO guides it") : ""}`);
-      print(dim(`  /model <name> to change it.${models.length ? "" : ` None is installed: ollama pull ${def}`}`));
+      for (const m of models) print(`  ${m.name === (state.model || def) ? orange("●") : " "} ${m.name}${kind(m)}`);
+      print(dim(`  /model <name> to change it.${models.length ? "" : ` There is none yet: ollama pull <a model of ollama.com/library>, or /key`}`));
       return true;
     }
+    case "/key":
+    case "/keys":
+      await apiKey(arg);
+      return true;
     case "/gguf":
       await (arg ? addGguf(arg) : chooseGguf());
       return true;
@@ -815,28 +877,29 @@ async function main() {
   if (state.readonly) await folder("readonly", { on: true });
   await refresh();
   // Ollama can take some seconds to wake up.
-  let health = await (await call("/api/health")).json();
-  for (let i = 0; i < 20 && !health.ollama && health.ollamaInstalled; i++) {
+  const look = async () => (await call(`/api/health?model=${encodeURIComponent(state.model)}`)).json();
+  let health = await look();
+  for (let i = 0; i < 20 && !health.ready && !health.ollama && health.ollamaInstalled; i++) {
     spin.text = "Starting Ollama";
     await new Promise((r) => setTimeout(r, 1000));
-    health = await (await call("/api/health")).json();
+    health = await look();
   }
-  const list = health.ollama ? await (await call("/api/models")).json() : { models: [] };
   spin.stop();
-  const model = state.model || health.model;
+  const model = health.model || state.model;
   top.model = model;
   screen.top3();
-  const has = (list.models ?? []).some((m) => m.name === model || m.name === `${model}:latest`);
-  if (!health.ollama) print(`  ${red("Ollama is not running.")} ${health.ollamaInstalled ? "Start the Ollama app, then ask again." : `Install it: ${health.ollamaDownload}`}`);
-  else if (!has) print(`  ${yellow(`The model ${model} is not installed.`)} ${list.models?.length ? "/model shows those you have, or install it:" : "Install it:"} ollama pull ${model}`);
+  if (!health.ready) {
+    if (state.model && !health.ollama && !/^(claude|openai|xai):/.test(state.model)) print(`  ${red("Ollama is not running.")} ${health.ollamaInstalled ? "Start the Ollama app, then ask again." : `Install it: ${health.ollamaDownload}`} ${dim("Or /model to choose another model.")}`);
+    else print(`  ${yellow(model ? `The model ${model} cannot be used now.` : "No model yet.")} ${orange("/key")} to use Claude, ChatGPT or Grok with your API key, ${health.ollama ? `or install one: ${orange("ollama pull <name>")}` : `or a free model on this computer with Ollama: ${health.ollamaDownload}`}\n  ${dim("Tip for local use, with 24 GB of graphics memory: ollama pull qwen3.6:35b-a3b")}`);
+  }
   if (system) print(`  ${yellow("This is a folder of Windows: ORDO only looks here, it changes nothing.")}`);
   if (resume) await command("/resume");
   if (health.ollama && (isModelPath(ask ?? "") || /^\/gguf\s+\S/i.test(ask ?? ""))) return leave((await addGguf(ask.replace(/^\/gguf\s+/i, ""))) ? 0 : 1);
   if (ask) {
-    const ok = health.ollama && (await request(ask));
+    const ok = health.ready && (await request(ask));
     return leave(ok ? 0 : 1);
   }
-  if (has) print(`  ${dim(`${files.length} file${files.length === 1 ? "" : "s"} here · ${model}${state.fast ? " · fast (/normal to leave it)" : ""} · /help`)}`);
+  if (health.ready) print(`  ${dim(`${files.length} file${files.length === 1 ? "" : "s"} here · ${model}${state.fast ? " · fast (/normal to leave it)" : ""} · /help`)}`);
   if (wide) print(`  ${yellow("This is a very large folder. Better: open the folder of your work, then type ordo there.")}`);
   for (;;) {
     print();

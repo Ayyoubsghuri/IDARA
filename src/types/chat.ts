@@ -157,7 +157,7 @@ export interface WorkspaceSettings {
   planFirst: boolean;
   /** The work is reviewed against the request and quality standards before it is shown. */
   reviewWork: boolean;
-  /** Local Ollama model; empty = the server's default (qwen3.6:35b-a3b). */
+  /** A model of Ollama, or "claude:…", "openai:…", "xai:…" with an API key; empty = the first one of this computer. */
   model: string;
   autoExpandReasoning: boolean;
   autoExpandToolCalls: boolean;
@@ -226,6 +226,18 @@ export interface StreamEventPayload {
 }
 
 /** An installed Ollama model, as listed by /api/models. */
+export interface ModelProvider {
+  id: "claude" | "openai" | "xai";
+  name: string;
+  company: string;
+  /** Page where a key is made. */
+  keyPage: string;
+  hint: string;
+  variable: string;
+  key: "saved" | "env" | null;
+  error: string;
+}
+
 export interface LocalModel {
   name: string;
   label: string;
@@ -237,4 +249,6 @@ export interface LocalModel {
   thinking: boolean | null;
   vision: boolean | null;
   isDefault: boolean;
+  /** Used through an API; absent for a model of this computer. */
+  provider?: ModelProvider["id"];
 }

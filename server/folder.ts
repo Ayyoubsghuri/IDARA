@@ -7,6 +7,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import JSZip from "jszip";
+import { withoutKeys } from "./keys.ts";
 import { CLI, FOLDER_STATE, STATE, WORK, inFolder, rel, safeName, workPath } from "./config.ts";
 import { SCHEDULE_RE } from "./extras.ts";
 import type { ToolOutput } from "./files.ts";
@@ -665,7 +666,7 @@ async function run_command(a: Record<string, any>, signal?: AbortSignal): Promis
   if (readOnly) return { text: "ERROR: read-only mode is on: no command is run (the user turns it off with /readonly)." };
   if (!(await agreed("RUN this command", command, DESTROYS.test(command)))) return { text: REFUSED };
   const win = process.platform === "win32";
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(ORDO_|ELECTRON_|NODE_ENV$|PORT$)/.test(k)));
+  const env = Object.fromEntries(Object.entries(withoutKeys()).filter(([k]) => !/^(ORDO_|ELECTRON_|NODE_ENV$|PORT$)/.test(k)));
   const limit = Math.min(600, Math.max(5, Number(a.timeout_s) || 120));
   return new Promise((done) => {
     // Verbatim: cmd reads the quotes itself. Code page 65001: the output is UTF-8.

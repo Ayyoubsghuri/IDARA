@@ -1,9 +1,12 @@
 /**
- * Local Ollama models the user can switch to (MODEL from config is the default).
+ * The models the user can choose: those of Ollama on this computer, and those of Claude, ChatGPT and Grok with their own key
+ * (providers.ts). None is imposed: without a choice, the first model of this computer is used.
  * Capabilities come from /api/show, so the agent can adapt: no tools → plain chat,
  * thinking levels only for gpt-oss models, true/false for other thinking models.
  */
 import { MODEL, OLLAMA_HOST } from "./config.ts";
+import type { ProviderId } from "./keys.ts";
+import { apiInfo, apiModel } from "./providers.ts";
 
 export interface ModelInfo {
   name: string;
@@ -17,6 +20,8 @@ export interface ModelInfo {
   thinking: boolean | null;
   vision: boolean | null;
   isDefault: boolean;
+  /** Used through an API: what is sent to it leaves the computer. Absent for a local model. */
+  provider?: ProviderId;
 }
 
 interface ShowInfo {
@@ -48,7 +53,9 @@ async function show(name: string, digest: string): Promise<ShowInfo> {
 const bare = (n: string) => n.replace(/:latest$/, "");
 /** The name to show: without the address of the site it came from. */
 const shown = (n: string) => bare(n).replace(/^(huggingface\.co|hf\.co)\/[^/]+\//, "").replace(/^.*:(.+)\.gguf$/i, "$1").replace(/:gguf$/i, "");
-export const isDefaultModel = (n: string) => bare(n) === bare(MODEL);
+const isDefaultModel = (n: string) => Boolean(MODEL) && bare(n) === bare(MODEL);
+/** Said when there is nothing to answer with. */
+export const NO_MODEL = "Choose a model first: one of this computer (Ollama), or Claude, ChatGPT or Grok with your API key. Settings, AI models (in cmd: /model). / اختر نموذجا أولا من الإعدادات.";
 
 export async function listModels(): Promise<ModelInfo[]> {
   const r = await fetch(`${OLLAMA_HOST}/api/tags`, { signal: AbortSignal.timeout(4000) });
@@ -94,20 +101,28 @@ const fallback = (name: string): ModelInfo => ({
   isDefault: isDefaultModel(name),
 });
 
-/** The model to use: the one the user picked if it is installed, else the default. */
 /** The model of the conversation, for the tools that show a picture to it. */
 export const inUse: { name?: string } = {};
 
+/**
+ * The model to use: the one the user picked, else the one of the settings file, else the first of this computer.
+ * An API model is used only when it was chosen: files never leave the computer because Ollama happens to be closed.
+ */
 export async function resolveModel(requested?: string): Promise<ModelInfo> {
+  const want = String(requested ?? "").trim() || MODEL;
+  if (apiModel(want)) return await apiInfo(want);
   let models: ModelInfo[] = [];
   try {
     models = await listModels();
   } catch {
-    return fallback(MODEL);
+    if (want) return fallback(want);
+    throw new Error(NO_MODEL);
   }
-  const want = String(requested ?? "").trim();
-  const pick = (n: string) => models.find((m) => m.name === n || bare(m.name) === bare(n));
-  return (want && pick(want)) || pick(MODEL) || fallback(want || MODEL);
+  const pick = (n: string) => (n ? models.find((m) => m.name === n || bare(m.name) === bare(n)) : undefined);
+  const found = pick(want) ?? pick(MODEL) ?? models[0];
+  if (found) return found;
+  if (want) return fallback(want);
+  throw new Error(NO_MODEL);
 }
 
 export const isGptOss = (m: ModelInfo) => /gpt-?oss/i.test(m.family + " " + m.name);
@@ -115,6 +130,7 @@ export const isGptOss = (m: ModelInfo) => /gpt-?oss/i.test(m.family + " " + m.na
 /** The "think" option for this model: levels for gpt-oss, true for other thinking models. */
 export function thinkFor(m: ModelInfo, level: string): string | boolean | undefined {
   if (m.thinking === false) return undefined;
+  if (m.provider) return level;
   if (isGptOss(m)) return level;
   if (m.thinking === true) return level !== "low";
   return level; // unknown: try it, the agent retries without it if the model refuses

@@ -7,6 +7,7 @@ import fs from "node:fs";
 import { NUM_CTX, OLLAMA_HOST } from "./config.ts";
 import { doclingPages, type PdfBlock, type PdfChart } from "./docling.ts";
 import { type ModelInfo, listModels, resolveModel } from "./models.ts";
+import { apiChat } from "./providers.ts";
 
 /** The small model for charts, as it is written for Ollama. */
 export const CHART_MODEL = "hf.co/ibm-granite/granite-vision-4.1-4b-GGUF:Q4_K_M";
@@ -133,6 +134,13 @@ export async function readFigures(p: string, o: { model?: string; onStatus?: (s:
   const lang: Lang = /[\u0600-\u06ff]/.test(text) && (text.match(/[\u0600-\u06ff]/g)!.length > (text.match(/[A-Za-z]/g)?.length ?? 0)) ? "ar" : /\b(les?|des|du|une?|est|pour|dans|sur|par)\b/i.test(text) ? "fr" : "en";
   const look = async (m: ModelInfo, b: PdfBlock, ask: string): Promise<string> => {
     const time = AbortSignal.timeout(240_000), small = m === granite;
+    if (m.provider) {
+      const picture = { role: "user", content: ask, images: [fs.readFileSync(b.file!).toString("base64")] };
+      return await apiChat({ model: m.name, messages: [picture], think: false }, o.signal ? AbortSignal.any([o.signal, time]) : time, () => {}, () => {}).then((r) => r.content, () => {
+        if (o.signal?.aborted) throw new Error("stopped");
+        return "";
+      });
+    }
     const r = await fetch(`${OLLAMA_HOST}/api/chat`, {
       method: "POST", headers: { "Content-Type": "application/json" }, signal: o.signal ? AbortSignal.any([o.signal, time]) : time,
       body: JSON.stringify({

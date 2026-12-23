@@ -4,6 +4,7 @@
  * It is installed once in ORDO's own folder (its own Python, about 0.8 GB to download); the PDF files stay on the computer.
  * What was read is kept, page by page: a page that was not read by Docling is read by pdfText.ts.
  */
+import { withoutKeys } from "./keys.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -100,7 +101,7 @@ export function doclingState() {
 /** The environment of the Python of ORDO: nothing of another Python of the computer, nothing from the internet while reading. */
 function env(more: Record<string, string> = {}) {
   const e: NodeJS.ProcessEnv = {};
-  for (const [k, v] of Object.entries(process.env)) if (!/^(PYTHON|VIRTUAL_ENV|CONDA|UV_|PIP_|HF_|TRANSFORMERS_)/i.test(k)) e[k] = v;
+  for (const [k, v] of Object.entries(withoutKeys())) if (!/^(PYTHON|VIRTUAL_ENV|CONDA|UV_|PIP_|HF_|TRANSFORMERS_)/i.test(k)) e[k] = v;
   return { ...e, PYTHONUTF8: "1", PYTHONDONTWRITEBYTECODE: "1", ...more };
 }
 

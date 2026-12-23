@@ -32,7 +32,8 @@ export const OLLAMA_HOST = (process.env.OLLAMA_HOST_URL || process.env.OLLAMA_HO
   .replace(/\/+$/, "")
   // `ollama serve` accepts 0.0.0.0 as a bind address, but clients must use a real address.
   .replace("://0.0.0.0", "://127.0.0.1");
-export const MODEL = process.env.ORDO_MODEL || "qwen3.6:35b-a3b";
+/** The model to start with, if one is set in the settings file. Otherwise the user chooses: ORDO imposes none. */
+export const MODEL = (process.env.ORDO_MODEL || "").trim();
 export const NUM_CTX = Number(process.env.ORDO_NUM_CTX || 32768);
 export const MAX_STEPS = Number(process.env.ORDO_MAX_STEPS || 20);
 export const PORT = Number(process.env.PORT || 3000);
@@ -67,6 +68,8 @@ export function workPath(p: string): string {
   if (!inFolder(resolved)) {
     throw new Error(`path outside the work folder: ${p}`);
   }
+  // The API keys of the user, when the folder is the one of the user: never read, never changed.
+  if (/^\.ordo-keys\.json/i.test(path.basename(resolved))) throw new Error("this file is private");
   return resolved;
 }
 

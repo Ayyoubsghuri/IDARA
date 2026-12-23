@@ -11,17 +11,6 @@ if errorlevel 1 (
   exit /b 1
 )
 
-where ollama >nul 2>nul
-if errorlevel 1 if not exist "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" (
-  echo [ORDO] Ollama is not installed. Trying to install it with winget...
-  winget install -e --id Ollama.Ollama --accept-source-agreements --accept-package-agreements
-  if errorlevel 1 (
-    echo [ORDO] Install Ollama from https://ollama.com/download then run setup.bat again.
-    pause
-    exit /b 1
-  )
-)
-
 echo [ORDO] Installing the app dependencies...
 call npm install
 if errorlevel 1 (
@@ -29,12 +18,9 @@ if errorlevel 1 (
   exit /b 1
 )
 
-node scripts\setup-model.mjs %*
-if errorlevel 1 (
-  pause
-  exit /b 1
-)
-
 echo.
-echo [ORDO] Setup complete. Double-click start.bat to launch ORDO.
+echo [ORDO] Setup complete. Double-click start.bat to launch ORDO, then choose a model in the app:
+echo         - Claude, ChatGPT or Grok with your API key, or
+echo         - any model of Ollama on this computer, free: https://ollama.com/download
+echo           Tip, with 24 GB of graphics memory: ollama pull qwen3.6:35b-a3b
 pause
