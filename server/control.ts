@@ -261,6 +261,12 @@ const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\
 // ------------------------------------------------------------------ when they are needed
 const PROGRAMS = /\b(blender|gimp|inkscape|audacity|kdenlive|shotcut|obs( studio)?|libre ?office|draw\.?io|krita|freecad|godot|musescore|zotero|calibre|obsidian|joplin|qgis|openrefine|cloudcompare|comfyui|mermaid|n8n|siyuan|renderdoc|rekordbox|mailchimp|firefly(-iii)?|notebooklm|adguard( ?home)?)\b/i;
 const SERVICES = /\b(notion|slack|linear|jira|confluence|asana|trello|airtable|hubspot|salesforce|stripe|figma|supabase|sentry|todoist|clickup|monday\.com|intercom|zendesk|shopify|paypal|cloudflare|vercel|netlify|github|gitlab|discord|telegram|google (drive|calendar|sheets)|mcp)\b/i;
+/** Programs that come with Windows or that most computers have: opened and used through their window. */
+const WITH_WINDOW = /\b(calculator|calculatrice|calc|notepad(\+\+)?|bloc[- ]notes|(ms |microsoft )?paint|file explorer|explorateur|snipping tool|sticky notes|task manager|gestionnaire des t[âa]ches|control panel|windows settings|(vs ?|visual studio )code|vlc|steam|whats ?app|(google )?chrome|(microsoft )?edge|firefox|(microsoft |ms )?(word|excel|power ?point|outlook|teams))\b|حاسبة|مفكرة|رسام/i;
+const START = /^\W*(please |can you |could you |peux-tu |svp )?(re)?(open|launch|start|run|ouvre[rz]?|lance[rz]?|d[ée]marre[rz]?)\b(?! (an?|une?|new)\b)|^\W*(افتح|حل|شغل|شغّل)(?!\p{L})/iu;
+const MY_WINDOWS = /\b(which|what|list|show|see|quel(le)?s?)\b.{0,30}\b(windows?|programs?|apps?|fen[êe]tres?|programmes?)\b.{0,30}\b(open|running|ouvert\w*)\b|\b(open|running) (windows|programs|apps)\b|\bfen[êe]tres ouvertes\b|(ال)?نوافذ (ال)?مفتوحة/i;
+/** "open calculator and compute 125 * 48": the program itself is meant, not a file, a site or an answer without it. */
+export const usesProgram = (t: string) => MY_WINDOWS.test(t) || (START.test(t) && WITH_WINDOW.test(t.split(/\b(?:and|then|et|puis)\b| و/)[0]) && !/\b[\w-]+\.(docx?|xlsx?|pptx?|pdf|csv|txt|com|org|net|ma|fr)\b|\b(files?|document|table|report|fichier)\b/i.test(t.split(/\b(?:and|then|et|puis)\b/)[0]));
 /** For the models of this computer, whose tools are few and chosen: only when the request clearly asks for it. */
 export function controlPlan(t: string): { tools: string[]; steps: string[] } | null {
   const tools: string[] = [], steps: string[] = [];
@@ -269,7 +275,9 @@ export function controlPlan(t: string): { tools: string[]; steps: string[] } | n
   if (program && !/\b(what|who) is\b|c'est quoi|شنو هو|ما هو/i.test(t)) use(["app_help", "use_app", "find_app"], `do it with the program ${program}: app_help first (its exact commands), then use_app with the commands in order`);
   if (service && /\b(use|connect|via|mcp|my|utilise[rz]?|connecte[rz]?|mes|mon|ma)\b|استعمل|ديالي/i.test(t) && !/https?:\/\/|\bgit (clone|push|pull|commit)\b/i.test(t) && itemOf(service)?.mcp) use(["use_service", "find_app"], `use the service ${service}: use_service without tool (its tools), then with tool and arguments`);
   if (/\b(which|what|a|find|quel(le)?|trouve[rz]?) (app|program|software|logiciel|programme|service)\b|(شمن|أي|اي) (برنامج|تطبيق)/i.test(t)) use(["find_app"], "look for it with find_app");
-  if (/\b(click|cliquer?|clique) (on|in|sur|dans)\b|\b(in|dans|use|utilise[rz]?) (the|la) (open )?(window|fen[êe]tre)\b|\bopen windows\b|كليكي|النافذة/i.test(t) && !/\b(site|page|web|browser|url|https?)\b|موقع|صفحة/i.test(t)) WIN && use(["control_windows"], "use the window with control_windows: read it first, then act with the [e…] numbers");
+  if (WIN && MY_WINDOWS.test(t)) use(["control_windows"], "list them with control_windows, steps [{do: \"windows\"}]");
+  else if (WIN && usesProgram(t)) use(["control_windows"], "the user wants the PROGRAM itself: open it with control_windows, steps [{do: \"open\", what: its name}] (the answer shows its window with [e…] numbers), then act in it (type in an element, click, or keys; in a calculator keys such as [\"125*48=\"]) and read the result in the window. Do not answer without opening it");
+  else if (/\b(click|cliquer?|clique) (on|in|sur|dans)\b|\b(in|dans|use|utilise[rz]?) (the|la) (open )?(window|fen[êe]tre)\b|\bopen windows\b|كليكي|النافذة/i.test(t) && !/\b(site|page|web|browser|url|https?)\b|موقع|صفحة/i.test(t)) WIN && use(["control_windows"], "use the window with control_windows: read it first, then act with the [e…] numbers");
   if (/\b(use|using|with|in|run|en|avec|utilise[rz]?)\s+python\b|(استعمل|بـ?|ب ?)(ال)?بايثون/i.test(t)) use(["run_python"], "do it with run_python: print what you need to see");
   const own = skills();
   if (own.length || /\bskills?\b/i.test(t)) {

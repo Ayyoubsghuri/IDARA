@@ -1,5 +1,7 @@
 ## New in {{VERSION}}
 
+- **"Open calculator and compute 125 * 48" opens Calculator** (terminal, Windows): a model of your computer now gets the tool for the windows of programs as soon as you name one (Calculator, Notepad, Paint, Word, Excel, a browser…) or ask which windows are open. Before, it only gave the answer. Keys such as `125*48=` work on every keyboard.
+- **The 27 designs of presentations are now for the models of your computer too**: name one ("in bauhaus style") or let ORDO choose it from a clear subject (medicine, artificial intelligence, children, food, architecture…). All other subjects keep the green design.
 - **"Make a PowerPoint about …" is now researched first**: ORDO reads the web from several sides (the plan and its dates, each main part with its figures, the same figures year by year, the money, what is late or criticised), writes each fact down with its source, searches again for what is missing, and only then plans the slides. Before, it did one search and wrote three words on each slide.
 - **A model of your computer makes a presentation slide by slide without the "Work more" switch**, and a Word or PDF report on a subject too: each slide is written alone, checked against what was read, and written again when it is thin. It takes longer; write "quick" in the request for a fast draft.
 - **Slides of different forms**: large figures, charts, a timeline, two things face to face, a table of targets, a real photo. A plan with only slides of text is made again.

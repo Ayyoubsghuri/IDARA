@@ -100,7 +100,10 @@ function Popups([IntPtr]$h) {
 # ---- Keys
 $vk = @{ ctrl = 0x11; alt = 0x12; shift = 0x10; enter = 0x0D; tab = 0x09; esc = 0x1B; backspace = 0x08; delete = 0x2E
     space = 0x20; up = 0x26; down = 0x28; left = 0x25; right = 0x27; home = 0x24; end = 0x23; pageup = 0x21; pagedown = 0x22; insert = 0x2D
-    plus = 0xBB; minus = 0xBD; comma = 0xBC; period = 0xBE }
+    plus = 0xBB; minus = 0xBD; comma = 0xBC; period = 0xBE; multiply = 0x6A; divide = 0x6F }
+# Alone, a digit or a sign is pressed on the number pad: the same on every keyboard (on a French one, the row above gives & and e).
+$pad = @{ plus = 0x6B; minus = 0x6D }
+for ($i = 0; $i -le 9; $i++) { $pad["$i"] = 0x60 + $i }
 for ($i = 1; $i -le 12; $i++) { $vk["f$i"] = 0x6F + $i }
 function KeyCode([string]$name) {
     $n = $name.ToLowerInvariant()
@@ -109,7 +112,9 @@ function KeyCode([string]$name) {
     Fail "unknown key $name"
 }
 function Press([string]$combo) {
-    $codes = @($combo.Split('+') | Where-Object { $_ } | ForEach-Object { KeyCode $_ })
+    $alone = $combo.ToLowerInvariant()
+    if ($pad.ContainsKey($alone)) { $codes = @([byte]$pad[$alone]) }
+    else { $codes = @($combo.Split('+') | Where-Object { $_ } | ForEach-Object { KeyCode $_ }) }
     foreach ($c in $codes) { [Ordo.Native]::keybd_event($c, 0, 0, $zero) }
     [array]::Reverse($codes)
     foreach ($c in $codes) { [Ordo.Native]::keybd_event($c, 0, 2, $zero) }
