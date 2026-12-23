@@ -583,6 +583,12 @@ const EXCEL_HINT = /\.(xlsx?|csv|ods)\b|\b(excel|sheet|table|column|rows?|pivot|
 const EXCEL_TOOLS = ["filter_excel", "split_excel", "merge_excel", "join_excel", "pivot_table", "add_column", "clean_excel", "describe_excel", "group_stats", "make_chart", "create_chart", "transform_excel", "extract_tables"];
 const ADMIN_HINT = /\b(lettres?|letters?|courrier|acronyms?|acronymes?|sigles?|abbr[ée]viations?|stands? for)\b|رسالة|مراسلة|إرسالية|كتاب إداري|اختصار|شنو معنى|ما معنى/i;
 
+/**
+ * Helpers made for the small models of a computer. Claude, ChatGPT and Grok do not get them: the meanings of the
+ * acronyms and the time come with the request, run_code computes, write_report writes the documents.
+ */
+export const SMALL_MODEL_TOOLS = ["acronym", "evaluate_expression", "analyze_dataset", "current_time", "create_document"];
+
 /** Tools always offered. The file tools are added only when the conversation works on files. */
 const CORE_TOOLS = new Set([
   "acronym", "official_letter", "create_spreadsheet", "create_chart", "create_document", "write_report", "evaluate_expression", "run_code",

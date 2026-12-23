@@ -92,7 +92,7 @@ http.createServer(async (req, res) => {
     return fail(e.status ?? 500, e.message);
   }
   const { system, ...rest } = b;
-  seen.push({ who, model: b.model, tools: b.tools?.length ?? 0, choice: b.tool_choice, effort: b.output_config?.effort ?? b.reasoning?.effort, fallbacks: b.fallbacks, done: s.done, replay: s.replay, image: s.image, json: wantsJson(s.text), size: raw.length });
+  seen.push({ who, model: b.model, tools: b.tools?.length ?? 0, names: (b.tools ?? []).map((t) => t.name), choice: b.tool_choice, effort: b.output_config?.effort ?? b.reasoning?.effort, fallbacks: b.fallbacks, done: s.done, replay: s.replay, image: s.image, json: wantsJson(s.text), size: raw.length });
   res.writeHead(200, { "content-type": "text/event-stream" });
   const call = s.call && s.done < calls.length ? calls[s.done] : null;
   const say = (type, o) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...o })}\n\n`);

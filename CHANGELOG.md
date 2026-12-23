@@ -1,5 +1,9 @@
 # What changed in each version of ORDO
 
+## 1.26.1 (2026-12-23)
+
+- **Fewer tools with Claude, ChatGPT and Grok**: five helpers made for the small models of a computer are not sent to them (acronym lookup, calculator, simple statistics, current time, the second "create document"). Nothing is lost: the date, the time and the meaning of the acronyms come with the request, they calculate with code, and Word reports are made as before. The models of your computer keep every tool.
+
 ## 1.26.0 (2026-12-23)
 
 - **Claude, ChatGPT and Grok**: add your own API key (Settings → **AI models**, or `/key` in cmd) and choose their models in the model menu, next to those of your computer. Any other model of these providers can be written by its name.
