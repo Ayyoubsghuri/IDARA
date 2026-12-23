@@ -488,7 +488,7 @@ export async function pdf_tools(args: {
 
 // ------------------------------------------------------------------ conversions
 function mdToHtml(md: string, title = ""): string {
-  const inline = (s: string) => xmlEsc(s).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\*([^*]+)\*/g, "<i>$1</i>");
+  const inline = (s: string) => xmlEsc(s).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(?<![\w*])\*([^*\s](?:[^*]*[^*\s])?)\*(?![\w*])/g, "<i>$1</i>").replace(/(?<!!)\[([^\]\n]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)/g, '<a href="$2">$1</a>');
   const lines = md.split(/\r?\n/);
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
@@ -502,7 +502,8 @@ function mdToHtml(md: string, title = ""): string {
       out.push(`<table>${rows.map((r, k) => `<tr>${r.map((c) => (k === 0 ? `<th>${inline(c)}</th>` : `<td>${inline(c)}</td>`)).join("")}</tr>`).join("")}</table>`);
     } else if (/^#{1,3} /.test(s)) {
       const n = s.match(/^#+/)![0].length;
-      out.push(`<h${n}>${inline(s.slice(n + 1))}</h${n}>`);
+      // The first line of a report is its title.
+      out.push(`<h${n}${n === 1 && !out.length ? ' class="title"' : ""}>${inline(s.slice(n + 1))}</h${n}>`);
     } else if (/^[-*•] /.test(s)) out.push(`<ul><li>${inline(s.slice(2))}</li></ul>`);
     else if (/^!\[[^\]]*\]\(([^)]+)\)$/.test(s)) {
       const src = s.match(/\(([^)]+)\)/)![1];
@@ -510,13 +511,13 @@ function mdToHtml(md: string, title = ""): string {
         const p = workPath(decodeURIComponent(src));
         if (fs.existsSync(p)) out.push(`<p class="img"><img src="data:${p.endsWith(".svg") ? "image/svg+xml" : p.endsWith(".png") ? "image/png" : "image/jpeg"};base64,${fs.readFileSync(p).toString("base64")}"></p>`);
       } catch { /* skip */ }
-    } else out.push(`<p>${inline(s)}</p>`);
+    } else out.push(`<p${/^\*[^*].*\*$/.test(s) ? ' class="small"' : /^\d{1,3}[.)]\s/.test(s) ? ' class="nth"' : ""}>${inline(s)}</p>`);
   }
   const rtl = AR.test(md);
   return `<!DOCTYPE html><html lang="${rtl ? "ar" : "fr"}" dir="${rtl ? "rtl" : "ltr"}"><head><meta charset="utf-8"><title>${xmlEsc(title)}</title><style>
-body{font-family:Arial,Tahoma,sans-serif;font-size:12pt;line-height:1.6;color:#111;margin:0 6mm}h1{font-size:20pt}h2{font-size:15pt}h3{font-size:13pt}
-table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #888;padding:4px 6px;font-size:10.5pt}th{background:#eef2ef}ul{margin:2px 0}.img{text-align:center}img{max-width:100%}
-</style></head><body>${title ? `<h1>${xmlEsc(title)}</h1>` : ""}${out.join("\n").replace(/<\/ul>\n<ul>/g, "")}</body></html>`;
+body{font-family:Arial,Tahoma,sans-serif;font-size:12pt;line-height:1.6;color:#111;margin:0 6mm}h1,h2,h3{color:#2F5D50;break-after:avoid;margin:18px 0 6px}h1{font-size:17pt}h2{font-size:14pt}h3{font-size:12.5pt}h1.title{font-size:23pt;border-bottom:1.5pt solid #2F5D50;padding-bottom:6px;margin:0 0 14px}p{margin:0 0 8px}.small{font-size:9.5pt;color:#5F6B66}.nth{padding-inline-start:18px;text-indent:-18px}a{color:#1F6FB2}
+table{border-collapse:collapse;width:100%;margin:8px 0}tr{break-inside:avoid}td,th{border:1px solid #C9D3CE;padding:4px 6px;font-size:10.5pt;text-align:start}th{background:#2F5D50;color:#fff}tr:nth-child(odd) td{background:#F2F6F4}ul{margin:2px 0}.img{text-align:center}img{max-width:100%}
+</style></head><body>${out.join("\n").replace(/<\/ul>\n<ul>/g, "")}</body></html>`;
 }
 
 export async function convert_file(args: { path: string; to: string; output?: string; sheet?: string; landscape?: boolean; layout?: string }, o: { model?: string; onStatus?: (s: string) => void; signal?: AbortSignal } = {}): Promise<ToolOutput> {
@@ -564,7 +565,10 @@ export async function convert_file(args: { path: string; to: string; output?: st
     const w = await wordText(p);
     if (to === "txt") return writeOut(".txt", wordPlain(w));
     const { htmlToMarkdown } = await import("./files.ts");
-    const md = isLong(w) ? wordMarkdown(w) : htmlToMarkdown((await m.convertToHtml({ path: p })).value);
+    const md = isLong(w) ? wordMarkdown(w) : htmlToMarkdown((await m.convertToHtml({ path: p }, { styleMap: ["p[style-name='Title'] => h1:fresh"] })).value
+      // A line in italics with links in it comes in pieces: one line again.
+      .replace(/<p>(<em>(?:(?!<\/p>).)*<a (?:(?!<\/p>).)*)<\/p>/g, (_x: string, l: string) => `<p>*${l.replace(/<\/?em>/g, "").trim()}*</p>`)
+      .replace(/<em>(?!\s)([^*]+?)(?<!\s)<\/em>/g, "*$1*").replace(/<a href="(https?:[^"]+)"[^>]*>([^<\]]+)<\/a>/g, "[$2]($1)"));
     if (to === "md") return writeOut(".md", md);
     const page = mdToHtml(md);
     if (to === "html") return writeOut(".html", page);
@@ -662,7 +666,7 @@ export async function convert_file(args: { path: string; to: string; output?: st
 // ------------------------------------------------------------------ PowerPoint
 interface SlideSpec {
   title?: string; subtitle?: string; bullets?: string[] | string; text?: string; image?: string; table?: { columns: string[]; rows: unknown[][] };
-  table_from?: string; notes?: string; layout?: string;
+  table_from?: string; notes?: string; layout?: string; source?: string;
 }
 
 /** A slide as the model wrote it: other spellings, several lines in one bullet, Markdown tables in the text. */
@@ -700,7 +704,7 @@ async function slidePicture(src: string, notes: Notes): Promise<Picture | null> 
     if (!found || !/\.svg$/i.test(found.path)) {
       const g = await getPicture(src);
       if (g.note) notes.push(g.note);
-      return { data: `data:image/${g.ext === "png" ? "png" : "jpeg"};base64,${g.data.toString("base64")}`, w: g.w, h: g.h };
+      return { data: `data:image/${g.ext === "png" ? "png" : "jpeg"};base64,${g.data.toString("base64")}`, w: g.w, h: g.h, ...(!found && g.ext === "jpg" ? { photo: true } : {}) };
     }
     if (found.note) notes.push(found.note);
     const { svgView } = await import("./view.ts");
@@ -740,7 +744,7 @@ export async function slidePage(raw: SlideSpec, notes: Notes, kept?: Picture | n
   if (!bullets.length && !compare.length && !table && !img && !data.length && !s.subtitle && !/section|title|closing/i.test(String(s.layout ?? ""))) notes.push(`slide "${s.title ?? ""}" is EMPTY: give bullets, table, chart or image`);
   return {
     title: String(s.title ?? ""), subtitle: s.subtitle ? String(s.subtitle) : undefined, label: (raw as any)?.label ? String((raw as any).label).slice(0, 40) : undefined, bullets, layout: s.layout, table, img,
-    ...(compare.length > 1 ? { compare } : {}), notes: s.notes ? String(s.notes) : undefined, chart: data.length ? { type: String(given.type ?? given.kind ?? (raw as any).chart_type ?? "bar"), data } : undefined,
+    ...(compare.length > 1 ? { compare } : {}), notes: s.notes ? String(s.notes) : undefined, ...(s.source ? { source: String(s.source).slice(0, 220) } : {}), chart: data.length ? { type: String(given.type ?? given.kind ?? (raw as any).chart_type ?? "bar"), data } : undefined,
   };
 }
 
@@ -800,7 +804,7 @@ function deckNotes(pages: Slide[]): string[] {
   if (pages.length > 2 && !pages.some((p) => p.notes)) out.push("no notes for the speaker");
   return out;
 }
-export async function create_presentation(args: { filename?: string; title?: string; subtitle?: string; slides: SlideSpec[]; theme?: string; accent?: string; label?: string }): Promise<ToolOutput> {
+export async function create_presentation(args: { filename?: string; title?: string; subtitle?: string; slides: SlideSpec[]; theme?: string; accent?: string; label?: string; cover_image?: string }): Promise<ToolOutput> {
   const slides = Array.isArray(args.slides) ? args.slides : [];
   const rtl = AR.test(JSON.stringify(args));
   const notes: string[] = [];
@@ -810,7 +814,7 @@ export async function create_presentation(args: { filename?: string; title?: str
     if (!s.title && !s.heading && slides.length === 1 && args.title) s.title = String(args.title);
     pages.push(await slidePage(s, notes));
   }
-  const imagesIn = pages.filter((d) => d.img).length;
+  const imagesIn = pages.filter((d) => d.img).length + (args.cover_image ? 1 : 0);
   // The slide that closes is the last one.
   const end = pages.findIndex((d) => /^\W*(closing|conclusions?|thank you|thanks|merci|cl[ôo]ture|خاتمة|خلاصة|الختام|شكرا)/i.test(d.title));
   if (end > 0 && end < pages.length - 1 && !pages.slice(end + 1).some((d) => /annex|appendix|source|ملحق|مصادر/i.test(d.title))) pages.push(...pages.splice(end, 1));
@@ -820,13 +824,14 @@ export async function create_presentation(args: { filename?: string; title?: str
   const { styleNamed } = await import("./slides.ts");
   const theme = styleNamed(args.theme) ?? (/dark|sombre|noir|داكن/i.test(String(args.theme ?? "")) ? "dark" : /blue|bleu|أزرق/i.test(String(args.theme ?? "")) ? "blue" : "green");
   const title = String(args.title || pages[0]?.title || "Présentation"), subtitle = String(args.subtitle ?? ""), label = args.label ? String(args.label).slice(0, 40) : undefined;
-  const buf = await deckBuffer({ title, subtitle, slides: pages, look: lookOf(theme, accent), rtl, label });
+  const front = args.cover_image ? await slidePicture(String(args.cover_image), notes) : null;
+  const buf = await deckBuffer({ title, subtitle, slides: pages, look: lookOf(theme, accent), rtl, label, front });
   const out = outFile(args.filename, "presentation.pptx", ".pptx");
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(out, buf);
   const { rememberDeck, forgetVersions } = await import("./slideEdit.ts");
   forgetVersions(out);
-  await rememberDeck(buf, { title, subtitle, label, pages, theme, accent }).catch(() => {});
+  await rememberDeck(buf, { title, subtitle, label, pages, theme, accent, front }).catch(() => {});
   if (whole()) notes.push(...deckNotes(pages));
   return { text: `PowerPoint saved: ${rel(out)} (${slides.length + 1} slides including the title slide${imagesIn ? `, ${imagesIn} image(s) inserted` : ""})${notes.length ? `\nNOTE: ${notes.join("; ")}` : ""}`, links: [out] };
 }

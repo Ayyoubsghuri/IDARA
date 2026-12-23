@@ -1,12 +1,17 @@
 ## New in {{VERSION}}
 
-- **ORDO starts in light mode**, with a light logo: a ring of fire around a light heart, in the window, on the opening screen and as the icon of the app. If you already use ORDO, it turns light once and keeps your colours. Dark: Settings (**Customize workspace**) → **dark**, and it is remembered, also by the opening screen.
-- **About half the tokens with Claude, ChatGPT and Grok**: a presentation made from a file, then corrected, went from 339,000 tokens sent to 173,000 (ChatGPT) and from 349,000 to 187,000 (Claude). Most of it was the description of all 92 tools, sent again with every call. Now a request starts with about 20 tools, and the model fetches any other by its name when it needs it: no tool was taken away.
-- **Long results come in parts**: the model gets the first part of a long document, table, page or output, and reads on, or looks for words in it, when it needs more. What it read long ago is shortened. Nothing is refused, and it can ask for up to about 100,000 tokens in one piece.
-- **You see what an answer used**: the tokens are under each answer in the window (hold the mouse on them for the details) and in cmd, with the part that came from the provider's cache, which costs much less.
-- Models of your computer are not touched by this: they get the same tools and data as before.
-- **No more file name printed on top of a document**: the preview, the PDF and the Word export show only what is written in it, and a title only when the document has one. A letter never gets one.
-- One logo instead of two while ORDO thinks.
+- **"Make a PowerPoint about …" is now researched first**: ORDO reads the web from several sides (the plan and its dates, each main part with its figures, the same figures year by year, the money, what is late or criticised), writes each fact down with its source, searches again for what is missing, and only then plans the slides. Before, it did one search and wrote three words on each slide.
+- **A model of your computer makes a presentation slide by slide without the "Work more" switch**, and a Word or PDF report on a subject too: each slide is written alone, checked against what was read, and written again when it is thin. It takes longer; write "quick" in the request for a fast draft.
+- **Slides of different forms**: large figures, charts, a timeline, two things face to face, a table of targets, a real photo. A plan with only slides of text is made again.
+- **Sources**: at the foot of each slide, and all of them on the last slide or at the end of the report. A figure that no page read has is taken out.
+- **Photos fill their place**, and the cover has one. Their authors are in the notes. The timeline uses the whole page.
+- **"Do a research on …"** in the chat gives a long answer with its sources, not the result of one search.
+- **Word and PDF reports have a look**: a title with its rule, coloured headings, clear tables, page numbers in long documents, and real links (before, they were printed as `[site](https://…)`). Letters stay bare. A table turned into PDF no longer has the file name on top.
+- **No more commands shown to you** (`browser_do` with `{"do":"pause"}`): ORDO says what is playing, and you say "pause", "louder", "volume 50", "skip 30 seconds" or "full screen".
+- **Small requests are done at once** with a model of your computer ("full screen, and after 10 seconds play the other song"): the model still decides and uses its tools, but without a plan, a reviewer and minutes of thinking around it. It does only what you asked, and says it once. Full screen stays when the video changes.
+- **The plan and the review of a local model no longer think for minutes**: they are short forms, filled in at once. With "Work more" they still think.
+- Claude, ChatGPT and Grok get the same rule, and are told when a document on a subject was made after too few pages read.
+- "19.8 million", "$20 billion", "5.5 GW" are shown whole as large figures.
 
 ## Download
 

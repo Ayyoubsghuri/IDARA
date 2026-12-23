@@ -84,6 +84,8 @@ export async function youtube(a: Record<string, any>): Promise<BrowserResult> {
     if (!id) return { text: "ERROR: which video? Give url (its YouTube address) or query (its name)." };
     // A page reached inside YouTube keeps the data of the first one: it is loaded again.
     const playing = idOf(now) === id && (await evaluate<boolean>(d, `((window.ytInitialPlayerResponse || {}).videoDetails || {}).videoId === ${JSON.stringify(id)}`).catch(() => false));
+    // A new page ends the full screen: the next video gets it back.
+    const wide = action === "play" && (await evaluate<boolean>(d, "Boolean(document.fullscreenElement)").catch(() => false));
     if (!playing) await goTo(d, `https://www.youtube.com/watch?v=${id}`);
     let v = await evaluate<Record<string, any>>(d, INFO);
     for (let i = 0; i < 8 && !v.channel; i++) {
@@ -93,7 +95,8 @@ export async function youtube(a: Record<string, any>): Promise<BrowserResult> {
     const page = `https://www.youtube.com/watch?v=${id}`;
     if (action === "play") {
       const state = await evaluate<string>(d, `(async () => { const m = document.querySelector('video'); if (!m) return ''; if (m.paused) await Promise.race([m.play().catch(() => {}), new Promise((r) => setTimeout(r, 4000))]); return m.paused ? 'paused' : 'playing'; })()`);
-      return { text: state === "playing" ? `Playing in the side panel: "${v.title}" — ${v.channel} (${clock(v.seconds)}). ${page}\nPause, seek, volume, full screen: browser_do.` : `The video "${v.title}" is open in the side panel, but it did not start by itself${state ? "" : " (no player on the page)"}. The user can press play. ${page}`, picture: await picture(d) };
+      const full = wide && (await evaluate<boolean>(d, `(async () => { const m = document.querySelector('video'); if (!document.fullscreenElement) await m?.requestFullscreen().catch(() => {}); return Boolean(document.fullscreenElement); })()`).catch(() => false));
+      return { text: state === "playing" ? `Playing in the side panel: "${v.title}" — ${v.channel} (${clock(v.seconds)})${wide ? (full ? ", in full screen as before" : ", no longer in full screen") : ""}. ${page}\n(For you, not for the user: when they later say pause, louder, forward or full screen, do it yourself with browser_do. Tell them only what is playing, in one sentence, without any tool or command.)` : `The video "${v.title}" is open in the side panel, but it did not start by itself${state ? "" : " (no player on the page)"}. The user can press play. ${page}`, picture: await picture(d) };
     }
     if (action === "transcript") {
       const lines = await evaluate<string[]>(d, `(async () => { ${YT}

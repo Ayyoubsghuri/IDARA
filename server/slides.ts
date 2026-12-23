@@ -81,9 +81,9 @@ export function apiLook(args: Record<string, unknown>, asked: string): Record<st
   return named ? { ...args, theme: named } : args;
 }
 
-export interface Picture { data: string; w: number; h: number }
+export interface Picture { data: string; w: number; h: number; /** A photo: it may be cut to fill its place. */ photo?: boolean }
 export interface Slide {
-  title: string; subtitle?: string; label?: string; bullets: string[]; layout?: string; notes?: string;
+  title: string; subtitle?: string; label?: string; bullets: string[]; layout?: string; notes?: string; /** Where its facts come from, in small letters at the foot. */ source?: string;
   table?: { columns: string[]; rows: unknown[][] }; img?: Picture | null;
   /** Two or three things side by side. */ compare?: Array<{ title: string; points: string[] }>;
   chart?: { type: string; data: Array<{ label: string; value: number }> };
@@ -187,8 +187,8 @@ export function parted(b: string): { head: string; body: string } | null {
 /** A line that is a figure: "82% of the services", "Total: 128 400", "128 400 files". */
 export function figureOf(b: string): { value: string; text: string; pct: number | null } | null {
   const s = bare(b);
-  const num = String.raw`[-+~≈]?\d{1,3}(?:[ \u00a0\u202f,.]\d{3})+(?:[.,]\d+)?|[-+~≈]?\d+(?:[.,]\d+)?`;
-  const unit = String.raw`\s?(?:%|٪|MDH|DH|DHS|MAD|km²|km2|km|ha|M|K|x|×|م\.?د|درهم|هكتار|كلم²?|مليون|مليار)?`;
+  const num = String.raw`[-+~≈]?[$€£]?\d{1,3}(?:[ \u00a0\u202f,.]\d{3})+(?:[.,]\d+)?|[-+~≈]?[$€£]?\d+(?:[.,]\d+)?`;
+  const unit = String.raw`\s?(?:%|٪|MDH|DH|DHS|MAD|km²|km2|km|ha|M|K|x|×|م\.?د|درهم|هكتار|كلم²?|مليون|مليار|(?:millions?|billions?|trillions?|milliards?|bn)(?:\s(?:MAD|DHS?|USD|EUR|dirhams?|dollars?|euros?|m³|m3))?|[GMk]Wh?|TWh|m³|m3|tonnes?|dirhams?|USD|EUR)?`;
   let m = new RegExp(`^(${num})(${unit})(?=[\\s:]|$)\\s*[:–—-]?\\s*(.{3,})$`, "su").exec(s);
   let r = m && { value: `${m[1]}${m[2]}`.trim(), text: m[3] };
   if (!r) {
@@ -214,7 +214,7 @@ export function twoTones(title: string): [string, string] {
 }
 
 export function drawSlides(pres: any, o: { title: string; subtitle: string; slides: Slide[]; look: Look; rtl: boolean; label?: string; back?: { cover?: string; page?: string };
-  /** One slide only: the first one, or a page with its number. */ only?: "cover" | "page"; at?: number; total?: number; /** Width of the page for a height of 7.5. */ width?: number }) {
+  /** One slide only: the first one, or a page with its number. */ only?: "cover" | "page"; at?: number; total?: number; /** Width of the page for a height of 7.5. */ width?: number; /** The photo of the cover. */ front?: Picture | null }) {
   W = o.width ?? 13.333;
   X1 = W - 0.55;
   const { look: L, rtl } = o;
@@ -273,7 +273,14 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
     const [one, two] = twoTones(t);
     return two ? [{ text: one, options: { color: a } }, { text: two, options: { color: b } }] : [{ text: one, options: { color: a } }];
   };
+  const foot = (d: Slide) => {
+    if (d.source) text(d.source, X0, H - 0.36, X1 - X0, 0.24, { size: 9, color: L.soft, valign: "middle" });
+  };
   const picture = (img: Picture, x: number, y: number, w: number, h: number, valign = 0.5) => {
+    if (img.photo) {
+      const k = Math.max(w / img.w, h / img.h), [iw, ih] = [img.w * k, img.h * k];
+      return void s.addImage({ data: img.data, x: mx(x, w), y, w: iw, h: ih, sizing: { type: "crop", x: (iw - w) / 2, y: (ih - h) / 2, w, h } });
+    }
     const k = Math.min(w / img.w, h / img.h);
     s.addImage({ data: img.data, x: mx(x, w) + (w - img.w * k) / 2, y: y + (h - img.h * k) * valign, w: img.w * k, h: img.h * k });
   };
@@ -473,7 +480,7 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
     s = pres.addSlide();
     s.background = o.back?.cover ? { data: o.back.cover } : { color: L.blue };
     const c = st ? L.ink : onColor(L.blue), strong = st ? leaf : c;
-    const img = o.slides[0]?.img && o.only === "cover" ? o.slides[0].img : null, iw = W * 0.4;
+    const img = o.front ?? (o.slides[0]?.img && o.only === "cover" ? o.slides[0].img : null), iw = W * 0.4;
     if (img) {
       // The picture fills the side of the page, cut to its shape.
       const k = Math.max(iw / img.w, H / img.h), [w, h] = [img.w * k, img.h * k];
@@ -536,8 +543,8 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
     const cols = two ? 2 : n, rows = Math.ceil(n / cols);
     const w = (X1 - X0 - gap * (cols - 1)) / cols, h = Math.min(rows > 1 ? 2.6 : st ? 4.8 : 4, (bottomG - y - gap * (rows - 1)) / rows);
     const parts = d.bullets.map((b) => parted(b) ?? { head: "", body: bare(b) });
-    const zh = Math.min(...parts.map((p) => (p.head ? sized(p.head, w - 0.6, 0.8, 20, 11) : 20)));
-    const zb = Math.min(...parts.map((p) => sized(p.body, w - 0.65, h - (p.head ? lines(p.head, zh * 1.06, w - 0.6) * zh * 1.34 / 72 + 0.6 : 0.5), p.head ? (st ? 19 : 16) : st ? 24 : 20, 9)));
+    const zh = Math.min(...parts.map((p) => (p.head ? sized(p.head, w - 0.6, 0.8, 22, 11) : 22)));
+    const zb = Math.min(...parts.map((p) => sized(p.body, w - 0.65, h - (p.head ? lines(p.head, zh * 1.06, w - 0.6) * zh * 1.34 / 72 + 0.6 : 0.5), p.head ? (st ? 19 : 18) : st ? 24 : 20, 9)));
     parts.forEach((p, i) => {
       const [c, r] = [i % cols, Math.floor(i / cols)];
       const alone = i === n - 1 && c === 0 && cols > 1;
@@ -557,9 +564,9 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
     const parts = d.bullets.map((b) => parted(b) ?? { head: "", body: bare(b) });
     const zh = Math.min(...parts.map((p) => (p.head ? sized(p.head, w - 0.05, 0.62, 18, 10) : 18)));
     const rail0 = y + 0.2 + r + 0.85;
-    const zb = Math.min(...parts.map((p) => sized(p.body, w - 0.1, bottomG - rail0 - 0.35, st ? 20 : 15, 9)));
+    const zb = Math.min(...parts.map((p) => sized(p.body, w - 0.1, bottomG - rail0 - 0.35, 20, 9)));
     // Few words: the road is in the middle of the page, not at its top.
-    const down = st ? Math.max(0, (bottomG - rail0 - 0.3 - Math.max(...parts.map((p) => lines(p.body, zb, w - 0.1))) * zb * 1.34 / 72) * 0.42) : 0, rail = rail0 + down;
+    const down = Math.max(0, (bottomG - rail0 - 0.3 - Math.max(...parts.map((p) => lines(p.body, zb, w - 0.1))) * zb * 1.34 / 72) * 0.42), rail = rail0 + down;
     line(X0, rail, X1, rail, leaf, 1.5);
     for (let x = X0; x < X1; x += 0.18) line(x, rail - 0.1, x, rail, leaf, 0.5);
     parts.forEach((p, i) => {
@@ -659,6 +666,8 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
     if (side) (box(X0, y, side, h, mint), list(d.bullets, X0 + 0.25, y + 0.15, side - 0.5, h - 0.3, 17));
     parts.forEach((draw, k) => {
       const x = x0 + k * (w + 0.25);
+      // A photo alone fills its place to the edges.
+      if (parts.length === 1 && d.img?.photo) return draw(x, w, y, h);
       box(x, y, w, h);
       draw(x + 0.2, w - 0.4, y + 0.2, h - 0.4);
     });
@@ -675,6 +684,7 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
     if (!o.only) greenCover();
     o.slides.forEach((d, i) => {
       greenSlide(d, first + i);
+      foot(d);
       if (d.notes) s.addNotes(d.notes);
     });
     return;
@@ -730,6 +740,7 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
           : { ...box, y: box.y + (k * box.h) / parts.length + (k ? 0.1 : 0), h: box.h / parts.length - (parts.length > 1 ? 0.1 : 0) }));
       }
     }
+    foot(d);
     if (d.notes) s.addNotes(d.notes);
   });
 }

@@ -22,6 +22,11 @@ import {
   TableRow,
   TextRun,
   WidthType,
+  BorderStyle,
+  ExternalHyperlink,
+  Footer,
+  PageNumber,
+  ShadingType,
 } from "docx";
 import { decode } from "./gisRead.ts";
 import { OUT, PREVIEW_DIR, UPLOADS, WORK, rel, safeName, workPath } from "./config.ts";
@@ -650,23 +655,36 @@ export async function read_document({ path: file, max_chars = upTo(6000), find =
 }
 
 // ------------------------------------------------------------------ Word reports
-function runs(text: string, rtl: boolean, bold = false): TextRun[] {
-  // Support **bold** fragments.
-  return text.split(/(\*\*[^*]+\*\*)/g).filter(Boolean).map((part) => {
-    const isBold = bold || /^\*\*[^*]+\*\*$/.test(part);
-    return new TextRun({ text: part.replace(/^\*\*|\*\*$/g, ""), bold: isBold, rightToLeft: rtl, font: "Arial", size: 24 });
+/** The green of the headings, the rules and the tables. */
+const GREEN = "2F5D50";
+type Look = { bold?: boolean; italics?: boolean; size?: number; color?: string };
+/** A line of Markdown: **bold**, *italic*, [text](address). */
+function runs(text: string, rtl: boolean, look: Look = {}): Array<TextRun | ExternalHyperlink> {
+  const say = (t: string, more: Look & { link?: boolean } = {}) => new TextRun({ text: t, bold: more.bold ?? look.bold, italics: more.italics ?? look.italics, rightToLeft: rtl, font: "Arial", size: look.size ?? 24, ...(more.link ? { color: "1F6FB2", underline: {} } : look.color ? { color: look.color } : {}) });
+  return text.split(/(\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*]*[^*\s])?\*(?![\w*])|(?<!!)\[[^\]\n]+\]\(https?:\/\/(?:[^\s()]|\([^\s()]*\))+\))/g).filter(Boolean).flatMap((part) => {
+    const link = /^\[([^\]\n]+)\]\((https?:\/\/.+)\)$/.exec(part);
+    if (link) return [new ExternalHyperlink({ link: link[2], children: [say(link[1], { link: true })] })];
+    if (/^\*\*[^*]+\*\*$/.test(part)) return [say(part.slice(2, -2), { bold: true })];
+    // Links may be inside an italic line: *Sources: [site](address)*.
+    if (/^\*[^*]+\*$/.test(part)) return runs(part.slice(1, -1), rtl, { ...look, italics: true });
+    return [say(part)];
   });
 }
 
+/** Size (half points) and space above each heading; the title of a report has a rule under it. */
+const HEADS: Record<string, { size: number; before: number; after: number }> = { [HeadingLevel.TITLE]: { size: 44, before: 0, after: 280 }, [HeadingLevel.HEADING_1]: { size: 32, before: 360, after: 140 }, [HeadingLevel.HEADING_2]: { size: 27, before: 260, after: 100 }, [HeadingLevel.HEADING_3]: { size: 24, before: 200, after: 80 } };
 function para(text: string, opts: { heading?: (typeof HeadingLevel)[keyof typeof HeadingLevel]; bullet?: boolean } = {}) {
-  const rtl = AR.test(text);
+  const rtl = AR.test(text), head = opts.heading ? HEADS[opts.heading] : undefined, small = !head && /^\*[^*].*\*$/.test(text), nth = !head && !opts.bullet && /^\d{1,3}[.)]\s/.test(text);
   return new Paragraph({
     heading: opts.heading,
     bullet: opts.bullet ? { level: 0 } : undefined,
     bidirectional: rtl,
     alignment: rtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-    spacing: { after: 120 },
-    children: runs(text, rtl, Boolean(opts.heading)),
+    keepNext: Boolean(head),
+    spacing: head ? { before: head.before, after: head.after } : { after: 120, line: 276 },
+    ...(nth ? { indent: { left: 360, hanging: 360 } } : {}),
+    ...(opts.heading === HeadingLevel.TITLE ? { border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: GREEN, space: 8 } } } : {}),
+    children: runs(text, rtl, head ? { bold: true, size: head.size, color: GREEN } : small ? { size: 19, color: "5F6B66" } : {}),
   });
 }
 
@@ -675,17 +693,22 @@ function mdTable(lines: string[], images = new Map<string, Paragraph[]>()): Tabl
     .filter((l) => !/^\|?\s*:?-{2,}/.test(l.trim()))
     .map((l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
   const rtl = cells.some((r) => r.some((c) => AR.test(c)));
+  const line = { style: BorderStyle.SINGLE, size: 4, color: "C9D3CE" };
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     visuallyRightToLeft: rtl,
+    borders: { top: line, bottom: line, left: line, right: line, insideHorizontal: line, insideVertical: line },
+    margins: { top: 60, bottom: 60, left: 100, right: 100 },
     rows: cells.map(
       (r, i) =>
         new TableRow({
           tableHeader: i === 0,
+          cantSplit: true,
           children: r.map(
             (c) =>
               new TableCell({
-                children: images.get(c) ?? c.split(/<br\s*\/?>/i).map((t) => new Paragraph({ bidirectional: AR.test(t), alignment: AR.test(t) ? AlignmentType.RIGHT : AlignmentType.LEFT, children: runs(t.trim(), AR.test(t), i === 0) })),
+                ...(i === 0 ? { shading: { type: ShadingType.CLEAR, fill: GREEN, color: "auto" } } : i % 2 === 0 ? { shading: { type: ShadingType.CLEAR, fill: "F2F6F4", color: "auto" } } : {}),
+                children: images.get(c) ?? c.split(/<br\s*\/?>/i).map((t) => new Paragraph({ bidirectional: AR.test(t), alignment: rtl ? AlignmentType.RIGHT : AlignmentType.LEFT, children: runs(t.trim(), AR.test(t), i === 0 ? { bold: true, color: "FFFFFF", size: 21 } : { size: 21 }) })),
               })
           ),
         })
@@ -827,7 +850,8 @@ export async function writeDocx(filename: string, title: string, content: string
     creator: "ORDO",
     title,
     styles: { default: { document: { run: { font: "Arial" } } } },
-    sections: [{ children }],
+    // A long document gets the number of its page, at the bottom; a letter or a note stays bare.
+    sections: [{ children, ...(lines.filter((l) => /^#{1,2} /.test(l.trim())).length > 2 && content.length > 3500 ? { footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], font: "Arial", size: 18, color: "5F6B66" })] })] }) } } : {}) }],
   });
   const name = safeName(filename.toLowerCase().endsWith(".docx") ? filename : `${filename}.docx`);
   const out = path.join(OUT, name);

@@ -138,7 +138,16 @@ export function directWeb(question: string, page: string): Direct | null {
   if (/^(scroll to|go to) (the )?top$/i.test(t)) return step({ do: "scroll", value: "top" });
   if (/^(go )?back$|^retour$|^reviens( en arri[eè]re)?$|^(رجع|ارجع)( للور| اللور| للخلف)?$/i.test(t)) return step({ do: "back" });
   if (/^(reload|refresh|actualise[rz]?|recharge[rz]?)( the page| la page)?$|^(عاود )?(حدث|حدّث|ريفريش)( الصفحة)?$/i.test(t)) return step({ do: "reload" });
-  if (/^(pause|stop|mets? (en )?pause)( the| la| le)?( video| vid[ée]o| song| music| musique)?$|^(وقف|حبس)( الفيديو| الأغنية| الموسيقى)?$/i.test(t)) return step({ do: "pause" });
+  if (/^(pause|stop|mets? (en )?pause)( it| the| la| le)?( video| vid[ée]o| song| music| musique)?$|^(وقف|حبس)( الفيديو| الأغنية| الموسيقى)?$/i.test(t)) return step({ do: "pause" });
+  // The sound and the place in a video or a song, in plain words.
+  const media = t.replace(/^(please|svp|عافاك|من فضلك)\s+|\s+(please|svp|stp|عافاك|من فضلك)$|[.!]+$/gi, "").trim(), level = /^(?:set |put |mets? )?(?:the |le |ال)?(?:volume|son|صوت)(?: (?:to|at|à|على|في))? ?(\d{1,3}) ?%?$/i.exec(media);
+  if (level) return step({ do: "volume", value: level[1] });
+  if (/^(louder|(turn|volume) (it )?up|turn up the (volume|sound)|plus fort|monte[rz]? le (son|volume)|(زيد|طلع|ارفع) (في )?(ال)?صوت)$/i.test(media)) return step({ do: "volume", value: "+20" });
+  if (/^(quieter|lower|softer|(turn|volume) (it )?down|turn down the (volume|sound)|moins fort|baisse[rz]? le (son|volume)|(نقص|خفض|اخفض) (من )?(ال)?صوت)$/i.test(media)) return step({ do: "volume", value: "-20" });
+  if (/^(full ?screen|make it full ?screen|plein [ée]cran|ملء الشاشة|شاشة كاملة)$/i.test(media)) return step({ do: "fullscreen", value: "on" });
+  const jump = /^(?:skip|forward|go forward|fast forward|avance[rz]?|قدم)(?: (?:by|de|ب))?(?: (\d{1,4}) ?(?:s|sec\w*|ثاني\S*|ثواني)?)?$/i.exec(media), rewind = /^(?:rewind|go back|recule[rz]?|رجع)(?: (?:by|de|ب))? (\d{1,4}) ?(?:s|sec\w*|ثاني\S*|ثواني)?$/i.exec(media);
+  if (jump) return step({ do: "seek", value: `+${jump[1] ?? 30}` });
+  if (rewind) return step({ do: "seek", value: `-${rewind[1]}` });
   if (/^(play|resume|continue|joue|lecture|reprends?)( it| the video| la vid[ée]o)?$|^(شغل|شغّل|خدم|كمل)(ه|ها| الفيديو)?$/i.test(t)) return step({ do: "play" });
   if (/^(close|ferme[rz]?)( the| le| la)? (browser|page|site|navigateur|web ?page)$|^(سد|أغلق|اغلق) (الصفحة|المتصفح|الموقع)$/i.test(t)) return step({ do: "close" });
   const press = /^(?:click(?: on)?|press|clique[rz]?(?: sur)?|appuie sur|كليكي على|كليكي|اضغط على|اضغط|ورك على|برك على)\s+(?:the\s+|le\s+|la\s+)?["«']?(.{1,60}?)["»']?(?:\s+(?:button|link))?$/i.exec(t);

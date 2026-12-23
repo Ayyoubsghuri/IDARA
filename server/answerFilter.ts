@@ -83,8 +83,12 @@ export class LeadFilter {
     return rest.trim() && this.keep(rest) ? this.trimStart(rest) : "";
   }
 
+  /** `tools` = their names, when the answer must not teach them to the user (`browser_do` with {"do":"pause"}). */
+  constructor(private tools?: Set<string>) {}
+
   private keep(piece: string): boolean {
     const sentence = piece.trim();
+    if (this.tools && (/^(you|i) can use (these |the |my |some )?tools?\b/i.test(sentence) || [...sentence.matchAll(/`?\b([a-z]+(?:_[a-z]+)+)\b`?\s*(?::|with|using|avec|مع|ب)?\s*`\{\s*"/g)].some((m) => this.tools!.has(m[1])))) return false;
     if (!sentence || sentence.length >= 300 || /^[|#`]/.test(sentence)) return true;
     if (this.dropped < 6 && META.test(sentence.replace(/^[-*\d.)\s]+/, ""))) {
       this.dropped++;

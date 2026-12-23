@@ -28,7 +28,8 @@ import { apiLook, askedLook } from "./slides.ts";
 import { changeSlide, deckState } from "./slideBox.ts";
 import { undoSlides } from "./slideEdit.ts";
 import { addMade, boardRoutes } from "./boardApi.ts";
-import { workKind, workMore } from "./workMore.ts";
+import { QUICK, RESEARCH, THERE, needsWeb } from "./research.ts";
+import { askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
 import { CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
 import { FOLDER_PROMPT, type Reply, beginTurn, endTurn, folderPlan, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
@@ -722,7 +723,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         options: { num_ctx: NUM_CTX, temperature: 0.6, top_p: 0.95, top_k: 20, num_predict: 6000 },
       };
       let format: unknown = PLAN_SCHEMA;
-      let think: string | boolean | undefined = thinkOption;
+      // A plan is a short form to fill in: long thoughts made it slower (minutes), not better. Only "Work more" thinks here.
+      let think: string | boolean | undefined = settings.workMore || modelInfo.thinking === false || thinkOption === undefined ? thinkOption : noThink(modelInfo);
       let result: { plan: Plan; dropped: string[] } | null = null;
       for (let attempt = 0; attempt < 3 && !result; attempt++) {
         let content = "";
@@ -827,6 +829,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         if (rounds >= 3 && !follows) result.text += `\nNOTE: this is the same call with the same result, ${rounds} times now. Try another way, or answer with what you have.`;
         if (rounds >= (follows ? 40 : 6)) stuckOn = name;
       }
+      // A subject of the world written after one search is what everybody already knows.
+      if (api && result.ok && /^(create_presentation|write_report)$/.test(name) && !QUICK.test(latestAsk) && !box?.warned && needsWeb(latestAsk, (body.messages ?? []).some((m) => (m.attachments ?? []).length > 0), off)) {
+        const looked = toolLog.filter((l) => l.ok && /^(web_search|web_read|browser_open|browser_look|search_news)$/.test(l.name)).length, own = toolLog.some((l) => l.ok && /^(read_|search_files|file_outline|run_code|look_at_image)/.test(l.name));
+        if (looked < 4 && !own) {
+          if (box) box.warned = true;
+          result.text += `\nNOTE: only ${looked} look(s) at the web for a subject like this: too little for a serious document. Search its other sides (the official plan, each main part with its figures, the same figures year by year, the money and the projects, what is late or criticised), read the pages themselves, then make this same file again with what you learned: charts from the real series, dates, the source of each slide (source) and a last slide with the sources.`;
+        }
+      }
       toolLog.push({ name, args, ok: result.ok, text: result.text, files: result.links.map((l) => l.path) });
       if (result.studio) writeSse(res, { type: "file_created", file: result.studio });
       if (result.board) writeSse(res, { type: "board", id: result.board });
@@ -883,7 +893,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         options: { num_ctx: NUM_CTX, temperature: 0.6, top_p: 0.95, top_k: 20, num_predict: 6000 },
       };
       let format: unknown = REVIEW_SCHEMA;
-      let think = o.level;
+      let think = settings.workMore || modelInfo.thinking === false || o.level === undefined ? o.level : noThink(modelInfo);
       let review: Review | null = null;
       for (let attempt = 0; attempt < 3 && !review; attempt++) {
         let content = "";
@@ -1023,8 +1033,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         else if (CLI && lastMsg?.role === "user" && /\b(files?|documents?|docx|word|excel|pdf|fichiers?)\b|ملف|وثيقة/i.test(question)) lastMsg.content += `\n\n(Files of this folder: ${workFiles().slice(0, upTo(40, 2000)).join(", ") || "none"}. You can open and change them with your tools.)`;
       }
       // "Work more" is on: the document is planned, then written page by page, each with the whole attention of the model.
-      const kind = settings.workMore && useTools && !direct && !splitAsk ? workKind(question, target, plan?.tools ?? []) : null;
-      if (kind) {
+      const hasOwn = Boolean(sources.length || lastHasFiles || hasFiles);
+      const canWork = useTools && !direct && !splitAsk && !folder && !deck;
+      // Without the switch too, for a model of this computer: a presentation, or a report on a subject of the world. In one go it writes three words for each slide.
+      const asKind = canWork && (settings.workMore || !api) ? workKind(question, target, plan?.tools ?? []) : null;
+      const asPages = askedPages(question);
+      const kind = asKind && (settings.workMore || (asKind !== "video" && !QUICK.test(question) && !THERE.test(question) && !(asPages && asPages < 4) && (asKind === "pptx" || needsWeb(question, hasOwn, off)))) ? asKind : null;
+      const studies = !kind && !api && canWork && !target && !hasOwn && !trivial && RESEARCH.test(question) && needsWeb(question, false, off);
+      if (kind || studies) {
         const uploads = (list: ClientMessage[]) => list.flatMap((m) => m.attachments ?? []).map((a) => `uploads/${path.basename(String(a.name ?? ""))}`).filter((p) => fs.existsSync(path.resolve(WORK, p)));
         const attached = uploads(lastUser ? [lastUser] : []), named = sources.map(rel);
         const files = [...new Set([...attached, ...named, ...(attached.length || named.length ? [] : uploads(body.messages))])];
@@ -1032,7 +1048,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         let n = 0;
         const step = (name: string, { description, ...args }: Record<string, unknown>) => {
           const id = `work_${++n}`, startedAt = Date.now();
-          const displayName = name === "work_read" ? `Reading ${args.file}` : name === "work_plan" ? "Planning each page" : name === "work_check" ? "Checking the whole" : `${args.name} ${args.page}/${args.of} · ${args.title}`;
+          const displayName = name === "work_read" ? `Reading ${args.file}` : name === "work_plan" ? "Planning each page" : name === "work_check" ? "Checking the whole" : name === "work_facts" ? `Writing down the facts · ${args.query}` : name === "work_photos" ? "Looking for photos" : `${args.name} ${args.page}/${args.of} · ${args.title}`;
           const base = { id, name, displayName, kind: "function", arguments: { description: description ?? args.file }, startedAt };
           writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } });
           return {
@@ -1041,12 +1057,13 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           };
         };
         let thoughts = 0;
-        const r = await workMore({
-          kind, request: question, files, facts: hints, before: body.messages.length > 1 ? history.slice(0, -1).slice(-upTo(4, 1e6)).map((m) => `${m.role === "user" ? "User" : "ORDO"}: ${String(m.content ?? "").slice(0, upTo(2500))}`).join("\n") : "",
-          lang: to, native, off, signal: abort.signal, step, run: (name, args) => runTool(name, args, 0), write: (text) => writeSse(res, { type: "text_delta", text }),
-          chat: async (messages, more) => {
-            // It thinks when it writes a page, not when it fills in a form.
-            const deep = Boolean(more.tools) && thinkOption !== undefined, stepId = `thought_work_${++thoughts}`, started = Date.now();
+        const chatted = body.messages.length > 1;
+        const work = {
+          kind: kind ?? "docx" as const, brisk: !settings.workMore, request: question, files, facts: [...hints, ...(!files.length && / found: \d/.test(found) ? [`In the user's files (only if it is about the subject): ${found.slice(0, upTo(3000, 40_000))}`] : [])], web: needsWeb(question, Boolean(files.length || (chatted && question.trim().split(/\s+/).length < 7)), off), before: body.messages.length > 1 ? history.slice(0, -1).slice(-upTo(4, 1e6)).map((m) => `${m.role === "user" ? "User" : "ORDO"}: ${String(m.content ?? "").slice(0, upTo(2500))}`).join("\n") : "",
+          lang: to, native, off, signal: abort.signal, step, run: (name: string, args: Record<string, unknown>) => runTool(name, args, 0), write: (text: string) => writeSse(res, { type: "text_delta", text }),
+          chat: async (messages: any[], more: Record<string, unknown>) => {
+            // It thinks when it writes a page, not when it fills in a form. Without the switch it writes from the facts at once: ten long thoughts would take half an hour.
+            const deep = Boolean(more.tools) && Boolean(settings.workMore) && thinkOption !== undefined, stepId = `thought_work_${++thoughts}`, started = Date.now();
             let open = false;
             try {
               return await streamChat({ model, messages, stream: true, ...(deep ? { think: thinkOption } : modelInfo.thinking === false ? {} : { think: noThink(modelInfo) }), ...more }, abort.signal, (t) => {
@@ -1058,7 +1075,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
               if (open) writeSse(res, { type: "reasoning_done", stepId, durationMs: Date.now() - started });
             }
           },
-        });
+        };
+        const r = kind ? await workMore(work) : await researchAnswer({ ...work, stream: (messages, more) => streamChat({ model, messages: messages as any, stream: true, ...(modelInfo.thinking === false ? {} : { think: noThink(modelInfo) }), ...more }, abort.signal, () => {}, () => {}) });
         if (abort.signal.aborted) return;
         if (r.ok) {
           writeSse(res, { type: "text_delta", text: r.text });
@@ -1071,7 +1089,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       /** A document made from the user's files: ORDO leads a model that cannot call tools straight to it. */
       const writeNow = !native && (wanted?.ext === "docx" || wanted?.ext === "pdf") && Boolean(sources.length || found);
       let readNow = !native && !wanted && sources.length > 0 && onlyReads(question);
-      const agentPlan = !api && !writeNow && !readNow && useTools && (settings.planFirst ?? true) && !trivial && !direct && !splitAsk && !folder
+      /** Something to do on a page, in a few words ("full screen, and after 10 seconds play the other one"): the model does it with its tools at once. No planner, no reviewer, no long thinking. */
+      const light = !api && useTools && !folder && !splitAsk && !wanted && !kind && !hasOwn && question.length < 300 && (Boolean(direct) || (plan ? plan.tools.every((n) => /^(browser_(open|do|look)|youtube|live_info|speak)$/.test(n) || (n === "web_search" && Boolean(page))) : Boolean(page)));
+      /** A short request without a file to read or to make needs no plan either. */
+      const short = light || (!wanted && !hasOwn && !plan && question.trim().split(/\s+/).length <= 12);
+      const agentPlan = !short && !api && !writeNow && !readNow && useTools && (settings.planFirst ?? true) && !trivial && !direct && !splitAsk && !folder
         ? await runPlanner(history.map((m) => ({ role: m.role, content: m.content ?? "" })), latest + (hints.length ? `\n(Verified facts: ${hints.join("; ")})` : "") + (now ? `\n(${now})` : ""))
         : null;
       if (abort.signal.aborted) return;
@@ -1087,6 +1109,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const steps = agentPlan ? toolSteps(agentPlan) : [];
       if (agentPlan && steps.length) plan = { tools: steps.map((s) => s.action), hint: planHint(agentPlan) };
       if (plan && lastMsg?.role === "user") lastMsg.content += `\n\n${plan.hint}`;
+      if (light && lastMsg?.role === "user") lastMsg.content += "\n\n(A small thing to do on the page: call the tools at once, in the order asked, without long thinking. Do ONLY what is asked: no change of the volume, nothing extra. The step wait of browser_do really waits; youtube with action play finds and plays another song. When all is done, say it in ONE short sentence, only what the tools confirm.)";
       if (lang && lastMsg?.role === "user") lastMsg.content += LANGUAGE_HINT[lang];
       // "play the first one", "run starboy": about the page on screen, without a word about the web.
       if (page && !direct && !plan?.tools.some((n) => BROWSER_TOOLS.includes(n)) && lastMsg?.role === "user") {
@@ -1120,7 +1143,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // A web task is many small steps (open, read, click, type...).
       const onWeb = (names: string[]) => names.some((n) => BROWSER_TOOLS.includes(n));
       let maxSteps = whole() ? API_STEPS : onWeb(likely.map((t) => t.function.name)) ? MAX_STEPS * 2 : MAX_STEPS;
-      const reviewOn = useTools && !readNow && (settings.reviewWork ?? true) && !direct?.only && !(folder && !agentPlan && !FILE_WORK.test(question));
+      const reviewOn = useTools && !readNow && (settings.reviewWork ?? true) && !light && !direct?.only && !(folder && !agentPlan && !FILE_WORK.test(question));
       messages.push(...opened);
       if (opened.length) toolsRan = true;
       const made = () => !wanted || toolLog.some((l) => l.ok && l.files.some((f) => f.toLowerCase().endsWith(`.${wanted.ext}`)));
@@ -1245,7 +1268,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           ...(talkKey ? { talk: talkKey } : {}),
         };
         let reply: OllamaMessage;
-        const lead = new LeadFilter();
+        const lead = new LeadFilter(/\b(tools?|outils?|functions?|fonctions?|code|script|json|api|commands?|commandes?)\b|أداة|أدوات|كود/i.test(question) ? undefined : new Set((TOOL_DECLARATIONS as ToolDef[]).map((t) => t.function.name)));
         let shown = "";
         const wroteBefore: boolean = wrote;
         // While a request that needs a tool has not used one, hold the answer back: if the model
@@ -1255,7 +1278,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         /** An API model is asked once to look at what it made before the user does. */
         const willCheck = api && reviewOn && !reviews && toolLog.some((l) => l.ok && l.files.length) && !sureResult(toolLog);
         const mayAsk = api && Boolean(target) && !nudged && !toolLog.some((l) => l.ok && l.files.length);
-        const holdBack = Boolean(plan && !toolsRan && !nudged) || willReview || willCheck || mayAsk || (!api && useTools && forced < 3 && (!made() || sources.length > 0));
+        const holdBack = light || Boolean(plan && !toolsRan && !nudged) || willReview || willCheck || mayAsk || (!api && useTools && forced < 3 && (!made() || sources.length > 0));
         let held = "";
         const emit = (t: string) => {
           if (!t) return;
@@ -1290,7 +1313,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
               closeReasoning();
               emit(lead.push(t));
             },
-            { maxThinking: 12000, keep: keepTools }
+            { maxThinking: light ? 1500 : settings.workMore || api ? 12000 : 6000, keep: keepTools }
           );
         } catch (err) {
           // Models without thinking support reject the "think" option: retry once without it.
@@ -1356,6 +1379,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             shown = "";
           }
         }
+        // "I will now…" between two steps: only the last sentence is for the user.
+        if (light && calls.length) (held = ""), (wrote = wroteBefore);
         messages.push({
           role: "assistant",
           content: shown,
@@ -1376,6 +1401,15 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
               content: `(Check: your answer names the file "${claimed}", but no tool created it, and it is not in the folder. This is an automatic check, not a message of the user. If the work is already done in other files, only correct the name in your answer. Otherwise make the file now with the right tool: write_report for Word, create_spreadsheet or run_code for Excel. Then reply in one short sentence.)`,
             });
             if (!holdBack) writeSse(res, { type: "text_delta", text: "\n\n" });
+            continue;
+          }
+          // No reviewer looks at a small thing: when its last step failed, the model is told, or it says that it worked.
+          const last = toolLog[toolLog.length - 1];
+          if (light && last && !last.ok && !nudged && step < maxSteps - 2) {
+            nudged = true;
+            held = "";
+            wrote = wroteBefore;
+            messages.push({ role: "user", content: `(Automatic check: the last step, ${last.name}, FAILED: ${last.text.slice(0, 300)}. Try once in another way, or say in one plain sentence what did not work. Never say that it worked.)` + (lang ? LANGUAGE_HINT[lang] : "") });
             continue;
           }
           if (missing && !nudged) {

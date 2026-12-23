@@ -209,7 +209,7 @@ export function SettingsSheet({
               <div>
                 <p className="text-xs font-medium text-foreground">Work more · عمل أعمق</p>
                 <p className="text-[11px] text-subtle-foreground">
-                  Word, PowerPoint, PDF and videos: every page is planned, then written and checked one by one. Slower, much better
+                  Every page is planned, then written and checked one by one. Presentations and reports on a subject are always made this way with a model of your computer; on = also videos, reports from your files, and online models. Slower, much better
                 </p>
               </div>
               <Switch

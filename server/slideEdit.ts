@@ -21,7 +21,7 @@ const AR = /[\u0600-\u06ff]/;
 export interface Spec {
   cover?: boolean; title: string; subtitle?: string; label?: string; bullets: string[]; layout?: string; notes?: string;
   table?: { columns: string[]; rows: unknown[][] }; chart?: { type: string; data: Array<{ label: string; value: number }> }; compare?: Slide["compare"];
-  /** The picture: its file in the store. */ picture?: { file: string; w: number; h: number };
+  source?: string; /** The picture: its file in the store. */ picture?: { file: string; w: number; h: number; photo?: boolean };
   theme?: string; accent?: string; background?: string; title_color?: string; text_color?: string; text_size?: number;
 }
 const FIELDS = ["title", "subtitle", "label", "bullets", "chart", "table", "compare", "image", "notes", "layout", "accent", "background", "title_color", "text_color", "text_size"];
@@ -58,7 +58,7 @@ function keepPicture(p: Picture): Spec["picture"] {
   const b = Buffer.from(data, "base64"), file = `${sha(b)}.${kind === "svg+xml" ? "svg" : kind}`;
   fs.mkdirSync(DIR, { recursive: true });
   fs.writeFileSync(path.join(DIR, file), b);
-  return { file, w: p.w, h: p.h };
+  return { file, w: p.w, h: p.h, ...(p.photo ? { photo: true } : {}) };
 }
 function pictureOf(s: Spec): Picture | null {
   const p = s.picture && path.join(DIR, path.basename(s.picture.file));
@@ -66,19 +66,19 @@ function pictureOf(s: Spec): Picture | null {
   const now = new Date();
   fs.utimesSync(p, now, now);
   const kind = path.extname(p).slice(1);
-  return { data: `data:image/${kind === "svg" ? "svg+xml" : kind};base64,${fs.readFileSync(p).toString("base64")}`, w: s.picture!.w, h: s.picture!.h };
+  return { data: `data:image/${kind === "svg" ? "svg+xml" : kind};base64,${fs.readFileSync(p).toString("base64")}`, w: s.picture!.w, h: s.picture!.h, ...(s.picture!.photo ? { photo: true } : {}) };
 }
 const specOf = (d: Slide, more: Partial<Spec>): Spec => {
   const { img, ...rest } = d;
   return { ...rest, ...more, ...(img ? { picture: keepPicture(img) } : {}) };
 };
-export async function rememberDeck(buf: Buffer, o: { title: string; subtitle: string; label?: string; pages: Slide[]; theme: string; accent?: string }): Promise<void> {
+export async function rememberDeck(buf: Buffer, o: { title: string; subtitle: string; label?: string; pages: Slide[]; theme: string; accent?: string; front?: Picture | null }): Promise<void> {
   tidy();
   const { figureOf } = await import("./slides.ts");
   const zip = await JSZip.loadAsync(buf), files = await slideFiles(zip);
   const own = { theme: o.theme, accent: o.accent };
   const figures = o.pages.flatMap((d) => d.bullets).filter((b) => { const q = figureOf(b); return q && q.text.length <= 48 && q.value.length <= 11; }).filter((b, i, all) => all.findIndex((x) => figureOf(x)!.value === figureOf(b)!.value) === i).slice(0, 3);
-  const specs: Spec[] = [{ cover: true, title: o.title, subtitle: o.subtitle, label: o.label, bullets: figures, ...own }, ...o.pages.map((d) => specOf({ ...d, label: d.label ?? o.label }, own))];
+  const specs: Spec[] = [{ cover: true, title: o.title, subtitle: o.subtitle, label: o.label, bullets: figures, ...own, ...(o.front ? { picture: keepPicture(o.front) } : {}) }, ...o.pages.map((d) => specOf({ ...d, label: d.label ?? o.label }, own))];
   for (const [i, f] of files.entries()) if (specs[i]) store(await zip.file(f.file)!.async("string"), specs[i]);
 }
 
