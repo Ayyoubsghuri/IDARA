@@ -1,10 +1,7 @@
 import express from "express";
 import fs from "fs";
-import http from "http";
-import https from "https";
-import { Readable } from "stream";
 import path from "path";
-import { MAX_STEPS, MODEL, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
+import { MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
 import { openPage, setBrowserConsent } from "./browser.ts";
 import { BROWSER_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, selectTools, useModel } from "./tools.ts";
 import { acronymHints } from "./acronyms.ts";
@@ -14,7 +11,9 @@ import { makesNew, sameIn } from "./fileAsk.ts";
 import { convertSaid, directConvert } from "./convertAsk.ts";
 import { directSplit } from "./splitAsk.ts";
 import { EDITWORD, NEWS_RE, PICTURE_RE, directWeb, toolPlan, toolReminder } from "./toolHints.ts";
-import { isGptOss, listModels, resolveModel, thinkFor } from "./models.ts";
+import { NO_MODEL, isGptOss, listModels, resolveModel, thinkFor } from "./models.ts";
+import { apiChat, apiModel, apiModels, apiRoom, isProvider, isSaid, removeKey, setKey } from "./providers.ts";
+import { patientPost } from "./post.ts";
 import { addGguf, foundGguf, ggufState, stopGguf } from "./gguf.ts";
 import { REVIEW_SCHEMA, Review, ToolLogEntry, jsonIn, sureResult, fixMessage, inspectFiles, parseReview, producedFiles, reviewForDisplay, reviewRequest, reviewerSystem } from "./reviewer.ts";
 import { PLAN_SCHEMA, Plan, decisionReply, parsePlan, planForDisplay, planHint, plannerRequest, plannerSystem, toolSteps } from "./planner.ts";
@@ -35,11 +34,8 @@ import { withPeriod } from "./news.ts";
 import { doclingState, installDocling, removeDocling } from "./docling.ts";
 import { transcribePcm } from "./transcribe.ts";
 import { fit, lessRoom, tooLong } from "./context.ts";
-// Plain JavaScript module shared with the command-line setup script.
-import { OLLAMA_DOWNLOAD, findOllama, setupModel } from "../scripts/setup-core.mjs";
-
-let setupRunning = false;
-
+// Plain JavaScript module shared with the desktop app and the terminal.
+import { OLLAMA_DOWNLOAD, findOllama } from "../scripts/setup-core.mjs";
 
 /** Requests whose result is worth a review: documents and data, not files put in order. */
 const FILE_WORK = /\b(report|rapport|letter|lettre|table|analy\w*|summar\w*|r[ée]sum\w*|excel|chart|write|r[ée]dige\w*)\b|تقرير|رسالة|جدول|تحليل|لخص|اكتب/i;
@@ -73,7 +69,7 @@ interface ClientSettings {
   workMore?: boolean;
   browserTools?: boolean;
   videoTools?: boolean;
-  /** Ollama model to use; ORDO's own model when empty or not installed. */
+  /** The model to use: a name of Ollama, or "claude:…", "openai:…", "xai:…"; the first of this computer when empty. */
   model?: string;
 }
 interface OllamaToolCall {
@@ -196,14 +192,16 @@ function writeSse(res: express.Response, payload: Record<string, unknown>) {
 }
 
 function friendlyError(raw: string): string {
-  if (/ECONNREFUSED|fetch failed|ENOTFOUND|connect/i.test(raw)) {
-    return `Ollama is not reachable at ${OLLAMA_HOST}. Start the Ollama app (or run "ollama serve"), then try again. / تعذر الاتصال بـ Ollama: شغل تطبيق Ollama ثم أعد المحاولة.`;
+  if (raw === NO_MODEL || (isSaid(raw) && !tooLong(raw))) return raw;
+  if (!isSaid(raw) && /ECONNREFUSED|fetch failed|ENOTFOUND|connect/i.test(raw)) {
+    return `Ollama is not reachable at ${OLLAMA_HOST}. Start the Ollama app (or run "ollama serve"), or choose another model, then try again. / تعذر الاتصال بـ Ollama: شغل تطبيق Ollama أو اختر نموذجا آخر ثم أعد المحاولة.`;
   }
   if (/not found|pull/i.test(raw) && /model/i.test(raw)) {
-    return `The model "${MODEL}" is not installed in Ollama. Run "ollama pull ${MODEL}" (or "npm run setup") to download it. / النموذج غير مثبت: شغل ollama pull ${MODEL}.`;
+    const name = /model ["'“]?([^"'”\s]+)/i.exec(raw)?.[1];
+    return `The model${name ? ` "${name}"` : ""} is not installed in Ollama. Choose another one in the model menu${name ? `, or install it: ollama pull ${name}` : ""}. / النموذج غير مثبت: اختر نموذجا آخر من القائمة.`;
   }
   if (tooLong(raw)) return "This request is too long for this model, even shortened. Start a new chat, or choose another model. / الطلب أطول مما يقبله هذا النموذج: ابدأ محادثة جديدة أو اختر نموذجا آخر.";
-  return raw || "Unexpected error while contacting Ollama.";
+  return raw || "Unexpected error of the model.";
 }
 
 function recentWork(kind: "videos"): boolean {
@@ -215,20 +213,10 @@ function recentWork(kind: "videos"): boolean {
   }
 }
 
-/** fetch() gives up after 5 minutes without an answer: a big model on a slow computer needs longer to read a long request. */
-function patientPost(url: string, body: string, signal: AbortSignal): Promise<Response> {
-  return new Promise((done, fail) => {
-    const req = (url.startsWith("https:") ? https : http).request(url, { method: "POST", signal, headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } }, (r) =>
-      done(new Response(Readable.toWeb(r) as ReadableStream, { status: r.statusCode ?? 500, statusText: r.statusMessage })));
-    req.on("error", fail);
-    req.end(body);
-  });
-}
-
 /** How often it says that it is ready, in the last part of its thinking. */
 const settled = (t: string) => (t.slice(-1800).match(/(^|[\n.)\]*] *)(all good|done|ready|proceed(s|ing)?|output (matches|generation)|matches (perfectly|exactly)|self-correction|final (check|answer|output)|i('ll| will) (now )?(generate|write|provide|formulate|output))\b/gi)?.length ?? 0) >= 6;
 
-/** Stream one /api/chat call. Calls the callbacks for thinking and content chunks; returns the full assistant message. */
+/** Ask the model (of Ollama, or of a provider) and read its answer as it comes. Calls the callbacks for thinking and content chunks; returns the full assistant message. */
 async function streamChat(
   body: Record<string, unknown>,
   signal: AbortSignal,
@@ -236,6 +224,19 @@ async function streamChat(
   onContent: (t: string) => void,
   limits: { maxThinking?: number; wandering?: boolean; key?: string; keep?: Set<string> } = {}
 ): Promise<OllamaMessage> {
+  const name = String(body.model);
+  if (apiModel(name)) {
+    const roomy = { ...body, options: { ...(body.options as object), num_ctx: await apiRoom(name) } };
+    for (let attempt = 0; ; attempt++) {
+      const sent = fit(roomy, limits.keep);
+      try {
+        return await apiChat(sent, signal, onThinking, onContent);
+      } catch (e) {
+        if (signal.aborted || !tooLong(e) || attempt >= 5) throw e;
+        lessRoom(name, sent, e);
+      }
+    }
+  }
   // Local models sometimes fall into a loop and write the same paragraph again and again.
   // The stream is watched and cut as soon as that happens (the caller then retries differently).
   const own = new AbortController();
@@ -409,12 +410,21 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   // Pictures of the Word files opened in the side panel.
   app.use("/preview", express.static(PREVIEW_DIR, { dotfiles: "allow", index: false }));
 
-  // Installed local models the user can switch to (ORDO's model first).
+  // The models the user can choose: of this computer, and of the providers whose key was given.
   app.get("/api/models", async (_req, res) => {
+    const [local, api, first] = await Promise.all([listModels().catch(() => null), apiModels(), resolveModel().catch(() => null)]);
+    res.json({ default: first?.name ?? "", models: [...(local ?? []), ...api.models], providers: api.providers, ollama: Boolean(local) });
+  });
+
+  // The API keys: saved or removed here, never given back.
+  app.post("/api/keys", async (req, res) => {
+    const id = req.body?.provider;
+    if (!isProvider(id)) return void res.status(400).json({ error: "unknown provider" });
     try {
-      res.json({ default: MODEL, models: await listModels() });
-    } catch {
-      res.json({ default: MODEL, models: [], error: "Ollama is not running" });
+      if (req.body?.action === "remove") return void (removeKey(id), res.json({ ok: true }));
+      res.json({ ok: true, ...(await setKey(id, String(req.body?.key ?? ""))) });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 
@@ -435,50 +445,15 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   });
 
   app.get("/api/health", async (req, res) => {
-    const info = { status: "ok", model: MODEL, workDir: WORK, ollamaHost: OLLAMA_HOST, ollamaDownload: OLLAMA_DOWNLOAD, setupRunning };
-    try {
-      const r = await fetch(`${OLLAMA_HOST}/api/tags`, { signal: AbortSignal.timeout(3000) });
-      const tags = (await r.json()) as { models?: Array<{ name: string }> };
-      const installed = (tags.models ?? []).some((m) => [MODEL, String(req.query.model || MODEL)].some((n) => m.name === n || m.name === `${n}:latest`));
-      res.json({ ...info, ollama: true, ollamaInstalled: true, modelInstalled: installed, models: (tags.models ?? []).length });
-    } catch {
-      res.json({ ...info, ollama: false, ollamaInstalled: Boolean(findOllama()), modelInstalled: false });
-    }
-  });
-
-  // One-click model installation (same steps as `npm run setup`), streamed as server-sent events.
-  app.post("/api/setup", async (req, res) => {
-    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-    res.setHeader("Cache-Control", "no-cache, no-transform");
-    res.flushHeaders?.();
-    if (setupRunning) {
-      writeSse(res, { type: "error", error: "The installation is already running." });
-      res.end();
-      return;
-    }
-    // Not cancelled when the page is closed or reloaded: a 12 GB download keeps going in the background.
-    setupRunning = true;
-    let last = 0;
-    try {
-      await setupModel({
-        root: ROOT,
-        outDir: WORK,
-        log: (text: string) => writeSse(res, { type: "log", text }),
-        progress: (p: { status: string; completed: number; total: number }) => {
-          const now = Date.now();
-          if (now - last > 250 || !p.total) {
-            last = now;
-            writeSse(res, { type: "progress", ...p });
-          }
-        },
-      });
-      writeSse(res, { type: "done" });
-    } catch (err) {
-      writeSse(res, { type: "error", error: err instanceof Error ? err.message : String(err) });
-    } finally {
-      setupRunning = false;
-      if (!res.writableEnded) res.end();
-    }
+    const [models, chosen] = await Promise.all([listModels().catch(() => null), resolveModel(String(req.query.model ?? "")).catch(() => null)]);
+    const name = chosen?.name ?? "";
+    res.json({
+      status: "ok", workDir: WORK, ollamaHost: OLLAMA_HOST, ollamaDownload: OLLAMA_DOWNLOAD,
+      ollama: Boolean(models), ollamaInstalled: Boolean(models) || Boolean(findOllama()), models: models?.length ?? 0,
+      // The model that will answer, and whether it can: a key was given, or Ollama has it.
+      model: name, label: chosen?.label ?? "", provider: chosen?.provider ?? null,
+      ready: Boolean(chosen && (chosen.provider || models?.some((m) => m.name === name))),
+    });
   });
 
   // Open a generated or uploaded file in the File Studio (side panel).
@@ -578,8 +553,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     }
     const settings = body.settings ?? {};
     const level = settings.thinkingLevel === "minimal" ? "low" : settings.thinkingLevel ?? "medium";
-    // The model the user picked (ORDO by default) and what it can do.
-    const modelInfo = await resolveModel(settings.model);
+    // The model the user picked and what it can do.
+    const chosen = await resolveModel(settings.model).catch((e: Error) => e);
+    if (chosen instanceof Error) {
+      res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+      writeSse(res, { type: "error", error: friendlyError(chosen.message) });
+      return void res.end();
+    }
+    const modelInfo = chosen;
     useModel(modelInfo.name);
     const model = modelInfo.name;
     const useTools = settings.enableFunctionTools ?? true;
@@ -1149,7 +1130,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           stream: true,
           options: { num_ctx: NUM_CTX, ...antiLoop },
           // The last step is kept for the answer.
-          ...(useTools && native && !readNow && !lastStep ? { tools } : {}),
+          // An API model keeps its tools in view then too, without the right to use them: the conversation speaks of them.
+          ...(useTools && native && !readNow && (!lastStep || modelInfo.provider) ? { tools, ...(lastStep ? { tool_choice: "none" } : {}) } : {}),
           ...(think !== undefined ? { think } : {}),
         };
         let reply: OllamaMessage;
@@ -1408,13 +1390,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     app.get("*", (_req, res) => res.sendFile(path.join(distPath, "index.html")));
   }
 
+  const start = CLI ? null : await resolveModel().catch(() => null);
   return await new Promise<number>((resolve, reject) => {
     const server = app.listen(opts.port ?? PORT, "127.0.0.1", () => {
       const address = server.address();
       const port = typeof address === "object" && address ? address.port : Number(opts.port ?? PORT);
       if (CLI) return resolve(port);
       console.log(`\n  ORDO is running:  http://localhost:${port}`);
-      console.log(`  Model: ${MODEL} via Ollama at ${OLLAMA_HOST}`);
+      console.log(`  Model: ${start ? `${start.label}${start.provider ? "" : ` (Ollama, ${OLLAMA_HOST})`}` : "none yet, choose one in the app"}`);
       console.log(`  Work folder: ${WORK}\n`);
       resolve(port);
     });

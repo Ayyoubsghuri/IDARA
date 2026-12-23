@@ -2,8 +2,8 @@
 
 **[Download for Windows](https://github.com/Ayyoubsghuri/Ordo/releases/latest)** (once a release is published)
 
-Local AI agent for **office and administrative work** in Morocco, running on your own computer with
-[Ollama](https://ollama.com) and the model **`qwen3.6:35b-a3b`** (any other installed Ollama model can be picked in the app).
+AI agent for **office and administrative work** in Morocco. You choose the model: any model of
+[Ollama](https://ollama.com) on your own computer, or **Claude**, **ChatGPT** and **Grok** with your API key.
 Its instructions are not inside the model: the app gives it `data/system_prompt.md` and its tools.
 
 It answers in Arabic, Darija, French or English and can:
@@ -30,16 +30,42 @@ the title bar; drag it to move the window, the minimise / maximise / close butto
   - `ORDO-1.0.0-portable.exe`: a single file to run without installing
 - **On your PC**: double-click **`build-exe.bat`** (needs Node.js). The files appear in `release\`.
 
-**First launch**: you still need [Ollama](https://ollama.com/download) installed; if it is missing the app shows a
-*Download Ollama* button. Then click **Install the model**: the app downloads `qwen3.6:35b-a3b` (about 24 GB, with a
-progress bar), the same as `ollama pull qwen3.6:35b-a3b` or `setup.bat`. The app starts
-Ollama by itself when it is installed but not running.
+**First launch**: choose a model (see [Choose the model](#choose-the-model)). ORDO downloads none by itself. The app starts
+Ollama when it is installed but not running.
 
 Your uploaded and generated files are in **Documents\ORDO** (button *Ouvrir le dossier ORDO* on the start screen).
 To change settings in the desktop app, create `Documents\ORDO\ordo.env` with the keys of `.env.example`.
 
 Windows may show "Windows protected your PC" the first time because the exe is not code-signed: click
 *More info* → *Run anyway*.
+
+## Choose the model
+
+The model menu is under the message box. In cmd: `/model`.
+
+**Claude, ChatGPT, Grok (API key).** Settings → **AI models**: paste your key, then choose the model in the menu. In cmd: `/key`.
+
+| | Key made at | Or in `.env` / `ordo.env` |
+| --- | --- | --- |
+| Claude (Anthropic) | <https://platform.claude.com/settings/keys> | `ANTHROPIC_API_KEY` |
+| ChatGPT (OpenAI) | <https://platform.openai.com/api-keys> | `OPENAI_API_KEY` |
+| Grok (xAI) | <https://console.x.ai> | `XAI_API_KEY` |
+
+- The menu lists the models your key can use. Another one can be written by its name (`claude:<name>`, `openai:<name>`, `xai:<name>` with `/model`).
+- Your messages, and what ORDO reads in your files to answer, are **sent to the provider**, and it bills your key. One request makes several calls:
+  the plan, each tool, the review (*Plan before acting* and *Check the work* can be turned off in the settings, `/fast` in cmd).
+  A ChatGPT Plus, Claude Pro or SuperGrok subscription is not an API key.
+- The keys stay in `.ordo-keys.json` in your user folder, readable by you only. ORDO sends each one to its provider and nowhere else;
+  the page, the model and the commands it runs do not see them.
+- ORDO never goes to an online model by itself: when Ollama is closed, it says so.
+- Claude: when one of its recent models declines a request, Anthropic may answer with another Claude model in the same call.
+  Claude Opus 5.6 needs an account with 30-day data retention.
+
+**On your computer (Ollama, free, nothing leaves it).** Install [Ollama](https://ollama.com/download), then any model of
+[its library](https://ollama.com/library), or a GGUF file (model menu → **Add a GGUF model…**).
+
+> **Tip for local use:** `ollama pull qwen3.6:35b-a3b` works well with ORDO (about 24 GB; a GPU with 24 GB of memory, or 32 GB+ of RAM, slower).
+> With less memory, a smaller one: `ollama pull qwen3:8b`.
 
 ## ORDO in the terminal (cmd)
 
@@ -71,6 +97,7 @@ It never leaves the folder, except through a command you accepted; in the folder
 | `/help` `/files` `/history` `/undo` | help, files here, what was changed, put it back |
 | `/gguf` | add a model from a `.gguf` file or a page of Hugging Face |
 | `/model gemma4:e4b` | another model; `/model` alone: choose it with the arrow keys; `/fast` fast mode, `/normal` leaves it, `/workmore` each page planned, written and checked one by one; `/think` show or hide the thinking; `/arabic` when Arabic is shown backwards |
+| `/key claude` | use Claude, ChatGPT or Grok with your API key (it is not shown); `/key claude remove` |
 | `/readonly` | look only, change nothing |
 | `/open report.docx` `/browser` | open a file, show the web page |
 | `/resume` `/new` `/exit` | last conversation of the folder, a new one, leave |
@@ -81,14 +108,11 @@ From source: `npm run build:app`, then `node <ORDO folder>/cli/ordo.mjs` in any 
 
 ## Web version (install once)
 
-You need **Node.js 20.19+** ([nodejs.org](https://nodejs.org)) and **Ollama** ([ollama.com/download](https://ollama.com/download)).
-The model is about 24 GB; a GPU with 24 GB of memory (or 32 GB+ of RAM, slower) is recommended. With less memory,
-install a smaller model (e.g. `ollama pull qwen3:8b`) and pick it in the model menu.
+You need **Node.js 20.19+** ([nodejs.org](https://nodejs.org)).
 
 ### Windows
 
-1. Double-click **`setup.bat`**. It installs the app's dependencies (and Ollama with `winget` if it is missing),
-   and downloads the model.
+1. Double-click **`setup.bat`**. It installs the app's dependencies.
 2. Double-click **`start.bat`**. The browser opens on <http://localhost:3000>.
 
 ### macOS / Linux
@@ -101,13 +125,7 @@ install a smaller model (e.g. `ollama pull qwen3:8b`) and pick it in the model m
 ./start.sh
 ```
 
-Then open <http://localhost:3000>.
-
-### What the setup does
-
-`npm run setup` (called by `setup.bat` / `setup.sh`) runs `scripts/setup-model.mjs`: it starts Ollama if needed, then
-downloads the model (`ollama pull qwen3.6:35b-a3b`) and asks it a test question. Set `ORDO_MODEL` in `.env` to use
-another default model. Options: `--skip-pull`, `--no-test`.
+Then open <http://localhost:3000> and [choose the model](#choose-the-model).
 
 ## Use
 
@@ -135,9 +153,8 @@ another default model. Options: `--skip-pull`, `--no-test`.
 - **GGUF models**: model menu → **Add a GGUF model…** Choose a `.gguf` file of the computer (those of Downloads, Documents and LM Studio are listed), or paste its page
   on Hugging Face. A model in several files, or with its picture part (`mmproj`) in the same folder, is added whole. In cmd: `/gguf`, `/gguf C:\models\model.gguf`,
   `/gguf huggingface.co/unsloth/Qwen3-8B-GGUF`. Ollama keeps its own copy: the `.gguf` file can be deleted afterwards.
-- **Other local models**: the model menu under the message box lists every model installed in Ollama
-  (`ollama pull qwen3:8b`, …). `qwen3.6:35b-a3b` is the default. Models without tool support answer as a
-  plain chat; thinking levels are used only by models that support them.
+- **Other models**: the model menu under the message box lists every model installed in Ollama, and those of your API keys.
+  Local models without tool support are led step by step; thinking levels are used only by models that support them.
 - **Web and browser**, live in the side panel (you can click and watch too), with tabs:
   - *Search the web*: searches and reads the first pages in one step; *Read web pages*: up to 8 at once
   - *Open page* and *Use the page*: click, type, fill a whole form, choose, scroll, press keys, drag, upload, tabs, play / pause / seek
@@ -217,8 +234,8 @@ another default model. Options: `--skip-pull`, `--no-test`.
 
 ## Configuration
 
-Copy `.env.example` to `.env` to change: the Ollama model name (`ORDO_MODEL`), the Ollama address (`OLLAMA_HOST`),
-the context size (`ORDO_NUM_CTX`, default 32768; lower it if the GPU runs out of memory), the work folder
+Copy `.env.example` to `.env` to change: the model to start with (`ORDO_MODEL`), the API keys, the Ollama address (`OLLAMA_HOST`),
+the context size of the local models (`ORDO_NUM_CTX`, default 32768; lower it if the GPU runs out of memory), the work folder
 (`ORDO_WORK_DIR`), the port (`PORT`) and the speech model (by default fihrIA-ASR 1.7B; `ORDO_WHISPER_MODEL` uses a Whisper model instead, e.g. `Xenova/whisper-small`;
 `Xenova/whisper-base` is faster and less accurate, `Xenova/whisper-medium` slower and better).
 
@@ -266,7 +283,8 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/prompt.ts` | System prompt = `data/system_prompt.md` + agent instructions |
 | `src/` | React interface (chat, tool trace, File Studio: spreadsheet, chart and document editors) |
 | `data/` | `system_prompt.md`, `acronyms.csv`, fonts, music, news sites, design of the presentations |
-| `scripts/setup-core.mjs`, `scripts/setup-model.mjs` | Model download (used by the app and by `npm run setup`) |
+| `server/models.ts`, `server/providers.ts`, `server/keys.ts` | The models of Ollama; Claude, ChatGPT and Grok through their API; the keys |
+| `scripts/setup-core.mjs` | Finds and starts Ollama |
 | `electron/` | Desktop app: frameless window, starts the server inside the app; `engine.mjs` = the same without a window, for the terminal |
 | `cli/`, `server/folder.ts` | `ordo` in a terminal: the conversation, the Windows command; the tools of the folder, the questions and the undo |
 | `build-res/` | App icon; `.github/workflows/build-exe.yml` builds the Windows exe |
@@ -275,7 +293,8 @@ The instructions sent to the model with every request are in `data/system_prompt
 ## Troubleshooting
 
 - **"Ollama is not reachable"**: start the Ollama app (or `ollama serve`).
-- **"The model … is not installed"**: run `ollama pull qwen3.6:35b-a3b` (or `setup.bat` / `npm run setup`).
+- **"Choose a model first"**, **"The model … is not installed"**: see [Choose the model](#choose-the-model).
+- **"The API key was refused"**, **"there is no credit left"**: check the key and the balance on the page of the provider.
 - **Slow or out of memory**: set `ORDO_NUM_CTX=16384` in `.env`, and choose *Low* reasoning.
 - **Arabic PDF export**: PDFs with Arabic open the browser's print dialog; choose *Save as PDF*. Word export (.docx) is
   generated directly.

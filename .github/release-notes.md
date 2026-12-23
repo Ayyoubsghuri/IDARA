@@ -1,8 +1,8 @@
 ## New in {{VERSION}}
 
-- The big circle turns **faster while ORDO thinks, searches and works**, then slows down when it is ready.
-- **Add a GGUF model** lists only the files still to add. A model that Ollama already has is no longer shown with a button: it is in the model menu. The same in cmd with `/gguf`.
-- It recognises a model already in Ollama even if it was added under another name, or from its page on Hugging Face.
+- **Claude, ChatGPT and Grok**: add your own API key (Settings → **AI models**, or `/key` in cmd) and choose their models in the model menu, next to those of your computer. Any other model of these providers can be written by its name.
+- **No model is imposed or downloaded any more**: "Install the model" is gone, and `setup.bat` only installs the app. Take any model of Ollama, a GGUF file, or an API key. `qwen3.6:35b-a3b` stays as a tip for local use.
+- ORDO never goes to an online model by itself: if Ollama is closed, it says so. The keys stay on your computer, out of reach of the model and of the commands it runs.
 
 ## Download
 
@@ -15,8 +15,8 @@ If Windows says "Windows protected your PC" (the exe is not code-signed): **More
 
 ## First time
 
-1. Install [Ollama](https://ollama.com/download).
-2. Open ORDO and click **Install the model** (about 24 GB, once), choose a model you already have, or add a GGUF file.
+1. Open ORDO and choose a model: **Claude, ChatGPT or Grok** with your API key, or any free model on your computer with [Ollama](https://ollama.com/download).
+2. Tip for local use, with 24 GB of graphics memory: `ollama pull qwen3.6:35b-a3b` (about 24 GB).
 3. Ask, or attach Excel, CSV, Word or PDF files with **+**. Your files and the results are in **Documents\ORDO**.
 
 **In cmd**: open a folder, type `cmd` in its address bar, then `ordo`. It works on the files of that folder.

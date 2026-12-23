@@ -10,6 +10,7 @@ import {
 import {
   ChatAttachment,
   LocalModel,
+  ModelProvider,
   ThinkingLevel,
   WorkspaceSettings,
 } from "@/src/types/chat";
@@ -22,6 +23,7 @@ import {
 import { fileToPcm16k } from "@/src/lib/audio";
 import { explainMic, followLevel, listMics, openMic, saveMic, savedMic, type MicProblem } from "@/src/lib/mic";
 import { GgufDialog, openGguf } from "./GgufDialog";
+import { MODELS_CHANGED, ModelsDialog, openModels } from "./ModelsDialog";
 import { AttachmentPreview } from "./AttachmentPreview";
 import {
   Tooltip,
@@ -66,31 +68,37 @@ const THINKING_LEVELS: Array<{
 
 const gb = (n: number) => (n ? `${(n / 1024 ** 3).toFixed(n > 10 * 1024 ** 3 ? 0 : 1)} GB` : "");
 const ADD_GGUF = "__add_gguf__";
+const ADD_KEY = "__add_key__";
+const isApi = (name: string) => /^(claude|openai|xai):/.test(name);
 const bareName = (n: string) => n.replace(/:latest$/, "");
 
-/** Installed local models (refreshed when the menu opens). */
-function useLocalModels() {
+/** The models of this computer and of the API keys (refreshed when the menu opens). */
+function useModels() {
+  const [providers, setProviders] = useState<ModelProvider[]>([]);
   const [models, setModels] = useState<LocalModel[]>([]);
-  const [defaultModel, setDefaultModel] = useState("qwen3.6:35b-a3b");
+  const [defaultModel, setDefaultModel] = useState("");
   const refresh = React.useCallback(() => {
     fetch("/api/models")
       .then((r) => r.json())
       .then((d) => {
         setModels(Array.isArray(d?.models) ? d.models : []);
-        if (typeof d?.default === "string" && d.default) setDefaultModel(d.default);
+        setProviders(Array.isArray(d?.providers) ? d.providers : []);
+        setDefaultModel(typeof d?.default === "string" ? d.default : "");
       })
       .catch(() => setModels([]));
   }, []);
   useEffect(() => {
     refresh();
+    window.addEventListener(MODELS_CHANGED, refresh);
+    return () => window.removeEventListener(MODELS_CHANGED, refresh);
   }, [refresh]);
-  return { models, refresh, defaultModel };
+  return { models, providers, refresh, defaultModel };
 }
 
 function modelLabel(name: string, models: LocalModel[]) {
   const m = models.find((x) => x.name === name || bareName(x.name) === bareName(name));
   if (m) return m.label;
-  return bareName(name);
+  return bareName(isApi(name) ? name.replace(/^\w+:/, "") : name);
 }
 
 export function Composer({
@@ -106,9 +114,9 @@ export function Composer({
   onUpdateSettings,
   onOpenSettings,
 }: ComposerProps) {
-  const { models, refresh: refreshModels, defaultModel } = useLocalModels();
+  const { models, providers, refresh: refreshModels, defaultModel } = useModels();
   const currentModel = settings.model || defaultModel;
-  const useGguf = React.useCallback((model: string) => {
+  const useNew = React.useCallback((model: string) => {
     refreshModels();
     onUpdateSettings({ model });
   }, [refreshModels, onUpdateSettings]);
@@ -404,49 +412,60 @@ export function Composer({
               <TooltipContent>Joindre un fichier (Excel, CSV, Word, PDF)</TooltipContent>
             </Tooltip>
 
-            <GgufDialog onReady={useGguf} />
+            <GgufDialog onReady={useNew} />
+            <ModelsDialog onModel={useNew} />
             <Select
               value={currentModel}
               onOpenChange={(open) => open && refreshModels()}
-              onValueChange={(val) => (val === ADD_GGUF ? openGguf() : onUpdateSettings({ model: val }))}
+              onValueChange={(val) => (val === ADD_GGUF ? openGguf() : val === ADD_KEY ? openModels() : val && onUpdateSettings({ model: val }))}
             >
-              <SelectTrigger aria-label="Model" title={currentModel} className="min-w-0 shrink px-1.5 [&>span]:truncate max-[1700px]:[&>svg]:hidden">
-                <SelectValue>{modelLabel(currentModel, models)}</SelectValue>
+              <SelectTrigger aria-label="Model" title={currentModel || "Choose a model"} className="min-w-0 shrink px-1.5 [&>span]:truncate max-[1700px]:[&>svg]:hidden">
+                <SelectValue placeholder="Choose a model">{currentModel ? modelLabel(currentModel, models) : "Choose a model"}</SelectValue>
               </SelectTrigger>
               <SelectContent side="top" align="start" className="w-[300px]">
-                <SelectGroup>
-                  <SelectLabel>Local models (Ollama)</SelectLabel>
-                  {!models.some((m) => m.name === currentModel || bareName(m.name) === bareName(currentModel)) && (
-                    <SelectItem value={currentModel}>
-                      <span className="font-display text-[12.5px] font-semibold text-foreground">
-                        {modelLabel(currentModel, models)}
-                      </span>
-                      <span className="ml-1.5 text-[11px] text-subtle-foreground">not installed</span>
-                    </SelectItem>
-                  )}
-                  {models.map((m) => (
-                    <SelectItem key={m.name} value={m.name}>
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-display text-[12.5px] font-semibold text-foreground">
-                          {m.label}
-                          {m.isDefault && <span className="ml-1.5 text-[10.5px] font-medium text-accent-text">default</span>}
-                        </span>
-                        <span className="text-[11px] font-normal text-subtle-foreground">
-                          {[m.family, m.parameterSize, gb(m.size)].filter(Boolean).join(" · ")}
-                          {m.tools === false && " · no tools"}
-                          {m.thinking && " · thinking"}
-                          {m.vision && " · vision"}
-                        </span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                  {!models.length && (
-                    <div className="px-2 py-1.5 text-[11px] text-subtle-foreground">
-                      No model found: is Ollama running?
-                    </div>
-                  )}
-                </SelectGroup>
-                <SelectItem value={ADD_GGUF} className="mt-1 border-t border-border">
+                {currentModel && !current && (
+                  <SelectItem value={currentModel}>
+                    <span className="font-display text-[12.5px] font-semibold text-foreground">{modelLabel(currentModel, models)}</span>
+                    <span className="ml-1.5 text-[11px] text-subtle-foreground">
+                      {!isApi(currentModel) ? "not installed" : providers.find((p) => currentModel.startsWith(`${p.id}:`))?.key ? "" : "needs an API key"}
+                    </span>
+                  </SelectItem>
+                )}
+                {[{ id: undefined, title: "On this computer (Ollama)" }, ...providers.filter((p) => p.key).map((p) => ({ id: p.id, title: `${p.name} (API)` }))].map((group) => {
+                  const mine = models.filter((m) => m.provider === group.id);
+                  return (
+                    <SelectGroup key={group.title}>
+                      <SelectLabel>{group.title}</SelectLabel>
+                      {mine.map((m) => (
+                        <SelectItem key={m.name} value={m.name}>
+                          <div className="flex flex-col gap-0.5">
+                            <span className="font-display text-[12.5px] font-semibold text-foreground">
+                              {m.label}
+                              {m.isDefault && <span className="ml-1.5 text-[10.5px] font-medium text-accent-text">default</span>}
+                            </span>
+                            {!m.provider && (
+                              <span className="text-[11px] font-normal text-subtle-foreground">
+                                {[m.family, m.parameterSize, gb(m.size)].filter(Boolean).join(" · ")}
+                                {m.tools === false && " · no tools"}
+                                {m.thinking && " · thinking"}
+                                {m.vision && " · vision"}
+                              </span>
+                            )}
+                          </div>
+                        </SelectItem>
+                      ))}
+                      {!mine.length && (
+                        <div className="px-2 py-1.5 text-[11px] text-subtle-foreground">
+                          {group.id ? "No list: write the name of a model in “API keys”." : "No model found. Ollama is free: ollama.com"}
+                        </div>
+                      )}
+                    </SelectGroup>
+                  );
+                })}
+                <SelectItem value={ADD_KEY} className="mt-1 border-t border-border">
+                  <span className="text-[12.5px] font-medium text-accent-text">Claude, ChatGPT, Grok: API keys…</span>
+                </SelectItem>
+                <SelectItem value={ADD_GGUF}>
                   <span className="text-[12.5px] font-medium text-accent-text">Add a GGUF model…</span>
                 </SelectItem>
               </SelectContent>

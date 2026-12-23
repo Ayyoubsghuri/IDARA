@@ -2,6 +2,7 @@
  * Reads documents in a separate process: a damaged or gigantic file can then only stop this reader, never ORDO.
  * build/reader.mjs is this file as the process; from source without a build, the reading is done here directly.
  */
+import { withoutKeys } from "./keys.ts";
 import { ChildProcess, fork } from "child_process";
 import fs from "fs";
 import path from "path";
@@ -22,7 +23,7 @@ const waiting = new Map<number, (r: { ok?: unknown; error?: string; why?: string
 
 function reader(file: string): ChildProcess {
   if (child) return child;
-  const p = fork(file, [], { execArgv: ["--max-old-space-size=3000"], env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", ORDO_READER: "1" }, stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true } as any);
+  const p = fork(file, [], { execArgv: ["--max-old-space-size=3000"], env: { ...withoutKeys(), ELECTRON_RUN_AS_NODE: "1", ORDO_READER: "1" }, stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true } as any);
   child = p;
   const end = (code?: unknown, signal?: unknown) => {
     if (child !== p) return;

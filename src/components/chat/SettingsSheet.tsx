@@ -20,6 +20,7 @@ import { Switch } from "@/src/components/ui/switch";
 import { Separator } from "@/src/components/ui/separator";
 import { Button } from "@/src/components/ui/button";
 import { DoclingSetting } from "./DoclingSetting";
+import { ApiKeys, LocalTip } from "./ModelsDialog";
 
 interface SettingsSheetProps {
   open: boolean;
@@ -306,6 +307,14 @@ export function SettingsSheet({
                 }
               />
             </div>
+          </section>
+
+          <Separator />
+
+          <section className="space-y-3">
+            <h3 className="font-display text-xs font-semibold text-foreground">AI models · نماذج الذكاء الاصطناعي</h3>
+            <ApiKeys onModel={(model) => onUpdateSettings({ model })} />
+            <LocalTip />
           </section>
 
           <Separator />

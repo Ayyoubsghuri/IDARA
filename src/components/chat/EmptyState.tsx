@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { openGguf } from "./GgufDialog";
-import { cn } from "@/src/lib/utils";
+import { LocalTip, MODELS_CHANGED, openModels } from "./ModelsDialog";
 import {
   ArrowUpRight,
-  Download,
+  Cpu,
   ExternalLink,
   FolderOpen,
-  Loader2,
+  KeyRound,
   RefreshCw,
   BarChart3,
   FileSpreadsheet,
@@ -61,159 +61,53 @@ const STARTERS: StarterPrompt[] = [
 interface Health {
   ollama: boolean;
   ollamaInstalled: boolean;
-  model: string;
-  modelInstalled: boolean;
-  ollamaHost?: string;
   ollamaDownload?: string;
-  setupRunning?: boolean;
-  /** Number of models installed in Ollama. */
-  models?: number;
-}
-
-interface SetupState {
-  running: boolean;
-  status: string;
-  completed: number;
-  total: number;
-  log: string[];
-  error?: string;
+  /** The model that will answer; empty when there is none. */
+  model: string;
+  label: string;
+  provider: string | null;
+  ready: boolean;
 }
 
 interface EmptyStateProps {
-  /** The model chosen in the menu: ORDO is ready when it is installed. */
+  /** The model chosen in the menu: ORDO is ready when it can answer. */
   model?: string;
   onSelectStarter: (prompt: string) => void;
 }
 
-function formatGb(bytes: number) {
-  return `${(bytes / 1e9).toFixed(1)} GB`;
-}
-
-/** Shows whether Ollama and the model are ready, and installs the model with one click. */
-function SetupPanel({ health, onRefresh }: { health: Health; onRefresh: () => void }) {
-  const [setup, setSetup] = useState<SetupState>({ running: false, status: "", completed: 0, total: 0, log: [] });
-
-  const runSetup = async () => {
-    setSetup({ running: true, status: "Démarrage…", completed: 0, total: 0, log: [] });
-    try {
-      const res = await fetch("/api/setup", { method: "POST" });
-      if (!res.body) throw new Error("No response from the ORDO server.");
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const parts = buffer.split("\n\n");
-        buffer = parts.pop() ?? "";
-        for (const part of parts) {
-          const line = part.split("\n").find((l) => l.startsWith("data:"));
-          if (!line) continue;
-          const ev = JSON.parse(line.slice(5));
-          if (ev.type === "log") setSetup((st) => ({ ...st, status: ev.text, log: [...st.log.slice(-6), ev.text] }));
-          else if (ev.type === "progress")
-            setSetup((st) => ({ ...st, status: ev.status || st.status, completed: ev.completed || 0, total: ev.total || 0 }));
-          else if (ev.type === "error") setSetup((st) => ({ ...st, running: false, error: ev.error }));
-          else if (ev.type === "done") setSetup((st) => ({ ...st, running: false, status: "ORDO est prêt / ORDO جاهز" }));
-        }
-      }
-    } catch (err) {
-      setSetup((st) => ({ ...st, running: false, error: err instanceof Error ? err.message : String(err) }));
-    } finally {
-      setSetup((st) => ({ ...st, running: false }));
-      onRefresh();
-    }
-  };
-
-  const pct = setup.total > 0 ? Math.min(100, Math.round((100 * setup.completed) / setup.total)) : 0;
-  const busy = setup.running || health.setupRunning;
-  const noOllama = !health.ollama && !health.ollamaInstalled;
-
+/** Shown while no model can answer: the ways to have one. ORDO downloads none by itself. */
+function ChooseModel({ health, chosen, onRefresh }: { health: Health; chosen: string; onRefresh: () => void }) {
+  const button = "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-muted-foreground hover:text-foreground cursor-pointer";
   return (
     <div className="mb-4 rounded-xl border border-accent/40 bg-accent-soft/20 p-3.5 text-[12.5px] leading-relaxed text-foreground">
       <div className="flex gap-2.5">
-        <Download className="mt-0.5 h-4 w-4 shrink-0 text-accent-text" />
+        <Cpu className="mt-0.5 h-4 w-4 shrink-0 text-accent-text" />
         <div className="min-w-0 flex-1">
-          {noOllama ? (
-            <>
-              <p className="font-semibold">Installer Ollama · تثبيت Ollama</p>
-              <p className="text-muted-foreground">
-                ORDO runs its AI model with Ollama (free). Install it, then come back here and click “Check again”.
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="font-semibold">Installer le modèle · تثبيت النموذج</p>
-              <p className="text-muted-foreground">
-                One-time download of “{health.model}” (about 24 GB).
-                {!health.ollama && " Ollama will be started automatically."}
-              </p>
-              {Boolean(health.models) && (
-                <p className="text-muted-foreground">
-                  Meanwhile you can use another installed model: pick it in the model menu under the message box.
-                </p>
-              )}
-            </>
-          )}
-
-          {(busy || setup.log.length > 0) && (
-            <div className="mt-2.5 space-y-1.5">
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted">
-                <div
-                  className={cn("h-full rounded-full bg-accent transition-[width] duration-300", busy && !setup.total && "w-1/3 animate-pulse")}
-                  style={setup.total ? { width: `${pct}%` } : undefined}
-                />
-              </div>
-              <p className="truncate font-mono text-[11px] text-subtle-foreground">
-                {setup.status}
-                {setup.total > 0 && ` · ${pct}% (${formatGb(setup.completed)} / ${formatGb(setup.total)})`}
-              </p>
-            </div>
-          )}
-          {setup.error && <p className="mt-2 text-[12px] text-danger">{setup.error}</p>}
-
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {noOllama ? (
-              <a
-                href={health.ollamaDownload || "https://ollama.com/download"}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-foreground px-3 text-[12px] font-medium text-background hover:opacity-90"
-              >
+          <p className="font-semibold">Choisir un modèle · اختيار النموذج</p>
+          <p className="text-muted-foreground">
+            {chosen && `“${chosen.replace(/^(claude|openai|xai):/, "")}” cannot answer now. `}
+            Use Claude, ChatGPT or Grok with your API key, or a free model on this computer
+            {health.ollama ? " (Ollama is ready, any of its models works)." : health.ollamaInstalled ? ": start the Ollama app." : " with Ollama."}
+          </p>
+          <div className="my-2.5 flex flex-wrap gap-2">
+            <button type="button" onClick={openModels} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-foreground px-3 text-[12px] font-medium text-background hover:opacity-90 cursor-pointer">
+              <KeyRound className="h-3.5 w-3.5" />
+              Add an API key
+            </button>
+            {!health.ollama && !health.ollamaInstalled ? (
+              <a href={health.ollamaDownload || "https://ollama.com/download"} target="_blank" rel="noopener noreferrer" className={button}>
                 <ExternalLink className="h-3.5 w-3.5" />
                 Download Ollama
               </a>
             ) : (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void runSetup()}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-foreground px-3 text-[12px] font-medium text-background hover:opacity-90 disabled:cursor-wait disabled:opacity-60 cursor-pointer"
-              >
-                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-                {busy ? "Installation…" : "Install the model"}
-              </button>
+              <button type="button" onClick={() => openGguf()} className={button}>Use a GGUF file</button>
             )}
-            {!noOllama && (
-              <button
-                type="button"
-                onClick={() => openGguf()}
-                className="inline-flex h-8 items-center rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                Use a GGUF file
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={busy}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-60"
-            >
+            <button type="button" onClick={onRefresh} className={button}>
               <RefreshCw className="h-3.5 w-3.5" />
               Check again
             </button>
           </div>
+          <LocalTip />
         </div>
       </div>
     </div>
@@ -232,10 +126,12 @@ export function EmptyState({ model = "", onSelectStarter }: EmptyStateProps) {
 
   useEffect(() => {
     refresh();
+    window.addEventListener(MODELS_CHANGED, refresh);
+    return () => window.removeEventListener(MODELS_CHANGED, refresh);
   }, [refresh]);
 
   // While ORDO is not ready, check again every few seconds (e.g. after installing Ollama).
-  const ready = Boolean(health?.ollama && health.modelInstalled);
+  const ready = Boolean(health?.ready);
   useEffect(() => {
     if (!health || ready) return;
     const t = window.setInterval(refresh, 5000);
@@ -257,11 +153,12 @@ export function EmptyState({ model = "", onSelectStarter }: EmptyStateProps) {
           مساعد ذكي ووكيل للعمل الإداري: تحليل ملفات Excel وWord وPDF، وإنشاء الجداول والمبيانات والتقارير والمراسلات والعروض، وتتبع الأخبار والبحث في الأنترنت.
         </p>
         <p className="mt-1 text-[12px] leading-relaxed text-subtle-foreground">
-          Runs 100% locally with Ollama. Attach Excel, CSV, Word or PDF files with the + button.
+          {ready && (health?.provider ? `With ${health.label}: messages and file contents are sent to its provider. ` : "Runs 100% on this computer. ")}
+          Attach Excel, CSV, Word or PDF files with the + button.
         </p>
       </motion.div>
 
-      {health && !ready && <SetupPanel health={health} onRefresh={refresh} />}
+      {health && !ready && <ChooseModel health={health} chosen={model} onRefresh={refresh} />}
 
       {window.ordoDesktop && (
         <button

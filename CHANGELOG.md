@@ -1,5 +1,11 @@
 # What changed in each version of ORDO
 
+## 1.26.0 (2026-12-23)
+
+- **Claude, ChatGPT and Grok**: add your own API key (Settings → **AI models**, or `/key` in cmd) and choose their models in the model menu, next to those of your computer. Any other model of these providers can be written by its name.
+- **No model is imposed or downloaded any more**: "Install the model" is gone, and `setup.bat` only installs the app. Take any model of Ollama, a GGUF file, or an API key. `qwen3.6:35b-a3b` stays as a tip for local use.
+- ORDO never goes to an online model by itself: if Ollama is closed, it says so. The keys stay on your computer, out of reach of the model and of the commands it runs.
+
 ## 1.25.3 (2026-12-23)
 
 - The big circle turns **faster while ORDO thinks, searches and works**, then slows down when it is ready.

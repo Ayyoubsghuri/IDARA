@@ -1,7 +1,7 @@
 {
   "name": "ordo",
   "private": true,
-  "version": "1.25.3",
+  "version": "1.26.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -10,7 +10,6 @@
     "preview": "vite preview",
     "clean": "rm -rf dist build release",
     "lint": "tsc --noEmit",
-    "setup": "node scripts/setup-model.mjs",
     "build:server": "esbuild server/app.ts --bundle --platform=node --format=esm --target=node20 --external:electron --external:vite --external:playwright --external:pdf-parse --external:pdfjs-dist --external:@napi-rs/canvas --external:@huggingface/transformers --external:onnxruntime-node --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\" --outfile=build/server.mjs && esbuild server/reader.ts --bundle --platform=node --format=esm --target=node20 --external:electron --external:vite --external:playwright --external:pdf-parse --external:pdfjs-dist --external:@napi-rs/canvas --external:@huggingface/transformers --external:onnxruntime-node --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\" --outfile=build/reader.mjs",
     "build:app": "npm run build:viewer && vite build && npm run build:server",
     "terminal": "node cli/ordo.mjs",
@@ -27,6 +26,7 @@
     "word-extractor": "^1.0.4"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@radix-ui/react-collapsible": "^1.2.6",
     "@radix-ui/react-dialog": "^1.3.6",
     "@radix-ui/react-select": "^2.5.1",
