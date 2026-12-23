@@ -12,7 +12,7 @@ import { Worker } from "worker_threads";
 import * as XLSX from "xlsx";
 import { OUT, WORK, rel, safeName, workPath } from "./config.ts";
 import { upTo, whole } from "./room.ts";
-import { Cell, ToolOutput, loadFrame, read_document, studioSheet, writeDocx } from "./files.ts";
+import { Cell, ToolOutput, loadFrame, read_document, studioSheet, titleFor, writeDocx } from "./files.ts";
 import { acronyms } from "./acronyms.ts";
 import { asTable } from "./tables.ts";
 
@@ -212,7 +212,7 @@ async function helper(op: string, a: unknown[], st: RunState): Promise<unknown> 
       return r.text;
     }
     case "writeWord": {
-      const out = await writeDocx(path.basename(String(a[0] || "rapport.docx")), String(a[1] ?? "تقرير"), String(a[2] ?? ""));
+      const out = await writeDocx(path.basename(String(a[0] || "rapport.docx")), titleFor(String(a[1] ?? ""), String(a[2] ?? "")), String(a[2] ?? ""));
       return wrote(out);
     }
     case "listFiles":

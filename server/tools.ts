@@ -62,6 +62,7 @@ import {
   transform_excel,
   writeDocx,
   write_report,
+  titleFor,
 } from "./files.ts";
 import { DO_ACTIONS, oldBrowserCall, webTool } from "./browser.ts";
 import { live_info, youtube } from "./webSites.ts";
@@ -551,7 +552,7 @@ export const TOOL_DECLARATIONS = [
   fn("create_document", "Create a document (report, memo, letter) in the File Studio, exportable to PDF, Markdown and Word (.docx).",
     {
       name: str("file name, e.g. 'note.pdf'"),
-      subtitle: str("subtitle or date line"),
+      subtitle: str("title printed on top (optional; none on a letter)"),
       body: str("full Markdown body"),
     }, ["name", "body"]),
   fn("run_code",
@@ -1092,11 +1093,11 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
       const raw = String(a.name ?? "document.pdf").trim();
       const base = raw.replace(/\.(pdf|md|txt|docx)$/i, "");
       const body = String(a.body ?? "");
-      const docx = await writeDocx(`${base}.docx`, String(a.subtitle || base), body);
+      const docx = await writeDocx(`${base}.docx`, titleFor(String(a.subtitle ?? ""), body), body);
       return {
         text: `Document '${base}' created in the File Studio (export to PDF/Markdown there) and saved as Word: ${rel(docx)}`,
         links: [docx],
-        studio: { id: newId(), name: `${base}.pdf`, type: "document", updatedAt: Date.now(), document: { subtitle: a.subtitle ? String(a.subtitle) : undefined, format: "pdf", body } },
+        studio: { id: newId(), name: `${base}.pdf`, type: "document", updatedAt: Date.now(), document: { subtitle: titleFor(String(a.subtitle ?? ""), body) || undefined, format: "pdf", body } },
       };
     }
     case "evaluate_expression": {

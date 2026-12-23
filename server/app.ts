@@ -578,7 +578,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   app.post("/api/export/docx", async (req, res) => {
     try {
       const { name, title, body } = req.body as { name?: string; title?: string; body?: string };
-      const out = await writeDocx(String(name || "document.docx"), String(title || "Document"), String(body || ""));
+      const out = await writeDocx(String(name || "document.docx"), String(title ?? ""), String(body || ""));
       res.download(out, path.basename(out));
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });

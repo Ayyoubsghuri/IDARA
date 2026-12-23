@@ -24,11 +24,14 @@ const HORIZON = { dark: "#010814", light: "#f4f9ff" };
 const LOOK_FILE = path.join(app.getPath("userData"), "look.txt");
 const lastLook = () => {
   try {
-    return fs.readFileSync(LOOK_FILE, "utf-8").trim() === "horizon" ? "horizon" : "ember";
+    const [look, mode] = fs.readFileSync(LOOK_FILE, "utf-8").trim().split(" ");
+    return { look: look === "horizon" ? "horizon" : "ember", dark: mode === "dark" };
   } catch {
-    return "ember";
+    return { look: "ember", dark: false };
   }
 };
+const groundOf = ({ look, dark }) => (look === "horizon" ? HORIZON : GROUND)[dark ? "dark" : "light"];
+const buttonsOf = ({ look, dark }) => (dark || look === "horizon" ? THEMES.dark : THEMES.light);
 const TITLEBAR_HEIGHT = 55; // ORDO's top bar is 56px
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -83,12 +86,12 @@ function createWindow() {
     minHeight: 600,
     show: false,
     title: "ORDO",
-    backgroundColor: (lastLook() === "horizon" ? HORIZON : GROUND).dark,
+    backgroundColor: groundOf(lastLook()),
     icon: path.join(ROOT, "build-res", "icon.png"),
     titleBarStyle: "hidden",
     ...(isMac
       ? { trafficLightPosition: { x: 14, y: 20 } }
-      : { titleBarOverlay: { ...THEMES.dark, height: TITLEBAR_HEIGHT } }),
+      : { titleBarOverlay: { ...buttonsOf(lastLook()), height: TITLEBAR_HEIGHT } }),
     webPreferences: {
       preload: path.join(here, "preload.cjs"),
       contextIsolation: true,
@@ -138,23 +141,24 @@ function createWindow() {
   });
 
   // The splash screen, while the server starts, in the theme chosen last.
-  win.loadFile(path.join(here, "splash.html"), { query: { look: lastLook() } });
+  const last = lastLook();
+  win.loadFile(path.join(here, "splash.html"), { query: { look: last.look, dark: last.dark ? "1" : "0" } });
 }
 
 ipcMain.on("titlebar:theme", (event, dark, look) => {
   const w = BrowserWindow.fromWebContents(event.sender);
-  const horizon = look === "horizon";
-  if (horizon !== (lastLook() === "horizon")) {
+  const now = { look: look === "horizon" ? "horizon" : "ember", dark }, last = lastLook();
+  if (now.look !== last.look || now.dark !== last.dark) {
     try {
-      fs.writeFileSync(LOOK_FILE, horizon ? "horizon" : "ember");
+      fs.writeFileSync(LOOK_FILE, `${now.look} ${dark ? "dark" : "light"}`);
     } catch {
       /* the next opening screen is the usual one */
     }
   }
   if (w && process.platform !== "darwin") {
     try {
-      w.setTitleBarOverlay({ ...(dark || horizon ? THEMES.dark : THEMES.light), height: TITLEBAR_HEIGHT });
-      w.setBackgroundColor((horizon ? HORIZON : GROUND)[dark ? "dark" : "light"]);
+      w.setTitleBarOverlay({ ...buttonsOf(now), height: TITLEBAR_HEIGHT });
+      w.setBackgroundColor(groundOf(now));
     } catch {
       /* window without overlay */
     }

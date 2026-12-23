@@ -543,7 +543,7 @@ export async function convert_file(args: { path: string; to: string; output?: st
     const f = loadFrame(args.path, args.sheet ?? "");
     const md = [`| ${f.columns.join(" | ")} |`, `| ${f.columns.map(() => "---").join(" | ")} |`, ...f.rows.slice(0, upTo(2000, 20_000)).map((r) => `| ${f.columns.map((c) => String(r[c] ?? "").replace(/\|/g, "/")).join(" | ")} |`)].join("\n");
     if (to === "docx") {
-      const out = await writeDocx(`${base}.docx`, path.parse(p).name, md);
+      const out = await writeDocx(`${base}.docx`, "", md);
       return { text: `Converted ${args.path} to ${rel(out)}`, links: [out] };
     }
     const html = mdToHtml(md, path.parse(p).name);
