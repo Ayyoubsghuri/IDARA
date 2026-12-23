@@ -198,7 +198,7 @@ export function FileStudioPane({
   return (
     <section className="flex h-full min-w-0 flex-1 flex-col">
       {/* Top Studio Tab Bar */}
-      <div className="app-titlebar titlebar-end flex h-14 shrink-0 items-center justify-between gap-2 px-3">
+      <div className="sky-bar app-titlebar titlebar-end flex h-14 shrink-0 items-center justify-between gap-2 px-3">
         <div className="glass card-row flex h-9 min-w-0 items-center gap-0.5 overflow-x-auto rounded-full px-[3px]">
           {tabs.map((tab) => {
             const Icon = tab.icon;

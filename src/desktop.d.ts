@@ -13,7 +13,7 @@ declare global {
   interface Window {
     ordoDesktop?: {
       platform: string;
-      setTheme: (dark: boolean) => void;
+      setTheme: (dark: boolean, look?: string) => void;
       openWorkFolder: () => void;
       pathOf?: (file: File) => string;
       mic?: { status: () => Promise<string>; openSettings: () => void };
