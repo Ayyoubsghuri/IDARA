@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer, webUtils } = require("electron");
 contextBridge.exposeInMainWorld("ordoDesktop", {
   platform: process.platform,
   /** Match the native window buttons (minimise / maximise / close) to the app theme. */
-  setTheme: (dark) => ipcRenderer.send("titlebar:theme", Boolean(dark)),
+  setTheme: (dark, look) => ipcRenderer.send("titlebar:theme", Boolean(dark), String(look ?? "")),
   /** Open the work folder (uploads and generated files) in the file explorer. */
   openWorkFolder: () => ipcRenderer.send("open:work-folder"),
   /** Where a file chosen or dropped by the user is (a model of several GB is not sent through the page). */

@@ -31,6 +31,7 @@ interface SettingsSheetProps {
 
 const ACCENT_OPTIONS: Array<{ id: AccentPreset; label: string; swatch: string }> = [
   { id: "ember", label: "Ember", swatch: "bg-[#FF7417]" },
+  { id: "horizon", label: "Horizon", swatch: "bg-[radial-gradient(circle_at_50%_0%,#03173f_30%,#1c7dff_68%,#e4f0ff)]" },
   { id: "cobalt", label: "Cobalt", swatch: "bg-[#2563EB]" },
   { id: "emerald", label: "Emerald", swatch: "bg-[#059669]" },
   { id: "slate", label: "Slate", swatch: "bg-[#18181B] dark:bg-[#E4E4E7]" },
@@ -78,10 +79,10 @@ export function SettingsSheet({
             </div>
           </section>
 
-          {/* Accent color */}
+          {/* Theme: the sky or fire behind the window, the ball and every colour */}
           <section className="space-y-2.5">
             <h3 className="font-display text-xs font-semibold text-foreground">
-              Accent color
+              Theme
             </h3>
             <div className="grid grid-cols-2 gap-2">
               {ACCENT_OPTIONS.map((opt) => (
@@ -96,7 +97,7 @@ export function SettingsSheet({
                       : "border-border bg-background text-foreground hover:bg-surface-muted"
                   )}
                 >
-                  <span className={cn("h-3 w-3 rounded-full", opt.swatch)} />
+                  <span className={cn("h-3.5 w-3.5 rounded-full ring-1 ring-border-strong", opt.swatch)} />
                   <span>{opt.label}</span>
                 </button>
               ))}

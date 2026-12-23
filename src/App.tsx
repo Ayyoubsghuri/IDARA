@@ -164,7 +164,7 @@ export default function App() {
         settings.theme === "dark" ||
         (settings.theme === "system" && prefersDark);
       root.classList.toggle("dark", shouldDark);
-      window.ordoDesktop?.setTheme(shouldDark);
+      window.ordoDesktop?.setTheme(shouldDark, settings.accent);
     };
 
     applyTheme();
@@ -856,7 +856,7 @@ export default function App() {
           >
             <header
               className={cn(
-                "app-titlebar titlebar-start titlebar-end-sm flex h-14 shrink-0 items-center justify-between gap-2 px-3.5",
+                "sky-bar app-titlebar titlebar-start titlebar-end-sm flex h-14 shrink-0 items-center justify-between gap-2 px-3.5",
                 !showRightPane && "titlebar-end"
               )}
             >

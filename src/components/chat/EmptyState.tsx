@@ -117,7 +117,7 @@ function ChooseModel({ health, chosen, onRefresh }: { health: Health; chosen: st
 /** The question of the first page, in the language of the computer. */
 function greeting() {
   const l = navigator.language.slice(0, 2);
-  return l === "ar" ? "ماذا ننجز اليوم؟" : l === "fr" ? "Que faisons-nous aujourd’hui ?" : "What are we making today?";
+  return l === "ar" ? "ماذا ننجز اليوم؟" : l === "fr" ? "Que faisons-nous aujourd’hui\u00a0?" : "What are we making today?";
 }
 
 export function EmptyState({ model = "", onSelectStarter }: EmptyStateProps) {
@@ -146,10 +146,10 @@ export function EmptyState({ model = "", onSelectStarter }: EmptyStateProps) {
 
   return (
     <div className="flex flex-col pb-1 pt-6">
-      <h1 className="max-w-[15ch] font-display text-[clamp(2rem,3.1vw,2.7rem)] font-medium leading-[1.06] tracking-[-0.035em] text-foreground" dir="auto">
+      <h1 lang={navigator.language} className="on-sky max-w-[15ch] font-display text-[clamp(2rem,3.1vw,2.7rem)] font-medium leading-[1.06] tracking-[-0.035em] text-foreground" dir="auto">
         <Words text={greeting()} step={0.09} />
       </h1>
-      <p className="word-in mt-3 text-[12.5px] leading-relaxed text-muted-foreground" style={{ animationDelay: "0.5s" }}>
+      <p className="word-in on-sky mt-3 text-[12.5px] leading-relaxed text-muted-foreground" style={{ animationDelay: "0.5s" }}>
         {ready && (health?.provider ? `With ${health.label}: messages and file contents are sent to its provider. ` : "Runs 100% on this computer. ")}
         Attach Excel, CSV, Word or PDF files with the + button.
       </p>
@@ -184,7 +184,7 @@ export function EmptyState({ model = "", onSelectStarter }: EmptyStateProps) {
         <button
           type="button"
           onClick={() => window.ordoDesktop?.openWorkFolder()}
-          className="mt-2 inline-flex items-center gap-1.5 self-start text-[12px] font-medium text-accent-text hover:underline cursor-pointer"
+          className="glass mt-2 inline-flex items-center gap-1.5 self-start rounded-full px-3 py-1.5 text-[12px] font-medium text-accent-text hover:underline cursor-pointer"
         >
           <FolderOpen className="h-3.5 w-3.5" />
           Ouvrir le dossier ORDO (fichiers) · فتح مجلد الملفات

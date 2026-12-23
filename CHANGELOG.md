@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.29.0 (2026-12-23)
+
+- **A new theme, Horizon**: a blue night sky with stars and the bright edge of a planet. In light mode the window is day under that sky, in dark mode it stays night. The ball, the logo in the window, the buttons and the opening screen turn blue with it. Settings (**Customize workspace**) → **Theme** → **Horizon**. Ember stays the theme at the start.
+- Fixed: the small box of values on a chart was always brown; it now takes the colours of the theme.
+
 ## 1.28.0 (2026-12-23)
 
 - **A new design and a new logo**: fire that fades to black, dark glass, and a molten ball that breathes when ORDO is ready, listens to your voice, and turns while it works. The logo is the O of ORDO: that ball, in eclipse. The terminal and the opening screen follow it. Light theme and the other accent colours are still in the settings.

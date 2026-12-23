@@ -73,7 +73,7 @@ export interface Conversation {
 }
 
 export type ThemeMode = "light" | "dark" | "system";
-export type AccentPreset = "ember" | "cobalt" | "emerald" | "slate" | "amber";
+export type AccentPreset = "ember" | "horizon" | "cobalt" | "emerald" | "slate" | "amber";
 export type ChatDensity = "comfortable" | "compact";
 export type ContentWidth = "focused" | "wide";
 export type ThinkingLevel = "minimal" | "low" | "medium" | "high";
