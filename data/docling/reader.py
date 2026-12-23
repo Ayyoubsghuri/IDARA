@@ -1,0 +1,517 @@
+"""Reads PDF files with Docling (MIT) for ORDO: titles, paragraphs, lists, tables, pictures, page by page.
+
+One line of JSON in, lines of JSON out. Started by server/docling.ts with `python -I`; nothing goes to the internet:
+the models are already in the folder given by ORDO_DOCLING_MODELS.
+"""
+import io
+import json
+import os
+import re
+import sys
+import time
+import unicodedata
+from pathlib import Path
+
+OUT = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
+os.dup2(2, 1)  # what the libraries print never mixes with the answers
+MODELS = Path(os.environ["ORDO_DOCLING_MODELS"])
+GROUP = 6
+AR = re.compile(r"[\u0600-\u06ff\ufb50-\ufdff\ufe70-\ufeff]")
+LATIN = re.compile(r"[A-Za-zÀ-ÿ0-9]")
+
+
+def say(**o):
+    OUT.write(json.dumps(o, ensure_ascii=False) + "\n")
+    OUT.flush()
+
+
+def clean(s):
+    # Presentation forms of Arabic letters become the letters themselves, so that searching finds them.
+    s = "".join(unicodedata.normalize("NFKC", c) if "\ufb50" <= c <= "\ufdff" or "\ufe70" <= c <= "\ufeff" else c for c in s or "")
+    s = re.sub(r"[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\u0640]", "", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+FLIP = str.maketrans("()[]{}«»", ")(][}{»«")
+
+
+def ordered(words):
+    """Words of one line (text, left, right) in reading order. Latin words and numbers inside Arabic keep their own order."""
+    words = sorted(words, key=lambda w: w[1])
+    ar = sum(1 for w in words if AR.search(w[0]))
+    lat = sum(1 for w in words if re.search(r"[A-Za-zÀ-ÿ]", w[0]))
+    if not ar or ar < lat:
+        return " ".join(w[0] for w in words)
+    out, run = [], []
+
+    def close():
+        # In Arabic the bracket that opens "(Programme 2026)" is drawn at its right, and the other at its left.
+        if run:
+            line = run[::-1]
+            head = re.match(r"^[()\[\]«»]+", line[0])
+            tail = re.search(r"[()\[\]«»]+$", line[-1])
+            if head and not re.search(r"[)\]»]$", line[0]):
+                line[0] = line[0][head.end():]
+                line[-1] += head.group(0)
+                tail = None if len(line) == 1 else tail
+            if tail:
+                line[-1] = line[-1].replace(tail.group(0), "", 1) if not head else line[-1]
+                line[0] = tail.group(0) + line[0]
+            out.extend(line)
+            run.clear()
+
+    for w in reversed(words):
+        if not AR.search(w[0]) and LATIN.search(w[0]):
+            run.append(w[0])
+            continue
+        close()
+        out.append(w[0])
+    close()
+    return " ".join(out)
+
+
+def turned(s):
+    """The model that reads Arabic pictures gives the letters from left to right: put them back in reading order."""
+    if not AR.search(s):
+        return s
+    s = s[::-1].translate(FLIP)
+    # Numbers and Latin words were already right.
+    return re.sub(r"[A-Za-zÀ-ÿ0-9²³%]+(?:[.,:/'’@_ -]+[A-Za-zÀ-ÿ0-9²³%]+)*", lambda m: m.group(0)[::-1], s)
+
+
+class Words:
+    """The words of a page and where they are (origin at the top left)."""
+
+    def __init__(self, page, ocr):
+        self.words = []
+        h = page.size.height if page.size else 0
+        cells = []
+        if ocr:
+            cells = page.cells
+        elif page.parsed_page is not None:
+            cells = page.parsed_page.word_cells
+        for c in cells:
+            b = c.rect.to_bounding_box().to_top_left_origin(h)
+            t = clean(turned(c.text) if ocr else c.text)
+            if t:
+                self.words.append((t, b.l, b.t, b.r, b.b))
+
+    def size(self, b):
+        """Size of the letters on a scan, from the height of its lines."""
+        tall = sorted(w[4] - w[2] for w in self.words if b.l - 1 <= (w[1] + w[3]) / 2 <= b.r + 1 and b.t - 1 <= (w[2] + w[4]) / 2 <= b.b + 1)
+        return round(tall[len(tall) // 2] * 0.67 * 2) / 2 if tall else None
+
+    def inside(self, b):
+        got = [w for w in self.words if b.l - 1 <= (w[1] + w[3]) / 2 <= b.r + 1 and b.t - 1 <= (w[2] + w[4]) / 2 <= b.b + 1]
+        got.sort(key=lambda w: (w[2] + w[4]) / 2)
+        rows = []
+        for w in got:
+            y, tall = (w[2] + w[4]) / 2, w[4] - w[2]
+            if rows and abs(rows[-1][0] - y) < max(tall, rows[-1][1]) * 0.55:
+                rows[-1][2].append((w[0], w[1], w[3]))
+            else:
+                rows.append([y, tall, [(w[0], w[1], w[3])]])
+        return clean(" ".join(ordered(r[2]) for r in rows))
+
+
+class Look:
+    """How the text of a page is written: size, bold, colour. Read from the file itself."""
+
+    def __init__(self, pdf, no):
+        import pypdfium2.raw as raw
+
+        self.raw, self.page = raw, pdf[no - 1]
+        self.text = self.page.get_textpage()
+        self.width, self.height = self.page.get_size()
+
+    def of(self, b):
+        raw, sizes, bold, serif, colours, n = self.raw, {}, 0, 0, {}, 0
+        tall = max(b.b - b.t, 1)
+        import ctypes
+
+        for i in range(24):
+            x = b.l + (b.r - b.l) * ((i % 8) + 0.5) / 8
+            y = b.t + tall * (0.15, 0.5, 0.85)[i // 8]
+            k = raw.FPDFText_GetCharIndexAtPos(self.text, x, self.height - y, 6, 6)
+            if k < 0 or not self.text.get_text_range(k, 1).strip():
+                continue
+            m = raw.FS_MATRIX()
+            raw.FPDFText_GetMatrix(self.text, k, m)
+            size = round(raw.FPDFText_GetFontSize(self.text, k) * (m.c**2 + m.d**2) ** 0.5 * 2) / 2
+            sizes[size] = sizes.get(size, 0) + 1
+            buf, flags = ctypes.create_string_buffer(200), ctypes.c_int()
+            raw.FPDFText_GetFontInfo(self.text, k, buf, 200, ctypes.byref(flags))
+            bold += 1 if re.search(rb"bold|black|heavy|semib", buf.value, re.I) else 0
+            serif += 1 if re.search(rb"times|serif|roman|nimbusrom|garamond|georgia|cambria|^[A-Z+]*cm[rbt]", buf.value, re.I) and not re.search(rb"sans", buf.value, re.I) else 0
+            c = [ctypes.c_uint() for _ in range(4)]
+            if raw.FPDFText_GetFillColor(self.text, k, *[ctypes.byref(v) for v in c]):
+                h = "%02X%02X%02X" % tuple(v.value & 255 for v in c[:3])
+                colours[h] = colours.get(h, 0) + 1
+            n += 1
+        if not n:
+            return {}
+        out = {"size": max(sizes, key=sizes.get)}
+        if bold * 2 > n:
+            out["bold"] = True
+        if serif * 2 > n:
+            out["serif"] = True
+        colour = max(colours, key=colours.get) if colours else "000000"
+        if colour != "000000":
+            out["color"] = colour
+        return out
+
+
+def aligned(words):
+    """The rows and columns of words that stand in line; [] when they do not."""
+    rows = []
+    for w in sorted(words, key=lambda w: w[2] + w[4]):
+        y, tall = (w[2] + w[4]) / 2, w[4] - w[2]
+        if rows and abs(rows[-1][0] - y) < 0.6 * max(tall, rows[-1][1]):
+            rows[-1][2].append(w)
+        else:
+            rows.append([y, tall, [w]])
+    rows = [r[2] for r in rows]
+    if len(rows) < 2 or max(map(len, rows)) < 2:
+        return []
+    mids = sorted((w[1] + w[3]) / 2 for w in max(rows, key=len))
+    out = []
+    for r in rows:
+        line = [""] * len(mids)
+        for w in r:
+            k = min(range(len(mids)), key=lambda i: abs(mids[i] - (w[1] + w[3]) / 2))
+            if line[k]:
+                return []
+            line[k] = w[0]
+        out.append(line)
+    if sum(1 for r in out for t in r if t) < 0.85 * len(out) * len(mids):
+        return []
+    # An Arabic table begins at the right.
+    return [r[::-1] for r in out] if sum(1 for w in words if AR.search(w[0])) * 2 > sum(1 for w in words if re.search(r"[^\W\d_]", w[0])) else out
+
+
+def grid_of(item, words, height, ocr):
+    d = item.data
+    rows = [["" for _ in range(d.num_cols)] for _ in range(d.num_rows)]
+    joined, heads = [], set()
+    for c in d.table_cells:
+        t = clean(c.text)
+        if words and c.bbox and (ocr or AR.search(t)):
+            t = words.inside(c.bbox.to_top_left_origin(height)) or (turned(t) if ocr else t)
+        for r in range(c.start_row_offset_idx, min(c.end_row_offset_idx, d.num_rows)):
+            for k in range(c.start_col_offset_idx, min(c.end_col_offset_idx, d.num_cols)):
+                rows[r][k] = t
+                if c.column_header:
+                    heads.add(r)
+        if c.row_span > 1 or c.col_span > 1:
+            joined.append([c.start_row_offset_idx, c.start_col_offset_idx, c.row_span, c.col_span])
+    # The cell above "Programme" in a title of two lines is the same cell.
+    for r in sorted(heads):
+        for k in range(d.num_cols):
+            if not rows[r][k] and r + 1 in heads and rows[r + 1][k] and not any(j[0] <= r + 1 < j[0] + j[2] and j[1] <= k < j[1] + j[3] for j in joined):
+                rows[r][k] = rows[r + 1][k]
+                joined.append([r, k, 2, 1])
+    # Where the columns end: half way between their texts.
+    side = [[c.bbox for c in d.table_cells if c.bbox and c.start_col_offset_idx == k and c.col_span == 1 and clean(c.text)] for k in range(d.num_cols)]
+    cols = None
+    if all(side) and item.prov:
+        t = item.prov[0].bbox
+        cut = [t.l] + [(max(b.r for b in side[k]) + min(b.l for b in side[k + 1])) / 2 for k in range(d.num_cols - 1)] + [t.r]
+        cols = [round(b - a, 1) for a, b in zip(cut, cut[1:])]
+        if min(cols) < 6:
+            cols = None
+    texts = [t for r in rows for t in r if re.search(r"[^\W\d_]", t)]
+    # An Arabic table begins at the right.
+    if texts and sum(1 for t in texts if AR.search(t)) * 2 > len(texts):
+        rows = [r[::-1] for r in rows]
+        joined = [[r, d.num_cols - c - w, h, w] for r, c, h, w in joined]
+        cols = cols and cols[::-1]
+    return rows, joined, sorted(heads), cols
+
+
+def beside(name):
+    """Another file of this folder: Python started alone does not look for it here."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).parent / f"{name}.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+FIGURES = beside("figures")
+KINDS = "docling-project--DocumentFigureClassifier-v2.5"
+CONVERTERS = {}
+
+
+def converter(kind):
+    if kind in CONVERTERS:
+        return CONVERTERS[kind]
+    from docling.datamodel.accelerator_options import AcceleratorOptions
+    from docling.datamodel.base_models import InputFormat
+    from docling.datamodel.pipeline_options import PdfPipelineOptions, RapidOcrOptions
+    from docling.document_converter import DocumentConverter, PdfFormatOption
+
+    o = PdfPipelineOptions(artifacts_path=str(MODELS))
+    o.accelerator_options = AcceleratorOptions(num_threads=max(2, min(8, (os.cpu_count() or 4) - 1)), device=os.environ.get("ORDO_DOCLING_DEVICE", "auto"))
+    o.do_table_structure = True
+    o.generate_picture_images = True
+    o.generate_parsed_pages = True
+    o.images_scale = 1.6
+    # What each picture is: a chart, a map, a photo, a logo…
+    o.do_picture_classification = (MODELS / KINDS / "model.safetensors").exists()
+    o.do_ocr = kind != "text"
+    if o.do_ocr:
+        import rapidocr
+
+        inside = Path(rapidocr.__file__).parent / "models"
+        # The check for lines upside down is wrong for short Arabic words: "قروية" was lost.
+        r = RapidOcrOptions(force_full_page_ocr=True, use_cls=False)
+        r.det_model_path = str(inside / "PP-OCRv6_det_small.onnx")
+        r.cls_model_path = str(inside / "ch_ppocr_mobile_v2.0_cls_mobile.onnx")
+        if kind == "arabic":
+            r.rec_model_path = str(MODELS / "ocr-arabic" / "inference.onnx")
+            r.rec_keys_path = str(Path(__file__).parent / "arabic-letters.txt")
+        else:
+            r.rec_model_path = str(inside / "PP-OCRv6_rec_small.onnx")
+        o.ocr_options = r
+    c = DocumentConverter(allowed_formats=[InputFormat.PDF], format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=o)})
+    CONVERTERS[kind] = c
+    return c
+
+
+EYES = {}
+
+
+def letters(im, arabic):
+    """The lines written in a picture: [(text, left, top, right, bottom, True)]."""
+    if arabic not in EYES:
+        import logging
+
+        import rapidocr
+
+        inside = Path(rapidocr.__file__).parent / "models"
+        logging.getLogger("RapidOCR").setLevel(logging.ERROR)
+        o = {"Global.use_cls": False, "Det.model_path": str(inside / "PP-OCRv6_det_small.onnx"), "Cls.model_path": str(inside / "ch_ppocr_mobile_v2.0_cls_mobile.onnx")}
+        if arabic:
+            o.update({"Rec.model_path": str(MODELS / "ocr-arabic" / "inference.onnx"), "Rec.rec_keys_path": str(Path(__file__).parent / "arabic-letters.txt")})
+        else:
+            o["Rec.model_path"] = str(inside / "PP-OCRv6_rec_small.onnx")
+        EYES[arabic] = rapidocr.RapidOCR(params=o)
+    r = EYES[arabic](im[:, :, ::-1], use_cls=False)
+    if r.boxes is None:
+        return []
+    out = []
+    for b, t, sure in zip(r.boxes, r.txts, r.scores):
+        t = clean(turned(t))
+        if t and sure > 0.5 and re.search(r"\w", t):
+            out.append((t, float(b[:, 0].min()), float(b[:, 1].min()), float(b[:, 0].max()), float(b[:, 1].max()), True))
+    return out
+
+
+def picture(item, box, page, sheet, folder, name, ocr, arabic):
+    """The picture as a file, unless it is only a small ornament; what it is, and the data of a chart."""
+    if not folder or box is None:
+        return None
+    import numpy as np
+
+    wide, high = box.r - box.l, box.b - box.t
+    if wide < 38 or high < 25:
+        return None
+    k = max(1.6, min(3.0, 1100 / wide, 1500 / high))
+    full = sheet(k)
+    im = full.crop((max(0, int(box.l * k)), max(0, int(box.t * k)), min(full.width, int(box.r * k + 1)), min(full.height, int(box.b * k + 1))))
+    Path(folder).mkdir(parents=True, exist_ok=True)
+    f = Path(folder) / f"{name}.png"
+    im.save(f)
+    out = {"file": str(f), "width": im.width, "height": im.height}
+    c = getattr(getattr(item, "meta", None), "classification", None)
+    if not c or not c.predictions:
+        return out
+    top = c.get_main_prediction()
+    out["kind"], out["sure"] = top.class_name, round(float(top.confidence), 2)
+    if top.confidence > 0.6 and top.class_name in ("logo", "icon", "signature", "stamp", "qr_code", "bar_code", "music", "photograph"):
+        return out
+    # The words of the file itself are exact; in a photo of a chart they are read.
+    words = []
+    if not ocr and page is not None and page.parsed_page is not None:
+        h = page.size.height
+        for cells, slanted in ((page.parsed_page.word_cells, False), (page.parsed_page.textline_cells, True)):
+            for c in cells:
+                # Arabic words are given as turned by 180°: they are not slanted.
+                turn = abs((c.rect.angle * 57.29578 + 90) % 180 - 90)
+                if (turn > 3) != slanted:
+                    continue
+                b = c.rect.to_bounding_box().to_top_left_origin(h)
+                t = clean(c.text)
+                # Some fonts say that their letters are half as high as they are.
+                more = 0 if slanted else max(0, 1.5 * (b.r - b.l) / max(1, len(t)) - (b.b - b.t)) if len(t) > 1 else 0
+                b.t, b.b = b.t - 0.75 * more, b.b + 0.25 * more
+                if t and box.l - 2 <= (b.l + b.r) / 2 <= box.r + 2 and box.t - 2 <= (b.t + b.b) / 2 <= box.b + 2:
+                    words.append((t, *[(v - o) * k for v, o in ((b.l, box.l), (b.t, box.t), (b.r, box.l), (b.b, box.t))], *((True,) if slanted else ())))
+    a = np.asarray(im)
+    drawn = len(words) >= 3
+    if not drawn:
+        words = letters(a, arabic)
+    out["drawn"] = drawn
+    out.update(FIGURES.read(a, words, top.class_name, ordered))
+    return out
+
+
+def blocks_of(res, ocr, folder, looks, pdf, arabic):
+    from docling_core.types.doc import ContentLayer, DocItemLabel, ListItem, PictureItem, TableItem
+
+    doc = res.document
+    pages = {p.page_no: p for p in res.pages}
+    words = {}
+    out, n = [], 0
+    sheets = {}
+
+    def sheet(no):
+        def at(k):
+            if (no, k) not in sheets:
+                sheets.clear()
+                sheets[no, k] = pdf[no - 1].render(scale=k).to_pil().convert("RGB")
+            return sheets[no, k]
+
+        return at
+
+    for item, depth in doc.iterate_items(included_content_layers={ContentLayer.BODY, ContentLayer.FURNITURE}, traverse_pictures=False):
+        prov = item.prov[0] if getattr(item, "prov", None) else None
+        no = prov.page_no if prov else 0
+        page = pages.get(no)
+        height = page.size.height if page is not None and page.size else 0
+        if page is not None and no not in words:
+            words[no] = Words(page, ocr)
+        box = prov.bbox.to_top_left_origin(height) if prov else None
+        base = {"page": no, "box": [round(v, 1) for v in (box.l, box.t, box.r, box.b)] if box else None}
+        if box is not None and not ocr and no in looks and not isinstance(item, PictureItem):
+            base.update(looks[no].of(box))
+        if isinstance(item, TableItem):
+            rows, joined, heads, cols = grid_of(item, words.get(no), height, ocr)
+            if not ocr and box is not None and not any(any(r) for r in rows):
+                # The table is a photo in a page of text: its words are read.
+                import numpy as np
+
+                k = max(1.6, min(3.0, 1500 / max(1, box.r - box.l)))
+                full = sheet(no)(k)
+                got = letters(np.asarray(full.crop((int(box.l * k), int(box.t * k), int(box.r * k), int(box.b * k)))), arabic(no, words.get(no)))
+                read = Words.__new__(Words)
+                read.words = [(t, a / k + box.l, b / k + box.t, c / k + box.l, d / k + box.t) for t, a, b, c, d, _ in got]
+                rows, joined, heads, cols = grid_of(item, read, height, True)
+                if not any(any(r) for r in rows):
+                    rows, joined, heads, cols = aligned(read.words), [], [0], None
+                if not rows:
+                    n += 1
+                    p = picture(item, box, page, sheet(no), folder, f"p{no}_{n}", ocr, arabic(no, words.get(no)))
+                    if p:
+                        out.append({**base, "type": "picture", "kind": "table", "sure": 1, "words": [w[0] for w in read.words], **p})
+                    continue
+            if rows and any(any(r) for r in rows):
+                out.append({**base, "type": "table", "rows": rows, "joined": joined, "heads": heads, "cols": cols})
+        elif isinstance(item, PictureItem):
+            n += 1
+            p = picture(item, box, page, sheet(no), folder, f"p{no}_{n}", ocr, arabic(no, words.get(no)))
+            if p:
+                out.append({**base, "type": "picture", **p})
+        elif getattr(item, "text", None):
+            t = clean(item.text)
+            if box is not None and words.get(no):
+                if ocr and AR.search(t):
+                    t = words[no].inside(box) or turned(t)
+                elif AR.search(t) and re.search(r"[A-Za-z()\[\]«»]", t):
+                    t = words[no].inside(box) or t
+                if ocr and words[no].size(box):
+                    base["size"] = words[no].size(box)
+            label = item.label
+            kind = (
+                "title" if label == DocItemLabel.TITLE
+                else "heading" if label == DocItemLabel.SECTION_HEADER
+                else "header" if label == DocItemLabel.PAGE_HEADER
+                else "footer" if label == DocItemLabel.PAGE_FOOTER
+                else "list" if isinstance(item, ListItem)
+                else "caption" if label == DocItemLabel.CAPTION
+                else "text"
+            )
+            b = {**base, "type": kind, "text": t}
+            if kind == "list" and item.enumerated and item.marker:
+                b["mark"] = clean(item.marker)
+            if t:
+                out.append(b)
+    # The title of a chart, or the names on a map, were also given as texts of the page.
+    for p in [b for b in out if b["type"] == "picture" and (b.get("chart") or (b.get("kind") or "").endswith(("_chart", "_map", "_plot")) and b["sure"] > 0.7)]:
+        l, t, r, d = p["box"]
+        inside = [b for b in out if b["type"] not in ("picture", "table") and b["page"] == p["page"] and b["box"] and l - 2 <= (b["box"][0] + b["box"][2]) / 2 <= r + 2 and t - 2 <= (b["box"][1] + b["box"][3]) / 2 <= d + 2]
+        for b in inside:
+            out.remove(b)
+            if b["type"] in ("title", "heading") and p.get("chart") and not p["chart"]["title"]:
+                p["chart"]["title"] = b["text"]
+    return out
+
+
+def run(job):
+    import pypdfium2 as pdfium
+    from docling.datamodel.base_models import ConversionStatus, DocumentStream
+
+    t0, path = time.time(), job["path"]
+    # Opened by Python and given as bytes: the libraries in C do not all accept a name with accents or in Arabic.
+    data = Path(path).read_bytes()
+    pdf = pdfium.PdfDocument(data)
+    try:
+        total = len(pdf)
+        todo = [n for n in (job.get("pages") or range(1, total + 1)) if 1 <= n <= total]
+        # A page that is only a picture has no text of its own.
+        scan = {n: len(re.sub(r"\s", "", pdf[n - 1].get_textpage().get_text_range() or "")) < 12 for n in todo}
+        size = {n: [round(v, 1) for v in pdf[n - 1].get_size()] for n in todo}
+        say(id=job["id"], total=total, todo=len(todo))
+        ocr = job.get("ocr")
+        while todo:
+            group = [todo.pop(0)]
+            while todo and len(group) < GROUP and todo[0] == group[-1] + 1 and scan[todo[0]] == scan[group[0]]:
+                group.append(todo.pop(0))
+            at, end, blocks = group[0], group[-1], []
+            looks = {} if scan[at] else {n: Look(pdf, n) for n in group}
+            kinds = [ocr or "arabic"] if scan[at] else ["text"]
+            while kinds:
+                kind = kinds.pop()
+                res = converter(kind).convert(DocumentStream(name="file.pdf", stream=io.BytesIO(data)), page_range=(at, end), raises_on_error=False)
+                if res.status == ConversionStatus.FAILURE:
+                    # Not kept as an empty page: the quick reader reads it.
+                    raise RuntimeError("; ".join(e.error_message for e in res.errors)[:300] or "the pages could not be read")
+                blocks = blocks_of(res, kind != "text", job.get("folder"), looks, pdf, lambda no, w: kind == "arabic" if kind != "text" else bool(w and sum(1 for x in w.words if AR.search(x[0])) * 3 > len(w.words))) if res.document else []
+                if kind == "arabic" and not ocr:
+                    all_text = " ".join(b.get("text") or " ".join(map(" ".join, b.get("rows", []))) for b in blocks)
+                    latin = len(re.findall(r"[A-Za-zÀ-ÿ]", all_text))
+                    if AR.search(all_text) or latin:
+                        # No Arabic in these pages: the model of the Latin letters reads French accents better.
+                        ocr = "arabic" if len(AR.findall(all_text)) * 5 > latin else "latin"
+                    if ocr == "latin":
+                        kinds.append("latin")
+            pages = [{"page": n, "size": size[n], "scan": scan[n], "blocks": [{k: v for k, v in b.items() if k != "page"} for b in blocks if b["page"] == n]} for n in group]
+            say(id=job["id"], pages=pages)
+        say(id=job["id"], done=True, seconds=round(time.time() - t0, 1))
+    finally:
+        pdf.close()
+
+
+def main():
+    if "--check" in sys.argv:
+        for kind in ("text", "arabic"):
+            from docling.datamodel.base_models import InputFormat
+
+            converter(kind).initialize_pipeline(InputFormat.PDF)
+        return
+    say(ready=True)
+    # Bytes, not text: Windows would read "réunion.pdf" with its own code page (python -I does not look at PYTHONUTF8).
+    for line in sys.stdin.buffer:
+        if not line.strip():
+            continue
+        job = json.loads(line.decode("utf-8"))
+        try:
+            run(job)
+        except BaseException as e:
+            say(id=job.get("id"), error=f"{type(e).__name__}: {e}"[:400])
+            if isinstance(e, (MemoryError, KeyboardInterrupt)):
+                raise
+
+
+main()

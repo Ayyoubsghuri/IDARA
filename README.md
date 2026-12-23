@@ -1,0 +1,281 @@
+# ORDO
+
+**[Download for Windows](https://github.com/Ayyoubsghuri/Ordo/releases/latest)** (once a release is published)
+
+Local AI agent for **office and administrative work** in Morocco, running on your own computer with
+[Ollama](https://ollama.com) and the model **`qwen3.6:35b-a3b`** (any other installed Ollama model can be picked in the app).
+Its instructions are not inside the model: the app gives it `data/system_prompt.md` and its tools.
+
+It answers in Arabic, Darija, French or English and can:
+
+- write **official letters**, reports, presentations and spreadsheets, and explain administrative **acronyms**;
+- follow the **news** of the Moroccan press, search the **web**, make **videos**;
+- **understand your files**: Excel, CSV, Word (.docx), PDF (scans too, read with [Docling](https://github.com/docling-project/docling)), attached with the **+** button;
+- **manipulate Excel**: split by a column (one Excel with a sheet per value, or separate files), filter, sort, select/rename columns, remove duplicates, merge files, statistics per group;
+- create **charts** (interactive, exportable), **spreadsheets** (.xlsx) and **Word reports** (.docx, right-to-left for Arabic);
+- show everything in the **File Studio** beside the chat, where you can edit and export (Excel, CSV, Word, PDF, Markdown, SVG).
+
+Every generated file appears as a download link under the answer and is saved in the `travail/resultats` folder.
+
+## Desktop app (Windows .exe)
+
+ORDO is also a normal Windows program: its own window, no browser, no Windows title bar or menu (ORDO's top bar is
+the title bar; drag it to move the window, the minimise / maximise / close buttons are at its right end).
+
+**Get the exe**, either way:
+
+- **From GitHub**: every push builds it on a Windows machine (*Actions* tab → *Build Windows exe* → latest run →
+  *Artifacts* → `ORDO-windows`). The zip contains:
+  - `ORDO-Setup-….exe`: installer (Start menu + desktop shortcut, no admin rights needed)
+  - `ORDO-1.0.0-portable.exe`: a single file to run without installing
+- **On your PC**: double-click **`build-exe.bat`** (needs Node.js). The files appear in `release\`.
+
+**First launch**: you still need [Ollama](https://ollama.com/download) installed; if it is missing the app shows a
+*Download Ollama* button. Then click **Install the model**: the app downloads `qwen3.6:35b-a3b` (about 24 GB, with a
+progress bar), the same as `ollama pull qwen3.6:35b-a3b` or `setup.bat`. The app starts
+Ollama by itself when it is installed but not running.
+
+Your uploaded and generated files are in **Documents\ORDO** (button *Ouvrir le dossier ORDO* on the start screen).
+To change settings in the desktop app, create `Documents\ORDO\ordo.env` with the keys of `.env.example`.
+
+Windows may show "Windows protected your PC" the first time because the exe is not code-signed: click
+*More info* → *Run anyway*.
+
+## ORDO in the terminal (cmd)
+
+Say the name of a file as you like ("the file gg", "الملف gg"): ORDO finds it and opens it itself. A model that refuses, only says that it made
+the file, or has no tool calling is led step by step (`server/drive.ts`), and a file that was not made is never announced.
+
+Open a folder, open cmd there (type `cmd` in the address bar of the folder), and type:
+
+```
+ordo
+```
+
+ORDO starts in that folder and works on its files: say what you want, in Arabic, Darija, French or English.
+The Setup adds the command (type it in a cmd opened after the installation), and **Open ORDO here** on a right click in a
+folder (Windows 11: *Show more options*). The portable exe has no command.
+
+- *"organize these files by type"*, *"rename the photos to visit_{n}"*, *"delete the duplicate files"*, *"zip the reports"*
+- *"replace 2024 by 2025 in all the Word and Excel files"*, *"convertis tous les Word en PDF"*, *"make the photos smaller"*
+- *"شنو كاين فهاد الملف budget.xlsx"*, *"write what is said in the audio files"*, *"what do you see in scan.jpg"* (with a model that sees pictures)
+- *"fix the error in app.py and run it"*: it reads and edits code, and runs commands
+- everything of the app too: Excel, Word, PowerPoint, PDF, charts, letters, news, web, videos. A chart is a file of the folder
+
+**It asks first** (`y` / `n`) before it deletes, moves or renames files, changes several files, or runs a command; the exact list or command is shown.
+**`/undo`** puts the folder back as it was before the last request (30 requests are kept; what a command did is not included).
+It never leaves the folder, except through a command you accepted; in the folders of Windows it only reads.
+
+| | |
+| --- | --- |
+| `/help` `/files` `/history` `/undo` | help, files here, what was changed, put it back |
+| `/gguf` | add a model from a `.gguf` file or a page of Hugging Face |
+| `/model gemma4:e4b` | another model; `/model` alone: choose it with the arrow keys; `/fast` fast mode, `/normal` leaves it, `/workmore` each page planned, written and checked one by one; `/think` show or hide the thinking; `/arabic` when Arabic is shown backwards |
+| `/readonly` | look only, change nothing |
+| `/open report.docx` `/browser` | open a file, show the web page |
+| `/resume` `/new` `/exit` | last conversation of the folder, a new one, leave |
+| Esc, Tab, ↑ | stop the work, complete a file name, last requests |
+
+One request without a conversation: `ordo "organize by type"`; `type notes.txt | ordo "summarize"`; `ordo --help` for the options.
+From source: `npm run build:app`, then `node <ORDO folder>/cli/ordo.mjs` in any folder.
+
+## Web version (install once)
+
+You need **Node.js 20.19+** ([nodejs.org](https://nodejs.org)) and **Ollama** ([ollama.com/download](https://ollama.com/download)).
+The model is about 24 GB; a GPU with 24 GB of memory (or 32 GB+ of RAM, slower) is recommended. With less memory,
+install a smaller model (e.g. `ollama pull qwen3:8b`) and pick it in the model menu.
+
+### Windows
+
+1. Double-click **`setup.bat`**. It installs the app's dependencies (and Ollama with `winget` if it is missing),
+   and downloads the model.
+2. Double-click **`start.bat`**. The browser opens on <http://localhost:3000>.
+
+### macOS / Linux
+
+```bash
+./setup.sh
+```
+
+```bash
+./start.sh
+```
+
+Then open <http://localhost:3000>.
+
+### What the setup does
+
+`npm run setup` (called by `setup.bat` / `setup.sh`) runs `scripts/setup-model.mjs`: it starts Ollama if needed, then
+downloads the model (`ollama pull qwen3.6:35b-a3b`) and asks it a test question. Set `ORDO_MODEL` in `.env` to use
+another default model. Options: `--skip-pull`, `--no-test`.
+
+## Use
+
+- Ask a question, or click one of the starter prompts.
+- Attach files with **+** (or drag and drop). They are saved in `travail/uploads/` and the agent sees their columns.
+  Examples:
+  - « قسم هذا الملف حسب المصلحة » → one Excel file per service
+  - « Fais la somme des montants par service, un graphique et un rapport Word »
+  - « رتب المستفيدين حسب المبلغ وارسم مبيانا للعشرة الأوائل »
+- **Voice notes and audio**: record with the microphone button or attach an audio / video file (MP3, WAV, M4A, OGG,
+  WEBM, MP4…). It is transcribed on your computer (fihrIA-ASR, made for Moroccan Darija mixed with French and English; Arabic, French and English too); a voice note sent
+  alone is your request, and its text appears in your message. The speech model (about 240 MB) is downloaded once,
+  the first time, into `travail/.ordo/models/`; after that it works offline.
+- **Plan first**: for each request the agent first writes a JSON plan in the thinking panel (intent, constraints,
+  missing information, decision, steps, stop condition). It then executes those steps, asks you for what is missing
+  (*clarify*), or explains why it cannot do it (*abstain*). Turn it off in Settings → *Plan before acting*.
+- **Checked work**: when the agent says it is done, it reviews the real results (the text of the Word file, the rows of
+  the Excel file, the tool outputs) against your request, your files and quality standards (e.g. a letter must
+  have all its parts). Problems send it back to fix them, up to twice, before you see the answer.
+  Turn it off in Settings → *Check the work*.
+- **Any other task**: the agent writes and runs JavaScript (tool *Run code*) on your files, reads the result,
+  fixes its own errors and tries again. Examples: « compare ces deux fichiers et liste les bénéficiaires en double »,
+  « زيد عمود نسبة كل مصلحة من المجموع ورتب المصالح ». The code runs isolated in a worker: no internet, no
+  system access, only the ORDO folder, 60 s limit. Click the tool card to see the code it ran.
+- **GGUF models**: model menu → **Add a GGUF model…** Choose a `.gguf` file of the computer (those of Downloads, Documents and LM Studio are listed), or paste its page
+  on Hugging Face. A model in several files, or with its picture part (`mmproj`) in the same folder, is added whole. In cmd: `/gguf`, `/gguf C:\models\model.gguf`,
+  `/gguf huggingface.co/unsloth/Qwen3-8B-GGUF`. Ollama keeps its own copy: the `.gguf` file can be deleted afterwards.
+- **Other local models**: the model menu under the message box lists every model installed in Ollama
+  (`ollama pull qwen3:8b`, …). `qwen3.6:35b-a3b` is the default. Models without tool support answer as a
+  plain chat; thinking levels are used only by models that support them.
+- **Web and browser**, live in the side panel (you can click and watch too), with tabs:
+  - *Search the web*: searches and reads the first pages in one step; *Read web pages*: up to 8 at once
+  - *Open page* and *Use the page*: click, type, fill a whole form, choose, scroll, press keys, drag, upload, tabs, play / pause / seek
+    videos. Several actions in one step, by the words on the page (« click Subscribe »)
+  - *Web data to Excel*: tables, lists, comments, contacts, pictures, the details of a page or only the fields you name, through several
+    pages, and the page of each row if asked
+  - *YouTube*: search, play, details with comments, transcript, to Excel
+  - *Live information*: weather, exchange rates, prayer times, places, Wikipedia
+  - *Download* and *Save page* (PDF, picture, text)
+
+  Clear orders (« open hespress.com », « scroll down », « play … on youtube ») are done at once, without a planning step. ORDO never types
+  passwords (sign in yourself in the page), and asks before paying, sending, publishing, deleting or giving one of your files to a site.
+  Can be switched off in the settings.
+- **By itself, at a given time** (*Schedule*): "make the newspaper PDF every morning at 8", "كل صباح…", "chaque lundi…". Uses the Windows Task
+  Scheduler (Setup version); list and remove them by asking. What needs a yes (deleting, moving, commands) is not done alone
+- **Read aloud** (*Read aloud*): a text or a document with the voices of Windows, also saved as WAV. **Compare documents**: two versions of a
+  Word / PDF / PowerPoint / text file, word by word, with a Word table of the differences
+- **News** (*Search news*, *Read article*, *Newspaper PDF*, *News video*, *News sites*): the 63 news sites and the classifier of
+  [Delon](https://github.com/Ayyoubsghuri/Delon-News-Feed-Classifier). ORDO reads their feeds, uses their own search and Google News for
+  older news, reads the articles and keeps the same story once (same link, copied text, or told again under another title), and prints the newspaper أخبار اليوم (or any topic) as an A4 PDF: laid out as a magazine with the photos of the articles: the news of **today**, or of the period you name ("this week", "3 أيام", "hier"). Needs internet
+  « دير ليا فيديو ديال الأخبار », "news video of this week", "put them in a video": the same news as an **MP4 instead of the newspaper**,
+  with the headline, photo, summary and source of each ("reel" = tall, for the phone).
+- **Videos** (*Make video*, *Edit video*): MP4 made on your computer from scenes (titles, texts, lists, big numbers,
+  animated charts and pictures), for screen, phone or square. They have music: the scenes change on its beat and it ends with the video ("without music" = silent). It does not film or invent images.
+  Eight **templates**, chosen from the words of the request (« فيديو تهنئة », "news video", "reel for Instagram"),
+  or by name (« بقالب رسمي », "use the news template").
+- **Your map data (GIS)** (*Import map data*, *GIS layers*, *Search the map data*, *Edit map data*): attach a CSV or Excel file with
+  coordinates, GeoJSON, KML / KMZ, GPX, Shapefile (.zip) or GeoPackage. The coordinate system is found (degrees, Moroccan
+  Lambert, UTM), each line is checked, and the layer is kept for the next conversations (with its earlier versions). Then ask for
+  the places near a point, totals by a column, corrections, or an export to GeoJSON, CSV, Excel or KML.
+- **Dashboards** (*Create dashboard*): key figures, main chart with periods and comparison, ranking and shares, from
+  your numbers or an Excel / CSV file.
+- **Administration tools**:
+  - *Official letter*: « اكتب رسالة من مصلحة المعلوميات إلى السيد المدير حول … » → a Word letter with the header, the sender and the
+    recipient you give, الموضوع / المرجع, the official salutation and closing, signature and copies.
+    The model writes only the body.
+  - *Organisation chart*: « ارسم الهيكل التنظيمي » → an image of the chart, from the names you give or a file.
+  - *Acronyms*: « ما معنى DGCT؟ » (25 acronyms: DGCT, ONEE, ORMVA, ANCFCC, TGR, …).
+- **Excel tools**: join two files by an identical column (*Join files*, like VLOOKUP), pivot tables, computed columns (« {الذكور} + {الإناث} », percent, rank),
+  compare two versions, clean (spaces, duplicates, merged cells), profile a file, stack all sheets,
+  split by a column, filter, merge, group statistics, charts. Every one of them also reads the tables of Word and PDF files.
+- **Edit your Office files, formatting kept** (your file in `uploads/` is never changed; the edited copy goes to `resultats/`):
+  - *Excel*: change cells or the rows where a column has a value, add / delete rows and columns, rename columns,
+    formulas, a total row, sort, colours, bold, number formats, freeze the header, add / delete / rename sheets.
+  - *Word*: replace texts, insert or delete paragraphs, add / change / delete table rows and cells.
+  - *PowerPoint*: read the slides, add, replace or remove pictures (your files, or free pictures found on the web), replace texts, delete, duplicate (new slide with the same design) and reorder slides.
+- **Word, PDF, PowerPoint**: fill a
+  template (`{{name}}` or `«name»`), mail merge (one letter per Excel row), merge Word files, pictures and charts inside
+  Word reports; PDF merge / split / extract / delete / reorder / rotate / page numbers / watermark / images to PDF;
+  conversions (Excel ↔ CSV / JSON / PDF / Word, Word → PDF / text, PowerPoint → PDF, PDF → Word (see below) / text / Excel tables, SVG → PNG…);
+  PowerPoint presentations (right-to-left, with pictures, figures, steps, real charts, tables and notes, in the green design below; "in blue" or "dark" if you ask), shown slide by slide beside the chat and full screen (*Present*); flowcharts of procedures.
+
+  **A small box above each slide** changes that slide only, its design or its data ("the five biggest services as a pie", "dark background", "add a slide after this one"), with a paperclip for your Excel or picture, and Undo.
+
+- **PDF → Word that understands** (*"convert this PDF to Word"*): with [Docling](https://github.com/docling-project/docling), on your computer. Titles, paragraphs and tables are
+  put in order (a table cut by two pages is one table again, totals are checked), and the **pictures are understood**: bar, line and pie charts become
+  real Word charts with their data (right click → *Edit data*).
+  How it reads them: the words printed in the PDF first, then the bars, slices, lines and colours are measured, then **your model looks at the picture too** if it sees pictures
+  (like `qwen3.6:35b-a3b`): a figure is kept only when it agrees with what is printed or measured. Figures that are not printed are marked **≈** beside the original picture;
+  what is not understood stays the original picture. Maps and schemas get a few words of explanation.
+  Optional small model made for charts (IBM Granite Vision, 3.3 GB): `ollama pull hf.co/ibm-granite/granite-vision-4.1-4b-GGUF:Q4_K_M`.
+  *"with the same layout"* gives an exact copy of the pages instead.
+- **Work more** (the switch under the chat box, `/workmore` in cmd; off by default): for Word, PowerPoint, PDF and videos. ORDO reads all your files, writes
+  what each page, slide or scene will say, then makes them one at a time: it takes the data that page needs, writes it, checks every figure against your files,
+  reads it again and improves it. At the end it reads the whole, and only then makes the file. It takes several times longer and gives much better documents.
+- **Board**: a tab beside the chat where files, web pages, notes, claims, questions and decisions are cards joined by links. Ask some of them or all: each
+  sentence of the answer has a number that opens the page, slide or row it comes from. **Make** turns the chosen cards into a Word, PowerPoint, PDF, Excel, chart or video;
+  the chat fills it ("make a mind map of the water programme"). Opens and saves `.canvas` files. Idea from [Knovum](https://github.com/madebyzan/knovum).
+
+- **Photos** (`edit_picture`): background off or replaced by a colour, identity photo, larger and sharper, crop, resize, light, black and white, on your computer
+  ([ISNet](https://github.com/xuebinqin/DIS), Apache-2.0, downloaded the first time; [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), BSD-3).
+- **Files and memory**: search a text inside all the files (Excel cells, Word paragraphs, PDF pages), find, write, edit,
+  copy, rename or delete files in the work folder; « تذكر أنني أفضل الأجوبة القصيرة » keeps a note for the next conversations.
+- Generated HTML, SVG, PDF and images open in the side panel (*Preview* tab).
+- The reasoning depth selector (Low / Medium / High) controls how much the model thinks before answering.
+- The settings panel lets you turn the tools off or add your own extra instructions.
+
+## Configuration
+
+Copy `.env.example` to `.env` to change: the Ollama model name (`ORDO_MODEL`), the Ollama address (`OLLAMA_HOST`),
+the context size (`ORDO_NUM_CTX`, default 32768; lower it if the GPU runs out of memory), the work folder
+(`ORDO_WORK_DIR`), the port (`PORT`) and the speech model (by default fihrIA-ASR 1.7B; `ORDO_WHISPER_MODEL` uses a Whisper model instead, e.g. `Xenova/whisper-small`;
+`Xenova/whisper-base` is faster and less accurate, `Xenova/whisper-medium` slower and better).
+
+The instructions sent to the model with every request are in `data/system_prompt.md`; the acronyms are in `data/acronyms.csv`.
+
+## Project layout
+
+| Path | What it is |
+| --- | --- |
+| `server.ts` | Express server: Ollama chat loop with tool calls (streamed to the browser), file downloads, Word export |
+| `server/acronyms.ts`, `server/letters.ts` | Acronyms, official letters |
+| `server/files.ts` | Excel / CSV / Word / PDF tools and the Word (.docx) writer |
+| `server/excelTools.ts` | Join, pivot, computed columns, compare, clean, describe, stack sheets |
+| `server/smartWord.ts`, `server/pdfFigures.ts`, `data/docling/figures.py` | PDF → Word that understands charts and tables |
+| `cli/arabic.mjs` | Arabic in reading order in the window of cmd (Windows draws it backwards) |
+| `server/tables.ts` | Tables of Word and PDF files used as Excel data |
+| `server/workMore.ts` | Work more: the plan, then each page written, checked and improved alone, then the file |
+| `server/board.ts`, `boardApi.ts` | The Board: cards, layout, previews, answers with their sources, the `board` tool |
+| `server/editPicture.ts` | Work on photos |
+| `server/docTools.ts` | Word editing / templates / mail merge, PDF tools, conversions, PowerPoint, diagrams, file tools, memory |
+| `server/officeEdit.ts` | Edit existing Excel (exceljs) and PowerPoint files keeping their formatting |
+| `server/pictures.ts` | Pictures for slides and documents: files, web addresses, free pictures of Wikimedia Commons; their place on a slide |
+| `server/reader.ts` | Reads documents in a separate process, so that a damaged or gigantic file cannot stop ORDO |
+| `server/search.ts` | Search inside files before reading them (Word, Excel, PDF, PowerPoint, text), and what a file holds |
+| `server/tableShape.ts` | What a table means (list, form, one person per column, cards): each value stays with its name and its person |
+| `server/docling.ts`, `data/docling/` | Docling (MIT): installed the first time a PDF is used, reads layout, tables, pictures and scans on the computer |
+| `server/pdfWord.ts` | PDF → Word with the same layout |
+| `server/pdfText.ts` | Text and tables of PDF files, by the place of the words |
+| `server/docxText.ts` | Text and tables of Word files, fast also on very long ones |
+| `server/transcribe.ts`, `server/darija.ts` | Local speech to text for voice notes and audio / video files: fihrIA-ASR (Darija) with llama.cpp in `bin/llama` (added by the release build, or `ORDO_LLAMA_SERVER`), else Whisper |
+| `server/render.ts` | SVG/HTML → PNG/PDF with the desktop app's built-in browser |
+| `data/sound/` | Music of the videos: a loop of 5 bars and its ending (AAC, 90 beats a minute), and the strength of its low notes |
+| `viewer/video.ts`, `viewer/videoData.ts` | Source of the video renderer; the figures template |
+| `server/extras.ts` | Read aloud, compare documents, scheduled requests |
+| `server/gis.ts`, `server/gisRead.ts` | Map data of the user: reading the formats, checks, saved layers, questions, changes |
+| `server/context.ts` | Every request fits in the context of the model: what matters least is shortened first |
+| `server/pptxView.ts` | Draws a PowerPoint file as slides in HTML, for the side panel and the PDF |
+| `server/slideEdit.ts`, `server/slideBox.ts` | Change one slide of a PowerPoint file (tool `edit_slide`), and the box above each slide |
+| `server/slides.ts`, `data/design/` | Design of the PowerPoint presentations |
+| `server/news.ts`, `server/newsVideo.ts`, `server/newsSame.ts`, `data/news/` | News search, newspaper PDF, news video, duplicates; list of sites, classifier (from Delon) |
+| `server/browser.ts`, `server/webRead.ts`, `server/webSites.ts` | Browser control and web data; reading pages; YouTube and live information |
+| `server/video.ts`, `server/videoTemplates.ts`, `viewer/video.ts` | Video scenes, the templates and how one is chosen, and the page that draws and encodes the video |
+| `server/splitAsk.ts` | "Split this Excel by service": understood and done without the model |
+| `server/tools.ts` | Tool declarations given to the model and the dispatcher |
+| `server/prompt.ts` | System prompt = `data/system_prompt.md` + agent instructions |
+| `src/` | React interface (chat, tool trace, File Studio: spreadsheet, chart and document editors) |
+| `data/` | `system_prompt.md`, `acronyms.csv`, fonts, music, news sites, design of the presentations |
+| `scripts/setup-core.mjs`, `scripts/setup-model.mjs` | Model download (used by the app and by `npm run setup`) |
+| `electron/` | Desktop app: frameless window, starts the server inside the app; `engine.mjs` = the same without a window, for the terminal |
+| `cli/`, `server/folder.ts` | `ordo` in a terminal: the conversation, the Windows command; the tools of the folder, the questions and the undo |
+| `build-res/` | App icon; `.github/workflows/build-exe.yml` builds the Windows exe |
+| `travail/` | Work folder: `uploads/` (your files) and `resultats/` (generated files) |
+
+## Troubleshooting
+
+- **"Ollama is not reachable"**: start the Ollama app (or `ollama serve`).
+- **"The model … is not installed"**: run `ollama pull qwen3.6:35b-a3b` (or `setup.bat` / `npm run setup`).
+- **Slow or out of memory**: set `ORDO_NUM_CTX=16384` in `.env`, and choose *Low* reasoning.
+- **Arabic PDF export**: PDFs with Arabic open the browser's print dialog; choose *Save as PDF*. Word export (.docx) is
+  generated directly.

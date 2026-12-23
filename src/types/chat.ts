@@ -1,0 +1,240 @@
+export type MessageRole = "user" | "assistant";
+
+export type AttachmentKind = "image" | "video" | "audio" | "document";
+
+export interface ChatAttachment {
+  id: string;
+  name: string;
+  kind: AttachmentKind;
+  mimeType: string;
+  size: number;
+  /** Raw base64 data without the data: URI prefix */
+  data: string;
+  /** Data URL or object URL for inline rendering */
+  previewUrl?: string;
+  /** Audio / video only: the sound as 16 kHz mono 16-bit PCM (base64), for speech to text */
+  pcm?: string;
+}
+
+export interface ReasoningStep {
+  id: string;
+  text: string;
+  status: "thinking" | "completed";
+  durationMs?: number;
+}
+
+export interface ToolCallStep {
+  id: string;
+  name: string;
+  displayName: string;
+  kind: "function" | "search" | "url_context";
+  arguments: Record<string, unknown>;
+  result?: unknown;
+  status: "running" | "completed" | "error";
+  startedAt: number;
+  durationMs?: number;
+  error?: string;
+  /** What it is doing now, when it takes time. */
+  progress?: string;
+}
+
+export interface ReferenceItem {
+  id: string;
+  url: string;
+  title: string;
+  domain: string;
+  snippet?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: MessageRole;
+  content: string;
+  createdAt: number;
+  attachments?: ChatAttachment[];
+  reasoning?: ReasoningStep[];
+  toolCalls?: ToolCallStep[];
+  references?: ReferenceItem[];
+  status?: "streaming" | "completed" | "error" | "stopped";
+  error?: string;
+  meta?: {
+    durationMs?: number;
+    thinkingLevel?: ThinkingLevel;
+    model?: string;
+  };
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  messages: ChatMessage[];
+}
+
+export type ThemeMode = "light" | "dark" | "system";
+export type AccentPreset = "ember" | "cobalt" | "emerald" | "slate" | "amber";
+export type ChatDensity = "comfortable" | "compact";
+export type ContentWidth = "focused" | "wide";
+export type ThinkingLevel = "minimal" | "low" | "medium" | "high";
+export type WorkspaceTab = "home" | "board" | "files" | "spreadsheet" | "charts" | "document" | "web" | "trace";
+
+export type StudioFileType = "spreadsheet" | "chart" | "document" | "web";
+export type ChartKind = "bar" | "line" | "area" | "pie";
+
+export interface SpreadsheetData {
+  sheetName: string;
+  columns: string[];
+  rows: Array<Array<string | number>>;
+}
+
+export interface ChartSeries {
+  key: string;
+  label: string;
+  color: string;
+}
+
+export interface ChartData {
+  chartType: ChartKind;
+  subtitle?: string;
+  xKey: string;
+  series: ChartSeries[];
+  data: Array<Record<string, string | number>>;
+  /** Dashboard: figures chosen for the top row (worked out from the data when empty). */
+  kpis?: ChartKpi[];
+  /** Dashboard: a ranked list and a split of a whole, under the main chart. */
+  ranking?: ChartList;
+  share?: ChartList;
+}
+
+export interface ChartKpi {
+  label: string;
+  value: string;
+  /** Change against the period before, e.g. "+2.5%". */
+  change?: string;
+  /** false when a rise is bad news (failures, delays). */
+  upIsGood?: boolean;
+  note?: string;
+  trend?: number[];
+}
+
+export interface ChartList {
+  title: string;
+  subtitle?: string;
+  items: Array<{ label: string; value: number; note?: string }>;
+}
+
+export interface DocumentData {
+  subtitle?: string;
+  format: "pdf" | "markdown";
+  body: string;
+  tableColumns?: string[];
+  tableRows?: Array<Array<string | number>>;
+}
+
+export interface StudioFile {
+  id: string;
+  name: string;
+  type: StudioFileType;
+  updatedAt: number;
+  spreadsheet?: SpreadsheetData;
+  chart?: ChartData;
+  document?: DocumentData;
+  /** A work-folder file shown in a frame: 3D map (HTML), SVG map, PDF, image, text. */
+  web?: { url: string; path: string; kind: string };
+}
+
+export interface WorkspaceSettings {
+  theme: ThemeMode;
+  accent: AccentPreset;
+  density: ChatDensity;
+  width: ContentWidth;
+  thinkingLevel: ThinkingLevel;
+  enableSearch: boolean;
+  enableUrlContext: boolean;
+  enableFunctionTools: boolean;
+  /** The agent writes a JSON plan (shown in the thinking panel) before acting. */
+  planFirst: boolean;
+  /** The work is reviewed against the request and quality standards before it is shown. */
+  reviewWork: boolean;
+  /** Local Ollama model; empty = the server's default (qwen3.6:35b-a3b). */
+  model: string;
+  autoExpandReasoning: boolean;
+  autoExpandToolCalls: boolean;
+  systemInstruction: string;
+  /** The agent may open and use web pages in the side panel. */
+  /** Word, PowerPoint, PDF and videos made page by page: slower, much better. Off by default. */
+  workMore: boolean;
+  browserTools: boolean;
+  /** The agent may make videos. */
+  videoTools: boolean;
+  /** Version of the colours the settings were saved with. */
+  look: number;
+}
+
+export const DEFAULT_SETTINGS: WorkspaceSettings = {
+  theme: "light",
+  accent: "ember",
+  density: "comfortable",
+  width: "focused",
+  thinkingLevel: "medium",
+  enableSearch: false,
+  enableUrlContext: false,
+  enableFunctionTools: true,
+  planFirst: true,
+  reviewWork: true,
+  model: "",
+  autoExpandReasoning: false,
+  autoExpandToolCalls: false,
+  systemInstruction: "",
+  workMore: false,
+  browserTools: true,
+  videoTools: true,
+  look: 2,
+};
+
+export interface StreamEventPayload {
+  type:
+    | "start"
+    | "text_delta"
+    | "reasoning_start"
+    | "reasoning_delta"
+    | "reasoning_done"
+    | "tool_call"
+    | "tool_result"
+    | "tool_status"
+    | "file_created"
+    | "references"
+    | "done"
+    | "error"
+    | "board"
+    | "transcript";
+  /** board: changed without opening its tab */
+  quiet?: boolean;
+  /** tool_status: the tool call it speaks of */
+  id?: string;
+  text?: string;
+  /** transcript: the voice note it belongs to */
+  attachmentId?: string;
+  stepId?: string;
+  durationMs?: number;
+  toolCall?: ToolCallStep;
+  file?: StudioFile;
+  references?: ReferenceItem[];
+  error?: string;
+  model?: string;
+}
+
+/** An installed Ollama model, as listed by /api/models. */
+export interface LocalModel {
+  name: string;
+  label: string;
+  size: number;
+  family: string;
+  parameterSize: string;
+  quantization: string;
+  tools: boolean | null;
+  thinking: boolean | null;
+  vision: boolean | null;
+  isDefault: boolean;
+}

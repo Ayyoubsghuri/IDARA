@@ -1,0 +1,449 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-hover: var(--surface-hover);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-text: var(--accent-text);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+}
+
+:root {
+  /* Sand, brown ink and orange. */
+  --background: #e4d7ca;
+  --surface: #f1e9df;
+  --surface-elevated: #ebe1d5;
+  --surface-muted: #dbcdbd;
+  --surface-hover: #d5c5b4;
+  --foreground: #2e2312;
+  --muted-foreground: #57493a;
+  --subtle-foreground: #67594a;
+  --border: #d0c0af;
+  --border-strong: #b9a693;
+
+  --accent: #d4420f;
+  --accent-foreground: #ffffff;
+  --accent-soft: rgba(242, 85, 31, 0.14);
+  --accent-text: #a8330a;
+  --ring: #e8501f;
+
+  --success: #3f7a2f;
+  --warning: #91600a;
+  --danger: #b3261e;
+
+  color-scheme: light;
+}
+
+.dark {
+  --background: #16120e;
+  --surface: #211b16;
+  --surface-elevated: #1b1612;
+  --surface-muted: #2a231c;
+  --surface-hover: #352c24;
+  --foreground: #f0e7db;
+  --muted-foreground: #bcae9e;
+  --subtle-foreground: #978978;
+  --border: #30281f;
+  --border-strong: #463a2e;
+
+  --accent: #ff6a33;
+  --accent-foreground: #210e04;
+  --accent-soft: rgba(255, 106, 51, 0.15);
+  --accent-text: #ff8d61;
+  --ring: #ff6a33;
+
+  --success: #7fc06b;
+  --warning: #e0ab45;
+  --danger: #f58a7d;
+
+  color-scheme: dark;
+}
+
+/* Accent presets ("ember", the orange above, is the default) */
+[data-accent="cobalt"] {
+  --accent: #2563eb;
+  --accent-foreground: #ffffff;
+  --accent-soft: rgba(37, 99, 235, 0.12);
+  --accent-text: #1d4ed8;
+  --ring: #2563eb;
+}
+.dark[data-accent="cobalt"] {
+  --accent: #60a5fa;
+  --accent-foreground: #0f172a;
+  --accent-soft: rgba(96, 165, 250, 0.14);
+  --accent-text: #60a5fa;
+  --ring: #60a5fa;
+}
+
+[data-accent="emerald"] {
+  --accent: #059669;
+  --accent-foreground: #ffffff;
+  --accent-soft: #ecfdf5;
+  --accent-text: #047857;
+  --ring: #059669;
+}
+.dark[data-accent="emerald"] {
+  --accent: #34d399;
+  --accent-foreground: #052e16;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+  --accent-text: #34d399;
+  --ring: #34d399;
+}
+
+[data-accent="slate"] {
+  --accent: #18181b;
+  --accent-foreground: #fafafa;
+  --accent-soft: #f4f4f5;
+  --accent-text: #18181b;
+  --ring: #52525b;
+}
+.dark[data-accent="slate"] {
+  --accent: #ececef;
+  --accent-foreground: #141416;
+  --accent-soft: rgba(236, 236, 239, 0.12);
+  --accent-text: #d4d4dc;
+  --ring: #a1a1aa;
+}
+
+[data-accent="amber"] {
+  --accent: #d97706;
+  --accent-foreground: #ffffff;
+  --accent-soft: #fffbeb;
+  --accent-text: #b45309;
+  --ring: #d97706;
+}
+.dark[data-accent="amber"] {
+  --accent: #fb923c;
+  --accent-foreground: #2a1205;
+  --accent-soft: rgba(251, 146, 60, 0.15);
+  --accent-text: #fb923c;
+  --ring: #fb923c;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.dark body {
+  letter-spacing: 0.006em;
+}
+
+/* Subtle top/bottom fade mask for chat stream like the workbench reference */
+.chat-stream-mask {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 28px,
+    black calc(100% - 16px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 28px,
+    black calc(100% - 16px),
+    transparent 100%
+  );
+}
+
+/* Subtle custom scrollbars */
+.relay-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.relay-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.relay-scroll::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+.relay-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--subtle-foreground);
+}
+
+/* Crisp Markdown typography for left-pane assistant responses */
+.relay-prose {
+  font-size: 0.875rem;
+  line-height: 1.62;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+.relay-prose-compact {
+  font-size: 0.8125rem;
+  line-height: 1.54;
+}
+.relay-prose p {
+  margin-top: 0;
+  margin-bottom: 0.78em;
+}
+.relay-prose p:last-child {
+  margin-bottom: 0;
+}
+.relay-prose h1,
+.relay-prose h2,
+.relay-prose h3,
+.relay-prose h4 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--foreground);
+  margin-top: 1.15em;
+  margin-bottom: 0.4em;
+  line-height: 1.32;
+}
+.relay-prose h1:first-child,
+.relay-prose h2:first-child,
+.relay-prose h3:first-child {
+  margin-top: 0;
+}
+.relay-prose h1 { font-size: 1.18rem; }
+.relay-prose h2 { font-size: 1.05rem; }
+.relay-prose h3 { font-size: 0.94rem; }
+.relay-prose ul,
+.relay-prose ol {
+  margin-top: 0.3em;
+  margin-bottom: 0.8em;
+  padding-inline-start: 1.25rem;
+}
+.relay-prose ul { list-style-type: disc; }
+.relay-prose ol { list-style-type: decimal; }
+.relay-prose li {
+  margin-bottom: 0.25em;
+}
+.relay-prose li::marker {
+  color: var(--subtle-foreground);
+}
+.relay-prose a {
+  color: var(--accent-text);
+  text-decoration: none;
+  word-break: break-word;
+}
+.relay-prose a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.relay-prose strong {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.relay-prose blockquote {
+  margin: 0.75em 0;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.625rem;
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--muted-foreground);
+}
+.relay-prose hr {
+  margin: 1.1em 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.relay-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.85em 0;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.relay-prose th,
+.relay-prose td {
+  text-align: left;
+  padding: 0.45rem 0.65rem;
+  border-bottom: 1px solid var(--border);
+}
+.relay-prose th {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.72rem;
+  color: var(--muted-foreground);
+  background-color: var(--surface-muted);
+}
+.relay-prose code:not(pre code) {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  padding: 0.12em 0.35em;
+  border-radius: 0.3rem;
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+/* ORDO: Arabic / French / English mixed content — each paragraph picks its own direction. */
+.relay-prose p,
+.relay-prose li,
+.relay-prose h1,
+.relay-prose h2,
+.relay-prose h3,
+.relay-prose h4,
+.relay-prose th,
+.relay-prose td,
+.relay-prose blockquote {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+.relay-prose img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin: 0.75rem auto;
+  border-radius: 0.6rem;
+  border: 1px solid var(--border);
+  background: #fff;
+}
+
+/* Document preview "paper" is always white: force dark text regardless of the app theme. */
+.doc-paper .relay-prose,
+.doc-paper .relay-prose p,
+.doc-paper .relay-prose li,
+.doc-paper .relay-prose td {
+  color: #27272a;
+}
+.doc-paper .relay-prose h1,
+.doc-paper .relay-prose h2,
+.doc-paper .relay-prose h3,
+.doc-paper .relay-prose h4,
+.doc-paper .relay-prose strong {
+  color: #111113;
+}
+.doc-paper .relay-prose th {
+  background: #18181b;
+  color: #fafafa;
+}
+.doc-paper .relay-prose th strong {
+  color: #fafafa;
+}
+.doc-paper .relay-prose td,
+.doc-paper .relay-prose th,
+.doc-paper .relay-prose table {
+  border-color: #e4e4e7;
+}
+
+/* ---- Desktop app (Electron): no Windows title bar; ORDO's top bars are the draggable title bar. ---- */
+.is-desktop .app-titlebar {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.is-desktop .app-titlebar button,
+.is-desktop .app-titlebar a,
+.is-desktop .app-titlebar input,
+.is-desktop .app-titlebar [role="tab"],
+.is-desktop .app-titlebar [role="combobox"] {
+  -webkit-app-region: no-drag;
+}
+/* Room for the native minimise / maximise / close buttons (Windows, Linux) at the top right. */
+.is-desktop:not(.is-mac) .titlebar-end {
+  padding-right: 150px;
+}
+@media (max-width: 1023px) {
+  .is-desktop:not(.is-mac) .titlebar-end-sm {
+    padding-right: 150px;
+  }
+}
+/* Room for the macOS traffic lights at the top left. */
+.is-desktop.is-mac .titlebar-start {
+  padding-left: 84px;
+}
+
+/* Live thinking: moving dots, shimmering label, blinking caret, soft glowing border. */
+.thinking-dots { display: inline-flex; gap: 3px; align-items: center; }
+.thinking-dots i {
+  width: 4px; height: 4px; border-radius: 9999px; background: currentColor;
+  animation: thinking-dot 1.2s ease-in-out infinite;
+}
+.thinking-dots i:nth-child(2) { animation-delay: 0.15s; }
+.thinking-dots i:nth-child(3) { animation-delay: 0.3s; }
+.thinking-shimmer {
+  background: linear-gradient(90deg, var(--muted-foreground) 35%, var(--foreground) 50%, var(--muted-foreground) 65%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: thinking-shimmer 2s linear infinite;
+}
+.thinking-caret {
+  display: inline-block; width: 6px; height: 1em; margin-inline-start: 3px; vertical-align: -0.15em;
+  border-radius: 1px; background: currentColor; animation: thinking-caret 1s steps(2, jump-none) infinite;
+}
+.thinking-live { animation: thinking-glow 2.4s ease-in-out infinite; }
+@keyframes thinking-dot { 0%, 60%, 100% { opacity: 0.3; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
+@keyframes thinking-shimmer { from { background-position: 120% 0; } to { background-position: -30% 0; } }
+@keyframes thinking-caret { from { opacity: 1; } to { opacity: 0; } }
+@keyframes thinking-glow { 0%, 100% { border-color: var(--border); } 50% { border-color: var(--border-strong); } }
+@media (prefers-reduced-motion: reduce) {
+  .thinking-dots i, .thinking-shimmer, .thinking-caret, .thinking-live { animation: none; }
+  .thinking-shimmer { color: inherit; background: none; }
+}
+
+/* Tick-ring loader. */
+.tick-spinner line {
+  stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; transform-origin: 32px 18px;
+  animation: tick-grow 1.4s linear infinite;
+}
+@keyframes tick-grow { 0% { transform: scaleY(1); stroke: #f2551f; } 14% { transform: scaleY(1); } 70%, 100% { transform: scaleY(0.4); } }
+
+/* Stepped sheet between the main page and a file. */
+.block-wipe { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; pointer-events: none; }
+.block-wipe i {
+  flex: 1; margin-bottom: -1px; background: var(--surface-elevated); transform-origin: left;
+  animation: block-wipe 0.6s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+@keyframes block-wipe { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+.ring-slow { animation: ring-spin 28s linear infinite; }
+.ring-fast { animation: ring-spin 3s ease-in-out infinite; }
+@keyframes ring-spin { to { transform: rotate(-360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .tick-spinner line, .block-wipe i, .ring-slow, .ring-fast { animation: none; }
+  .block-wipe { display: none; }
+}
+
+/* Chart read-out. */
+.chart-tip {
+  position: absolute; left: 0; top: 0; z-index: 10; min-width: 11rem; max-width: 17rem; pointer-events: none;
+  padding: 0.6rem 0.75rem; border-radius: 0.75rem; background: #2a2016; color: #f0e7db; font-size: 12.5px;
+  box-shadow: 0 10px 30px rgb(30 20 8 / 0.22); transition: transform 0.28s cubic-bezier(0.25, 1.35, 0.45, 1);
+}
+.dark .chart-tip { background: #3a3027; }
+.chart-tip p { margin-bottom: 0.3rem; font-size: 11px; color: #c3b5a4; }
+.chart-tip div { display: flex; align-items: center; gap: 0.5rem; line-height: 1.75; }
+.chart-tip i { width: 9px; height: 9px; border-radius: 2.5px; flex: none; }
+.chart-tip span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chart-tip b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.chart-tip em { font-style: normal; font-weight: 400; color: #c3b5a4; }

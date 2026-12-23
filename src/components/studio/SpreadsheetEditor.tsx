@@ -1,0 +1,356 @@
+import { useMemo, useRef, useState } from "react";
+import {
+  BarChart3,
+  Download,
+  FileSpreadsheet,
+  Plus,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { SpreadsheetData, StudioFile } from "@/src/types/chat";
+import {
+  exportSpreadsheetToCsv,
+  exportSpreadsheetToPdf,
+  exportSpreadsheetToXlsx,
+  importSpreadsheetFile,
+} from "./exporters";
+
+interface SpreadsheetEditorProps {
+  file: StudioFile;
+  onUpdate: (patch: Partial<StudioFile>) => void;
+  onCreateChartFromSheet: (file: StudioFile) => void;
+  onImportNewSheet: (name: string, data: SpreadsheetData) => void;
+}
+
+export function SpreadsheetEditor({
+  file,
+  onUpdate,
+  onCreateChartFromSheet,
+  onImportNewSheet,
+}: SpreadsheetEditorProps) {
+  const importRef = useRef<HTMLInputElement>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+
+  const data = file.spreadsheet ?? {
+    sheetName: "Sheet1",
+    columns: ["Column A", "Column B"],
+    rows: [["", ""]],
+  };
+
+  const updateData = (next: SpreadsheetData) => {
+    onUpdate({ spreadsheet: next, updatedAt: Date.now() });
+  };
+
+  const handleCellChange = (rIdx: number, cIdx: number, raw: string) => {
+    const trimmed = raw.trim();
+    const coerced: string | number =
+      trimmed !== "" && /^-?\d+(\.\d+)?$/.test(trimmed) ? Number(trimmed) : raw;
+    const rows = data.rows.map((row, ri) =>
+      ri === rIdx ? row.map((cell, ci) => (ci === cIdx ? coerced : cell)) : row
+    );
+    updateData({ ...data, rows });
+  };
+
+  const handleHeaderChange = (cIdx: number, value: string) => {
+    const columns = data.columns.map((col, idx) => (idx === cIdx ? value : col));
+    updateData({ ...data, columns });
+  };
+
+  const handleAddRow = () => {
+    updateData({
+      ...data,
+      rows: [...data.rows, data.columns.map(() => "")],
+    });
+  };
+
+  const handleDeleteRow = (rIdx: number) => {
+    updateData({
+      ...data,
+      rows: data.rows.filter((_, idx) => idx !== rIdx),
+    });
+  };
+
+  const handleAddColumn = () => {
+    const newCol = `Column ${data.columns.length + 1}`;
+    updateData({
+      ...data,
+      columns: [...data.columns, newCol],
+      rows: data.rows.map((row) => [...row, ""]),
+    });
+  };
+
+  const handleDeleteColumn = (cIdx: number) => {
+    if (data.columns.length <= 1) return;
+    updateData({
+      ...data,
+      columns: data.columns.filter((_, idx) => idx !== cIdx),
+      rows: data.rows.map((row) => row.filter((_, idx) => idx !== cIdx)),
+    });
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = e.target.files?.[0];
+    e.target.value = "";
+    if (!picked) return;
+    setImportError(null);
+    try {
+      const result = await importSpreadsheetFile(picked);
+      onImportNewSheet(result.name, result.spreadsheet);
+    } catch {
+      setImportError("Could not parse that file. Please upload a valid .xlsx or .csv file.");
+    }
+  };
+
+  const columnSummaries = useMemo(() => {
+    return data.columns.map((_, cIdx) => {
+      const nums = data.rows
+        .map((row) => Number(row[cIdx]))
+        .filter((n) => Number.isFinite(n));
+      if (nums.length === 0 || cIdx === 0) return null;
+      const sum = nums.reduce((a, b) => a + b, 0);
+      const avg = sum / nums.length;
+      const fmt = (n: number) =>
+        Math.abs(n) >= 100
+          ? n.toLocaleString("en-US", { maximumFractionDigits: 1 })
+          : Number(n.toFixed(2)).toString();
+      return { sum: fmt(sum), avg: fmt(avg) };
+    });
+  }, [data]);
+
+  return (
+    <div className="flex h-full flex-col gap-3">
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3.5 py-2.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <FileSpreadsheet className="h-4 w-4 shrink-0 text-success" />
+          <input
+            type="text"
+            value={file.name}
+            onChange={(e) => onUpdate({ name: e.target.value, updatedAt: Date.now() })}
+            className="w-48 min-w-0 truncate rounded-md bg-transparent px-1 py-0.5 font-display text-xs font-semibold text-foreground hover:bg-surface-muted focus:bg-surface-muted focus:outline-none sm:w-64"
+            aria-label="Spreadsheet filename"
+          />
+          <span className="hidden text-xs text-subtle-foreground sm:inline" aria-hidden="true">
+            ·
+          </span>
+          <span className="hidden font-mono text-[11px] text-subtle-foreground tabular-nums sm:inline">
+            {data.rows.length} rows × {data.columns.length} cols
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <input
+            ref={importRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            className="hidden"
+            onChange={(e) => void handleImportFile(e)}
+          />
+          <button
+            type="button"
+            onClick={() => importRef.current?.click()}
+            className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-surface-elevated px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover cursor-pointer"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>Import</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onCreateChartFromSheet(file)}
+            className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-surface-elevated px-2.5 text-xs font-medium text-accent-text transition-colors hover:bg-surface-hover cursor-pointer"
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            <span>Chart</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => exportSpreadsheetToCsv(file.name, data)}
+            className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-surface-elevated px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground cursor-pointer"
+          >
+            CSV
+          </button>
+
+          <button
+            type="button"
+            onClick={() => exportSpreadsheetToPdf(file.name, data)}
+            className="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-surface-elevated px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground cursor-pointer"
+          >
+            PDF
+          </button>
+
+          <button
+            type="button"
+            onClick={() => exportSpreadsheetToXlsx(file.name, data)}
+            className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-foreground px-2.5 text-xs font-medium text-background transition-opacity hover:opacity-90 cursor-pointer"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>.xlsx</span>
+          </button>
+        </div>
+      </div>
+
+      {importError && (
+        <p className="text-xs font-medium text-danger" role="alert">
+          {importError}
+        </p>
+      )}
+
+      {/* Editable Excel Grid */}
+      <div className="relay-scroll flex-1 overflow-auto rounded-xl border border-border bg-surface">
+        <table className="w-full min-w-[540px] border-collapse text-xs">
+          <thead className="sticky top-0 z-10 bg-surface-elevated">
+            <tr>
+              <th className="w-10 border-b border-r border-border px-2 py-2 text-center font-mono text-[10.5px] font-medium text-subtle-foreground">
+                #
+              </th>
+              {data.columns.map((col, cIdx) => (
+                <th
+                  key={cIdx}
+                  className="group min-w-[125px] border-b border-r border-border p-0 text-left last:border-r-0"
+                >
+                  <div className="flex items-center justify-between gap-1 px-2.5 py-2">
+                    <input
+                      type="text"
+                      value={col}
+                      onChange={(e) => handleHeaderChange(cIdx, e.target.value)}
+                      className="min-w-0 flex-1 bg-transparent font-display text-xs font-semibold text-foreground focus:outline-none"
+                      aria-label={`Column ${cIdx + 1} header`}
+                    />
+                    {data.columns.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteColumn(cIdx)}
+                        className="rounded p-0.5 text-subtle-foreground opacity-0 transition-opacity hover:text-danger group-hover:opacity-100 cursor-pointer"
+                        aria-label={`Remove column ${col}`}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                </th>
+              ))}
+              <th className="w-10 border-b border-border p-1 text-center">
+                <button
+                  type="button"
+                  onClick={handleAddColumn}
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md text-subtle-foreground hover:bg-surface-hover hover:text-foreground cursor-pointer"
+                  aria-label="Add column"
+                  title="Add column"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {data.rows.map((row, rIdx) => (
+              <tr
+                key={rIdx}
+                className="group transition-colors hover:bg-surface-elevated/60"
+              >
+                <td className="border-b border-r border-border bg-surface-elevated/40 px-2 py-1.5 text-center font-mono text-[10.5px] text-subtle-foreground tabular-nums">
+                  {rIdx + 1}
+                </td>
+                {data.columns.map((_, cIdx) => {
+                  const val = row[cIdx] ?? "";
+                  const isNumeric = typeof val === "number";
+                  return (
+                    <td
+                      key={cIdx}
+                      className="border-b border-r border-border p-0 focus-within:bg-accent-soft/25 focus-within:ring-1 focus-within:ring-inset focus-within:ring-accent"
+                    >
+                      <input
+                        type="text"
+                        value={String(val)}
+                        onChange={(e) => handleCellChange(rIdx, cIdx, e.target.value)}
+                        className={`w-full bg-transparent px-2.5 py-2 text-xs text-foreground focus:outline-none ${
+                          isNumeric ? "text-right font-mono tabular-nums" : ""
+                        }`}
+                      />
+                    </td>
+                  );
+                })}
+                <td className="border-b border-border p-1 text-center">
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteRow(rIdx)}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-subtle-foreground opacity-0 transition-opacity hover:bg-surface-hover hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 cursor-pointer"
+                    aria-label={`Delete row ${rIdx + 1}`}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+
+          {/* Live formula summary footer */}
+          <tfoot className="bg-surface-elevated">
+            <tr>
+              <td className="border-r border-border px-2 py-2 text-center font-mono text-[10px] font-semibold text-subtle-foreground">
+                AVG
+              </td>
+              {data.columns.map((_, cIdx) => {
+                const summary = columnSummaries[cIdx];
+                return (
+                  <td
+                    key={cIdx}
+                    className="border-r border-border px-2.5 py-2 text-right font-mono text-[11px] text-muted-foreground tabular-nums last:border-r-0"
+                  >
+                    {summary ? (
+                      <div className="flex flex-col items-end">
+                        <span className="text-foreground">{summary.avg}</span>
+                        <span className="text-[10px] text-subtle-foreground">
+                          Sum {summary.sum}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-subtle-foreground">—</span>
+                    )}
+                  </td>
+                );
+              })}
+              <td />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      {/* Bottom add controls */}
+      <div className="flex items-center justify-between text-xs">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleAddRow}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 font-medium text-foreground transition-colors hover:bg-surface-hover cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Add row</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleAddColumn}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 font-medium text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Add column</span>
+          </button>
+        </div>
+
+        <input
+          type="text"
+          value={data.sheetName}
+          onChange={(e) =>
+            updateData({ ...data, sheetName: e.target.value })
+          }
+          className="h-8 w-36 rounded-lg border border-border bg-surface px-2.5 text-xs text-muted-foreground focus:border-border-strong focus:text-foreground focus:outline-none"
+          aria-label="Sheet tab name"
+          title="Worksheet tab name"
+        />
+      </div>
+    </div>
+  );
+}

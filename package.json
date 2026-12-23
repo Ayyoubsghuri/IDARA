@@ -1,0 +1,156 @@
+{
+  "name": "ordo",
+  "private": true,
+  "version": "1.25.3",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server.ts",
+    "build": "vite build",
+    "start": "cross-env NODE_ENV=production tsx server.ts",
+    "preview": "vite preview",
+    "clean": "rm -rf dist build release",
+    "lint": "tsc --noEmit",
+    "setup": "node scripts/setup-model.mjs",
+    "build:server": "esbuild server/app.ts --bundle --platform=node --format=esm --target=node20 --external:electron --external:vite --external:playwright --external:pdf-parse --external:pdfjs-dist --external:@napi-rs/canvas --external:@huggingface/transformers --external:onnxruntime-node --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\" --outfile=build/server.mjs && esbuild server/reader.ts --bundle --platform=node --format=esm --target=node20 --external:electron --external:vite --external:playwright --external:pdf-parse --external:pdfjs-dist --external:@napi-rs/canvas --external:@huggingface/transformers --external:onnxruntime-node --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\" --outfile=build/reader.mjs",
+    "build:app": "npm run build:viewer && vite build && npm run build:server",
+    "terminal": "node cli/ordo.mjs",
+    "desktop": "npm run build:app && electron .",
+    "dist:win": "npm run build:app && electron-builder --win --x64 --publish never",
+    "dist": "npm run build:app && electron-builder --publish never",
+    "build:viewer": "esbuild viewer/video.ts --bundle --minify --format=iife --target=es2022 --legal-comments=eof --outfile=data/vendor/video-renderer.js"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
+    "@xmldom/xmldom": "0.8.15",
+    "bidi-js": "^1.1.0",
+    "pdf-parse": "^2.4.5",
+    "word-extractor": "^1.0.4"
+  },
+  "devDependencies": {
+    "@radix-ui/react-collapsible": "^1.2.6",
+    "@radix-ui/react-dialog": "^1.3.6",
+    "@radix-ui/react-select": "^2.5.1",
+    "@radix-ui/react-separator": "^1.2.4",
+    "@radix-ui/react-slot": "^1.5.4",
+    "@radix-ui/react-switch": "^1.4.6",
+    "@radix-ui/react-tooltip": "^1.5.1",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "autoprefixer": "^10.4.21",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cross-env": "^10.1.0",
+    "docx": "^9.18.0",
+    "dotenv": "^17.2.3",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.27.7",
+    "exceljs": "^4.4.0",
+    "express": "^4.21.2",
+    "framer-motion": "^15.0.3",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
+    "jszip": "^3.10.2",
+    "lucide-react": "^0.546.0",
+    "mammoth": "^1.13.1",
+    "mediabunny": "^1.66.8",
+    "pdf-lib": "^1.17.1",
+    "pptxgenjs": "^4.0.1",
+    "proj4": "^2.23.0",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "tailwind-merge": "^3.7.3",
+    "tailwindcss": "^4.3.3",
+    "three": "^0.188.0",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.0",
+    "xlsx": "^0.18.5"
+  },
+  "description": "ORDO — local AI agent for office work (Ollama + React)",
+  "main": "electron/main.mjs",
+  "author": "ORDO",
+  "build": {
+    "appId": "ma.ordo.app",
+    "productName": "ORDO",
+    "copyright": "ORDO",
+    "directories": {
+      "output": "release",
+      "buildResources": "build-res"
+    },
+    "files": [
+      "electron/**",
+      "cli/**",
+      "build/server.mjs",
+      "build/reader.mjs",
+      "scripts/setup-core.mjs",
+      "dist/**",
+      "data/**",
+      "bin/**",
+      "package.json",
+      "!node_modules/**/*.map",
+      "!node_modules/**/*.d.ts",
+      "!node_modules/**/*.d.mts",
+      "!node_modules/**/*.d.cts",
+      "!node_modules/**/{test,tests,__tests__,docs,example,examples,.github}/**",
+      "!node_modules/**/*.md",
+      "!node_modules/onnxruntime-web/**",
+      "!node_modules/@huggingface/transformers/dist/ort-wasm*",
+      "!node_modules/@huggingface/transformers/dist/*.min.*",
+      "!node_modules/@huggingface/transformers/dist/transformers.web*",
+      "!node_modules/@huggingface/transformers/dist/transformers.js*",
+      "!node_modules/@huggingface/transformers/src/**",
+      "!node_modules/onnxruntime-node/bin/napi-v3/linux/**",
+      "!node_modules/onnxruntime-node/bin/napi-v3/darwin/**",
+      "!node_modules/onnxruntime-node/bin/napi-v3/win32/arm64/**"
+    ],
+    "asar": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build-res/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ORDO",
+      "include": "build-res/installer.nsh",
+      "artifactName": "ORDO-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "ORDO-${version}-portable.exe"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "build-res/icon.png",
+      "category": "public.app-category.productivity"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "build-res/icon.png",
+      "category": "Office"
+    }
+  }
+}

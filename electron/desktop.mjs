@@ -1,0 +1,203 @@
+/**
+ * ORDO desktop app (Electron).
+ * Starts the ORDO server inside the app, then shows it in a frameless window: there is no Windows title bar
+ * or menu; ORDO's own top bar is the draggable title bar and the native minimise / maximise / close buttons
+ * are drawn over its right end.
+ */
+import { BrowserWindow, Menu, app, dialog, ipcMain, session, shell, systemPreferences } from "electron";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(here, ".."); // contains dist/, data/ and build/server.mjs
+const PREFERRED_PORT = 37321; // fixed so conversations saved in the browser storage survive restarts
+
+const THEMES = {
+  dark: { color: "#16120e", symbolColor: "#f0e7db" },
+  light: { color: "#e4d7ca", symbolColor: "#2e2312" },
+};
+const TITLEBAR_HEIGHT = 47; // ORDO's top bar is 48px including its 1px bottom border
+
+if (!app.requestSingleInstanceLock()) app.quit();
+
+// Where uploads and generated files go: Documents\ORDO (easy to find), unless ORDO_WORK_DIR is set.
+const workDir = process.env.ORDO_WORK_DIR || path.join(app.getPath("documents"), "ORDO");
+process.env.ORDO_ROOT = ROOT;
+process.env.ORDO_WORK_DIR = workDir;
+process.env.NODE_ENV = "production";
+
+// Optional settings file: Documents\ORDO\ordo.env (same keys as .env.example).
+for (const envFile of [path.join(workDir, "ordo.env"), path.join(ROOT, ".env")]) {
+  if (fs.existsSync(envFile)) {
+    for (const line of fs.readFileSync(envFile, "utf-8").split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*"?([^"#]*)"?\s*$/);
+      if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim();
+    }
+  }
+}
+
+let win = null;
+let baseUrl = "";
+// The agent's web page is laid inside this window (server/browser.ts).
+globalThis.ordoMainWindow = () => (win && !win.isDestroyed() ? win : null);
+
+async function startServer() {
+  const { startServer: start } = await import(pathToFileURL(path.join(ROOT, "build", "server.mjs")).href);
+  try {
+    return await start({ port: PREFERRED_PORT, production: true });
+  } catch (err) {
+    if (err?.code !== "EADDRINUSE") throw err;
+    return await start({ port: 0, production: true });
+  }
+}
+
+/** Start Ollama in the background if it is installed but not running (the app works without waiting). */
+async function wakeOllama() {
+  try {
+    const core = await import(pathToFileURL(path.join(ROOT, "scripts", "setup-core.mjs")).href);
+    await core.ensureOllamaRunning(core.findOllama());
+  } catch {
+    /* the app shows how to install or start Ollama */
+  }
+}
+
+function createWindow() {
+  const isMac = process.platform === "darwin";
+  win = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 900,
+    minHeight: 600,
+    show: false,
+    title: "ORDO",
+    backgroundColor: THEMES.light.color,
+    icon: path.join(ROOT, "build-res", "icon.png"),
+    titleBarStyle: "hidden",
+    ...(isMac
+      ? { trafficLightPosition: { x: 14, y: 16 } }
+      : { titleBarOverlay: { ...THEMES.light, height: TITLEBAR_HEIGHT } }),
+    webPreferences: {
+      preload: path.join(here, "preload.cjs"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: false,
+      plugins: true, // built-in PDF viewer in the side panel
+    },
+  });
+
+  win.on("closed", () => {
+    win = null;
+    // Hidden windows (PDF, video) must not keep ORDO running.
+    if (!isMac) app.quit();
+  });
+  win.once("ready-to-show", () => win.show());
+
+  // Links: generated files (web pages, pictures) open in a normal window; web links in the default browser;
+  // blank windows are the "Save as PDF" print previews.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    // "Open in PowerPoint": the file itself, in the program of this computer (documents of the work folder only).
+    if (url?.startsWith(`${baseUrl}/files/`) && /\.(pptx|docx|xlsx)$/i.test(new URL(url).pathname)) {
+      const file = path.resolve(workDir, decodeURIComponent(new URL(url).pathname.slice("/files/".length)));
+      if (file.startsWith(path.resolve(workDir) + path.sep) && fs.existsSync(file)) shell.openPath(file).then((failed) => { if (failed) shell.showItemInFolder(file); });
+      return { action: "deny" };
+    }
+    if (!url || url === "about:blank" || url.startsWith(`${baseUrl}/files/`)) {
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          width: 1000,
+          height: 900,
+          autoHideMenuBar: true,
+          icon: path.join(ROOT, "build-res", "icon.png"),
+          webPreferences: { sandbox: true, contextIsolation: true },
+        },
+      };
+    }
+    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (event, url) => {
+    if (!url.startsWith(baseUrl)) {
+      event.preventDefault();
+      if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    }
+  });
+
+  // The splash screen, while the server starts.
+  win.loadFile(path.join(here, "splash.html"));
+}
+
+ipcMain.on("titlebar:theme", (event, dark) => {
+  const w = BrowserWindow.fromWebContents(event.sender);
+  if (w && process.platform !== "darwin") {
+    try {
+      w.setTitleBarOverlay({ ...(dark ? THEMES.dark : THEMES.light), height: TITLEBAR_HEIGHT });
+      w.setBackgroundColor(dark ? THEMES.dark.color : THEMES.light.color);
+    } catch {
+      /* window without overlay */
+    }
+  }
+});
+ipcMain.on("open:work-folder", () => {
+  fs.mkdirSync(workDir, { recursive: true });
+  shell.openPath(workDir);
+});
+
+ipcMain.handle("mic:status", async () => {
+  if (process.platform === "linux") return "unknown";
+  if (process.platform === "darwin" && systemPreferences.getMediaAccessStatus("microphone") === "not-determined") await systemPreferences.askForMediaAccess("microphone");
+  return systemPreferences.getMediaAccessStatus("microphone");
+});
+ipcMain.on("mic:settings", () => {
+  const url = { win32: "ms-settings:privacy-microphone", darwin: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone" }[process.platform];
+  if (url) shell.openExternal(url).catch(() => {});
+});
+
+app.on("second-instance", () => {
+  if (win) {
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  }
+});
+
+app.whenReady().then(async () => {
+  Menu.setApplicationMenu(null);
+  // ORDO's own page may use the microphone; nothing else opened in this session may.
+  const ours = (url) => Boolean(baseUrl) && String(url ?? "").startsWith(baseUrl);
+  session.defaultSession.setPermissionRequestHandler((wc, permission, done, d) => done(permission !== "media" || ours(d?.requestingUrl ?? wc?.getURL())));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => permission !== "media" || ours(origin));
+  createWindow();
+  try {
+    const port = await startServer();
+    baseUrl = `http://localhost:${port}`;
+  } catch (err) {
+    const missing = /ERR_MODULE_NOT_FOUND|Cannot find (package|module)/.test(String(err));
+    dialog.showErrorBox(
+      "ORDO could not start",
+      (missing
+        ? "Some program files are missing: the files were not all unpacked (an antivirus can block them).\n" +
+          "Install ORDO with ORDO-Setup.exe, or add the ORDO folder to the antivirus exceptions, then start it again.\n\n"
+        : "") + String(err?.stack || err)
+    );
+    app.quit();
+    return;
+  }
+  void wakeOllama();
+  // "ordo" in cmd. The portable version runs from a temporary folder: no command for it.
+  if (app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR) {
+    import(pathToFileURL(path.join(ROOT, "cli", "install.mjs")).href).then((m) => m.install()).catch(() => {});
+  }
+  if (win) win.loadURL(baseUrl);
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+      win.loadURL(baseUrl);
+    }
+  });
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});

@@ -1,0 +1,87 @@
+/**
+ * The engine of ORDO in a terminal: the same server and tools as the desktop app, without its window, for one folder.
+ * cli/ordo.mjs starts it and talks to it; it stops with it. A window opens only for a web page the user asked to see.
+ * It also runs under plain Node (from source): then what needs a browser (PDF, web pages) uses Playwright if it is there.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const parent = Number(process.env.ORDO_PARENT);
+const ready = process.env.ORDO_READY_FILE;
+const key = process.env.ORDO_KEY;
+delete process.env.ORDO_KEY;
+const electron = process.versions.electron ? await import("electron") : null;
+const app = electron?.app;
+
+const tell = (o) => {
+  fs.writeFileSync(`${ready}.part`, JSON.stringify(o));
+  fs.renameSync(`${ready}.part`, ready);
+};
+const quit = () => (app ? app.exit(0) : process.exit(0));
+// The terminal was closed: stop too.
+setInterval(() => {
+  try {
+    process.kill(parent, 0);
+  } catch (e) {
+    if (e.code !== "EPERM") quit();
+  }
+}, 1500);
+
+// Not awaited at the top: Electron only becomes ready once this file has been read.
+async function boot() {
+  const documents = app ? app.getPath("documents") : path.join(os.homedir(), "Documents");
+  const home = path.join(documents, "ORDO");
+  process.env.NODE_ENV = "production";
+  process.env.ORDO_ROOT = ROOT;
+  // The settings of the desktop app: Documents\ORDO\ordo.env.
+  const env = path.join(home, "ordo.env");
+  let base = home;
+  if (fs.existsSync(env)) {
+    for (const line of fs.readFileSync(env, "utf-8").split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*"?([^"#]*)"?\s*$/);
+      if (m?.[1] === "ORDO_WORK_DIR") base = m[2].trim() || base;
+      else if (m && !process.env[m[1]]) process.env[m[1]] = m[2].trim();
+    }
+  }
+  process.env.ORDO_STATE_DIR ||= path.join(base, ".ordo");
+  if (app) {
+    // Its own browser storage: the desktop app can be open at the same time, and several terminals too.
+    const data = path.join(app.getPath("appData"), "ORDO-terminal");
+    app.setPath("userData", data);
+    if (!app.requestSingleInstanceLock()) app.setPath("userData", path.join(os.tmpdir(), `ordo-terminal-${process.pid}`));
+    app.on("window-all-closed", () => {});
+    await app.whenReady();
+    electron.Menu.setApplicationMenu(null);
+    let win = null;
+    const window = () => {
+      if (win && !win.isDestroyed()) return win;
+      win = new electron.BrowserWindow({ show: false, width: 1180, height: 800, title: "ORDO", backgroundColor: "#e4d7ca", icon: path.join(ROOT, "build-res", "icon.png"), webPreferences: { sandbox: true, backgroundThrottling: false } });
+      // Closing it only puts it away: the page stays open for the next request.
+      win.on("close", (e) => {
+        e.preventDefault();
+        win.hide();
+      });
+      win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent('<body style="margin:0;background:#e4d7ca;color:#2e2312;font:16px Segoe UI,sans-serif;display:grid;place-items:center;height:100vh">ORDO: no page open'));
+      return win;
+    };
+    globalThis.ordoMainWindow = window;
+    globalThis.ordoShowBrowser = (front) => {
+      const w = window();
+      // Without taking the keyboard from the terminal, unless the user asked for the window.
+      if (front) w.show();
+      else if (!w.isVisible()) w.showInactive();
+      return true;
+    };
+  }
+  const { startServer } = await import(pathToFileURL(path.join(ROOT, "build", "server.mjs")).href);
+  tell({ port: await startServer({ port: 0, production: true, key }) });
+  const core = await import(pathToFileURL(path.join(ROOT, "scripts", "setup-core.mjs")).href);
+  await core.ensureOllamaRunning(core.findOllama()).catch(() => {});
+}
+boot().catch((err) => {
+  tell({ error: String(err?.stack || err) });
+  setTimeout(quit, 300);
+});

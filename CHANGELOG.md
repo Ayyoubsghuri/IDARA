@@ -1,0 +1,219 @@
+# What changed in each version of ORDO
+
+## 1.25.3 (2026-12-23)
+
+- The big circle turns **faster while ORDO thinks, searches and works**, then slows down when it is ready.
+- **Add a GGUF model** lists only the files still to add. A model that Ollama already has is no longer shown with a button: it is in the model menu. The same in cmd with `/gguf`.
+- It recognises a model already in Ollama even if it was added under another name, or from its page on Hugging Face.
+
+## 1.25.1 (2026-12-23)
+
+- While ORDO thinks, searches or works, the ring stays **one big 3D circle** that turns. It no longer opens into a spiral.
+
+## 1.25.0 (2026-12-23)
+
+- **GGUF models**: in the model menu, **Add a GGUF model…** takes a `.gguf` file of your computer or its page on Hugging Face, and chooses it. The files in Downloads, Documents and LM Studio are listed. Models in several files, and models that see pictures (`mmproj` in the same folder), are added whole.
+- **In cmd**: `/gguf` shows the models found, `/gguf C:\models\model.gguf` or `/gguf huggingface.co/...` adds one. `/model` has "+ Add a GGUF model" at the end.
+- ORDO says it clearly when a file is not complete, is not a chat model, or does not fit on the disk or in the memory.
+- The "Install the model" box no longer stays when you use another model.
+
+## 1.24.4 (2026-12-23)
+
+- **Voice in Darija**: « قاد ليا » (make me) is no longer read as « قال ليا » (he told me) when you ask for a file, a video...
+- **"Use excel"** after a request makes the same thing in Excel (also Word, PDF, PowerPoint).
+- When ORDO has a question, it is asked in your language, never in English inside an Arabic answer.
+
+## 1.24.3 (2026-12-23)
+
+- **"Extract tables from list.pdf to docx"** takes every table of every page. A list that goes on over many pages becomes one Word table, with its column names on each page.
+- **"Extract tables from all pdfs to docx"** does all the PDF files of the folder, one Word file each. To Excel too.
+- **"Convert list.pdf tables into Word"** is done at once, without long thinking, and the tables stay tables. In English, French and Arabic.
+- Long PDF files are read exactly to the last page.
+- Big downloads (voice, Docling) no longer stop when the site is slow.
+
+## 1.24.2 (2026-12-23)
+
+- **Column names are read in every list**: in Word, Excel and PDF, each value comes with the name of its column, also when a name holds a year ("الميزانية 2021"), when there is a letterhead above the list, when the list goes on over several pages, or when the names are at the top of the page.
+- **"Split test.xslx by service into sheets" is done at once**, even with a typing mistake in the name of the file: ORDO knows the columns and no longer asks for them.
+- **No more useless second file**: a column that is empty in your own file is not "corrected", and a column that is already there is never added twice.
+
+## 1.24.1 (2026-12-23)
+
+- **Arabic in cmd is written the right way**: names, sentences and tables were backwards (*دمحم*), because Windows draws every line from left to right. ORDO now puts them in reading order, also while you type. Numbers, dates and Latin words stay as they are. If a window ever shows it backwards: `/arabic`.
+
+## 1.24.0 (2026-12-23)
+
+- **PDF → Word now understands the document**: say *"convert this PDF to Word"*. Charts (bars, lines, pies) become **real Word charts** you can edit, with their data in a table; tables cut by two pages are joined and wrong totals are pointed out; titles and paragraphs are clean. French, Arabic and scanned PDF files.
+- **Best of both**: Docling and measuring first, then your own model looks at the charts too when it sees pictures. A figure is kept only when both agree; figures that are not printed on the chart are marked ≈ and the original picture stays beside.
+- Questions about a PDF (chat, Board, Work more) also see the data of its charts.
+- Want an exact copy of the pages instead? Say *"with the same layout"*.
+
+## 1.23.3 (2026-12-23)
+
+- **"Docling could not read this file" is fixed**: on Windows this came for every PDF with an accent or Arabic letters in its name (*Procès-verbal.pdf*, *محضر.pdf*), in the chat, in cmd and on the Board.
+- **Board and Work more**: a PDF is now read by Docling there too, so scanned PDF files can be asked about.
+
+## 1.23.0 (2026-12-23)
+
+- **Work more**: a switch under the chat box (`/workmore` in cmd), **off by default**. For Word, PowerPoint, PDF and videos, above all when you give a lot of data.
+  1. ORDO reads all your files; the totals of the tables are calculated, not guessed.
+  2. It writes in the chat what each page, slide or scene will say.
+  3. It makes them one at a time: takes the data of that page, writes it, checks each figure against your files, reads it again and improves it, then goes to the next.
+  4. It reads the whole, does again the pages that are weak, and only then makes the file.
+  You see each step. It takes several times longer than the normal way. If a figure could not be found in your files, it tells you.
+
+## 1.22.0 (2026-12-23)
+
+- **Board**: a new tab beside the chat. Drop your Excel, Word, PDF, PowerPoint, pictures and recordings on it, paste links and texts, write notes, ideas,
+  questions, claims, evidence and decisions, and join the cards with links that say how they go together (supports, contradicts, answers ...).
+  - **Ask the cards**: the answer has a number after each sentence; click it to see the exact passage, and open the file at that page, slide or row.
+    Choose some cards to ask only those. An answer can be put on the board: it tells you when one of its files has changed.
+  - **Make** a Word report, a PowerPoint, a PDF, an Excel, a chart or a video from the cards you choose: the file comes back on the board, joined to them.
+  - The chat fills it too: "make a mind map of the water programme", "put this file on the board".
+  - Search inside the cards and their files, put in order, undo (Ctrl+Z), several boards, and `.canvas` files (JSON Canvas) in and out.
+- **Photos**: "remove the background of this photo", "identity photo on white", "make this picture larger and sharper", crop, resize, black and white.
+  It is done on your computer. The background remover (179 MB) is downloaded the first time only.
+
+## 1.21.0 (2026-12-23)
+
+- **A small box above each slide**: open a PowerPoint beside the chat and write what you want on one slide: "the five biggest services as
+  a pie", "dark background", "make it 3 cards", "translate to French", "put a photo of olive trees", "add a slide after this one", "delete it". Only that slide
+  changes, in the real PowerPoint file. ORDO reads your files or the web when the slide needs data; the paperclip gives it
+  an Excel, a Word, a PDF or a picture. **Stop** while it works, **Undo** after. It works on your own PowerPoint too (a copy is made in *resultats*).
+- The same from the chat and from cmd: "in ar.pptx, make the chart of slide 3 a pie".
+
+## 1.20.0 (2026-12-23)
+
+- **PowerPoint is made in the green design by itself**: cream pages, green cover, white and mint cards, large figures. Another colour ("in blue", "dark")
+  only when you ask for it. The slide that closes always comes last.
+- **A PowerPoint opens as real slides beside the chat**, one page for each slide, as it looks: texts, pictures, tables, charts and shapes, for the files
+  ORDO makes and for yours. It opens when the file is made, changes when ORDO edits it, and **Present** shows it full screen.
+  "Open in PowerPoint" opens the file itself.
+- PowerPoint → PDF, one page for each slide: "convert it to PDF".
+
+## 1.19.0 (2026-12-23)
+
+- **No more "the prompt is longer than the context length"**: long requests are shortened by themselves, and shortened again if the model has less room.
+- The calculator tools are always there in cmd. CSV files saved by Excel in Arabic (Windows alphabet) are read correctly.
+
+## 1.18.0 (2026-12-22)
+
+- **PDF files keep their layout, with [Docling](https://github.com/docling-project/docling)**, in the app and in cmd: titles, columns, tables with
+  joined cells, pictures, and **scanned pages** in Arabic and French. "حول هاد PDF ل Word" gives a Word file that looks like the PDF and can be edited.
+  Docling is downloaded once, the first time you use a PDF (about 0.8 GB, 4 GB free needed), then works without internet. Settings → Documents,
+  or `/docling` in cmd.
+- **The thinking stops when the work is done**: no more endless "Done. All good.".
+- **New design for the data video**: deep green cover with your main figures, cream pages, white and mint cards, steps on a graduated line.
+  The same design for PowerPoint when you ask for it: "PowerPoint in green".
+- Letters are never printed with an empty sender or recipient.
+
+## 1.17.0 (2026-12-22)
+
+- **Your map data (GIS), kept for later**: attach CSV, Excel, GeoJSON, KML, KMZ, GPX, Shapefile (.zip) or GeoPackage. ORDO finds the coordinates
+  (degrees, Moroccan Lambert, UTM), checks every line, tells you which it could not place, and saves a layer. Your file is never
+  changed. Then ask: "how many schools within 10 km of this point", "add a place", "export it to KML".
+- **PowerPoint has a new design**: light pages, large thin titles, blue figures, dots for percentages, steps, real PowerPoint charts. Dark if you ask.
+
+## 1.16.0 (2026-12-22)
+
+- **Music on every video**, in all 8 templates: the scenes change on its beat, texts, bars and figures come in on its beat, the drawings
+  move with its low notes, and it ends with the video, whatever its length. "without music" / « بلا موسيقى » makes a silent one, and
+  "remove the music" works on a video already made.
+- **The figures template is new**: light slides, blue headings, embossed rings, glass cylinders, white cards, slides that turn.
+
+## 1.15.0 (2026-12-22)
+
+- **The news looks like a magazine**, in the video and in the newspaper PDF: tall headlines, large photos, light, dark and orange pages.
+- **Photos of the articles**: the large photo of each article is looked for in its feed, its page, the site of the paper and Bing News.
+  A story without any photo gets a page made of its headline.
+
+## 1.14.0 (2026-12-22)
+
+- **News as a video instead of the newspaper**: "news video of today", « دير ليا فيديو ديال الأخبار », or "put them in a video" after a search or a newspaper. Each news has its headline, photo, short summary, source and date. Say "reel" for a tall one for the phone.
+- **The news are those of today**, in a search too, unless you name a period ("this week", "3 أيام", "hier"). If there is none today, ORDO says so and offers the last days.
+- **Duplicate articles are removed before the newspaper and before the video.** ORDO now compares the whole articles, not only the titles, so the same story under another title is kept once, with the names of all its papers. Two towns or two different accidents stay two news. It tells you how many were removed.
+
+## 1.13.0 (2026-12-22)
+
+- **8 video templates, chosen from what you ask**: official, news, figures, social (vertical), heritage, step by step, invitation, and ORDO's own. "News video about…", "reel for Instagram", « فيديو تهنئة » each get their own design. Name one to force it, or say "use the news template" to change a video already made.
+- **"Split this Excel into sheets by service" makes one Excel with one sheet per service**, at once and without changing your file. Before, it could make many separate files and then keep correcting work that was right.
+- Fixed: a wrong "file was not made" when a file name has a space; `[2m` marks in the text in cmd.
+
+## 1.12.0 (2026-12-22)
+
+- **No more black windows when a model starts.** They came from an Ollama that an older ORDO had started without a hidden console. ORDO now finds it and starts it again hidden; the Ollama app is left alone.
+- **`ordo` in cmd: the name, the model and the folder stay at the top of the window.** The mouse wheel, selecting and copying work as before.
+- **`/models`: choose with the arrow keys** and Enter, no name to write. **`/normal`** leaves `/fast`.
+
+## 1.11.1 (2026-12-22)
+
+- **Data of Word and PDF files is no longer mixed**: forms, one card per person, several persons in one cell, tables in tables, titles above the columns, names of columns on two lines, tables cut by a page, empty cells. Each value comes with its name and its person, and the exact data from the file always follows the answer about a person.
+- Old Word files (`.doc`) are read. Telephone numbers keep their first 0 when a table goes to Excel.
+
+## 1.11.0 (2026-12-22)
+
+- **ORDO searches before it reads**: ask who or what something is (a number, a name) and it finds the line in the file, or in all the files of the folder, with the names of the columns.
+- New for the model: search in one file, words in any order, nearly the same (typing mistakes), a file outline, and reading a long document from a given place.
+
+## 1.10.6 (2026-12-22)
+
+- **Very long Word files are read** (tables of 10,000 lines and more, thousands of pictures): a table of 10,000 lines takes 0.5 s instead of 12 s and 7 times less memory. "Who is Q159421?" is looked for in the whole file, and the line found comes with the names of its columns
+
+## 1.10.5 (2026-12-22)
+
+- **Excel files of 10,000 lines and more, several at once**: every tool checked with 12,000 to 100,000 lines. Describing a file took 18 s, now about 1 s; files are joined even when their lines are in another order and the columns have other names
+- Fixed: `edit_excel` took a column named `CIN`, `NOM` or `AGE` for a column letter and changed nothing or the wrong place; the last line could stay when lines were deleted; `0612…` lost its first 0
+
+## 1.10.4 (2026-12-22)
+
+- **`terminated` / "ORDO's engine stopped" is fixed.** An Excel file that claims to go down to the last row of Excel filled the memory. Such sheets are now cut to what they really hold, documents are read apart so that a damaged file cannot stop ORDO, and the terminal starts its engine again by itself
+
+## 1.10.3 (2026-12-22)
+
+- **Pictures in your PowerPoint files**: "add pictures to bilan.pptx", "put photo.jpg on slide 3", "change the picture of slide 2". Your own picture, or a free one found on the web (Wikimedia Commons, author and licence given). The text makes room, the design is kept
+- New tool to find free pictures for reports and presentations; phone photos are no longer stretched or lying on their side
+
+## 1.10.2 (2026-12-22)
+
+- **No more black windows that open and close while ORDO works.** They came from the way ORDO started Ollama. Restart the computer once after installing
+- A long wait on a slow computer (more than 5 minutes) no longer ends with "terminated"
+
+## 1.10.1 (2026-12-22)
+
+- **It does the work instead of saying "I have no access to your files"**: ORDO finds and opens the file you name ("the file gg", with or without .docx), looks for a reference such as EA37823 in it, and makes the Word or PDF file asked for, in the language asked for
+- Works with **any Ollama model**, also those without tool calling. ORDO never says that a file was made when it was not
+
+## 1.10.0 (2026-12-22)
+
+- **The newspaper PDF is the one of today**: it no longer takes the whole week by itself. Name a period ("this week", "3 أيام", "hier") to get another one
+- **By itself, at a given time**: "make the newspaper PDF every morning at 8", "كل صباح…", "chaque lundi…" (Setup version)
+- **Read aloud**: a text or a document with the voices of Windows, also saved as a sound file
+- **Compare two versions** of a Word, PDF or text document, word by word, with a Word table of the differences
+- **ORDO in the terminal**: type `ordo` in any folder. Organize, rename, find duplicates, zip, convert many files at once, replace a text in all Word / Excel / text files, resize pictures, read scans and audio, edit code, run commands, and all the tools of the app. It shows the exact list and asks before deleting, moving or running anything; `/undo` puts the folder back
+
+## 1.9.0 (2026-12-22)
+
+- **Web, much more capable and faster**: ten clear tools instead of one. Search that reads the pages by itself, several pages read at once, whole forms and several actions in one step, tabs, click by words, drag, upload, video controls, page saved as PDF or picture; all in the side panel. It asks before paying, sending or deleting
+- **Web to Excel**: tables, lists, comments, contacts, pictures, details of a page or only the fields you name, over several pages
+- **YouTube**: search, play, video details with comments, transcript, to Excel ("extract video details and 5 comments … in excel" is one step)
+- **Live information**: weather, exchange rates, prayer times, places, Wikipedia
+- Clear orders ("open hespress.com", "scroll down", "play … on youtube") are done at once, without a planning step; smaller models get fewer, better matched tools
+
+## 1.8.6 (2026-12-22)
+
+- Voice in **Darija**: a new speech model made in Morocco (fihrIA-ASR 1.7B) writes Darija mixed with French and English, and Arabic, French and English. It is downloaded once (1.6 GB) at the first voice note, then works without internet
+
+## 1.8.5 (2026-12-22)
+
+- Microphone: the level shows while you speak, the microphone can be chosen, and ORDO says exactly why it does not work, with a button to the Windows settings; quiet recordings are made louder; Arabic and French speech is recognised in its own language (it was heard as English)
+
+## 1.8.4 (2026-12-22)
+
+- News: the news sites and classifier of Delon, inside ORDO. Ask for the news of any subject or period (*"أخبار هذا الأسبوع"*), read an article, get the list in Excel, or get the newspaper as a PDF with photos; sites can be added, removed and checked
+
+## 1.8.0 (2026-12-21)
+
+- New look: sand, brown and orange, a new logo and a splash screen; the main page shows a 3D ring that turns slowly at rest, and opens, speeds up and slows down while ORDO thinks
+- Liquid charts: key figures, periods, comparison with the period before, ranking and shares; dashboards from your data or an Excel file
+- Browser control: ORDO searches the web, opens pages, clicks, fills and downloads, in its own window; it asks before paying, sending or deleting
+- Videos: animated MP4 videos made from your figures, charts and pictures

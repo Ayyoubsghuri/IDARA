@@ -1,0 +1,1030 @@
+import { useStickToBottom } from "@/src/lib/useStickToBottom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { onOpenFileRequest, workPathOf } from "@/src/lib/openFile";
+import { MotionConfig } from "framer-motion";
+import {
+  PanelLeft,
+  PanelRight,
+  Plus,
+  SlidersHorizontal,
+} from "lucide-react";
+import {
+  ChatAttachment,
+  ChatMessage,
+  Conversation,
+  DEFAULT_SETTINGS,
+  SpreadsheetData,
+  StreamEventPayload,
+  StudioFile,
+  WorkspaceSettings,
+  WorkspaceTab,
+} from "@/src/types/chat";
+import { PALETTE } from "@/src/lib/palette";
+import type { RingMode } from "@/src/components/brand/Ring3D";
+import { BrandMark } from "@/src/components/brand/Brand";
+import { cn, deriveConversationTitle, uid } from "@/src/lib/utils";
+import { ConversationsModal } from "@/src/components/chat/ConversationsModal";
+import { EmptyState } from "@/src/components/chat/EmptyState";
+import { MessageItem } from "@/src/components/chat/MessageItem";
+import { Composer } from "@/src/components/chat/Composer";
+import { FileStudioPane } from "@/src/components/studio/FileStudioPane";
+import { SettingsSheet } from "@/src/components/chat/SettingsSheet";
+import { Sheet, SheetContent } from "@/src/components/ui/sheet";
+import { TooltipProvider } from "@/src/components/ui/tooltip";
+import { createSampleConversations } from "@/src/data/sampleConversations";
+import { createSampleStudioFiles } from "@/src/data/sampleStudioFiles";
+
+const CONVERSATIONS_KEY = "ordo_conversations_v1";
+const SETTINGS_KEY = "ordo_settings_v1";
+const FILES_KEY = "ordo_studio_files_v1";
+const SEED_KEY = "ordo_seeded_v1";
+
+function loadSettings(): WorkspaceSettings {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    const saved = JSON.parse(raw);
+    // Settings saved before the sand and orange look: start on it once, the user can change it back.
+    if (saved.look !== DEFAULT_SETTINGS.look) Object.assign(saved, { theme: DEFAULT_SETTINGS.theme, accent: DEFAULT_SETTINGS.accent, look: DEFAULT_SETTINGS.look });
+    return { ...DEFAULT_SETTINGS, ...saved };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+function loadConversations(): Conversation[] {
+  try {
+    const alreadySeeded = window.localStorage.getItem(SEED_KEY) === "1";
+    const raw = window.localStorage.getItem(CONVERSATIONS_KEY);
+    if (!alreadySeeded) {
+      const samples = createSampleConversations();
+      const existing: Conversation[] = raw ? JSON.parse(raw) : [];
+      const merged = [
+        ...samples,
+        ...(Array.isArray(existing)
+          ? existing.filter((e) => !samples.some((s) => s.id === e.id))
+          : []),
+      ];
+      window.localStorage.setItem(SEED_KEY, "1");
+      window.localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(merged));
+      return merged;
+    }
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return createSampleConversations();
+  }
+}
+
+function loadStudioFiles(): StudioFile[] {
+  try {
+    const raw = window.localStorage.getItem(FILES_KEY);
+    if (!raw) {
+      const samples = createSampleStudioFiles();
+      window.localStorage.setItem(FILES_KEY, JSON.stringify(samples));
+      return samples;
+    }
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length > 0
+      ? parsed
+      : createSampleStudioFiles();
+  } catch {
+    return createSampleStudioFiles();
+  }
+}
+
+function saveConversationsSafely(conversations: Conversation[]) {
+  try {
+    window.localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(conversations));
+  } catch {
+    try {
+      const compact = conversations.map((conv) => ({
+        ...conv,
+        messages: conv.messages.map((msg) => ({
+          ...msg,
+          attachments: msg.attachments?.map((att) => ({
+            ...att,
+            data: att.kind === "image" && att.size < 250_000 ? att.data : "",
+            pcm: undefined,
+            previewUrl:
+              att.kind === "image" && att.size < 250_000 ? att.previewUrl : undefined,
+          })),
+        })),
+      }));
+      window.localStorage.setItem(CONVERSATIONS_KEY, JSON.stringify(compact));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+const CHART_COLORS = PALETTE;
+
+export default function App() {
+  const [settings, setSettings] = useState<WorkspaceSettings>(loadSettings);
+  const [conversations, setConversations] = useState<Conversation[]>(loadConversations);
+  const [activeId, setActiveId] = useState<string | null>(
+    () => conversations[0]?.id ?? null
+  );
+
+  // File Studio state (Excel, Charts, PDF/Markdown)
+  const [studioFiles, setStudioFiles] = useState<StudioFile[]>(loadStudioFiles);
+  const [activeFileId, setActiveFileId] = useState<string | null>(
+    () => studioFiles[0]?.id ?? null
+  );
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("home");
+  const [showRightPane, setShowRightPane] = useState(true);
+  const [isRightExpanded, setIsRightExpanded] = useState(false);
+
+  const [inputValue, setInputValue] = useState("");
+  const [pendingAttachments, setPendingAttachments] = useState<ChatAttachment[]>([]);
+  const [isStreaming, setIsStreaming] = useState(false);
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileWorkspaceOpen, setMobileWorkspaceOpen] = useState(false);
+
+  const abortRef = useRef<AbortController | null>(null);
+  const { boxRef: chatBoxRef, contentRef: chatContentRef, follow: followChat } = useStickToBottom();
+
+  const activeConversation = useMemo(
+    () => conversations.find((c) => c.id === activeId) ?? null,
+    [conversations, activeId]
+  );
+
+  // Sync theme and accent preset
+  useEffect(() => {
+    const root = document.documentElement;
+    const applyTheme = () => {
+      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const shouldDark =
+        settings.theme === "dark" ||
+        (settings.theme === "system" && prefersDark);
+      root.classList.toggle("dark", shouldDark);
+      window.ordoDesktop?.setTheme(shouldDark);
+    };
+
+    applyTheme();
+    root.setAttribute("data-accent", settings.accent);
+
+    if (settings.theme === "system") {
+      const mq = window.matchMedia("(prefers-color-scheme: dark)");
+      mq.addEventListener("change", applyTheme);
+      return () => mq.removeEventListener("change", applyTheme);
+    }
+  }, [settings.theme, settings.accent]);
+
+  // Persist settings, conversations, and studio files
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    } catch {
+      // Ignore storage error
+    }
+  }, [settings]);
+
+  useEffect(() => {
+    saveConversationsSafely(conversations);
+  }, [conversations]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(FILES_KEY, JSON.stringify(studioFiles));
+    } catch {
+      // Ignore storage error
+    }
+  }, [studioFiles]);
+
+  // Cmd/Ctrl+K shortcut for new chat
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        handleNewChat();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  // The chat follows new text by itself (useStickToBottom); a new message or another
+  // conversation always goes to the end, even if the user had scrolled up.
+  const messageCount = activeConversation?.messages.length ?? 0;
+  useEffect(() => {
+    followChat();
+  }, [messageCount, activeConversation?.id, followChat]);
+
+  const fromBoard = useRef<{ id: string; cards: string[] } | null>(null);
+  const updateSettings = useCallback((patch: Partial<WorkspaceSettings>) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const openFileInStudio = useCallback((file: StudioFile) => {
+    setActiveFileId(file.id);
+    if (file.type === "spreadsheet") setWorkspaceTab("spreadsheet");
+    else if (file.type === "chart") setWorkspaceTab("charts");
+    else if (file.type === "web") setWorkspaceTab("web");
+    else setWorkspaceTab("document");
+    if (window.innerWidth >= 1024) {
+      setShowRightPane(true);
+    } else {
+      setMobileWorkspaceOpen(true);
+    }
+  }, []);
+
+  // Generated files (chat links and file cards) open here in the side panel.
+  useEffect(
+    () =>
+      onOpenFileRequest(async (url) => {
+        try {
+          const res = await fetch(`/api/studio-file?path=${encodeURIComponent(workPathOf(url))}`);
+          const data = await res.json();
+          if (!res.ok) throw new Error(data?.error ?? res.statusText);
+          const file = data as StudioFile;
+          // "…#page=3": the place an answer comes from.
+          const place = /#(page|slide)=\d+$/.exec(url)?.[0];
+          if (file.web && place) file.web.url += place;
+          setStudioFiles((prev) => [file, ...prev.filter((f) => f.name !== file.name)]);
+          openFileInStudio(file);
+        } catch {
+          window.open(url, "_blank");
+        }
+      }),
+    [openFileInStudio]
+  );
+
+  const handleCreateStudioFile = (type: "spreadsheet" | "chart" | "document") => {
+    const now = Date.now();
+    let newFile: StudioFile;
+    if (type === "spreadsheet") {
+      newFile = {
+        id: uid("file"),
+        name: `workbook-${studioFiles.length + 1}.xlsx`,
+        type: "spreadsheet",
+        updatedAt: now,
+        spreadsheet: {
+          sheetName: "Sheet1",
+          columns: ["Item", "Q1", "Q2", "Q3", "Q4"],
+          rows: [
+            ["Category A", 120, 145, 160, 185],
+            ["Category B", 80, 92, 110, 128],
+            ["Category C", 45, 50, 62, 74],
+          ],
+        },
+      };
+    } else if (type === "chart") {
+      newFile = {
+        id: uid("file"),
+        name: `Data Chart ${studioFiles.length + 1}`,
+        type: "chart",
+        updatedAt: now,
+        chart: {
+          chartType: "bar",
+          subtitle: "Edit values below to update the chart live",
+          xKey: "label",
+          series: [
+            { key: "value", label: "Value", color: PALETTE[0] },
+            { key: "target", label: "Target", color: PALETTE[1] },
+          ],
+          data: [
+            { label: "Q1", value: 42, target: 45 },
+            { label: "Q2", value: 58, target: 55 },
+            { label: "Q3", value: 64, target: 65 },
+            { label: "Q4", value: 82, target: 75 },
+          ],
+        },
+      };
+    } else {
+      newFile = {
+        id: uid("file"),
+        name: `report-${studioFiles.length + 1}.pdf`,
+        type: "document",
+        updatedAt: now,
+        document: {
+          subtitle: `Prepared ${new Date().toLocaleDateString()}`,
+          format: "pdf",
+          body: `## Overview\n\nSummarize your findings, goals, and key decisions here. Click **Download PDF** to export a clean multi-page report.\n\n## Key Points\n\n- Edit headings, bullet points, and tables live.\n- Click **Embed table** to attach data directly from your active Excel workbook.`,
+        },
+      };
+    }
+
+    setStudioFiles((prev) => [newFile, ...prev]);
+    openFileInStudio(newFile);
+  };
+
+  const handleUpdateStudioFile = (fileId: string, patch: Partial<StudioFile>) => {
+    setStudioFiles((prev) =>
+      prev.map((f) => (f.id === fileId ? { ...f, ...patch } : f))
+    );
+  };
+
+  const handleDeleteStudioFile = (fileId: string) => {
+    setStudioFiles((prev) => {
+      const next = prev.filter((f) => f.id !== fileId);
+      if (activeFileId === fileId) {
+        setActiveFileId(next[0]?.id ?? null);
+      }
+      return next;
+    });
+  };
+
+  const handleImportSheet = (name: string, spreadsheet: SpreadsheetData) => {
+    const newFile: StudioFile = {
+      id: uid("file"),
+      name,
+      type: "spreadsheet",
+      updatedAt: Date.now(),
+      spreadsheet,
+    };
+    setStudioFiles((prev) => [newFile, ...prev]);
+    openFileInStudio(newFile);
+  };
+
+  const handleCreateChartFromSheet = (sheetFile: StudioFile) => {
+    const sheet = sheetFile.spreadsheet;
+    if (!sheet || sheet.columns.length < 2) return;
+    const xCol = sheet.columns[0];
+    const numericCols = sheet.columns.slice(1).filter((_, idx) => {
+      const cIdx = idx + 1;
+      return sheet.rows.some((r) => typeof r[cIdx] === "number");
+    });
+    const chosenCols = numericCols.length > 0 ? numericCols.slice(0, 4) : [sheet.columns[1]];
+
+    const series = chosenCols.map((label, idx) => ({
+      key: `s${idx}`,
+      label,
+      color: CHART_COLORS[idx % CHART_COLORS.length],
+    }));
+
+    const data = sheet.rows.map((row) => {
+      const obj: Record<string, string | number> = { label: String(row[0] ?? "") };
+      chosenCols.forEach((colLabel, sIdx) => {
+        const colIdx = sheet.columns.indexOf(colLabel);
+        const val = Number(row[colIdx]);
+        obj[`s${sIdx}`] = Number.isFinite(val) ? val : 0;
+      });
+      return obj;
+    });
+
+    const chartFile: StudioFile = {
+      id: uid("file"),
+      name: `${sheetFile.name.replace(/\.xlsx$/i, "")} Chart`,
+      type: "chart",
+      updatedAt: Date.now(),
+      chart: {
+        chartType: "bar",
+        subtitle: `Generated from ${sheetFile.name} (${xCol})`,
+        xKey: "label",
+        series,
+        data,
+      },
+    };
+    setStudioFiles((prev) => [chartFile, ...prev]);
+    openFileInStudio(chartFile);
+  };
+
+  const handleNewChat = () => {
+    if (isStreaming) {
+      abortRef.current?.abort();
+    }
+    setActiveId(null);
+    setInputValue("");
+    setPendingAttachments([]);
+    setSidebarOpen(false);
+    setIsRightExpanded(false);
+    setWorkspaceTab("home");
+  };
+
+  const handleSelectConversation = (id: string) => {
+    setActiveId(id);
+    setSidebarOpen(false);
+  };
+
+  const handleDeleteConversation = (id: string) => {
+    setConversations((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      if (activeId === id) {
+        setActiveId(next[0]?.id ?? null);
+      }
+      return next;
+    });
+  };
+
+  const updateAssistantMessage = useCallback(
+    (
+      convId: string,
+      assistantId: string,
+      updater: (msg: ChatMessage) => ChatMessage
+    ) => {
+      setConversations((prev) =>
+        prev.map((conv) => {
+          if (conv.id !== convId) return conv;
+          return {
+            ...conv,
+            updatedAt: Date.now(),
+            messages: conv.messages.map((m) =>
+              m.id === assistantId ? updater(m) : m
+            ),
+          };
+        })
+      );
+    },
+    []
+  );
+
+  const runStream = useCallback(
+    async (convId: string, historyForApi: ChatMessage[]) => {
+      const assistantId = uid("msg");
+      const assistantMessage: ChatMessage = {
+        id: assistantId,
+        role: "assistant",
+        content: "",
+        createdAt: Date.now(),
+        reasoning: [],
+        toolCalls: [],
+        references: [],
+        status: "streaming",
+        meta: { thinkingLevel: settings.thinkingLevel },
+      };
+
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === convId
+            ? {
+                ...c,
+                updatedAt: Date.now(),
+                messages: [...c.messages, assistantMessage],
+              }
+            : c
+        )
+      );
+
+      setIsStreaming(true);
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            ...(fromBoard.current ? { board: fromBoard.current } : {}),
+            messages: historyForApi.map((m) => ({
+              role: m.role,
+              content: m.content,
+              attachments: m.attachments?.map((att) => ({
+                id: att.id,
+                name: att.name,
+                kind: att.kind,
+                mimeType: att.mimeType,
+                data: att.data,
+                ...(att.pcm ? { pcm: att.pcm } : {}),
+              })),
+            })),
+            settings: {
+              thinkingLevel: settings.thinkingLevel,
+              enableFunctionTools: settings.enableFunctionTools,
+              planFirst: settings.planFirst ?? true,
+              reviewWork: settings.reviewWork ?? true,
+              workMore: settings.workMore ?? false,
+              browserTools: settings.browserTools ?? true,
+              videoTools: settings.videoTools ?? true,
+              model: settings.model || "",
+              systemInstruction: settings.systemInstruction,
+            },
+          }),
+        });
+
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          throw new Error(
+            (errBody as { error?: string }).error || `Request failed (${res.status})`
+          );
+        }
+
+        if (!res.body) {
+          throw new Error("Streaming response body is unavailable.");
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const parts = buffer.split("\n\n");
+          buffer = parts.pop() ?? "";
+
+          for (const chunk of parts) {
+            const line = chunk.split("\n").find((l) => l.startsWith("data:"));
+            if (!line) continue;
+            const rawJson = line.slice(5).trim();
+            if (!rawJson) continue;
+
+            let event: StreamEventPayload;
+            try {
+              event = JSON.parse(rawJson) as StreamEventPayload;
+            } catch {
+              continue;
+            }
+
+            if (event.type === "transcript" && event.text && event.attachmentId) {
+              // A voice note sent alone: show what was said in the user's bubble.
+              const { text, attachmentId } = event;
+              setConversations((prev) =>
+                prev.map((conv) =>
+                  conv.id !== convId
+                    ? conv
+                    : {
+                        ...conv,
+                        messages: conv.messages.map((m) =>
+                          m.role === "user" && !m.content.trim() && m.attachments?.some((a) => a.id === attachmentId) ? { ...m, content: text } : m
+                        ),
+                      }
+                )
+              );
+            } else if (event.type === "text_delta" && event.text) {
+              const delta = event.text;
+              updateAssistantMessage(convId, assistantId, (msg) => ({
+                ...msg,
+                content: msg.content + delta,
+              }));
+            } else if (event.type === "reasoning_start" && event.stepId) {
+              const stepId = event.stepId;
+              updateAssistantMessage(convId, assistantId, (msg) => {
+                const existing = msg.reasoning ?? [];
+                if (existing.some((r) => r.id === stepId)) return msg;
+                return {
+                  ...msg,
+                  reasoning: [...existing, { id: stepId, text: "", status: "thinking" }],
+                };
+              });
+            } else if (event.type === "reasoning_delta" && event.stepId && event.text) {
+              const stepId = event.stepId;
+              const delta = event.text;
+              updateAssistantMessage(convId, assistantId, (msg) => ({
+                ...msg,
+                reasoning: (msg.reasoning ?? []).map((r) =>
+                  r.id === stepId ? { ...r, text: r.text + delta } : r
+                ),
+              }));
+            } else if (event.type === "reasoning_done" && event.stepId) {
+              const stepId = event.stepId;
+              updateAssistantMessage(convId, assistantId, (msg) => ({
+                ...msg,
+                reasoning: (msg.reasoning ?? []).map((r) =>
+                  r.id === stepId
+                    ? { ...r, status: "completed", durationMs: event.durationMs }
+                    : r
+                ),
+              }));
+            } else if (event.type === "tool_call" && event.toolCall) {
+              const tc = event.toolCall;
+              updateAssistantMessage(convId, assistantId, (msg) => {
+                const existing = msg.toolCalls ?? [];
+                if (existing.some((item) => item.id === tc.id)) return msg;
+                return { ...msg, toolCalls: [...existing, tc] };
+              });
+            } else if (event.type === "tool_status") {
+              updateAssistantMessage(convId, assistantId, (msg) => ({
+                ...msg,
+                toolCalls: (msg.toolCalls ?? []).map((item) => (item.id === event.id ? { ...item, progress: String(event.text ?? "") } : item)),
+              }));
+            } else if (event.type === "tool_result" && event.toolCall) {
+              const tc = event.toolCall;
+              updateAssistantMessage(convId, assistantId, (msg) => {
+                const existing = msg.toolCalls ?? [];
+                const found = existing.some((item) => item.id === tc.id);
+                return {
+                  ...msg,
+                  toolCalls: found
+                    ? existing.map((item) =>
+                        item.id === tc.id
+                          ? {
+                              ...item,
+                              result: tc.result,
+                              status: tc.status,
+                              durationMs: tc.durationMs,
+                              error: tc.error,
+                            }
+                          : item
+                      )
+                    : [...existing, tc],
+                };
+              });
+            } else if (event.type === "file_created" && event.file) {
+              const createdFile = event.file;
+              setStudioFiles((prev) => [
+                createdFile,
+                ...prev.filter((f) => f.id !== createdFile.id),
+              ]);
+              openFileInStudio(createdFile);
+            } else if (event.type === "board" && event.id) {
+              if (!event.quiet) {
+                setWorkspaceTab("board");
+                if (window.innerWidth >= 1024) setShowRightPane(true);
+                else setMobileWorkspaceOpen(true);
+              }
+              // The tab may only be opening now: it reads the last board by itself.
+              localStorage.setItem("ordo_board", event.id);
+              window.dispatchEvent(new CustomEvent("ordo:board", { detail: { id: event.id } }));
+            } else if (event.type === "references" && event.references) {
+              const newRefs = event.references;
+              updateAssistantMessage(convId, assistantId, (msg) => {
+                const existing = msg.references ?? [];
+                const seen = new Set(existing.map((r) => r.url));
+                const merged = [
+                  ...existing,
+                  ...newRefs.filter((r) => !seen.has(r.url)),
+                ];
+                return { ...msg, references: merged };
+              });
+            } else if (event.type === "done") {
+              updateAssistantMessage(convId, assistantId, (msg) => ({
+                ...msg,
+                status: "completed",
+                reasoning: (msg.reasoning ?? []).map((r) => ({
+                  ...r,
+                  status: "completed",
+                })),
+                meta: {
+                  ...msg.meta,
+                  durationMs: event.durationMs,
+                  model: event.model,
+                },
+              }));
+            } else if (event.type === "error") {
+              updateAssistantMessage(convId, assistantId, (msg) => ({
+                ...msg,
+                status: "error",
+                error: event.error || "An error occurred while generating a response.",
+              }));
+            }
+          }
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          updateAssistantMessage(convId, assistantId, (msg) => ({
+            ...msg,
+            status: "stopped",
+            reasoning: (msg.reasoning ?? []).map((r) => ({
+              ...r,
+              status: "completed",
+            })),
+          }));
+        } else {
+          updateAssistantMessage(convId, assistantId, (msg) => ({
+            ...msg,
+            status: "error",
+            error:
+              err instanceof Error
+                ? err.message
+                : "Could not reach the server. Please try again.",
+          }));
+        }
+      } finally {
+        setIsStreaming(false);
+        abortRef.current = null;
+      }
+    },
+    [settings, updateAssistantMessage, openFileInStudio]
+  );
+
+  const sendMessage = useCallback(
+    async (text: string, attachmentsToSend: ChatAttachment[]) => {
+      const trimmed = text.trim();
+      if (!trimmed && attachmentsToSend.length === 0) return;
+
+      const userMessage: ChatMessage = {
+        id: uid("msg"),
+        role: "user",
+        // A voice note alone is the request itself: the server puts its transcript here.
+        content: trimmed || (attachmentsToSend.every((a) => a.kind === "audio" || a.kind === "video") ? "" : "Analyze the attached media."),
+        createdAt: Date.now(),
+        attachments: attachmentsToSend.length > 0 ? attachmentsToSend : undefined,
+      };
+
+      let targetConvId = activeId;
+      let nextHistory: ChatMessage[] = [];
+
+      if (!targetConvId || !conversations.some((c) => c.id === targetConvId)) {
+        const newConv: Conversation = {
+          id: uid("conv"),
+          title: deriveConversationTitle(trimmed, attachmentsToSend.length > 0),
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          messages: [userMessage],
+        };
+        targetConvId = newConv.id;
+        nextHistory = [userMessage];
+        setConversations((prev) => [newConv, ...prev]);
+        setActiveId(newConv.id);
+      } else {
+        const existing = conversations.find((c) => c.id === targetConvId)!;
+        nextHistory = [...existing.messages, userMessage];
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === targetConvId
+              ? { ...c, updatedAt: Date.now(), messages: nextHistory }
+              : c
+          )
+        );
+      }
+
+      setInputValue("");
+      setPendingAttachments([]);
+      await runStream(targetConvId, nextHistory);
+    },
+    [activeId, conversations, runStream]
+  );
+
+  /** Asked from the board: the chat does it, and what is made joins the board. */
+  const handleMake = (prompt: string, board: { id: string; cards: string[] }) => {
+    if (isStreaming) return;
+    fromBoard.current = board;
+    void sendMessage(prompt, []).finally(() => (fromBoard.current = null));
+  };
+
+  const handleRegenerate = async () => {
+    if (!activeConversation || isStreaming) return;
+    const msgs = [...activeConversation.messages];
+    if (msgs[msgs.length - 1]?.role === "assistant") {
+      msgs.pop();
+    }
+    if (msgs.length === 0) return;
+
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === activeConversation.id
+          ? { ...c, updatedAt: Date.now(), messages: msgs }
+          : c
+      )
+    );
+    await runStream(activeConversation.id, msgs);
+  };
+
+  const handleEditResend = async (messageId: string, newText: string) => {
+    if (!activeConversation || isStreaming) return;
+    const idx = activeConversation.messages.findIndex((m) => m.id === messageId);
+    if (idx === -1) return;
+
+    const updatedUser: ChatMessage = {
+      ...activeConversation.messages[idx],
+      content: newText,
+      createdAt: Date.now(),
+    };
+    const truncated = [...activeConversation.messages.slice(0, idx), updatedUser];
+
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === activeConversation.id
+          ? { ...c, updatedAt: Date.now(), messages: truncated }
+          : c
+      )
+    );
+    await runStream(activeConversation.id, truncated);
+  };
+
+  const handleOpenTrace = () => {
+    setWorkspaceTab("trace");
+    if (window.innerWidth >= 1024) {
+      setShowRightPane(true);
+    } else {
+      setMobileWorkspaceOpen(true);
+    }
+  };
+
+  // What the agent is doing now: it drives the ring on the main page.
+  const ringMode: RingMode = useMemo(() => {
+    const last = activeConversation?.messages[activeConversation.messages.length - 1];
+    if (!isStreaming || last?.role !== "assistant" || last.status !== "streaming") return "idle";
+    if (last.toolCalls?.some((c) => c.status === "running")) return "working";
+    if (last.reasoning?.some((r) => r.status === "thinking") || !last.content) return "thinking";
+    return "writing";
+  }, [activeConversation, isStreaming]);
+
+  const lastAssistantId = useMemo(() => {
+    const msgs = activeConversation?.messages ?? [];
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i].role === "assistant") return msgs[i].id;
+    }
+    return null;
+  }, [activeConversation]);
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <TooltipProvider delayDuration={300}>
+        <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
+          {/* Left Pane — Agent Chat Stream */}
+          <div
+            className={cn(
+              "flex h-full min-w-0 flex-col bg-background",
+              isRightExpanded
+                ? "hidden"
+                : showRightPane
+                  ? "w-full lg:w-[390px] xl:w-[430px] lg:shrink-0 lg:border-r lg:border-border"
+                  : "mx-auto w-full max-w-3xl"
+            )}
+          >
+            <header
+              className={cn(
+                "app-titlebar titlebar-start titlebar-end-sm flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-3.5",
+                !showRightPane && "titlebar-end"
+              )}
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(true)}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-subtle-foreground transition-colors hover:bg-surface-muted hover:text-foreground cursor-pointer"
+                  aria-label="Open conversations"
+                  title="Conversations"
+                >
+                  <PanelLeft className="h-4 w-4" />
+                </button>
+
+                <BrandMark className="h-[18px] w-[18px] shrink-0" />
+                <span className="truncate font-display text-[13.5px] font-semibold tracking-tight text-foreground">
+                  {activeConversation?.title ?? "ORDO"}
+                </span>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={handleNewChat}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-subtle-foreground transition-colors hover:bg-surface-muted hover:text-foreground cursor-pointer"
+                  aria-label="New chat"
+                  title="New chat (Ctrl+K)"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-subtle-foreground transition-colors hover:bg-surface-muted hover:text-foreground cursor-pointer"
+                  aria-label="Customize workspace"
+                  title="Customize workspace"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.innerWidth >= 1024) {
+                      setShowRightPane((prev) => !prev);
+                      setIsRightExpanded(false);
+                    } else {
+                      setMobileWorkspaceOpen(true);
+                    }
+                  }}
+                  className={cn(
+                    "inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors cursor-pointer",
+                    showRightPane
+                      ? "text-foreground lg:hidden"
+                      : "text-subtle-foreground hover:bg-surface-muted hover:text-foreground"
+                  )}
+                  aria-label="Toggle file studio"
+                  title="Toggle file studio"
+                >
+                  <PanelRight className="h-4 w-4" />
+                </button>
+              </div>
+            </header>
+
+            <div ref={chatBoxRef} className="relay-scroll chat-stream-mask flex-1 overflow-y-auto px-4">
+              <div ref={chatContentRef} className="flex min-h-full flex-col justify-end py-5">
+                {!activeConversation ? (
+                  <div className="my-auto">
+                    <EmptyState
+                      model={settings.model}
+                      onSelectStarter={(prompt) => void sendMessage(prompt, [])}
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    {activeConversation.messages.map((message) => (
+                      <MessageItem
+                        key={message.id}
+                        message={message}
+                        settings={settings}
+                        isLastAssistant={message.id === lastAssistantId}
+                        isStreamingAny={isStreaming}
+                        onRegenerate={handleRegenerate}
+                        onEditResend={handleEditResend}
+                        onOpenInspector={handleOpenTrace}
+                      />
+                    ))}
+                    <div className="h-2 shrink-0" />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="shrink-0 px-3.5 pb-3.5 pt-2">
+              <Composer
+                value={inputValue}
+                onChange={setInputValue}
+                attachments={pendingAttachments}
+                onAddAttachments={(items) =>
+                  setPendingAttachments((prev) => [...prev, ...items])
+                }
+                onRemoveAttachment={(id) =>
+                  setPendingAttachments((prev) =>
+                    prev.filter((item) => item.id !== id)
+                  )
+                }
+                onSubmit={() => void sendMessage(inputValue, pendingAttachments)}
+                onStop={() => abortRef.current?.abort()}
+                isStreaming={isStreaming}
+                settings={settings}
+                onUpdateSettings={updateSettings}
+                onOpenSettings={() => setSettingsOpen(true)}
+              />
+            </div>
+          </div>
+
+          {/* Right Pane — File Studio (Excel, Charts, PDF, Files, Trace) */}
+          {showRightPane && (
+            <div className="hidden min-w-0 flex-1 lg:flex">
+              <FileStudioPane
+                activeTab={workspaceTab}
+                ringMode={ringMode}
+                onTabChange={setWorkspaceTab}
+                files={studioFiles}
+                activeFileId={activeFileId}
+                onSelectFile={openFileInStudio}
+                onUpdateFile={handleUpdateStudioFile}
+                settings={settings}
+                onMake={handleMake}
+                onCreateFile={handleCreateStudioFile}
+                onImportSheet={handleImportSheet}
+                onCreateChartFromSheet={handleCreateChartFromSheet}
+                onDeleteFile={handleDeleteStudioFile}
+                activeConversation={activeConversation}
+                isExpanded={isRightExpanded}
+                onToggleExpand={() => setIsRightExpanded((prev) => !prev)}
+                onClosePane={() => {
+                  setIsRightExpanded(false);
+                  setShowRightPane(false);
+                }}
+              />
+            </div>
+          )}
+
+          {/* Centered Conversations Modal */}
+          <ConversationsModal
+            open={sidebarOpen}
+            onOpenChange={setSidebarOpen}
+            conversations={conversations}
+            activeId={activeId}
+            onSelect={handleSelectConversation}
+            onNewChat={handleNewChat}
+            onDelete={handleDeleteConversation}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+
+          {/* Mobile File Studio Drawer */}
+          <Sheet open={mobileWorkspaceOpen} onOpenChange={setMobileWorkspaceOpen}>
+            <SheetContent side="right" className="w-full max-w-[600px] p-0" hideClose>
+              <FileStudioPane
+                activeTab={workspaceTab}
+                ringMode={ringMode}
+                onTabChange={setWorkspaceTab}
+                files={studioFiles}
+                activeFileId={activeFileId}
+                onSelectFile={openFileInStudio}
+                onUpdateFile={handleUpdateStudioFile}
+                settings={settings}
+                onMake={handleMake}
+                onCreateFile={handleCreateStudioFile}
+                onImportSheet={handleImportSheet}
+                onCreateChartFromSheet={handleCreateChartFromSheet}
+                onDeleteFile={handleDeleteStudioFile}
+                activeConversation={activeConversation}
+                isExpanded={false}
+                onToggleExpand={() => {}}
+                onClosePane={() => setMobileWorkspaceOpen(false)}
+              />
+            </SheetContent>
+          </Sheet>
+
+          {/* Customization Drawer */}
+          <SettingsSheet
+            open={settingsOpen}
+            onOpenChange={setSettingsOpen}
+            settings={settings}
+            onUpdateSettings={updateSettings}
+          />
+        </div>
+      </TooltipProvider>
+    </MotionConfig>
+  );
+}

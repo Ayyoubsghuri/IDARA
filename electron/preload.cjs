@@ -1,0 +1,27 @@
+// Bridge between the ORDO window and the desktop shell (no Node access is given to the page).
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
+
+contextBridge.exposeInMainWorld("ordoDesktop", {
+  platform: process.platform,
+  /** Match the native window buttons (minimise / maximise / close) to the app theme. */
+  setTheme: (dark) => ipcRenderer.send("titlebar:theme", Boolean(dark)),
+  /** Open the work folder (uploads and generated files) in the file explorer. */
+  openWorkFolder: () => ipcRenderer.send("open:work-folder"),
+  /** Where a file chosen or dropped by the user is (a model of several GB is not sent through the page). */
+  pathOf: (file) => webUtils.getPathForFile(file),
+  /** Microphone: what the system says about it, and its settings page. */
+  mic: {
+    status: () => ipcRenderer.invoke("mic:status"),
+    openSettings: () => ipcRenderer.send("mic:settings"),
+  },
+  /** The agent's live web page, laid over a rectangle of the side panel (null = out of sight). */
+  browser: {
+    place: (rect) => ipcRenderer.send("browser:place", rect),
+    nav: (what) => ipcRenderer.send("browser:nav", String(what)),
+    onState: (cb) => {
+      const f = (_e, state) => cb(state);
+      ipcRenderer.on("browser:state", f);
+      return () => ipcRenderer.removeListener("browser:state", f);
+    },
+  },
+});
