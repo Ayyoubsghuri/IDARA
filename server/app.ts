@@ -1,9 +1,10 @@
 import express from "express";
+import { createHash } from "crypto";
 import fs from "fs";
 import path from "path";
 import { API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
 import { openPage, setBrowserConsent } from "./browser.ts";
-import { BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, allTools, executeTool, formatToolDisplayName, selectTools, useModel } from "./tools.ts";
+import { BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, selectTools, useModel } from "./tools.ts";
 import { acronymHints } from "./acronyms.ts";
 import { current_time } from "./docTools.ts";
 import { MUSIC_RE, SILENT_RE, TEMPLATE_NAMES, TALL_RE, askedTemplate, chooseTemplate, namedTemplate } from "./videoTemplates.ts";
@@ -14,7 +15,7 @@ import { directSplit } from "./splitAsk.ts";
 import { EDITWORD, NEWS_RE, PICTURE_RE, directWeb, toolPlan, toolReminder } from "./toolHints.ts";
 import { NO_MODEL, isGptOss, listModels, resolveModel, thinkFor } from "./models.ts";
 import { appKey } from "./keys.ts";
-import { apiChat, apiModel, apiModels, apiRoom, isProvider, isSaid, removeKey, setKey } from "./providers.ts";
+import { apiChat, apiModel, apiModels, apiRoom, hidesTools, isProvider, isSaid, removeKey, setKey } from "./providers.ts";
 import { patientPost } from "./post.ts";
 import { addGguf, foundGguf, ggufState, stopGguf } from "./gguf.ts";
 import { REVIEW_SCHEMA, Review, ToolLogEntry, jsonIn, sureResult, fixMessage, inspectFiles, parseReview, producedFiles, reviewForDisplay, reviewRequest, reviewerSystem } from "./reviewer.ts";
@@ -37,8 +38,9 @@ import { withPeriod } from "./news.ts";
 import { doclingState, installDocling, removeDocling } from "./docling.ts";
 import { transcribePcm } from "./transcribe.ts";
 import { fit, lessRoom, tooLong } from "./context.ts";
-import { given, modelIsApi, upTo, whole } from "./room.ts";
-import { keepTalk, recall } from "./kept.ts";
+import { given, modelIsApi, spend, spent, upTo, whole } from "./room.ts";
+import { MORE, REST, Toolbox, inParts, lighten, readRest, wantedTools } from "./toolbox.ts";
+import { keepTalk, recall, toolsOf } from "./kept.ts";
 import { asksLeave, checkMessage, folderList } from "./apiWork.ts";
 // Plain JavaScript module shared with the desktop app and the terminal.
 import { OLLAMA_DOWNLOAD, findOllama } from "../scripts/setup-core.mjs";
@@ -89,6 +91,8 @@ interface OllamaMessage {
   tool_calls?: OllamaToolCall[];
   tool_name?: string;
   images?: string[];
+  /** The tools an API model fetched with this call. */
+  loads?: string[];
   /** Set by streamChat when it cut the reply: "loop" (repeating itself) or "long" (thinking too long). */
   stopped?: "loop" | "long" | "answer";
 }
@@ -237,7 +241,9 @@ async function streamChat(
     for (let attempt = 0; ; attempt++) {
       const sent = fit(roomy, limits.keep);
       try {
-        return await apiChat(sent, signal, onThinking, onContent);
+        const reply = await apiChat(sent, signal, onThinking, onContent);
+        spend(reply.used);
+        return reply;
       } catch (e) {
         if (signal.aborted || !tooLong(e) || attempt >= 5) throw e;
         lessRoom(name, sent, e);
@@ -763,6 +769,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     let sources: string[] = [];
     // The same file written 5 times: no more tools, the agent must answer.
     let stuckOn = "";
+    /** The tools of an API model. */
+    let box: Toolbox | null = null;
     /** Run one tool and stream its call, result, files and links to the page. */
     const runTool = async (name: string, args: Record<string, unknown>, step: number) => {
       if (name === "news_video") {
@@ -795,6 +803,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const same = name === "create_chart" && toolLog.find((l) => l.name === name && l.ok && JSON.stringify([l.args.data, l.args.chartType]) === JSON.stringify([args.data, args.chartType]));
       const result: Awaited<ReturnType<typeof executeTool>> = same
         ? { ok: true, text: "This chart is already made and shown to the user: not made again. Continue with the next step, or answer.", links: [] }
+        : box && name === MORE
+          ? { ...box.fetch(args.names), links: [] }
+        : box && name === REST
+          ? ((text) => ({ ok: !text.startsWith("ERROR"), text, links: [] }))(readRest(args))
         : modelInfo.provider && SMALL_MODEL_TOOLS.includes(name)
           ? { ok: false, text: `ERROR: there is no tool ${name} here. Use run_code to compute, write_report to write a document.`, links: [] }
         : name === "control_windows" && process.platform !== "win32"
@@ -927,7 +939,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           addMade(String(body.board.id), (body.board.cards ?? []).map(String), made);
           writeSse(res, { type: "board", id: body.board.id, quiet: true });
         } catch { /* the board was deleted meanwhile */ }
-        writeSse(res, { type: "done", durationMs: Date.now() - startTime, model });
+        writeSse(res, { type: "done", durationMs: Date.now() - startTime, model, used: spent() });
       };
 
       let history = lately(body.messages);
@@ -935,10 +947,15 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const talk = String(body.session ?? "").slice(0, 100);
       const past = api && talk ? recall(talk, asks.slice(0, -1)) : null;
       // For an API the language goes with the request: instructions that stay the same are kept by the provider and cost less.
-      const built = await buildMessages(past ? history.slice(-1) : history, buildSystemPrompt([CLI ? FOLDER_PROMPT : "", CLI && api ? controlPrompt() : "", settings.systemInstruction].filter(Boolean).join("\n\n"), lang && !api ? LANGUAGE_RULE[lang] : undefined, api));
+      const instructions = (tools?: string[]) => buildSystemPrompt([CLI ? FOLDER_PROMPT : "", CLI && api ? controlPrompt() : "", settings.systemInstruction].filter(Boolean).join("\n\n"), lang && !api ? LANGUAGE_RULE[lang] : undefined, api, tools);
+      const built = await buildMessages(past ? history.slice(-1) : history, instructions());
       const messages: OllamaMessage[] = past ? [built[0], ...(past as OllamaMessage[]), ...built.slice(1)] : built;
       const firstNew = messages.length - 2;
-      if (api && talk) keepIt = () => keepTalk(talk, asks, messages.slice(1), firstNew, said);
+      if (api && talk) keepIt = () => keepTalk(talk, asks, messages.slice(1), firstNew, said, box?.start);
+      const cached = past ? toolsOf(talk) : null, hides = api && hidesTools(modelInfo.name);
+      // What was read for the earlier requests goes along with every call of this one: the long results shrink. Not while the
+      // provider still has the conversation in its cache, where it costs next to nothing.
+      if (past) lighten(messages, messages.length - 1, hides && cached?.warm ? 60_000 : 12_000, 5_000);
       const lastMsg = messages[messages.length - 1];
       const latestRequest = lastMsg?.role === "user" ? lastMsg.content : question;
       // Verified meaning of the acronyms in the request.
@@ -1077,9 +1094,18 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       }
       /** The tools that the plan and the words of the request speak of. */
       const likely = selectTools(hasFiles, question, [...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(page || direct ? BROWSER_TOOLS : [])], off);
-      const tools = modelInfo.provider ? allTools(off) : likely;
+      if (api && useTools) {
+        const asked = wantedTools(question, [...(target ? [target.tool] : []), ...(direct ? [direct.name] : []), ...(page || direct ? ["browser_do", "browser_look"] : [])]);
+        const more = new Set(messages.flatMap((m) => m.loads ?? []));
+        // The same list as long as the provider has it in its cache.
+        box = new Toolbox(off, cached ? (hides && cached.warm ? cached.tools : [...new Set([...cached.tools, ...asked.filter((n) => !more.has(n))])]) : asked, more, hides);
+        messages[0].content = instructions(box.start);
+      }
+      const tools = likely;
+      /** The name of the conversation for the provider: it says nothing of the user. */
+      const talkKey = api && talk ? `ordo-${createHash("sha256").update(talk).digest("hex").slice(0, 32)}` : undefined;
       /** Those of the plan are described whole, the others in one line when room is short. */
-      const keepTools = new Set([...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(direct ? [direct.name] : []), ...(modelInfo.provider ? likely.map((t) => t.function.name) : [])]);
+      const keepTools = new Set([...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(direct ? [direct.name] : []), ...(box ? box.list.filter((t) => !t.later).map((t) => t.function.name) : [])]);
       let think: string | boolean | undefined = thinkOption;
       let reasoningCounter = 0;
       let loopRetried = false;
@@ -1188,7 +1214,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         if (lastMsg?.role === "user") lastMsg.content += direct.only ? "\n\n(This is being done now with the tool below. If it worked, say so in one or two short sentences.)" : "\n\n(The first step is being done now with the tool below: continue from its result.)";
         messages.push({ role: "assistant", content: "", tool_calls: [{ function: { name, arguments: args } }] });
         const result = await runTool(name, args, 0);
-        messages.push({ role: "tool", tool_name: name, content: given(result.text, 8000) });
+        messages.push({ role: "tool", tool_name: name, content: box ? inParts(name, args, result.text) : given(result.text, 8000) });
         toolsRan = true;
       }
 
@@ -1205,6 +1231,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         const lastStep = step === maxSteps - 1 || Boolean(stuckOn);
         if (lastStep) messages.push({ role: "user", content: "(No more tool calls. Answer now in a few sentences: what is done, which file holds it, and what is missing, honestly.)" + (lang ? LANGUAGE_HINT[lang] : "") });
         let first = true;
+        // A long work: what was read long ago shrinks too, all in one go.
+        if (box) lighten(messages, messages.length - 8, hides ? 150_000 : 60_000, hides ? 40_000 : 20_000);
         const request = {
           model,
           messages,
@@ -1212,8 +1240,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           options: { num_ctx: NUM_CTX, ...antiLoop },
           // The last step is kept for the answer.
           // An API model keeps its tools in view then too, without the right to use them: the conversation speaks of them.
-          ...(useTools && native && !readNow && (!lastStep || modelInfo.provider) ? { tools, ...(lastStep ? { tool_choice: "none" } : {}) } : {}),
+          ...(useTools && native && !readNow && (!lastStep || modelInfo.provider) ? { tools: box ? box.list : tools, ...(lastStep ? { tool_choice: "none" } : {}) } : {}),
           ...(think !== undefined ? { think } : {}),
+          ...(talkKey ? { talk: talkKey } : {}),
         };
         let reply: OllamaMessage;
         const lead = new LeadFilter();
@@ -1434,9 +1463,13 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           } else if (call.function?.arguments) args = call.function.arguments;
           toolsRan = true;
           const result = await runTool(name, args, step);
+          const got = (result as { got?: string[] }).got ?? [];
           // Pictures it did not ask for are of no use to a model that sees none.
           const blind = modelInfo.vision === false && result.images?.length && name !== "look_at_image";
-          messages.push({ role: "tool", tool_name: name, content: given(blind ? result.text.replace(/\nThe slides are shown to you[^\n]*/, "") : result.text, 8000) });
+          const text = blind ? result.text.replace(/\nThe slides are shown to you[^\n]*/, "") : result.text;
+          const fresh = box && name !== MORE && !box.has(name) && result.ok;
+          if (fresh) box!.used(name);
+          messages.push({ role: "tool", tool_name: name, content: box ? inParts(name, args, text) : given(text, 8000), ...(got.length ? { loads: got } : fresh && !hides ? { loads: [name] } : {}) });
           if (result.images?.length && !blind) seen.push(...result.images);
           // An API model has room for them, and pays less for a conversation that does not change behind it.
           if (whole()) continue;

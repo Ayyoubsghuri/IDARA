@@ -659,6 +659,7 @@ export default function App() {
                   ...msg.meta,
                   durationMs: event.durationMs,
                   model: event.model,
+                  used: event.used,
                 },
               }));
             } else if (event.type === "error") {

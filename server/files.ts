@@ -346,7 +346,7 @@ function rowLines(f: Frame, from: number, count: number, room: number): { text: 
   return { text: lines.join("\n"), last: i };
 }
 /** All the rows that hold in `room`, said with what remains. */
-function wholeTable(f: Frame, from = 1, count = Infinity, room = 100_000): string {
+function wholeTable(f: Frame, from = 1, count = Infinity, room = 12_000): string {
   const { text, last } = rowLines(f, from, count, room);
   if (!text) return `(no row from ${from}: the table has ${f.rows.length} rows)`;
   return `Rows ${from} to ${last} of ${f.rows.length}, values in the order of the columns:\n${text}${last < f.rows.length ? `\n(${f.rows.length - last} more rows: read_excel with from = ${last + 1} gives the next ones; filter_excel, group_stats, pivot_table and run_code work on all the rows without reading them here)` : ""}`;
@@ -356,7 +356,7 @@ export function read_excel({ path: file, sheet = "", rows = upTo(10, 0), from = 
   const f = loadFrame(file, sheet);
   if (whole()) {
     const asked = Math.max(0, Math.trunc(Number(rows)) || 0);
-    return { text: `${JSON.stringify({ file, sheets: f.sheets, sheet: f.sheet, rows: f.rows.length, columns: columnTypes(f) })}\n${wholeTable(f, Math.max(1, Math.trunc(Number(from)) || 1), asked || Infinity, asked ? MOST - 5000 : 100_000)}` };
+    return { text: `${JSON.stringify({ file, sheets: f.sheets, sheet: f.sheet, rows: f.rows.length, columns: columnTypes(f) })}\n${wholeTable(f, Math.max(1, Math.trunc(Number(from)) || 1), asked || Infinity, asked ? MOST - 5000 : 12_000)}` };
   }
   return {
     text: JSON.stringify({
@@ -883,7 +883,7 @@ export function saveUpload(name: string, base64: string): string {
   return out;
 }
 
-/** Everything an uploaded file says, for a model that takes whole documents; null for a file without text. */
+/** What an uploaded file says, for a model that takes whole documents: a long one in parts. null for a file without text. */
 export async function wholeUpload(p: string): Promise<string | null> {
   const r = rel(p), ext = path.extname(p).toLowerCase();
   try {
@@ -892,7 +892,7 @@ export async function wholeUpload(p: string): Promise<string | null> {
       return `${JSON.stringify({ sheets: f.sheets, sheet: f.sheet, rows: f.rows.length, columns: columnTypes(f) })}\n${wholeTable(f)}`;
     }
     if ([".docx", ".doc", ".pdf", ".pptx", ".txt", ".md", ".json"].includes(ext)) {
-      const t = (await read_document({ path: r, max_chars: MOST / 2 })).text;
+      const t = (await read_document({ path: r, max_chars: 48_000 })).text;
       return /^(ERROR|\(no text found)/.test(t) ? null : t;
     }
   } catch { /* said in the description */ }

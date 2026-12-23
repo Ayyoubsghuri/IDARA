@@ -1,5 +1,12 @@
 # What changed in each version of ORDO
 
+## 1.30.0 (2026-12-23)
+
+- **About half the tokens with Claude, ChatGPT and Grok**: a presentation made from a file, then corrected, went from 339,000 tokens sent to 173,000 (ChatGPT) and from 349,000 to 187,000 (Claude). Most of it was the description of all 92 tools, sent again with every call. Now a request starts with about 20 tools, and the model fetches any other by its name when it needs it: no tool was taken away.
+- **Long results come in parts**: the model gets the first part of a long document, table, page or output, and reads on, or looks for words in it, when it needs more. What it read long ago is shortened. Nothing is refused, and it can ask for up to about 100,000 tokens in one piece.
+- **You see what an answer used**: the tokens are under each answer in the window (hold the mouse on them for the details) and in cmd, with the part that came from the provider's cache, which costs much less.
+- Models of your computer work exactly as before.
+
 ## 1.29.0 (2026-12-23)
 
 - **A new theme, Horizon**: a blue night sky with stars and the bright edge of a planet. In light mode the window is day under that sky, in dark mode it stays night. The ball, the logo in the window, the buttons and the opening screen turn blue with it. Settings (**Customize workspace**) → **Theme** → **Horizon**. Ember stays the theme at the start.

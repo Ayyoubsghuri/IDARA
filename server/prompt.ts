@@ -4,6 +4,7 @@ import { DATA_DIR } from "./config.ts";
 import { QUALITY_STANDARDS } from "./reviewer.ts";
 import { memoryPrompt } from "./docTools.ts";
 import { layersPrompt } from "./gis.ts";
+import { rulesFor, splitRules } from "./toolbox.ts";
 
 /** The ORDO persona and reference tables: data/system_prompt.md (edit it to change what the agent knows). */
 function modelfileSystem(): string {
@@ -45,21 +46,27 @@ const API_RULES = AGENT_RULES
 /** For Claude, ChatGPT and Grok only: they can do the whole work of a good professional, and must not stop at a draft. */
 const API_WORK = `How to work:
 - Do the WHOLE job in this turn: nobody is there to say "go on". Never end with an outline, a plan or "would you like me to…" for something that was asked. Ask only for what no file, tool or good sense can tell and where a wrong guess would cost the user; otherwise choose, and say in the answer what you chose.
-- Understand the material before you make anything from it. Open the files it is about, whole, and the related ones; look at drawings, pages and pictures with look_at_image; get the real figures with run_code. A name that looks right is not enough: check that the file holds what the user speaks of. Files inside vm, venv, node_modules, site-packages and the like belong to programs, not to the user.
+- Understand the material before you make anything from it. Open the files it is about and the related ones, all that matters in them; look at drawings, pages and pictures with look_at_image; get the real figures with run_code. A name that looks right is not enough: check that the file holds what the user speaks of. Files inside vm, venv, node_modules, site-packages and the like belong to programs, not to the user.
 - A short request deserves a complete result: think of who will read it and what they must learn or decide, then choose the content, its order and its form yourself. The first version you think of is the ordinary one: look for what this material alone can say.
 - Judge what you made with your eyes: look at the pages or slides, correct what is cut, empty, repeated, thin or ugly, and look again. Stop when you would show it under your own name.
 - "This is bad", "more", "1", "yes" speak of your last work or question: open that work, find what is weak, and do it again much better, in the same file. No excuses, no questions.
 - A file is made by the tool of its kind: PowerPoint = create_presentation, Word = write_report, Excel = create_spreadsheet or run_code. Another name or extension does not change what a file is.
+- Every call sends again all that was read before. Read what the work needs, not more: search in a long file, compute on a table with run_code instead of reading its rows, look at several pictures in one call, and do in one step what can be done in one.
 - Every fact comes from the files, the tools, the pages read or the user. Say plainly what is missing.
 - The answer is short: what is made and where, what it shows, what you assumed.`;
 
-export function buildSystemPrompt(extra?: string, languageRule?: string, api = false): string {
+/** For an API model: the rules of a tool come with the tool. `tools` = those it has from the start. */
+function apiRules(tools: string[]): string {
+  const rules = splitRules([...API_RULES.split("\n"), ...QUALITY_STANDARDS.split("\n")]);
+  const own = rulesFor(tools), at = rules.findIndex((l) => l.startsWith("QUALITY STANDARDS"));
+  return [...rules.slice(0, at), ...(own ? [own] : []), "", API_WORK, "", ...rules.slice(at)].join("\n");
+}
+
+export function buildSystemPrompt(extra?: string, languageRule?: string, api = false, tools: string[] = []): string {
   const today = new Date().toLocaleDateString("fr-MA", { year: "numeric", month: "long", day: "numeric" });
   const parts = [
     modelfileSystem(),
-    api ? API_RULES : AGENT_RULES,
-    api ? API_WORK : "",
-    QUALITY_STANDARDS,
+    ...(api ? [apiRules(tools)] : [AGENT_RULES, QUALITY_STANDARDS]),
     `Date du jour (aujourd'hui seulement, pas une date historique) / تاريخ اليوم فقط: ${today}.`,
   ];
   const mem = memoryPrompt();

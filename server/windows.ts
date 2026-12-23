@@ -190,7 +190,7 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
     const done = await pc({ window: target.id, program, steps: send }, signal);
     const out: string[] = [];
     const images: string[] = [];
-    const most = upTo(6500, 380_000);
+    const most = upTo(6500, 24_000);
     for (const [i, r] of done.entries()) {
       const s = send[i] ?? {};
       if (!r.ok) {

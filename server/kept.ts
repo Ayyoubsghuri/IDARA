@@ -4,8 +4,8 @@
  * its own work. A model of this computer has no room for it and gets the text only.
  * In memory, for the last conversations: after a restart, the text is what remains.
  */
-export interface Said { role: string; content: string; thinking?: string; tool_calls?: any[]; tool_name?: string; images?: string[] }
-interface Kept { /** The requests of the user, and where each one starts in the messages. */ turns: Array<{ ask: string; start: number }>; messages: Said[] }
+export interface Said { role: string; content: string; thinking?: string; tool_calls?: any[]; tool_name?: string; images?: string[]; /** The tools it fetched with this result. */ loads?: string[] }
+interface Kept { /** The requests of the user, and where each one starts in the messages. */ turns: Array<{ ask: string; start: number }>; messages: Said[]; /** The tools it started with. */ tools: string[]; at: number }
 
 const MANY = 10;
 const kept = new Map<string, Kept>();
@@ -18,8 +18,14 @@ export function recall(id: string, asks: string[]): Said[] | null {
   return k.messages.slice(0, k.turns[asks.length]?.start ?? k.messages.length);
 }
 
+/** The tools of this conversation, and whether the provider still has it in its cache (five minutes). */
+export const toolsOf = (id: string) => {
+  const k = kept.get(id);
+  return k ? { tools: k.tools, warm: Date.now() - k.at < 290_000 } : null;
+};
+
 /** `messages`: the whole conversation after its instructions. `answer`: what the user was shown, if the model's own last word is missing. */
-export function keepTalk(id: string, asks: string[], messages: Said[], first: number, answer: string): void {
+export function keepTalk(id: string, asks: string[], messages: Said[], first: number, answer: string, tools: string[] = []): void {
   const all = [...messages];
   // Stopped in the middle: a call without its result cannot be told to a provider.
   const at = all.map((m) => m.role === "assistant" && Boolean(m.tool_calls?.length)).lastIndexOf(true);
@@ -35,7 +41,7 @@ export function keepTalk(id: string, asks: string[], messages: Said[], first: nu
     turns = starts.map((start, i) => ({ ask: asks[i], start }));
   }
   kept.delete(id);
-  kept.set(id, { turns: [...turns, { ask: asks[asks.length - 1], start: first }], messages: all });
+  kept.set(id, { turns: [...turns, { ask: asks[asks.length - 1], start: first }], messages: all, tools, at: Date.now() });
   while (kept.size > MANY) kept.delete(kept.keys().next().value!);
 }
 export const forget = (id: string) => void kept.delete(id);

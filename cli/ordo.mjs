@@ -444,7 +444,7 @@ async function request(text) {
   let said = "";
   let mode = "";
   let problem = "";
-  let changes = null;
+  let changes = null, used = null;
   let lastThought = "";
   let held = "";
   const to = (m) => {
@@ -530,6 +530,7 @@ async function request(text) {
           spin.start("Working");
         } else if (e.type === "error") problem = clean(e.error);
         else if (e.type === "changes") changes = e;
+        else if (e.type === "done") used = e.used;
       }
     }
   } catch (e) {
@@ -557,6 +558,7 @@ async function request(text) {
     show(changes.deleted, "-", red);
     print(dim("  /undo puts everything back"));
   }
+  if (used) print(dim(`  ${tokensSaid(used)}`));
   if (said.trim()) state.messages.push({ role: "assistant", content: said });
   else state.messages.pop();
   void folder("save", { messages: state.messages, session: state.session, model: state.model }).catch(() => {});
@@ -564,6 +566,9 @@ async function request(text) {
   if (state.task?.open && changes?.created.length) await folder("open", { path: changes.created[0] }).catch(() => {});
   return !problem && !stop.signal.aborted;
 }
+/** What the answer used at the provider. */
+const thousands = (n) => (n < 1000 ? String(n) : n < 99_500 ? `${(n / 1000).toFixed(1)}k` : n < 1e6 ? `${Math.round(n / 1000)}k` : `${(n / 1e6).toFixed(1)}M`);
+const tokensSaid = (u) => `${thousands(u.read)} tokens read${u.cached ? ` (${Math.round((100 * u.cached) / u.read)}% from the cache, much cheaper)` : ""}, ${thousands(u.wrote)} written, ${u.calls} call${u.calls > 1 ? "s" : ""}`;
 let asked = 0;
 const refresh = async () => {
   const n = ++asked;

@@ -59,14 +59,14 @@ The model menu is under the message box. In cmd: `/model`.
 - The keys stay in `.ordo-keys.json` in your user folder, readable by you only. ORDO sends each one to its provider and nowhere else;
   the page, the model and the commands it runs do not see them.
 - ORDO never goes to an online model by itself: when Ollama is closed, it says so.
-- They get your files, tables, pages and the conversation **whole** (up to 400,000 characters in one result). The limits of size are only for the models of your
-  computer, whose memory is small. What is not a limit of size holds for every model: the keys, the questions before deleting, running or sending, and no file of yours
-  to a website without your request.
+- **They can read all of your files, tables and pages, in parts**: first about 25 pages of a long document or the first rows of a long table, then the rest when the work
+  needs it (up to about 100,000 tokens in one piece). Every word is paid for again at each step, so what is not needed is not sent. What holds for every model: the keys,
+  the questions before deleting, running or sending, and no file of yours to a website without your request.
 - They plan by themselves, see the pictures, pages and slides they make, check their work once before you see it, and keep in mind what they read and made in the conversation
   (until ORDO is closed; after that, the text of the conversation).
 - **Take a recent model for real work.** The menu shows the year of an old one (`gpt-4o` is from 2024) and names a newer one of the same key.
-- These models get **all the tools of ORDO on every request**. A local model gets only those that suit the request, because a long list confuses it.
-  The list is about 20,000 tokens per call; the providers can take it from their cache at a lower price. Turning off the web or the videos in the settings makes it shorter.
+- These models have **all the tools of ORDO**. A request starts with about 20 of them, chosen from your words; the model fetches the others by name when it needs them.
+- **The tokens of each answer** are shown under it, in the window and in cmd, with the part that came from the provider's cache, which costs much less.
 - Five small helpers for local models (acronym lookup, calculator, simple statistics, current time, *create document*) stay out of the list:
   they do the same with the other tools.
 - Claude: when one of its recent models declines a request, Anthropic may answer with another Claude model in the same call.
@@ -310,6 +310,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/splitAsk.ts` | "Split this Excel by service": understood and done without the model |
 | `server/control.ts`, `server/apps.ts`, `server/services.ts`, `data/apps/` | Other programs and online services: the list, how each one is driven, the connections (MCP) and their keys |
 | `server/room.ts` | How much of the data a model is given: limits for the local ones, everything for the others |
+| `server/toolbox.ts` | What an online model is sent: the tools of the request, the others when it fetches them, long results in parts |
 | `server/kept.ts`, `server/apiWork.ts` | Online models: the conversation kept whole, the check before the answer |
 | `server/view.ts` | Pictures of slides, pages and drawings, for a model that sees |
 | `src/components/brand/`, `scripts/build-logo.mjs` | The look: the ball, the fire, the words; the logo and the icon |
