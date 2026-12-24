@@ -1,5 +1,11 @@
 ## New in {{VERSION}}
 
+- **A document made from a recording holds the whole recording.** "Make a point list in Word from the transcript" used only its first minutes; now the whole text is read, part by part.
+- **"A point list" gives points**: each thing with what it is, in simple words, and no chapters around it.
+- **"In Arabic" after a Word document translates that document, all of it** (or in French, in English), with its tables and pictures. Each part is compared with the original: missing lines or figures are done again. Before, a new and shorter document was written.
+- **A recording is listened to once.** Every later request uses what was written, whatever it asks for. It is heard again only when you ask who speaks for the first time, or when you want it.
+- **"Transcribe this and make a report in Arabic"** takes the same way in every wording: the report is made from the whole recording (« قاد تقرير », "rapport", "PV" too).
+- The card of a recording with a long name stays inside the chat.
 - **"Transcribe this and add who talks" gives the whole recording.** ORDO used to show a model of this computer the beginning only; it copied it, changed words and offered to "continue", although everything was already written. Now ORDO gives the text itself, word for word, says until which minute it goes, and puts all of it in a file (Word when you ask for Word).
 - **The names of the persons, in the whole text.** They come from what is said in the recording ("the floor is for …", "thank you, Mr …"), looked for through all of it. A name that nobody says is never written: that voice keeps its number. Say "voice 3 is …" and it is written everywhere.
 - **Transcriptions and the Arabic voice use the graphics card** (NVIDIA, AMD or Intel) when it can, instead of the processor. The first time, ORDO tries the card on a clip whose words it knows: it is used only when the words are right and it is quicker. When its memory is taken by the chat model, or when it stops in the middle, the processor goes on from there and nothing is lost. The memory is given back to the chat model as soon as the work is done. Recordings under a minute stay on the processor.
