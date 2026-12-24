@@ -11,6 +11,7 @@ import { CLI, OUT, ROOT, STATE, WORK, rel, safeName, workPath } from "./config.t
 import { upTo } from "./room.ts";
 import { ToolOutput, read_document, writeDocx } from "./files.ts";
 import { agreed } from "./folder.ts";
+import type { Live } from "./audio.ts";
 
 const WIN = process.platform === "win32";
 /** Values go through the environment: nothing of the user's text is ever part of the script. */
@@ -46,6 +47,17 @@ function hush() {
   playing = null;
 }
 process.once("exit", hush);
+/** Plays the pieces of a folder one after the other, as their numbers come on its input; the folder goes with it. */
+export const PLAYER = "$p=New-Object Media.SoundPlayer; while($null -ne ($n=[Console]::In.ReadLine())){ $f=Join-Path $env:ORDO_DIR ($n.Trim()+'.wav'); try{ $p.SoundLocation=$f; $p.PlaySync() }catch{}; Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }";
+function livePlayer(): Live & { end: () => void } {
+  hush();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ordo_voice_"));
+  const p = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", PLAYER], { windowsHide: true, stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, ORDO_DIR: dir } });
+  p.on("error", () => {}).on("close", () => { if (playing === p) playing = null; setTimeout(() => fs.rm(dir, { recursive: true, force: true }, () => {}), 500).unref(); });
+  p.stdin!.on("error", () => {});
+  playing = p;
+  return { dir, count: 0, ready: (n) => void (p.stdin!.writable && p.stdin!.write(`${n}\n`)), end: () => void p.stdin!.end() };
+}
 
 /** What is written for the eye is not read. */
 export const plainSpeech = (t: string) => t.replace(/https?:\/\/\S+/g, " ").replace(/[*_#`|>]+/g, " ").replace(/[ \t]+/g, " ").trim().slice(0, 30000);
@@ -70,7 +82,7 @@ export async function windowsVoice(text: string, lang: string, out: string, spee
     fs.rmSync(tmp, { force: true });
   }
 }
-export async function speak(a: Record<string, any>, say?: (s: string) => void): Promise<ToolOutput> {
+export async function speak(a: Record<string, any>, say?: (s: string) => void, signal?: AbortSignal): Promise<ToolOutput> {
   if (a.stop === true) {
     const was = Boolean(playing);
     hush();
@@ -98,19 +110,30 @@ export async function speak(a: Record<string, any>, say?: (s: string) => void): 
   let why = "";
   const maker = lang === "ar" ? "VoxCPM2" : "Pocket TTS";
   const voice = String(a.voice ?? "").toLowerCase();
+  // Heard from its first sentences on, while the rest is made. At another speed the sound is changed at the end: heard then.
+  let live: ReturnType<typeof livePlayer> | undefined;
+  const onStop = () => hush();
+  signal?.addEventListener("abort", onStop, { once: true });
   if (POCKET[lang] && voice !== "windows") try {
     fs.mkdirSync(OUT, { recursive: true });
-    const who = await pocket(text, lang, voice, speed, wav, say);
+    if (WIN && a.play !== false && speed === 1) live = livePlayer();
+    const who = await pocket(text, lang, voice, speed, wav, say, live, signal);
+    if (signal?.aborted) return { text: `Stopped. What was said so far is in ${rel(wav)}.`, links: [wav] };
     let file = wav;
     if (/\.mp3$/i.test(String(a.filename ?? ""))) {
       const { edit_audio } = await import("./audio.ts");
       const m = await edit_audio({ action: "convert", paths: [rel(wav)], format: "mp3", filename: `${stem}.mp3` }, say);
       if (m.links?.[0]) file = m.links[0];
     }
-    play(wav);
+    if (live?.count) live.end();
+    else play(wav);
     return { text: `${a.play === false || !WIN ? "Made" : "Reading aloud now, and saved as"} ${rel(file)} (${maker}, voice ${who}, ${TONGUES[lang]}).${voice && voice !== who.toLowerCase() ? ` The voice "${voice}" does not speak ${TONGUES[lang]}; there are: ${(lang === "ar" ? ARABIC_VOICES : VOICES).join(", ")}.` : ""} To stop: speak with stop = true.${part}`, links: [file] };
   } catch (e: any) {
+    if (signal?.aborted) return { text: "ERROR: stopped by the user" };
     why = String(e?.message ?? e);
+    if (live) hush();
+  } finally {
+    signal?.removeEventListener("abort", onStop);
   }
   try {
     const who = await windowsVoice(text, lang, wav, speed);

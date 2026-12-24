@@ -36,6 +36,18 @@ expect(letter, /3500|آلاف/);
 await go("edit_audio", { action: "join", paths: ["resultats/réunion.mp3", "uploads/darija.wav", "resultats/en.wav", "resultats/réunion.mp3"], filename: "mixed.wav" });
 const mixed = await go("transcribe_audio", { paths: ["resultats/mixed.wav"] });
 for (const re of [/french and darija/, /budget est valid[^]*budget est valid/i, /طاح/]) expect(mixed, re);
+// Heard while it is made: the first piece is there long before the end. All of it is in the file.
+const long = "Le budget de la commune est validé et les travaux de la route commencent lundi matin. ".repeat(6), waves = (n: string) => fs.statSync(path.join(dir, "resultats", n)).size;
+let early = 0;
+const heard = await executeTool("speak", { text: long, filename: "long" }, undefined, (t) => { if (/you are hearing it/.test(t)) early++; });
+console.log(`heard early: ${early} times; ${heard.text}`);
+if (!heard.ok || early < 2 || waves("long.wav") < 24000 * 2 * 15) throw new Error("not heard while it is made");
+await go("speak", { stop: true });
+// Stopped by the user after its first passage: the voice stops, and what is said is kept.
+const stop = new AbortController(), t0 = Date.now();
+const cut = await executeTool("speak", { text: "أتقدم إليكم بهذا الطلب قصد الزيادة في الأجر، وأنا رهن إشارتكم لكل المعلومات التي ترونها ضرورية في هذا الموضوع. ".repeat(8), filename: "قطع" }, stop.signal, (t) => { if (/you are hearing it/.test(t)) stop.abort(); });
+console.log(`stopped after ${((Date.now() - t0) / 1000).toFixed(0)} s: ${cut.text}`);
+if (!/^Stopped/.test(cut.text) || waves("قطع.wav") > 48000 * 2 * 40) throw new Error("the voice did not stop");
 if (!fs.existsSync(path.join(dir, "resultats", "réunion.srt"))) throw new Error("no subtitles");
 console.log("sound: all right");
 process.exit(0);
