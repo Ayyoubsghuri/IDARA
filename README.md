@@ -110,6 +110,7 @@ It never leaves the folder, except through a command you accepted; in the folder
 | `/model gemma4:e4b` | another model; `/model` alone: choose it with the arrow keys; `/fast` fast mode, `/normal` leaves it, `/workmore` each page planned, written and checked one by one; `/think` show or hide the thinking; `/arabic` when Arabic is shown backwards |
 | `/key claude` | use Claude, ChatGPT or Grok with your API key (it is not shown); `/key claude remove` |
 | `/apps` `/apps edit video` | the programs and services ORDO can use; `/key notion` gives it the key of a service, `/apps remove notion` takes it away |
+| `/tools` | your own Python tools; `/tools off <name>`, `/tools on <name>` |
 | `/skills` | the ways of working it has kept; `/skills remove <name>` |
 | `/readonly` | look only, change nothing |
 | `/open report.docx` `/browser` | open a file, show the web page |
@@ -215,6 +216,9 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
 - **Map videos**: « a map video of a trip from Rabat to Paris », countries lit up or coloured by a figure, your own places.
   The map (`data/map`) is made with Natural Earth, public domain, in its edition for Morocco; some towns of Morocco come from
   [GeoNames](https://www.geonames.org) (CC BY 4.0)
+- **My tools**: your own Python scripts (`Documents\ORDO\my-tools`) and connected tools (MCP), used like the others and kept on
+  your computer. The first line says what the script does; `def run(price: float, rate: float = 20)` says what it asks for; `needs: qrcode`
+  names the libraries to download. A script without `run` gets its arguments like on a command line
 - **Start over**: Settings → *Clear data…*
 - **Videos** (*Make video*, *Edit video*): MP4 made on your computer from scenes (titles, texts, lists, big numbers,
   animated charts and pictures), for screen, phone or square. They have music: the scenes change on its beat and it ends with the video ("without music" = silent). It does not film or invent images.

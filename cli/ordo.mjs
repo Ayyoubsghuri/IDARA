@@ -162,6 +162,7 @@ const COMMANDS = {
   "/key": "use Claude, ChatGPT or Grok with your API key (/key claude, /key claude remove); /key notion: the key of a service",
   "/apps": "the programs and services ORDO can use: /apps edit video looks for one, /apps remove notion",
   "/skills": "the ways of working ORDO has saved (/skills remove <name>)",
+  "/tools": "your own Python tools: /tools shows them, /tools off <name>, /tools on <name>",
   "/learn": "save how this work was done, to do it the same way next time",
   "/gguf": "add a model from a .gguf file or a page of Hugging Face",
   "/fast": "fast mode: no plan and no review",
@@ -715,6 +716,17 @@ async function skillList(arg) {
   if (!r.skills.length) print("  No skill is saved yet.");
   print(dim(`  ${"/learn"} saves what was just done as a skill. Skills made elsewhere (a folder with SKILL.md) go in:\n  ${clean(r.folder)}`));
 }
+/** /tools: the scripts of the user, in their folder. */
+async function myTools(arg) {
+  const [, how, name] = /^(on|off)\s+(.+)$/i.exec(arg) ?? [];
+  const r = await folder("mytools", { make: true, ...(name ? { name, on: how.toLowerCase() === "on" } : {}) });
+  if (name) print(r.done ? `  ${clean(r.done)}: ${how.toLowerCase()}` : `  ${red(`There is no tool ${cut(name, 40)}.`)}`);
+  else {
+    for (const t of r.tools) print(`  ${t.on ? orange("●") : dim("○")} ${clean(t.title)}  ${dim(cut(clean(t.about || "it does not say what it does"), columns() - width(t.title) - 9))}`);
+    if (!r.tools.length) print("  You have no tool of your own yet.");
+    print(dim(`  Put your Python scripts here (_example.py shows how). They stay on this computer:\n  ${clean(r.folder)}`));
+  }
+}
 /** The .gguf files of this computer, to choose one. */
 async function chooseGguf() {
   spin.start("Looking for .gguf files");
@@ -855,6 +867,9 @@ async function command(line) {
       return true;
     case "/skills":
       await skillList(arg);
+      return true;
+    case "/tools":
+      await myTools(arg);
       return true;
     case "/learn":
       if (!state.messages.length && !arg) return print("  Do something first, then /learn saves how it was done. Or say what to learn: /learn how we name the files"), true;

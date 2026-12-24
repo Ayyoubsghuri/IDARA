@@ -138,6 +138,24 @@ async function installPython(say: Status) {
   fs.writeFileSync(READY, JSON.stringify({ version: VERSION }));
   fs.rmSync(path.join(HOME, "cache"), { recursive: true, force: true });
 }
+/** Other libraries, for a tool of the user: in a folder of their own, ready-made packages only (none runs code to install itself). */
+export async function libraries(names: string[], say: Status): Promise<string> {
+  const wrong = names.filter((n) => !/^[A-Za-z0-9][\w.-]*(\[[\w,-]+\])?([=<>!~]=?[\w.*,<>=!~]+)?$/.test(n));
+  if (wrong.length) throw new Error(`these are not names of libraries: ${wrong.join(", ")}`);
+  const there = new Set([...fs.readFileSync(path.join(DATA_DIR, "python", "requirements.txt"), "utf-8").matchAll(/^([\w.-]+)==/gm)].map((m) => m[1].toLowerCase().replace(/[-_.]+/g, "-")));
+  const list = names.filter((n) => !there.has(n.toLowerCase().replace(/[-_.]+/g, "-"))).sort();
+  if (!list.length) return "";
+  const dir = path.join(HOME, "libraries", crypto.createHash("sha256").update(list.join("\n")).digest("hex").slice(0, 16)), done = path.join(dir, ".ready");
+  if (fs.existsSync(done)) return dir;
+  say?.(`downloading ${list.join(", ")}…`);
+  await uv(say);
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  const r = await runProgram(UV_EXE, ["pip", "install", "--python", PY, "--target", dir, "--only-binary", ":all:", ...list], { cwd: HOME, env: uvEnv(), seconds: 1800 });
+  if (r.code !== 0) throw new Error(`the libraries ${list.join(", ")} could not be installed: ${(r.err || r.why).split("\n").slice(-4).join(" ").slice(0, 500)}`);
+  fs.writeFileSync(done, "");
+  return dir;
+}
 /** The Python of ORDO; installed the first time, after a yes. An error is what to tell the model. */
 export async function python(say: Status): Promise<string> {
   if (pythonReady()) return PY;

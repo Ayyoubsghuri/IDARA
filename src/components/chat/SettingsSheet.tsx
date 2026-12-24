@@ -20,6 +20,7 @@ import { Switch } from "@/src/components/ui/switch";
 import { Separator } from "@/src/components/ui/separator";
 import { Button } from "@/src/components/ui/button";
 import { ClearData } from "./ClearData";
+import { MyTools } from "./MyTools";
 import { DoclingSetting } from "./DoclingSetting";
 import { SpeechSetting } from "./SpeechSetting";
 import { ApiKeys, LocalTip } from "./ModelsDialog";
@@ -330,6 +331,10 @@ export function SettingsSheet({
             <DoclingSetting open={open} />
             <SpeechSetting open={open} />
           </section>
+
+          <Separator />
+
+          <MyTools open={open} />
 
           <Separator />
 

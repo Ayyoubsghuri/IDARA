@@ -31,6 +31,7 @@ import { EmptyState } from "@/src/components/chat/EmptyState";
 import { MessageItem } from "@/src/components/chat/MessageItem";
 import { Composer } from "@/src/components/chat/Composer";
 import { FileStudioPane } from "@/src/components/studio/FileStudioPane";
+import { AskUser, type Asked } from "@/src/components/chat/AskUser";
 import { SettingsSheet } from "@/src/components/chat/SettingsSheet";
 import { Sheet, SheetContent } from "@/src/components/ui/sheet";
 import { TooltipProvider } from "@/src/components/ui/tooltip";
@@ -151,6 +152,7 @@ export default function App() {
   const [pendingAttachments, setPendingAttachments] = useState<ChatAttachment[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
 
+  const [asked, setAsked] = useState<Asked[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [mobileWorkspaceOpen, setMobileWorkspaceOpen] = useState(false);
@@ -630,6 +632,9 @@ export default function App() {
                     : [...existing, tc],
                 };
               });
+            } else if (event.type === "confirm" && event.id) {
+              const q: Asked = { id: event.id, conv: convId, title: event.title ?? "", detail: event.detail ?? "", danger: event.danger, always: event.always };
+              setAsked((l) => [...l, q]);
             } else if (event.type === "file_created" && event.file) {
               const createdFile = event.file;
               setStudioFiles((prev) => [
@@ -704,6 +709,7 @@ export default function App() {
         }
       } finally {
         setIsStreaming(false);
+        setAsked((l) => l.filter((q) => q.conv !== convId));
         abortRef.current = null;
       }
     },
@@ -1060,6 +1066,14 @@ export default function App() {
               />
             </SheetContent>
           </Sheet>
+
+          <AskUser
+            asked={asked[0]}
+            onAnswer={(q, ok, always) => {
+              setAsked((l) => l.filter((x) => x.id !== q.id));
+              void fetch("/api/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: q.id, ok, always }) }).catch(() => {});
+            }}
+          />
 
           {/* Customization Drawer */}
           <SettingsSheet

@@ -7,8 +7,9 @@ import path from "path";
 import { safeName, API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
 import { openPage, setBrowserConsent } from "./browser.ts";
 import { clearAll, whatThereIs } from "./clear.ts";
+import { addMine, calledByName, listMine, switchMine, toolsFolder } from "./mine.ts";
 import { playedNames } from "./webSites.ts";
-import { BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, selectTools, useModel } from "./tools.ts";
+import { BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, readOwnTools, selectTools, useModel } from "./tools.ts";
 import { acronymHints } from "./acronyms.ts";
 import { current_time } from "./docTools.ts";
 import { MUSIC_RE, SILENT_RE, TEMPLATE_NAMES, TALL_RE, askedTemplate, chooseTemplate, namedTemplate } from "./videoTemplates.ts";
@@ -35,7 +36,7 @@ import { addMade, boardRoutes } from "./boardApi.ts";
 import { QUICK, RESEARCH, THERE, needsWeb } from "./research.ts";
 import { DETAILED, askedLength, askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
 import { usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
-import { FOLDER_PROMPT, type Reply, beginTurn, endTurn, folderPlan, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
+import { FOLDER_PROMPT, type Question, type Reply, askIn, beginTurn, endTurn, folderPlan, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
 import { allowWebPictures } from "./pictures.ts";
 import { ALOUD_RE, setScheduleConsent } from "./extras.ts";
@@ -448,14 +449,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     }
   });
   let turnEnd: Promise<void> = Promise.resolve();
-  /** Questions waiting for the user of the terminal. */
+  /** Questions waiting for the user. */
   const asked = new Map<string, (r: Reply) => void>();
+  app.post("/api/confirm", (req, res) => {
+    const { ok, always, text } = req.body ?? {};
+    asked.get(String(req.body?.id))?.({ ok: ok === true, always: always === true, ...(typeof text === "string" ? { text: text.slice(0, 20000) } : {}) });
+    res.json({ ok: true });
+  });
   if (CLI) {
-    app.post("/api/confirm", (req, res) => {
-      const { ok, always, text } = req.body ?? {};
-      asked.get(String(req.body?.id))?.({ ok: ok === true, always: always === true, ...(typeof text === "string" ? { text: text.slice(0, 20000) } : {}) });
-      res.json({ ok: true });
-    });
     app.post("/api/folder", async (req, res) => {
       const kept = path.join(FOLDER_STATE, "conversation.json");
       const what = String(req.body?.action);
@@ -474,6 +475,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           if (!name || (typeof key === "string" && !/^[\x20-\x7e]{4,4000}$/.test(key))) return void res.status(400).json({ error: name ? "This does not look like a key." : "Give the name of a service." });
           if (key !== undefined) await giveKey(name, key);
           res.json({ name, title: known?.title ?? name, known: Boolean(known), site: known?.site, variable: known?.variable, has: Boolean(appKey(name)) });
+        } else if (what === "mytools") {
+          const done = typeof req.body.name === "string" && req.body.name ? switchMine(req.body.name, req.body.on === true) : undefined;
+          if (req.body.make === true) toolsFolder();
+          res.json({ ...listMine(), done });
         } else if (what === "skills") {
           const gone = req.body.remove ? removeSkill(String(req.body.remove)) : undefined;
           res.json({ skills: skills().map(({ name, about }) => ({ name, about })), folder: SKILLS, gone });
@@ -512,9 +517,32 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     app.post("/api/clear", async (req, res) => {
       if (req.body?.confirm !== "clear") return void res.status(400).json({ error: "not confirmed" });
       try {
-        res.json(await clearAll({ files: req.body.files === true, keys: req.body.keys === true, engines: req.body.engines === true }));
+        res.json(await clearAll({ files: req.body.files === true, keys: req.body.keys === true, engines: req.body.engines === true, tools: req.body.tools === true }));
       } catch (err) {
         res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  }
+
+  // The user's own tools: their folder, the services they connected, the skills. Only the settings change them.
+  if (!CLI) {
+    const mineNow = async () => ({ ...listMine(), services: (await import("./services.ts")).services(), skills: skills().map(({ name, about }) => ({ name, about })) });
+    app.get("/api/my-tools", async (_req, res) => res.json(await mineNow()));
+    app.post("/api/my-tools", async (req, res) => {
+      const b = req.body ?? {}, text = (v: unknown) => String(v ?? "").trim();
+      try {
+        if (b.action === "switch") switchMine(text(b.name), b.on === true);
+        else if (b.action === "add") addMine(text(b.name), String(b.code ?? ""));
+        else if (b.action === "connect") (await import("./services.ts")).addService(text(b.name), text(b.what), text(b.key));
+        else if (b.action === "disconnect") await (await import("./services.ts")).removeService(text(b.name));
+        else if (b.action === "forget_skill") removeSkill(text(b.name));
+        else if (b.action === "open") {
+          const failed = await (await (await import("./render.ts")).electron())?.shell.openPath(toolsFolder());
+          if (failed) throw new Error(failed);
+        } else throw new Error("unknown action");
+        res.json(await mineNow());
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
       }
     });
   }
@@ -701,6 +729,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     res.setHeader("X-Accel-Buffering", "no");
     res.flushHeaders?.();
 
+    readOwnTools();
     /** Tools switched off in the settings, and those a model of an API does not need. */
     const off = new Set([...(modelInfo.provider ? SMALL_MODEL_TOOLS : []), ...(settings.browserTools === false ? BROWSER_TOOLS : []), ...(settings.videoTools === false ? VIDEO_TOOLS : [])]);
     if (CLI) {
@@ -723,25 +752,27 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
 
     const toolLog: ToolLogEntry[] = [];
     let release = () => {};
+    /** A question in the middle of the work: the window or the terminal shows it, and the work waits. */
+    const askUser = (q: Question) => new Promise<Reply>((done) => {
+      const id = Math.random().toString(36).slice(2);
+      const end = (r: Reply) => {
+        asked.delete(id);
+        abort.signal.removeEventListener("abort", no);
+        done(r);
+      };
+      const no = () => end({ ok: false });
+      if (abort.signal.aborted) return no();
+      abort.signal.addEventListener("abort", no, { once: true });
+      asked.set(id, end);
+      writeSse(res, { type: "confirm", id, ...q });
+    });
     if (CLI) {
       // A stopped request may still be finishing its last tool: its changes belong to it, not to this one.
       const before = turnEnd;
       turnEnd = new Promise((r) => (release = r));
       await before;
       beginTurn(String(body.messages[body.messages.length - 1]?.content ?? ""));
-      setAsk((q) => new Promise((done) => {
-        const id = Math.random().toString(36).slice(2);
-        const end = (r: Reply) => {
-          asked.delete(id);
-          abort.signal.removeEventListener("abort", no);
-          done(r);
-        };
-        const no = () => end({ ok: false });
-        if (abort.signal.aborted) return no();
-        abort.signal.addEventListener("abort", no, { once: true });
-        asked.set(id, end);
-        writeSse(res, { type: "confirm", id, ...q });
-      }));
+      setAsk(askUser);
     }
 
     /** Each conversation has its board. */
@@ -989,7 +1020,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         // Not in the short list of a local model, but it asked for one by its name: done (the user is asked anyway).
         : off.has(name) && !(CLI && CONTROL_TOOLS.has(name))
           ? { ok: false, text: `ERROR: ${name} is switched off in the settings (Customize). Tell the user they can switch it on there.`, links: [] }
-          : await hereNow.run(here, () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text })));
+          : await hereNow.run(here, () => askIn.run(askUser, () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text }))));
       // The same file made again and again: tell the model to stop if it is right.
       const again = result.links[0]?.path;
       const times = again ? toolLog.filter((l) => l.files.includes(again)).length + 1 : 0;
@@ -1216,6 +1247,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const folder = useTools && !api ? withControl(folderPlan(question), modelInfo.provider ? "" : question) : null;
       // The work on the files of the folder is clear by itself: no planning round.
       if (folder) plan = { tools: [...folder.tools, ...(plan?.tools ?? [])], hint: `(${[...folder.steps, folder.tools.includes("control_windows") && usesProgram(question) ? "" : plan?.hint.replace(/^\(|\)$/g, "")].filter(Boolean).join("; ")}.)` };
+      const named = useTools && !api ? calledByName(question) : [];
+      if (named.length) plan = { tools: [...named, ...(plan?.tools ?? [])], hint: `(The user names a tool of their own: call ${named.join(", ")}${plan ? `; ${plan.hint.replace(/^\(|\)$/g, "")}` : ""})` };
       const page = useTools && !off.has("browser_open") ? await openPage() : "";
       const direct = useTools && !off.has("browser_open") && !lastHasFiles && folder?.tools[0] !== "open_file" ? directWeb(question, page) : null;
       if (direct?.only) plan = null;

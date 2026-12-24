@@ -10,15 +10,15 @@ const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 
 /** Start over: what ORDO remembers is removed. The files, the keys and the engines only when they are ticked. */
 export function ClearData({ onBefore }: { onBefore: () => void }) {
   const [open, setOpen] = useState(false);
-  const [has, setHas] = useState<{ files: Size; engines: Size } | null>(null);
-  const [also, setAlso] = useState({ files: false, keys: false, engines: false });
+  const [has, setHas] = useState<{ files: Size; engines: Size; tools: Size } | null>(null);
+  const [also, setAlso] = useState({ files: false, tools: false, keys: false, engines: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [left, setLeft] = useState<string[] | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setAlso({ files: false, keys: false, engines: false });
+    setAlso({ files: false, tools: false, keys: false, engines: false });
     setError("");
     fetch("/api/clear").then((r) => r.json()).then(setHas).catch(() => setHas(null));
   }, [open]);
@@ -49,6 +49,7 @@ export function ClearData({ onBefore }: { onBefore: () => void }) {
 
   const choices = [
     { id: "files", name: "My files", about: has?.files.n ? `${has.files.n} files, ${size(has.files.bytes)}: what you gave ORDO and what it made. They go to the recycle bin` : "None in ORDO's folder", none: !has?.files.n },
+    { id: "tools", name: "My tools and skills", about: has?.tools.n ? `${has.tools.n}: the scripts you added and the ways of working ORDO saved` : "None yet", none: !has?.tools.n },
     { id: "keys", name: "API keys and connections", about: "Claude, ChatGPT, Grok, and the services you connected", none: false },
     { id: "engines", name: "Downloaded engines", about: has?.engines.n ? `${size(has.engines.bytes)}: transcription, voices, PDF reader. They would be downloaded again` : "None downloaded", none: !has?.engines.n },
   ] as const;
@@ -73,7 +74,7 @@ export function ClearData({ onBefore }: { onBefore: () => void }) {
             <>
               <DialogTitle>Clear ORDO's data?</DialogTitle>
               <DialogDescription>
-                All conversations, boards, what ORDO remembers about you, transcripts, saved map layers, your skills, scheduled requests, sign-ins of
+                All conversations, boards, what ORDO remembers about you, transcripts, saved map layers, scheduled requests, sign-ins of
                 its browser, undo of changed files and settings are removed, also for ordo in cmd. This cannot be undone.
               </DialogDescription>
               <div className="mt-3 space-y-3">
