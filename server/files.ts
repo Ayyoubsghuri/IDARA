@@ -718,7 +718,8 @@ function mdTable(lines: string[], images = new Map<string, Paragraph[]>()): Tabl
   });
 }
 
-const IMG_RE = /!\[([^\]]*)\]\(([^)]+)\)/;
+// "chart (2).png": a name may hold brackets.
+const IMG_RE = /!\[([^\]]*)\]\(((?:[^()]|\([^()]*\))+)\)/;
 
 /** The pictures written in table cells (![caption](file)), sized to share the width of the page. */
 async function cellImages(lines: string[]): Promise<Map<string, Paragraph[]>> {
@@ -728,7 +729,7 @@ async function cellImages(lines: string[]): Promise<Map<string, Paragraph[]>> {
     for (const c of cells) {
       if (!IMG_RE.test(c) || out.has(c)) continue;
       const paras: Paragraph[] = [];
-      for (const part of c.split(/(!\[[^\]]*\]\([^)]+\))|<br\s*\/?>/i)) {
+      for (const part of c.split(/(!\[[^\]]*\]\((?:[^()]|\([^()]*\))+\))|<br\s*\/?>/i)) {
         const m = part?.match(IMG_RE);
         if (m) paras.push(...(await imageParagraphs(m[2], m[1], Math.max(120, Math.floor(590 / cells.length)))));
         else if (part?.trim()) paras.push(para(part.trim()));
@@ -833,8 +834,8 @@ export async function writeDocx(filename: string, title: string, content: string
       while (i < lines.length && lines[i].trim().startsWith("|")) block.push(lines[i++]);
       i--;
       children.push(mdTable(block, await cellImages(block)), new Paragraph({ children: [] }));
-    } else if (/^!\[[^\]]*\]\([^)]+\)$/.test(s)) {
-      const m = s.match(/^!\[([^\]]*)\]\(([^)]+)\)$/)!;
+    } else if (/^!\[[^\]]*\]\((?:[^()]|\([^()]*\))+\)$/.test(s)) {
+      const m = s.match(/^!\[([^\]]*)\]\(((?:[^()]|\([^()]*\))+)\)$/)!;
       children.push(...(await imageParagraphs(m[2], m[1])));
     } else if (s.startsWith("### ")) children.push(para(s.slice(4), { heading: HeadingLevel.HEADING_3 }));
     else if (s.startsWith("## ")) children.push(para(s.slice(3), { heading: HeadingLevel.HEADING_2 }));

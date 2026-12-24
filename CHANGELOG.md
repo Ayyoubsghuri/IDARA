@@ -1,5 +1,12 @@
 # What changed in each version of ORDO
 
+## 1.35.7 (2026-12-24)
+
+- **No more charts that mean nothing.** A chart is drawn only when its figures measure the same thing: 40 %, 12 companies and 1 refinery side by side are refused. Its title says the unit. A report on a recording has charts only when you ask for them.
+- **Several charts with the same name show in Word and PDF**: "chart (2).png" was written as code instead of the picture.
+- **An Arabic recording gives Arabic notes.** Notes that a small model wrote in English are written again in Arabic, with the same figures. Notes made by an earlier version are corrected too, without reading the recording again.
+- **A subject that comes back later goes into the same chapter**, instead of having its part three times.
+
 ## 1.35.6 (2026-12-24)
 
 - **Arabic PDFs look professional**: IBM Plex Sans Arabic instead of Tahoma, clear titles, more air between the lines, clean tables and page numbers when printed from the window.

@@ -202,7 +202,7 @@ export const rightLanguage = (text: string, l: string | null) => {
 };
 /** Title and text of what the model wrote. */
 export function splitTitle(text: string): { title: string; content: string } {
-  const t = text.replace(/^\s*```(?:markdown|md)?\s*\n([\s\S]*?)\n?```\s*$/, "$1").replace(/!\[[^\]]*\]\([^)]*\)/g, "").trim();
+  const t = text.replace(/^\s*```(?:markdown|md)?\s*\n([\s\S]*?)\n?```\s*$/, "$1").replace(/!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)/g, "").trim();
   const [first, ...rest] = t.split("\n");
   const title = first.replace(/^#+\s*|\*\*/g, "").trim();
   return title.length <= 120 && rest.join("").trim() ? { title, content: rest.join("\n").trim() } : { title: "", content: t };

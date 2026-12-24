@@ -12,6 +12,7 @@ import { MAKES, asText, chooseSchema, choosePrompt, fillPrompt, inLanguage, righ
 import { loadFrame, normValue, toNum } from "./files.ts";
 import { figureOf } from "./slides.ts";
 import { chartFile } from "./folder.ts";
+import { mixedUnits } from "./units.ts";
 import { SCENE_PROPS, SLIDE_FIELDS, TOOL_DECLARATIONS, formatToolDisplayName, type ToolExecution } from "./tools.ts";
 import { getPicture, searchPictures } from "./pictures.ts";
 import { savePhoto } from "./video.ts";
@@ -20,6 +21,8 @@ import { detectLanguage } from "./answerFilter.ts";
 import { factSheet, research, sourcesOf, unknownNames, type Findings } from "./research.ts";
 import { flat, keywords } from "./webRead.ts";
 
+/** The user asks for charts, and not for a document without them. */
+const CHARTS = /^(?!.*(?:without|no|sans|بدون|بلا|دون)\s+(?:any |aucun )?(?:charts?|graph|رسوم|رسم|مبيان))[\s\S]*(?:\bcharts?\b|\bgraph(?:s|iques?)?\b|رسوم? بياني|رسم بياني|مبيان)/i;
 export type WorkKind = "pptx" | "docx" | "pdf" | "video";
 type Message = { role: string; content: string; tool_calls?: any[]; tool_name?: string };
 /** One card of the chat: "Slide 3 of 9 · Population". */
@@ -452,7 +455,7 @@ A voice tells the story while the scenes show it. The scenes follow each other l
   // Of a recording that was read, the review of the notes is the plan: each part has its own notes.
   const own1 = w.talk?.pages.length ? w.talk.pages : null;
   let plan: any = own1 ? { title: w.talk!.title || own1[0].title, subtitle: "" } : await planIt("");
-  let list: PagePlan[] = own1 ? own1.map((p) => ({ title: p.title, says: p.says, form: points ? "list" : "text", data: "", search: [], picture: "" })) : good(plan);
+  let list: PagePlan[] = own1 ? own1.map((p) => ({ title: p.title, says: p.says, form: points ? "list" : CHARTS.test(w.request) ? "text and chart" : "text", data: "", search: [], picture: "" })) : good(plan);
   // "Plan of a PowerPoint presentation" is not a title.
   const subject = (p: any) => {
     const t = bare(String(p?.title ?? "")).replace(/^(?:(?:plan|projet|titre|structure|title|outline)\s+(?:de|du|d'|of|for)?\s*(?:la|the|a)?\s*)?(?:(?:pr[ée]sentation|presentation|powerpoint|rapport|report|slides?|diaporama|document|word|pdf|vid[ée]o)\s*)+(?:[:–-]\s*|(?:sur|about|on|de|du|des)\s+(?:la\s+|le\s+|les\s+|the\s+)?|$)/i, "").trim();
@@ -499,7 +502,7 @@ A voice tells the story while the scenes show it. The scenes follow each other l
       : w.kind === "video" ? { type: "object", properties: SCENE_PROPS, required: ["type", "title"] }
       : { type: "object", properties: {
         content: { type: "string", description: "the text in Markdown, 200 to 500 words: full paragraphs, ## for a sub-title, - for lists, **bold** for what matters, | tables | when figures are compared. Without the title of the part." },
-        chart: { type: "object", properties: { title: { type: "string" }, type: { type: "string", enum: ["bar", "line", "pie"] }, data: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "number" } } } } }, description: "a chart when it shows something the text does not: real numbers only" },
+        chart: { type: "object", properties: { title: { type: "string" }, unit: { type: "string", description: "what every number measures, the same for all: %, million dirhams, families" }, type: { type: "string", enum: ["bar", "line", "pie"] }, data: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "number" } } } } }, required: ["title", "unit", "type", "data"], description: "only when several real numbers measure the SAME thing in the same unit (one figure over the years, one amount for each region); never a percentage beside a number of companies" },
         image: { type: "string", description: "a picture made by a tool or given by the user: its path" },
       }, required: ["content"] },
   } };
@@ -510,6 +513,11 @@ A voice tells the story while the scenes show it. The scenes follow each other l
       const f = p.form, keys = ["title", ...(f === "bullets" ? ["items"] : f === "number" ? ["value", "text"] : f === "chart" ? ["chart", "data", "text"] : ["text"]), ...(f === "image" && !read ? ["image"] : []), "say"];
       const props: any = { ...SCENE_PROPS, items: { ...(SCENE_PROPS as any).items, maxItems: 4 }, data: { ...(SCENE_PROPS as any).data, maxItems: 10 }, say: { type: "string", description: `what the voice says: about ${speak} words, whole sentences, spoken language, no list, no symbol` } };
       return { function: { ...own.function, parameters: { type: "object", properties: Object.fromEntries(keys.map((k) => [k, props[k]])), required: keys.filter((k) => k !== "text" || f === "text") } } };
+    }
+    if (own1 && !/chart/.test(p.form)) {
+      // What was said in a recording is told in words: a chart only when the user wants one.
+      const { chart: _, ...rest } = (own.function.parameters as any).properties;
+      return { function: { ...own.function, parameters: { ...own.function.parameters, properties: rest } } } as ToolDef;
     }
     if (!read || w.kind !== "pptx") return own;
     const params = own.function.parameters as any, field = /^(chart|table|compare)$/.test(p.form) ? p.form : "";
@@ -596,11 +604,12 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
     if (w.kind !== "video" && String(s.title ?? "").length > 85) out.push("the title is too long: 10 words at most");
     const mixed = wrongOwners([text, s.notes, s.say].filter(Boolean).join("\n"), totals);
     if (mixed.length) out.push(`figures given to the wrong one: ${mixed.join("; ")}`);
-    if (/lorem ipsum|\[(?:[^\]\d(][^\]]{2,40})\](?!\()|\bXX+\b|à compléter|to be completed|\bTBD\b|\.{3,}\s*$/im.test(text.replace(/!\[[^\]]*\]\([^)]*\)/g, ""))) out.push("there are blanks or unfinished sentences: write everything");
+    if (/lorem ipsum|\[(?:[^\]\d(][^\]]{2,40})\](?!\()|\bXX+\b|à compléter|to be completed|\bTBD\b|\.{3,}\s*$/im.test(text.replace(/!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)/g, ""))) out.push("there are blanks or unfinished sentences: write everything");
     if (/\p{L}{3}/u.test(text) && !rightLanguage(text, w.lang)) out.push(inLanguage(w.lang));
     const data = s.chart?.data ?? (w.kind === "video" ? s.data : null);
     if ((s.chart && typeof s.chart === "object" || s.type === "chart") && (!Array.isArray(data) || data.filter((d: any) => d?.label && Number.isFinite(Number(d?.value))).length < 2)) out.push("the chart has no real data: give at least two {label, value}, or no chart");
-    if (/chart/.test(p.form) && !s.chart && s.type !== "chart") out.push("the plan wants a chart here: give chart with the exact figures of the material (if there are none, say it in the text with a table)");
+    if (mixedUnits(data, seen)) out.push("the bars of the chart do not measure the same thing (a percentage beside a number of things, millions beside thousands): only numbers of one unit, or no chart");
+    if (/chart/.test(p.form) && !own1 && !s.chart && s.type !== "chart") out.push("the plan wants a chart here: give chart with the exact figures of the material (if there are none, say it in the text with a table)");
     if (w.kind === "pptx") {
       const b: string[] = (Array.isArray(s.bullets) ? s.bullets : []).map(String);
       if (repeats(s).length > 3) out.push("the lines repeat the bars of the chart: 3 to 5 lines that say what the chart shows (who is first and why it matters, the share of the first ones together, the gap with the last, what to do)");
@@ -657,7 +666,8 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
     if (typeof s.content === "string") s.content = onlyText(s.content, String(s.title)).replace(/!\[[^\]\n]*\]\(([^\n]*?)\)(?=\s|$)/g, (m: string, f: string) => (isFile(f) ? m : "")).replace(/\n{3,}/g, "\n\n").trim();
     if (Array.isArray(s.bullets)) s.bullets = s.bullets.flatMap((b: any) => (b && typeof b === "object" ? [[b.title ?? b.label, b.text ?? b.content ?? b.description ?? b.value].filter((x) => x !== undefined && x !== "").join(": ")] : [b]));
     for (const k of Object.keys(s)) if (s[k] === "" || s[k] === null || (Array.isArray(s[k]) && !s[k].length)) delete s[k];
-    if (s.chart && !(s.chart.data ?? []).length) delete s.chart;
+    if (s.chart && (!(s.chart.data ?? []).length || (own1 && !/chart/.test(p.form)))) delete s.chart;
+    if (s.chart?.unit && s.chart.title && !String(s.chart.title).includes(String(s.chart.unit))) s.chart.title = `${s.chart.title} (${String(s.chart.unit).slice(0, 30)})`;
     if (s.table && !(s.table.rows ?? []).length) delete s.table;
     if (Array.isArray(s.bullets)) s.bullets = s.bullets.map((b: any) => String(b).replace(/^\s*[-•*]\s*/, "").replace(/\*\*/g, "").trim()).filter(Boolean);
     if (read) {
@@ -692,7 +702,7 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
       const whole = (left.match(/\*\*/g)?.length ?? 0) % 2 ? left.replace(/\*\*(?!.*\*\*)/, "") : left;
       return /\p{L}{3}/u.test(whole.replace(/\*\*[^*]*\*\*/g, "")) || !/^\s*(?:[-*]|\d+[.)])\s/.test(t) ? whole : "";
     };
-    if (Array.isArray(s.chart?.data)) { const d = s.chart.data.filter((x: any) => sound(`${x.label} ${x.value}`)); if (d.length > 1) s.chart.data = d; else delete s.chart; }
+    if (Array.isArray(s.chart?.data)) { const said = own1 ? figures(seen.replace(/\[[\d:]+\]/g, " ")) : null, d = s.chart.data.filter((x: any) => sound(`${x.label} ${x.value}`) && (!said || said.has(Number(x.value)))); if (d.length > 1 && !mixedUnits(d, seen)) s.chart.data = d; else delete s.chart; }
     if (Array.isArray(s.compare)) { s.compare = s.compare.map((c: any) => ({ ...c, points: c.points.filter((x: string) => sound(String(x))) })).filter((c: any) => c.points.length); if (s.compare.length < 2) delete s.compare; }
     if (Array.isArray(s.bullets)) { const b = s.bullets.map((x: string) => (sound(x) ? x : right(x))).filter((x: string) => x.length > 3 && !/:$/.test(x)); if (b.length) s.bullets = b; else if (s.chart || s.table) delete s.bullets; }
     if (typeof s.content === "string") for (const t of falseTables(s.content, totals)) s.content = s.content.replace(t, "");
