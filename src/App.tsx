@@ -89,7 +89,8 @@ function loadStudioFiles(): StudioFile[] {
       return samples;
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0
+    // Empty after "Clear data": the examples do not come back.
+    return Array.isArray(parsed) && (parsed.length > 0 || window.localStorage.getItem("ordo_cleared") === "1")
       ? parsed
       : createSampleStudioFiles();
   } catch {
@@ -1066,6 +1067,7 @@ export default function App() {
             onOpenChange={setSettingsOpen}
             settings={settings}
             onUpdateSettings={updateSettings}
+            onClear={() => abortRef.current?.abort()}
           />
         </div>
       </TooltipProvider>

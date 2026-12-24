@@ -6,6 +6,7 @@ import fs from "fs";
 import path from "path";
 import { safeName, API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
 import { openPage, setBrowserConsent } from "./browser.ts";
+import { clearAll, whatThereIs } from "./clear.ts";
 import { playedNames } from "./webSites.ts";
 import { BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, selectTools, useModel } from "./tools.ts";
 import { acronymHints } from "./acronyms.ts";
@@ -504,6 +505,19 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     const [local, api, first] = await Promise.all([listModels().catch(() => null), apiModels(), resolveModel().catch(() => null)]);
     res.json({ default: first?.name ?? "", models: [...(local ?? []), ...api.models], providers: api.providers, ollama: Boolean(local) });
   });
+
+  // Start over: only from the settings of the window, never a tool of the model.
+  if (!CLI) {
+    app.get("/api/clear", (_req, res) => void res.json(whatThereIs()));
+    app.post("/api/clear", async (req, res) => {
+      if (req.body?.confirm !== "clear") return void res.status(400).json({ error: "not confirmed" });
+      try {
+        res.json(await clearAll({ files: req.body.files === true, keys: req.body.keys === true, engines: req.body.engines === true }));
+      } catch (err) {
+        res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+      }
+    });
+  }
 
   // The API keys: saved or removed here, never given back.
   app.post("/api/keys", async (req, res) => {

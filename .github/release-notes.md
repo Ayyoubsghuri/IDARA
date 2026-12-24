@@ -1,7 +1,7 @@
 ## New in {{VERSION}}
 
-- **Prices from websites: ORDO goes into the sites.** "Scrape the prices of laptops and save them in Excel" stayed on the list of search results, and a small model then typed a few rows by itself. Now ORDO opens each shop of the results, goes through its next pages, and takes the name, price, old price, site and link of every product. It says which sites it could not read.
-- **No Excel typed from a list of search results**, and no more question about which fields you want.
+- **Map videos.** "Make a map video of a trip from Casablanca to Paris to Istanbul": the camera comes near, the line travels from place to place and the names appear. Also countries that light up one after the other, countries coloured by a figure, towns as circles, and your own places (Excel with coordinates, KML, GeoJSON). In every design, with the music and the voice. The map is inside ORDO and works offline: countries and towns, no streets.
+- **Start over.** Settings, at the bottom: *Clear data…* removes the conversations, the boards, what ORDO remembers, the transcripts and the settings. Your files, your API keys and the downloaded engines stay unless you tick them; files go to the recycle bin.
 
 The changes of the versions before: [CHANGELOG](https://github.com/Ayyoubsghuri/Ordo/blob/main/CHANGELOG.md).
 

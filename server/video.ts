@@ -9,9 +9,10 @@ import { runInPage, svgToPng } from "./render.ts";
 import { findImage } from "./files.ts";
 import { chartNumber } from "./tools.ts";
 
+import { langOf, mapData, mapScene, mapTime } from "./videoMap.ts";
 import { TEMPLATE_NAMES, VIDEO_TEMPLATES, chooseTemplate } from "./videoTemplates.ts";
 
-export const SCENE_TYPES = ["title", "text", "bullets", "number", "chart", "image"];
+export const SCENE_TYPES = ["title", "text", "bullets", "number", "chart", "map", "image"];
 const SIZES: Record<string, [number, number]> = { "16:9": [1920, 1080], "9:16": [1080, 1920], "1:1": [1080, 1080] };
 const MAX_SECONDS = 15 * 60;
 const MAX_SCENES = 120;
@@ -96,8 +97,11 @@ export function chartPoints(v: any): Array<{ label: string; value: number }> {
 
 function kindOf(s: any): string {
   const t = String(s.type ?? "").toLowerCase();
+  const placed = Boolean(s.places || s.countries || s.layer || s.area || s.points || s.cities);
+  if (t === "map" && s.image && !placed) return "image";
   if (SCENE_TYPES.includes(t)) return t;
-  if (s.image || /image|map|photo|picture/.test(t)) return "image";
+  if (placed || (/map|route|trip|journey|carte|خريطة/.test(t) && !s.image)) return "map";
+  if (s.image || /image|photo|picture/.test(t)) return "image";
   if (s.data || /chart|graph|bar|line|pie/.test(t)) return "chart";
   if (s.items || /list|bullet/.test(t)) return "bullets";
   if (s.value !== undefined || /stat|figure|kpi/.test(t)) return "number";
@@ -137,6 +141,7 @@ async function build(a: VideoArgs, spoken: number[] = []) {
   const problems: string[] = [];
   const scenes: any[] = [];
   const given = (Array.isArray(a.scenes) ? a.scenes : []).filter((s) => s && typeof s === "object").slice(0, MAX_SCENES);
+  const lang = langOf(given.map((s) => `${s.title ?? ""} ${s.text ?? ""} ${list(s.countries).join(" ")}`).join(" "));
   for (const [i, s] of given.entries()) {
     const type = kindOf(s);
     const where = `scene ${i + 1} (${type})`;
@@ -171,6 +176,15 @@ async function build(a: VideoArgs, spoken: number[] = []) {
       if (o.data.length > 10 && !/line|area|pie/.test(o.chart)) problems.push(`${where}: the bars show the first ${a.format === "9:16" ? 12 : 10} of ${o.data.length} values`);
       need = 5.5;
     }
+    if (type === "map") {
+      const map = await mapScene(s, where, lang, problems, chartPoints);
+      if (!map) {
+        problems.push(`${where}: nothing to show on the map (give places, countries, data or layer), left out`);
+        continue;
+      }
+      o.map = map;
+      need = mapTime(map);
+    }
     const news = type === "image" ? /^news:([\w-]+)$/.exec(String(s.image ?? ""))?.[1] : undefined;
     if (news) {
       need = 5;
@@ -197,12 +211,12 @@ async function build(a: VideoArgs, spoken: number[] = []) {
       o.photo = /^(jpe?g|webp|avif)$/.test(ext);
       need = 5;
     }
-    if (type !== "image" && type !== "chart" && ![o.title, o.text, o.value, ...(o.items ?? [])].some(Boolean)) {
+    if (type !== "image" && type !== "chart" && type !== "map" && ![o.title, o.text, o.value, ...(o.items ?? [])].some(Boolean)) {
       problems.push(`${where}: empty, left out`);
       continue;
     }
     const d = Number(s.duration);
-    o.duration = Math.min(30, Math.max(1.5, Number.isFinite(d) && d > 0 ? d : Math.min(14, spoken[i] ? Math.min(need, 5) : need)));
+    o.duration = Math.min(30, Math.max(1.5, Number.isFinite(d) && d > 0 ? d : type === "map" ? need : Math.min(14, spoken[i] ? Math.min(need, 5) : need)));
     // The picture stays until the end of what is said.
     if (spoken[i]) o.duration = Math.max(o.duration, spoken[i] + BEFORE + 0.9);
     scenes.push(o);
@@ -249,10 +263,11 @@ async function pageOf(a: VideoArgs, stills?: number[], spoken?: number[]) {
   const tag = /[\u0600-\u06ff]/.test(first) ? "أخبار" : /[éèàêçù]|\b(le|la|les|des|du|une?)\b/i.test(first) ? "INFOS" : "NEWS";
   const music = a.music === false ? undefined : musicFor(scenes.reduce((n, s) => n + s.duration, 0));
   const spec = JSON.stringify({ width, height, fps: 30, scenes, style: { ...style, font: fonts.family, ...(narrow ? { head: '"ordo-condensed-latin", "ordo-condensed-arabic"' } : {}), ...(template === "data" ? { serif: '"ordo-amiri-latin", "ordo-amiri-arabic", Georgia, serif' } : {}) }, tag, about: first, stills, music }).replace(/</g, "\\u003c");
+  const world = scenes.some((s) => s.map) ? mapData().replace(/</g, "\\u003c") : "";
   /** The page with its spec; for a part of the video, only the pictures of its scenes. */
   const html = (part?: [number, number]) => {
     const own = part ? spec.replace(/^\{/, `{"part":[${part}],`) : spec;
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${fonts.css}</style></head><body><script>${js}</script><script>window.SPEC=${own}</script></body></html>`;
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${fonts.css}</style></head><body><script>${js}</script><script>window.SPEC=${own}${world ? `;window.SPEC.world=${world}` : ""}</script></body></html>`;
   };
   return {
     html, music, a, template, format, width, height, scenes, problems,
