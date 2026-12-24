@@ -1,5 +1,6 @@
 ## New in {{VERSION}}
 
+- **"Read this letter for me" is read aloud**: ORDO summed it up. The same for "lis-moi la lettre", "lis à voix haute", "fais un MP3 de ce texte" and "اقرأ لي". With another request in the same sentence ("read it for me and find the total"), it works on the document as before.
 - **Recordings in French, Arabic and Darija, in the same file too**: each sentence is written in the language it is said in, and ORDO tells which languages it heard. Before, it chose one language for the whole recording.
 - **Much faster**: one hour of sound takes about a quarter of an hour on a computer with 4 cores, without a graphics card. Recordings now use fihrIA, the model of the voice notes (nothing more to download); ask for Voxtral by name if you want it, it is about ten times slower.
 - **The shortcuts follow the theme**: the ORDO icon on the desktop and in the Start menu takes the colour of the theme too, when you change it and at each start. A shortcut with an icon that you chose yourself stays as it is; one pinned on the taskbar can keep its old picture until Windows draws it again.
