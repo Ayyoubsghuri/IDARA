@@ -38,8 +38,8 @@ import { allowWebPictures } from "./pictures.ts";
 import { setScheduleConsent } from "./extras.ts";
 import { withPeriod } from "./news.ts";
 import { doclingState, installDocling, removeDocling } from "./docling.ts";
-import { AUDIO_TOOLS, samplesOf, saveText, timed } from "./audio.ts";
-import { type Transcript, transcribePcm, transcribeSamples } from "./transcribe.ts";
+import { AUDIO_TOOLS, nameVoices, samplesOf, saveText, speakersAsked, timed, whoSpeaks } from "./audio.ts";
+import { type Transcript, pcmToFloat as samplesOfPcm, transcribePcm, transcribeSamples } from "./transcribe.ts";
 import { fit, lessRoom, tooLong } from "./context.ts";
 import { given, modelIsApi, spend, spent, upTo, whole } from "./room.ts";
 import { MORE, REST, Toolbox, inParts, lighten, readRest, wantedTools } from "./toolbox.ts";
@@ -703,11 +703,30 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         if (abort.signal.aborted) return;
         // What the user says into the microphone is the request; a recording they attach is something to work on.
         const note = /^voice-note-/i.test(a.name ?? "");
-        const status = (st: string) => say(`${a.name}: ${st}\n`);
+        // One line for each step: "12%" takes the place of "11%". The name of the file is written once.
+        let before = "", named = false;
+        const status = (st: string) => {
+          const line = `${st}\n`, same = before && st.replace(/\d+/g, "#") === before.trimEnd().replace(/\d+/g, "#");
+          if (!named) (named = true), say(`${a.name}\n`);
+          if (same) writeSse(res, { type: "reasoning_delta", stepId, text: line, replace: before.length });
+          else say(line);
+          before = line;
+        };
+        // Who speaks, asked with the recording or after it: told in the same go, the recording is not heard twice.
+        const people = note ? 0 : msgs.slice(msgs.indexOf(m)).filter((x) => x.role === "user").map((x) => speakersAsked(String(x.content ?? ""))).filter(Boolean).pop() ?? 0;
         try {
           let t: Transcript;
           // The page sends the sound of short files; a long one, or a format it cannot read, is read here.
-          if (a.pcm) t = await transcribePcm(a.pcm, status, note);
+          const file = people ? uploaded(a.saved) ?? (a.data ? saveUpload(a.name!, a.data) : null) : null;
+          let voices = "";
+          if (people && (file || a.pcm)) {
+            const sound = file ? await samplesOf(file, status) : samplesOfPcm(a.pcm!);
+            const turns = await whoSpeaks(sound, people, status).catch((e) => ((voices = `(Who speaks could not be told: ${String(e?.message ?? e).slice(0, 200)}. Say so; never guess who speaks.)\n`), undefined));
+            t = await transcribeSamples(sound, { onStatus: status, turns });
+            nameVoices(t.said, t.language);
+            const many = new Set(t.said.map((x) => x.who).filter(Boolean)).size;
+            if (many) voices = `(${many} voice(s) told apart by their sound; the number of the voice is before each line. Keep these numbers. A real name takes the place of a number ONLY when the recording itself says it: a chairman who gives the floor to someone names the NEXT voice. Never guess a name from what you know, or from the name of the file. To write the names in the whole text: transcribe_audio with the path, speakers = ${people > 0 ? people : "true"}, names = {"2": "…"} and save_as = docx or txt; it is quick, the recording is not heard again.)\n`;
+          } else if (a.pcm) t = await transcribePcm(a.pcm, status, note);
           else t = await transcribeSamples(await samplesOf(uploaded(a.saved) ?? saveUpload(a.name!, a.data!), status), { note, onStatus: status });
           if (!note) {
             const last = m === msgs[msgs.length - 1], text = timed(t.said), room = upTo(6000, 120_000);
@@ -717,8 +736,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
               if (fs.existsSync(file) && fs.readFileSync(file, "utf-8") === text) kept = rel(file);
               else kept = rel(await saveText(path.parse(a.name!).name, t.said, "txt"));
             }
-            a.transcript = `${text.slice(0, room)}${kept ? `\n… the rest is in ${kept}: read all of it (read_document) before a summary or a translation` : ""}`;
-            if (last && !t.cached) say(`${a.name} (${t.seconds} s, ${t.languages ?? t.language}): « ${t.text.slice(0, 600)}${t.text.length > 600 ? "…" : ""} »\n`);
+            a.transcript = `${voices}${text.slice(0, room)}${kept ? `\n… the rest is in ${kept}: read all of it (read_document) before a summary or a translation` : ""}`;
+            if (last && !t.cached) say(`${a.name} (${t.seconds} s, ${t.languages ?? t.language}): « ${(people ? text : t.text).slice(0, 600)}${t.text.length > 600 ? "…" : ""} »\n`);
             if (!m.content?.trim() || /^Analyze the attached media\.?$/i.test(m.content.trim())) m.content = { arabic: "اكتب ما قيل في هذا التسجيل، ثم لخصه في بضعة أسطر.", darija: "اكتب ما قيل في هذا التسجيل، ثم لخصه في بضعة أسطر.", french: "Écris ce qui est dit dans cet enregistrement, puis résume-le en quelques lignes." }[t.language] ?? "Write what is said in this recording, then sum it up in a few lines.";
             continue;
           }

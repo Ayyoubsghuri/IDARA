@@ -224,6 +224,8 @@ export interface StreamEventPayload {
     | "transcript";
   /** board: changed without opening its tab */
   quiet?: boolean;
+  /** reasoning_delta: how many letters of the end it takes the place of (a progress) */
+  replace?: number;
   /** tool_status: the tool call it speaks of */
   id?: string;
   text?: string;

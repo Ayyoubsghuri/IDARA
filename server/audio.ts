@@ -12,7 +12,7 @@ import { writeDocx, type ToolOutput } from "./files.ts";
 import { agreed, chosen } from "./folder.ts";
 import { upTo } from "./room.ts";
 import { HOME, WIN, cleanEnv, ownPython, runProgram, unzip } from "./toolkit.ts";
-import { type Said, type Turn, transcribeSamples } from "./transcribe.ts";
+import { CACHE, type Said, type Turn, transcribeSamples } from "./transcribe.ts";
 
 type Say = ((s: string) => void) | undefined;
 const SOUND = /\.(mp3|wav|m4a|ogg|oga|opus|flac|aac|wma|amr|aiff?|webm|mp4|m4v|mov|mkv|avi|3gp)$/i;
@@ -122,8 +122,32 @@ const VOICE_FILES: Wanted[] = [
   { url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx", name: "embedding.onnx", size: 26530589, sha256: "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b" },
 ];
 const SPEAKER: Record<string, string> = { arabic: "المتحدث", darija: "المتحدث", french: "Personne", spanish: "Persona" };
-/** The turns of each person (-1: find how many there are), numbered in the order in which they speak. */
-async function whoSpeaks(sound: Float32Array, people: number, say?: Say): Promise<Turn[]> {
+/** "who talks", "add the persons who talk", "qui parle", "شكون كيهضر": the voices are to be told apart. */
+const WHO_RE = /\bwho (\S+ )?(is |are |was |were )?(speak|talk|sa(id|ys))\w*|\b(speakers?|speaking persons?|diari[sz]\w+)\b|\b(persons?|people|names?|voices?|everyone|each (one|person|voice))\b.{0,25}\b(speak|talk|sa(id|ys))\w*|\b(qui (parle|dit|a dit)|intervenants?|locuteurs?|orateurs?|personnes? qui parl\w+)\b|المتحدث|المتكلم|المتدخل|(شكون|من|اللي|الذين|لي) (ك?ي?ت?(هضر|تكلم|دوي|تحدث|قال)\S*|قال)/i;
+/** How many persons to tell apart for this request: 0 = not asked, -1 = find how many. */
+export function speakersAsked(text: string): number {
+  if (!WHO_RE.test(text)) return 0;
+  const n = Number(/\b(\d{1,2}) (persons?|people|speakers?|voices?|personnes?|intervenants?|locuteurs?|voix|أشخاص|متحدثين)/i.exec(text)?.[1] ?? 0);
+  return n >= 2 && n <= 20 ? n : -1;
+}
+/** The turns of each person (-1: find how many there are), numbered in the order in which they speak. Kept: the same sound is not listened to again. */
+export async function whoSpeaks(sound: Float32Array, people: number, say?: Say): Promise<Turn[]> {
+  const kept = path.join(CACHE, `who_${crypto.createHash("sha1").update(`v1 ${people} `).update(new Uint8Array(sound.buffer, sound.byteOffset, sound.byteLength)).digest("hex")}.json`);
+  try {
+    return JSON.parse(fs.readFileSync(kept, "utf-8"));
+  } catch {
+    /* not heard before */
+  }
+  const turns = await tellApart(sound, people, say);
+  fs.mkdirSync(CACHE, { recursive: true });
+  fs.writeFileSync(kept, JSON.stringify(turns));
+  return turns;
+}
+/** "Speaker 2", in the language of the recording, or the name that was heard for that voice. */
+export function nameVoices(said: Said[], language: string, names: Record<string, unknown> = {}) {
+  for (const x of said) if (x.who) x.who = String(names[x.who] ?? names[`${SPEAKER[language] ?? "Speaker"} ${x.who}`] ?? "").trim().slice(0, 80) || `${SPEAKER[language] ?? "Speaker"} ${x.who}`;
+}
+async function tellApart(sound: Float32Array, people: number, say?: Say): Promise<Turn[]> {
   const py = await ownPython("speakers", path.join(DATA_DIR, "python", "speakers.txt"), 5e8, say, () => mayInstall("INSTALL the tool that tells who speaks, one time (about 100 MB)", `In ORDO's own folder: ${HOME}`));
   const dir = path.join(HOME, "speakers-models"), stem = path.join(HOME, `speakers_${process.pid}_${Date.now()}`);
   await fetchFiles(VOICE_FILES, dir, "the voices", () => {});
@@ -160,7 +184,7 @@ export async function transcribe_audio(a: Record<string, any>, say?: Say): Promi
       let turns: Turn[] | undefined, note = "";
       if (people) turns = await whoSpeaks(sound, people, tell).catch((e) => ((note = `\nNOTE: who speaks could not be told: ${e?.message ?? e}`), undefined));
       const t = await transcribeSamples(sound, { language: a.language, voxtral: a.voxtral === true || a.voxtral === "true", turns, onStatus: tell });
-      for (const x of t.said) if (x.who) x.who = `${SPEAKER[t.language] ?? "Speaker"} ${x.who}`;
+      nameVoices(t.said, t.language, a.names && typeof a.names === "object" ? a.names : {});
       const text = timed(t.said), long = text.length > room;
       // What does not fit in the answer is kept in a file, never lost.
       if (as || long) links.push(await saveText(path.parse(p).name, t.said, as || "txt"));
@@ -432,7 +456,7 @@ const PATHS = { type: "array", items: { type: "string" }, description: "the soun
 const fn = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
 export const AUDIO_DECLARATIONS: any[] = [
   fn("transcribe_audio", "Write what is said in audio or video files, with the times (Arabic, Darija, French, English, Spanish). Can save it as text, Word or subtitles.",
-    { paths: PATHS, pattern: str("or a pattern: *.mp3"), speakers: str("only if the user wants to know who speaks: true, or how many persons there are"), language: str("only if the user says that ALL of it is in one language; never when there are two (default: heard by itself, passage by passage)", { enum: ["arabic", "darija", "french", "english", "spanish"] }), voxtral: str("true only if the user asks for Voxtral (much slower)"), save_as: str("also save: txt, docx (Word), srt or vtt (subtitles)", { enum: ["txt", "docx", "srt", "vtt"] }) }),
+    { paths: PATHS, pattern: str("or a pattern: *.mp3"), speakers: str("only if the user wants to know who speaks: true, or how many persons there are"), names: { type: "object", description: 'the names of the voices, once you know them from what is SAID in the recording, e.g. {"1": "…", "3": "…"}; the others keep their number (the recording is not heard again)' }, language: str("only if the user says that ALL of it is in one language; never when there are two (default: heard by itself, passage by passage)", { enum: ["arabic", "darija", "french", "english", "spanish"] }), voxtral: str("true only if the user asks for Voxtral (much slower)"), save_as: str("also save: txt, docx (Word), srt or vtt (subtitles)", { enum: ["txt", "docx", "srt", "vtt"] }) }),
   fn("edit_audio", "Change sound files, or take the sound of a video: cut = keep a part, remove = take a part out, split, join, mix = music under a voice, convert, volume, speed, clean = less noise, remove_silence, info. Makes a new file.",
     { action: str("what to do", { enum: ["info", "cut", "remove", "split", "join", "mix", "convert", "volume", "speed", "clean", "remove_silence"] }), paths: PATHS, start: str('cut, remove: from, e.g. "1:30"'), end: str("cut, remove: to"), minutes: num("split: length of each part"), format: str("mp3, wav, m4a, ogg, opus, flac"), volume: num("percent: 150 = louder; mix: that of the music (20)"), speed: num("1.5 = faster"), filename: str("name of the new file") }, ["action", "paths"]),
 ];

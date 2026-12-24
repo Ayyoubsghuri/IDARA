@@ -28,7 +28,7 @@ const LARGE_FILES = [
 ];
 /** Another Whisper of Hugging Face, by its name. */
 const OTHER = process.env.ORDO_WHISPER_MODEL;
-const CACHE = path.join(STATE, "transcripts");
+export const CACHE = path.join(STATE, "transcripts");
 const MODELS = path.join(STATE, "models");
 const RATE = 16000;
 /** The longest voice note. A file is heard to its end, up to six hours. */
@@ -100,7 +100,7 @@ async function detectLanguage(asr: any, audio: Float32Array): Promise<string> {
 }
 
 /** 16-bit little-endian PCM (base64) → float samples in [-1, 1]. */
-function pcmToFloat(b64: string): Float32Array {
+export function pcmToFloat(b64: string): Float32Array {
   const buf = Buffer.from(b64, "base64");
   const n = Math.min(Math.floor(buf.length / 2), MAX_SECONDS * 16000);
   const out = new Float32Array(n);
