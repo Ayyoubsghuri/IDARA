@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.34.1 (2026-12-24)
+
+- **"Transcribe this and add who talks" works on an attached recording**: the voices are told apart while it is transcribed, in one go. Before, it was written without them, and hearing them meant doing the whole recording again. Each voice has a number; it gets a name only when the recording says it, never a guess. A name is then written in the whole text at once, in Word too.
+- **One line of progress**, not one for each percent.
+
 ## 1.34.0 (2026-12-24)
 
 - **Deep search inside one website**: "search inside this site for…", "cherche dans le site…", "قلب داخل الموقع على…". ORDO uses the site's own search box and its map, opens the pages that fit, goes back, follows their links several levels down and through the "next" pages, until it finds or reaches a limit (25 pages, more if you ask). It answers with the page and the way to it, lists the PDF and Office files found, and leaves the best page open. It keeps to what the site asks of robots, and stops when the site says it is too much.

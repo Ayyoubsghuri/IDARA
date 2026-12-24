@@ -473,6 +473,7 @@ async function request(text) {
           if (state.think && mode !== "think") to("think");
           if (!state.think) spin.start("Thinking");
         } else if (e.type === "reasoning_delta") {
+          if (e.replace) continue; // a progress: the terminal keeps its first line
           const t = clean(e.text);
           if (state.think && out.isTTY) {
             to("think");

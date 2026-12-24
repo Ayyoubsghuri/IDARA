@@ -569,11 +569,11 @@ export default function App() {
               });
             } else if (event.type === "reasoning_delta" && event.stepId && event.text) {
               const stepId = event.stepId;
-              const delta = event.text;
+              const delta = event.text, gone = event.replace ?? 0;
               updateAssistantMessage(convId, assistantId, (msg) => ({
                 ...msg,
                 reasoning: (msg.reasoning ?? []).map((r) =>
-                  r.id === stepId ? { ...r, text: r.text + delta } : r
+                  r.id === stepId ? { ...r, text: (gone ? r.text.slice(0, -gone) : r.text) + delta } : r
                 ),
               }));
             } else if (event.type === "reasoning_done" && event.stepId) {
