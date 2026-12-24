@@ -76,11 +76,12 @@ export async function speak(a: Record<string, any>, say?: (s: string) => void): 
     hush();
     return { text: was ? "Stopped reading." : "Nothing was being read." };
   }
-  let text = String(a.text ?? "").trim();
+  let text = String(a.text ?? "").trim(), part = "";
   if (a.path) {
     const d = await read_document({ path: String(a.path), max_chars: 30000 });
     if (d.text.startsWith("ERROR")) return d;
-    text = d.text;
+    // The notes of ORDO to the model are not part of the document.
+    text = d.text.replace(/\n\.\.\. \[cut: [^\]]*\]\s*$/, () => ((part = " Only the first 30000 letters were read: the document is longer."), "")).replace(/\n*\[This document contains \d+ image\(s\)[\s\S]*$/, "");
   }
   text = plainSpeech(text);
   if (!text) return { text: "ERROR: give text, or path of the document to read." };
@@ -107,14 +108,14 @@ export async function speak(a: Record<string, any>, say?: (s: string) => void): 
       if (m.links?.[0]) file = m.links[0];
     }
     play(wav);
-    return { text: `${a.play === false || !WIN ? "Made" : "Reading aloud now, and saved as"} ${rel(file)} (${maker}, voice ${who}, ${TONGUES[lang]}).${voice && voice !== who.toLowerCase() ? ` The voice "${voice}" does not speak ${TONGUES[lang]}; there are: ${(lang === "ar" ? ARABIC_VOICES : VOICES).join(", ")}.` : ""} To stop: speak with stop = true.`, links: [file] };
+    return { text: `${a.play === false || !WIN ? "Made" : "Reading aloud now, and saved as"} ${rel(file)} (${maker}, voice ${who}, ${TONGUES[lang]}).${voice && voice !== who.toLowerCase() ? ` The voice "${voice}" does not speak ${TONGUES[lang]}; there are: ${(lang === "ar" ? ARABIC_VOICES : VOICES).join(", ")}.` : ""} To stop: speak with stop = true.${part}`, links: [file] };
   } catch (e: any) {
     why = String(e?.message ?? e);
   }
   try {
     const who = await windowsVoice(text, lang, wav, speed);
     play(wav);
-    return { text: `${a.play === false ? "Made" : "Reading aloud now, and saved as"} ${rel(wav)} (${who}${why ? `; the voices of ${maker} were not used: ${why}` : ""}). To stop: speak with stop = true.`, links: [wav] };
+    return { text: `${a.play === false ? "Made" : "Reading aloud now, and saved as"} ${rel(wav)} (${who}${why ? `; the voices of ${maker} were not used: ${why}` : ""}). To stop: speak with stop = true.${part}`, links: [wav] };
   } catch (e: any) {
     return { text: `ERROR: ${e?.message ?? e}${why ? ` (${maker} did not work either: ${why})` : ""}` };
   }
