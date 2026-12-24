@@ -37,6 +37,7 @@ import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFi
 import { allowWebPictures } from "./pictures.ts";
 import { setScheduleConsent } from "./extras.ts";
 import { withPeriod } from "./news.ts";
+import { alreadyRead, chapters, notesIn, forQuestion, forgotten, readTalk, talkBoard, wordsAt, type Item } from "./talk.ts";
 import { TONGUE, otherTongue, translateText } from "./translateDoc.ts";
 import { chooseCard, gpuState } from "./gpu.ts";
 import { findNames, keepNames, knownNames, onlyWriting } from "./speakers.ts";
@@ -228,6 +229,8 @@ function friendlyError(raw: string): string {
   return raw || "Unexpected error of the model.";
 }
 
+/** A question about what was said, in a conversation that has a recording. */
+const ABOUT_TALK = /\b(recording|audio|transcri\w*|session|meeting|sa(?:y|id|ys)|spoke\w*|talk\w*|speak\w*|answer\w*|asked|summar\w*|points?|subjects?|topics?|deput\w+|minister\w*|enregistrement|s[ée]ance|r[ée]union|dit|parl\w+|r[ée]pond\w*|r[ée]sum\w*|sujets?|d[ée]put\w*)\b|التسجيل|الجلسة|الاجتماع|قال|قالت|تحدث|أجاب|سأل|سؤال|لخص|ملخص|نقاط|موضوع|مواضيع|النائب|الوزير|شنو|علاش/i;
 /** A document about a recording, in the words people use. */
 const REPORT = /\b(reports?|rapports?|minutes of|compte[- ]rendu|proc[èe]s[- ]verbal|pv)\b|تقرير|محضر/i;
 /** The last file that an answer speaks of, if it is still there. */
@@ -704,12 +707,19 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       }));
     }
 
+    /** What the user took off the board of a recording is not given to the model, whatever it reads. */
+    const forget = (text: string) => [...heardIn.values()].reduce((x, h) => { try { return forgotten(h.t)?.(x) ?? x; } catch { return x; } }, text);
+    /** The notes of a recording, on a board: ready in the side panel, the chat stays where it is. */
+    const showNotes = async (name: string, t: Transcript) => {
+      const b = talkBoard(t, path.parse(name).name, rel(await keepText(path.parse(name).name, t.said)));
+      if (b?.fresh) writeSse(res, { type: "board", id: b.id, quiet: true });
+    };
     /** A short form filled in by the model, without long thoughts. */
-    const askJson = async (prompt: string, format: object): Promise<any> => {
+    const askJson = async (prompt: string, format: object, predict = 1500): Promise<any> => {
       const quiet = noThink(modelInfo);
       for (const f of [format, undefined]) {
         try {
-          const r = await streamChat({ model, messages: [{ role: "user", content: prompt }], stream: true, ...(f ? { format: f } : {}), options: { num_ctx: NUM_CTX, temperature: 0.1, num_predict: 1500 }, ...(quiet !== undefined && modelInfo.thinking !== false ? { think: quiet } : {}) }, abort.signal, () => {}, () => {});
+          const r = await streamChat({ model, messages: [{ role: "user", content: prompt }], stream: true, ...(f ? { format: f } : {}), options: { num_ctx: NUM_CTX, temperature: 0.1, num_predict: predict }, ...(quiet !== undefined && modelInfo.thinking !== false ? { think: quiet } : {}) }, abort.signal, () => {}, () => {});
           return JSON.parse(r.content.replace(/^[^{]*|[^}]*$/g, ""));
         } catch (err) {
           if (abort.signal.aborted || !f) throw err;
@@ -953,6 +963,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           result.text += `\nNOTE: only ${looked} look(s) at the web for a subject like this: too little for a serious document. Search its other sides (the official plan, each main part with its figures, the same figures year by year, the money and the projects, what is late or criticised), read the pages themselves, then make this same file again with what you learned: charts from the real series, dates, the source of each slide (source) and a last slide with the sources.`;
         }
       }
+      result.text = forget(result.text);
       toolLog.push({ name, args, ok: result.ok, text: result.text, files: result.links.map((l) => l.path) });
       if (result.studio) writeSse(res, { type: "file_created", file: result.studio });
       if (result.board) writeSse(res, { type: "board", id: result.board });
@@ -1113,6 +1124,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const instructions = (tools?: string[]) => buildSystemPrompt([CLI ? FOLDER_PROMPT : "", CLI && api ? controlPrompt() : "", settings.systemInstruction].filter(Boolean).join("\n\n"), lang && !api ? LANGUAGE_RULE[lang] : undefined, api, tools);
       const built = await buildMessages(past ? history.slice(-1) : history, instructions());
       const messages: OllamaMessage[] = past ? [built[0], ...(past as OllamaMessage[]), ...built.slice(1)] : built;
+      for (const x of messages) if (typeof x.content === "string") x.content = forget(x.content);
       const firstNew = messages.length - 2;
       if (api && talk) keepIt = () => keepTalk(talk, asks, messages.slice(1), firstNew, said, box?.start);
       const cached = past ? toolsOf(talk) : null, hides = api && hidesTools(modelInfo.name);
@@ -1220,10 +1232,34 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             end: (ok: boolean, text: string) => writeSse(res, { type: "tool_result", toolCall: { ...base, status: ok ? "completed" : "error", result: { output: text, files: [] }, durationMs: Date.now() - startedAt, error: ok ? undefined : text } }),
           };
         };
+        // Read once, part by part; then the chapters of this document, each with its own notes and the words said there.
+        let talk: Parameters<typeof workMore>[0]["talk"];
+        if (kind && heardOnly) {
+          const talks = [...heardIn.entries()].filter(([, h]) => h.long), read: Array<{ t: Transcript; items: Item[] }> = [];
+          for (const [name, h] of talks) {
+            const card = step("work_read", { file: name });
+            const items = await readTalk(h.t, askJson, card.say, upTo(6000, 40_000)).catch((e) => { card.end(false, String(e?.message ?? e).slice(0, 200)); return null; });
+            if (abort.signal.aborted) return;
+            if (!items) continue;
+            read.push({ t: h.t, items });
+            await showNotes(name, h.t).catch(() => {});
+            card.end(true, `${clockOf(h.t.seconds)}: ${items.length}\n${notesIn(items, 3500)}`);
+          }
+          if (read.length && read.length === heardIn.size) {
+            const all = read.flatMap((x) => x.items), pages: Array<{ title: string; says: string; notes: string }> = [];
+            let title = "";
+            if (kind === "docx" || kind === "pdf") {
+              const most = Math.max(4, Math.min(12, askedPages(question) || Math.ceil(all.length / 2))), c = await chapters(all, question, TONGUE[to ?? ""] ?? "the language of the request", most, askJson);
+              title = c.title;
+              for (const x of c.list) pages.push({ title: x.title, says: x.items.map((i) => i.subject).join("; ").slice(0, 300), notes: `${notesIn(x.items, upTo(7000, 60_000))}\n\nTHE WORDS THEMSELVES (where they differ from the notes, the notes are right: the user corrected them):\n${read.map((k) => wordsAt(k.t, x.items.filter((i) => k.items.includes(i)), upTo(5000, 60_000))).filter(Boolean).join("\n")}` });
+            }
+            talk = { fit: (max) => notesIn(all, max), title, pages };
+          }
+        }
         let thoughts = 0;
         const chatted = body.messages.length > 1;
         const work = {
-          kind: kind ?? "docx" as const, brisk: !settings.workMore, request: question, files, facts: [...hints, ...(!files.length && / found: \d/.test(found) ? [`In the user's files (only if it is about the subject): ${found.slice(0, upTo(3000, 40_000))}`] : [])], web: !heardOnly && needsWeb(question, Boolean(files.length || (chatted && question.trim().split(/\s+/).length < 7)), off), before: body.messages.length > 1 ? history.slice(0, -1).slice(-upTo(4, 1e6)).map((m) => `${m.role === "user" ? "User" : "ORDO"}: ${String(m.content ?? "").slice(0, upTo(2500))}`).join("\n") : "",
+          kind: kind ?? "docx" as const, brisk: !settings.workMore, spoken: heardOnly, talk, request: question, files, facts: [...hints, ...(!files.length && / found: \d/.test(found) ? [`In the user's files (only if it is about the subject): ${found.slice(0, upTo(3000, 40_000))}`] : [])], web: !heardOnly && needsWeb(question, Boolean(files.length || (chatted && question.trim().split(/\s+/).length < 7)), off), before: body.messages.length > 1 ? history.slice(0, -1).slice(-upTo(4, 1e6)).map((m) => `${m.role === "user" ? "User" : "ORDO"}: ${forget(String(m.content ?? "")).slice(0, upTo(2500))}`).join("\n") : "",
           lang: to, native, off, signal: abort.signal, step, run: (name: string, args: Record<string, unknown>) => runTool(name, args, 0), write: (text: string) => writeSse(res, { type: "text_delta", text }),
           chat: async (messages: any[], more: Record<string, unknown>) => {
             // It thinks when it writes a page, not when it fills in a form. Without the switch it writes from the facts at once: ten long thoughts would take half an hour.
@@ -1248,6 +1284,33 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           return;
         }
         // It could not be done this way: the usual way takes over.
+      }
+      // A question about a long recording: the notes of all of it, and the words said where the answer is. Not its first minutes.
+      if (!api && heardIn.size) {
+        const about = recordings.length > 0 || ABOUT_TALK.test(question);
+        for (const m of body.messages) for (const a of m.attachments ?? []) {
+          const h = heardIn.get(path.basename(String(a.name)));
+          if (!h || !a.transcript || timed(h.t.said).length <= upTo(6000, 120_000) || !(about || alreadyRead(h.t))) continue;
+          const id = "talk_1", startedAt = Date.now(), base = { id, name: "work_read", displayName: `Reading ${a.name}`, kind: "function", arguments: { description: "from beginning to end, once" }, startedAt };
+          writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } });
+          const done = (ok: boolean, text: string) => writeSse(res, { type: "tool_result", toolCall: { ...base, status: ok ? "completed" : "error", result: { output: text, files: [] }, durationMs: Date.now() - startedAt, error: ok ? undefined : text } });
+          try {
+            const items = await readTalk(h.t, askJson, (text) => writeSse(res, { type: "tool_status", id, text }), upTo(6000, 40_000));
+            await showNotes(String(a.name), h.t).catch(() => {});
+            const given = await forQuestion(h.t, items, question, upTo(12_000, 120_000), askJson);
+            const old = forget(a.transcript);
+            a.transcript = `${a.transcript.startsWith("(") ? `${a.transcript.split("\n")[0]}\n` : ""}${given}\n(Answer from this, with the time of what you use. It covers the whole recording; do not transcribe it again. Where the notes and the words differ, the notes are right: the user corrected them.)`;
+            // In place of its beginning, wherever that was given.
+            let put = false;
+            for (const x of messages) if (typeof x.content === "string" && x.content.includes(old)) (x.content = x.content.split(old).join(a.transcript)), (put = true);
+            const asks = messages.filter((x) => x.role === "user").pop();
+            if (!put && asks) asks.content = `${asks.content}\n\n["${a.name}": « ${a.transcript} »]`;
+            done(true, given.slice(0, 3500));
+          } catch (err) {
+            if (abort.signal.aborted) return;
+            done(false, err instanceof Error ? err.message : String(err));
+          }
+        }
       }
       const latest = lastMsg?.role === "user" && opened.length ? lastMsg.content : latestRequest;
       /** A document made from the user's files: ORDO leads a model that cannot call tools straight to it. */

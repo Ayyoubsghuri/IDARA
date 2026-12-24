@@ -1,4 +1,5 @@
 /** The addresses used by the Board tab. */
+import { forgottenOn } from "./talk.ts";
 import type { Express, Response } from "express";
 import fs from "fs";
 import path from "path";
@@ -77,7 +78,7 @@ export function boardRoutes(app: Express, o: { sse: (res: Response, m: Record<st
       if (!String(question).trim()) throw new Error("write a question");
       modelIsApi(await o.online(settings));
       const r = await askBoard({
-        board: String(board), cards: Array.isArray(cards) ? cards.map(String) : [], question: String(question).slice(0, upTo(4000)), before: Array.isArray(before) ? before : [], signal: abort.signal,
+        board: String(board), hide: forgottenOn(String(board)), cards: Array.isArray(cards) ? cards.map(String) : [], question: String(question).slice(0, upTo(4000)), before: Array.isArray(before) ? before : [], signal: abort.signal,
         say: (text) => o.sse(res, { type: "status", text }), write: (text) => o.sse(res, { type: "text", text }), chat: await o.chat(settings, abort.signal),
       });
       o.sse(res, { type: "done", ...r });

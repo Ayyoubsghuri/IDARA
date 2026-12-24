@@ -300,7 +300,7 @@ function split(text: string, add: (where: string, t: string) => void, where: str
 }
 
 export interface Ask {
-  board: string; cards: string[]; question: string; before: Array<{ q: string; a: string }>; signal: AbortSignal;
+  board: string; cards: string[]; question: string; /** Takes out what the user removed. */ hide?: (text: string) => string; before: Array<{ q: string; a: string }>; signal: AbortSignal;
   say: (status: string) => void; write: (text: string) => void;
   chat: (messages: Array<{ role: string; content: string }>, more: Record<string, unknown>, onText: (t: string) => void) => Promise<{ content: string }>;
 }
@@ -318,7 +318,7 @@ export async function askBoard(o: Ask): Promise<{ text: string; sources: Source[
     if (o.signal.aborted) throw new Error("stopped");
     const before = all.length;
     if (c.kind === "file" && c.path) await exactPdf(c.path, o.say, o.signal);
-    all.push(...(await passagesOf(c).catch(() => [])));
+    all.push(...(await passagesOf(c).catch(() => [])).flatMap((p) => { const text = o.hide ? o.hide(p.text) : p.text; return text === p.text ? [p] : text.trim() ? [{ ...p, text, key: flat(`${titleOf(c)} ${text}`) }] : []; }));
     if (all.length === before) bad.push(titleOf(c));
   }
   if (!all.length) throw new Error(`nothing can be read in ${bad.slice(0, 3).join(", ")}`);

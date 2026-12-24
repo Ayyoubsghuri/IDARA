@@ -1,5 +1,13 @@
 # What changed in each version of ORDO
 
+## 1.35.3 (2026-12-24)
+
+- **A long recording is read once, all of it, and remembered.** ORDO cuts it into parts small enough for the model to read each one whole, writes down who said what with the time, looks for figures that were missed, then puts everything together by subject. The notes are kept on your computer: a second report, a list or a question starts from them and goes back to the words said at that moment, instead of the first minutes. Stopped in the middle, it goes on from there.
+- **The notes of a recording are on a board**: one card for each subject, with its time, and the whole text beside them. Correct a card, and ORDO uses your correction in every later answer and document. Delete a card, and the model no longer gets that subject: neither the notes nor the words that were said, in the chat, in documents and on the board. Ctrl+Z gives it back.
+- **No more empty reports.** When nothing could be read in the file, or it cannot be found, ORDO says so and makes no document. Before, it filled the pages with general talk.
+- **A report on a recording tells what was said**: subject by subject to the end of the recording, who asked, who answered, with the figures and the texts of law. No recommendations unless you ask, and nothing supposed ("likely", "typically"): such a sentence is written again or taken out.
+- Lines are no longer cut after "Bill No." or "art.".
+
 ## 1.35.2 (2026-12-24)
 
 - **A document made from a recording holds the whole recording.** "Make a point list in Word from the transcript" used only its first minutes; now the whole text is read, part by part.
