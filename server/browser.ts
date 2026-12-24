@@ -1053,10 +1053,10 @@ async function doSteps(steps: Step[]): Promise<BrowserResult> {
 
 const timeout = <T>(p: Promise<T>, ms: number, what: string) => Promise.race([p, sleep(ms).then(() => Promise.reject(new Error(what)))]);
 
-interface PageRead { url: string; title: string; text: string; date: string; description: string; error?: string; file?: string; html?: string }
+export interface PageRead { url: string; title: string; text: string; date: string; description: string; error?: string; file?: string; html?: string }
 
 /** The text of a page, fetched without showing it. */
-async function fetchPage(d: Driver, url: string, ms = 12_000): Promise<PageRead> {
+export async function fetchPage(d: Driver, url: string, ms = 12_000): Promise<PageRead> {
   const none = { url, title: "", text: "", date: "", description: "" };
   try {
     const full = /^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`;
@@ -1075,7 +1075,7 @@ async function fetchPage(d: Driver, url: string, ms = 12_000): Promise<PageRead>
 }
 
 /** Several at a time, in order. */
-async function inParallel<A, B>(list: A[], n: number, f: (x: A, i: number) => Promise<B>): Promise<B[]> {
+export async function inParallel<A, B>(list: A[], n: number, f: (x: A, i: number) => Promise<B>): Promise<B[]> {
   const out: B[] = new Array(list.length);
   let next = 0;
   await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => {
@@ -1088,7 +1088,7 @@ async function inParallel<A, B>(list: A[], n: number, f: (x: A, i: number) => Pr
 }
 
 /** Pages made by scripts give no text when fetched: open them. */
-async function readShown(d: Driver, url: string): Promise<PageRead | null> {
+export async function readShown(d: Driver, url: string): Promise<PageRead | null> {
   try {
     await goTo(d, url);
     const s = await evaluate<Snap>(d, SNAPSHOT);
@@ -1102,6 +1102,22 @@ const SITES: Record<string, string> = {
   youtube: "https://www.youtube.com/results?search_query=", wikipedia: "https://fr.wikipedia.org/w/index.php?search=", images: "https://www.bing.com/images/search?q=", maps: "https://www.openstreetmap.org/search?query=",
 };
 
+/** The page in front, or a new one: for the tools of other files. */
+export const openDriver = () => open();
+/** Types in the search box of the page and waits for its answer. */
+export async function typeInSearchBox(d: Driver, words: string): Promise<boolean> {
+  for (const target of ["search", "recherche", "بحث"]) {
+    try {
+      await act(d, { do: "type", target, value: words, enter: true } as Step);
+      await seeWhole(d);
+      return true;
+    } catch {
+      /* another word */
+    }
+  }
+  return false;
+}
+
 /** Goes further in: opens the links of these pages that speak of the question, and keeps those that say something of it. */
 async function goInside(d: Driver, pages: PageRead[], question: string, max: number): Promise<PageRead[]> {
   const known = new Set(pages.map((p) => p.url));
@@ -1110,18 +1126,8 @@ async function goInside(d: Driver, pages: PageRead[], question: string, max: num
   return inside.filter((p) => p.text.length > 200 && answers(p.text, question) >= 0.5).sort((x, y) => answers(y.text, question) - answers(x.text, question)).slice(0, max);
 }
 
-async function webSearch(a: Record<string, any>): Promise<BrowserResult> {
-  const query = String(a.query ?? a.q ?? a.text ?? "").trim();
-  if (!query) return { text: "ERROR: give query: the words to search." };
-  const d = await open();
-  const site = String(a.site ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
-  const own = SITES[site.replace(/^www\.|\.(com|org)$/g, "")];
-  if (/^(www\.)?youtube(\.com)?$/.test(site)) return (await import("./webSites.ts")).youtube({ action: "search", query });
-  if (own) {
-    await goTo(d, own + encodeURIComponent(query));
-    return report(d, `Searched ${site} for "${query}". Open or play a result with browser_do click.`);
-  }
-  const q = site ? `${query} site:${site}` : query;
+/** What the search engines give for these words. */
+export async function engineList(d: Driver, q: string): Promise<{ found: Array<{ title: string; url: string; about: string }>; problem: string }> {
   const LIST = `(() => { const c = (e, n) => e ? e.innerText.replace(/\\s+/g, ' ').trim().slice(0, n) : '';
     const pick = (rows, link, text) => [...document.querySelectorAll(rows)].map((r) => { const a = r.querySelector(link); return a && { title: c(a, 140), url: a.href, about: c(r.querySelector(text), 260) }; }).filter((x) => x && x.title && /^https?:/.test(x.url));
     const ddg = pick('.result:not(.result--ad)', 'a.result__a', '.result__snippet'); return ddg.length ? ddg : pick('li.b_algo', 'h2 a', '.b_caption p, p'); })()`;
@@ -1136,6 +1142,22 @@ async function webSearch(a: Record<string, any>): Promise<BrowserResult> {
       problem = String(err?.message ?? err);
     }
   }
+  return { found, problem };
+}
+
+async function webSearch(a: Record<string, any>): Promise<BrowserResult> {
+  const query = String(a.query ?? a.q ?? a.text ?? "").trim();
+  if (!query) return { text: "ERROR: give query: the words to search." };
+  const d = await open();
+  const site = String(a.site ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  const own = SITES[site.replace(/^www\.|\.(com|org)$/g, "")];
+  if (/^(www\.)?youtube(\.com)?$/.test(site)) return (await import("./webSites.ts")).youtube({ action: "search", query });
+  if (own) {
+    await goTo(d, own + encodeURIComponent(query));
+    return report(d, `Searched ${site} for "${query}". Open or play a result with browser_do click.`);
+  }
+  const q = site ? `${query} site:${site}` : query;
+  let { found, problem } = await engineList(d, q);
   if (!found.length) {
     if (problem) return { text: "ERROR: the web search did not open. Tell the user there is no connection, or open a site directly with browser_open." };
     return report(d, `Searched the web for "${q}": no list of results was recognised; here is the page.`);

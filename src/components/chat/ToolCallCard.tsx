@@ -142,6 +142,7 @@ function getToolIcon(name: string) {
       return CirclePlay;
     case "live_info":
       return CloudSun;
+    case "search_site":
     case "web_read":
       return BookOpen;
     case "web_scrape":

@@ -863,7 +863,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       }
       // A subject of the world written after one search is what everybody already knows.
       if (api && result.ok && /^(create_presentation|write_report)$/.test(name) && !QUICK.test(latestAsk) && !box?.warned && needsWeb(latestAsk, (body.messages ?? []).some((m) => (m.attachments ?? []).length > 0), off)) {
-        const looked = toolLog.filter((l) => l.ok && /^(web_search|web_read|browser_open|browser_look|search_news)$/.test(l.name)).length, own = toolLog.some((l) => l.ok && /^(read_|search_files|file_outline|run_code|look_at_image)/.test(l.name));
+        const looked = toolLog.filter((l) => l.ok && /^(web_search|search_site|web_read|browser_open|browser_look|search_news)$/.test(l.name)).length, own = toolLog.some((l) => l.ok && /^(read_|search_files|file_outline|run_code|look_at_image)/.test(l.name));
         if (looked < 4 && !own) {
           if (box) box.warned = true;
           result.text += `\nNOTE: only ${looked} look(s) at the web for a subject like this: too little for a serious document. Search its other sides (the official plan, each main part with its figures, the same figures year by year, the money and the projects, what is late or criticised), read the pages themselves, then make this same file again with what you learned: charts from the real series, dates, the source of each slide (source) and a last slide with the sources.`;
@@ -1557,7 +1557,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             messages.filter((m) => m.role === "tool" && names.includes(String(m.tool_name)) && m.content.includes("--- PAGE CONTENT") && m.content.length > 400).slice(0, -keep);
           for (const m of old(["browser_open", "browser_do", "browser_look", "browser"], 2)) m.content = `${m.content.split("--- PAGE CONTENT")[0].trim().slice(0, 380)} (page content removed: it is no longer on screen)`;
           // What was searched and read is kept longer: the answer is made from it.
-          for (const m of old(["web_search", "web_read"], 3)) m.content = `${m.content.slice(0, 1800)}\n(rest removed; read it again with web_read if needed)\n--- END OF PAGE CONTENT ---`;
+          for (const m of old(["web_search", "search_site", "web_read"], 3)) m.content = `${m.content.slice(0, 1800)}\n(rest removed; read it again with web_read if needed)\n--- END OF PAGE CONTENT ---`;
         }
         // A PDF is made from the Word file.
         const doc = wanted?.ext === "pdf" && !made() ? toolLog.filter((l) => l.ok && l.name === "write_report" && l.files[0]?.endsWith(".docx")).pop() : null;

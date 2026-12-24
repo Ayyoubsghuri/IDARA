@@ -1,5 +1,9 @@
 # What changed in each version of ORDO
 
+## 1.34.0 (2026-12-24)
+
+- **Deep search inside one website**: "search inside this site for…", "cherche dans le site…", "قلب داخل الموقع على…". ORDO uses the site's own search box and its map, opens the pages that fit, goes back, follows their links several levels down and through the "next" pages, until it finds or reaches a limit (25 pages, more if you ask). It answers with the page and the way to it, lists the PDF and Office files found, and leaves the best page open. It keeps to what the site asks of robots, and stops when the site says it is too much.
+
 ## 1.33.3 (2026-12-24)
 
 - **YouTube is searched to the end, by what you ask**: "a song by The Weeknd with *less* in it" reads all the pages of the results (about 140 videos, not the first ten) and finds Timeless, Heartless and Less Than Zero. "Another song" is never one already played, and other versions of the same song count as the same one.

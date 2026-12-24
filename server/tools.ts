@@ -66,6 +66,7 @@ import {
   titleFor,
 } from "./files.ts";
 import { DO_ACTIONS, oldBrowserCall, webTool } from "./browser.ts";
+import { siteSearch } from "./siteSearch.ts";
 import { live_info, youtube } from "./webSites.ts";
 import { CATEGORIES as NEWS_CATEGORIES, news_pdf, news_sources, read_news, search_news } from "./news.ts";
 import { TEMPLATE_NAMES, VIDEO_TEMPLATES } from "./videoTemplates.ts";
@@ -452,6 +453,13 @@ export const TOOL_DECLARATIONS = [
       site: str('only in this site, e.g. "sgg.gov.ma"; or youtube, wikipedia, images, maps to search there'),
       read: num("how many pages to read (default 3, 0 = only the list)"),
     }, ["query"]),
+  fn("search_site", "Search DEEP inside ONE website, in one call: uses the site's own search box and its map, opens the pages that fit, goes back, follows their links several levels down and the next pages of the lists, until it finds. Gives the texts that answer, the way to each page, and the files found. For \"search inside this site\", or when what is wanted is somewhere in a known site.",
+    {
+      site: str("address of the site or of one of its sections (empty = the page now open)"),
+      query: str("the 2 to 5 words that matter, in the language of the site"),
+      also: { type: "array", items: { type: "string" }, description: "the same thing in other words, or in the other language of the site" },
+      pages: num("how many pages to read at most (default 25)"),
+    }, ["query"]),
   fn("web_read", "Read the text of one or several web pages whose address you know. Fast: up to 8 at once, without showing them. To compare or summarise pages.",
     { urls: { type: "array", items: { type: "string" }, description: "addresses of the pages" }, find: str("what you look for: gives the parts that speak of it"), from: num("first character to show, to continue a long page") }, ["urls"]),
   fn("browser_open", "Open a page in the side panel, to USE it (click, fill, play, watch) or show it to the user. Gives its text and its numbered elements.",
@@ -620,7 +628,7 @@ const EXTRA_HINTS: Array<[string, RegExp]> = [
 ];
 
 /** Tools the user can switch off in the settings. */
-export const BROWSER_TOOLS = ["web_search", "web_read", "browser_open", "browser_do", "browser_look", "web_scrape", "web_download", "browser_save", "youtube", "live_info", "find_pictures"];
+export const BROWSER_TOOLS = ["web_search", "search_site", "web_read", "browser_open", "browser_do", "browser_look", "web_scrape", "web_download", "browser_save", "youtube", "live_info", "find_pictures"];
 export const VIDEO_TOOLS = ["create_video", "edit_video", "news_video"];
 export const GIS_TOOLS = ["gis_import", "gis_layers", "gis_query", "gis_edit"];
 
@@ -777,6 +785,7 @@ const DISPLAY: Record<string, string> = {
   create_dashboard: "Create dashboard",
   web_search: "Search the web",
   web_read: "Read web pages",
+  search_site: "Search inside the site",
   browser_open: "Open page",
   browser_do: "Use the page",
   browser_look: "Look at the page",
@@ -1064,8 +1073,9 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
     case "web_download":
     case "browser_save":
     case "youtube":
+    case "search_site":
     case "live_info": {
-      const r = await (name === "youtube" ? youtube(a) : name === "live_info" ? live_info(a) : webTool(name, a));
+      const r = await (name === "youtube" ? youtube(a) : name === "live_info" ? live_info(a) : name === "search_site" ? siteSearch(a, toolStatus, toolSignal) : webTool(name, a));
       if (r.image && r.files?.length) return { text: r.text, links: r.files, markdown: `![page](${fileUrl(r.files[0])})` };
       if (r.table) {
         const { name: title, columns, rows } = r.table;

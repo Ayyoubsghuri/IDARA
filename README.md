@@ -189,6 +189,8 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   Local models without tool support are led step by step; thinking levels are used only by models that support them.
 - **Web and browser**, live in the side panel (you can click and watch too), with tabs:
   - *Search the web*: searches and reads the first pages in one step; *Read web pages*: up to 8 at once
+  - *Search inside the site*: goes through one website by itself (its search box, its map, its links several levels down, the next pages)
+    until it finds, and gives the page with the way to it
   - *Open page* and *Use the page*: click, type, fill a whole form, choose, scroll, press keys, drag, upload, tabs, play / pause / seek
     videos. Several actions in one step, by the words on the page (« click Subscribe »)
   - *Web data to Excel*: tables, lists, comments, contacts, pictures, the details of a page or only the fields you name, through several
@@ -316,7 +318,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/slideEdit.ts`, `server/slideBox.ts` | Change one slide of a PowerPoint file (tool `edit_slide`), and the box above each slide |
 | `server/slides.ts`, `data/design/` | Design of the PowerPoint presentations; the styles (`scripts/build-styles.py`) |
 | `server/news.ts`, `server/newsVideo.ts`, `server/newsSame.ts`, `data/news/` | News search, newspaper PDF, news video, duplicates; list of sites, classifier (from Delon) |
-| `server/browser.ts`, `server/webRead.ts`, `server/webSites.ts` | Browser control and web data; reading pages; YouTube and live information |
+| `server/browser.ts`, `server/webRead.ts`, `server/siteSearch.ts`, `server/webSites.ts` | Browser control and web data; reading pages; the deep search inside a site; YouTube and live information |
 | `server/video.ts`, `server/videoTemplates.ts`, `viewer/video.ts` | Video scenes, the templates and how one is chosen, and the page that draws and encodes the video |
 | `server/splitAsk.ts` | "Split this Excel by service": understood and done without the model |
 | `server/control.ts`, `server/apps.ts`, `server/services.ts`, `data/apps/` | Other programs and online services: the list, how each one is driven, the connections (MCP) and their keys |
