@@ -38,6 +38,7 @@ interface Spec {
   tag: string;
   about: string;
   stills?: number[];
+  part?: [number, number];
   /** The packets (ADTS) of the music, and how they are laid: see server/video.ts. */
   music?: { data: string; loop: number; join: number; tail: number; bars: number; pulse: number[]; end: number[] };
 }
@@ -1245,27 +1246,31 @@ async function render(spec: Spec): Promise<{ data: string; ext: string; seconds:
     }
     return { data: JSON.stringify(shots), ext: "json", seconds, codec: "" };
   }
+  /** A long video is drawn in parts, joined after: [first scene, the one after the last]. The sound is put then. */
+  const [from, to] = spec.part ?? [0, spec.scenes.length];
   const codec = await getFirstEncodableVideoCodec(["avc", "vp9", "vp8"], { width: W, height: H });
   if (!codec) throw new Error("this computer has no video encoder");
   // The music is AAC, which WebM does not take.
-  const mp4 = codec === "avc" || Boolean(spec.music);
+  const mp4 = codec === "avc" || Boolean(spec.music || spec.part);
   const target = new BufferTarget();
   const output = new Output({ format: mp4 ? new Mp4OutputFormat({ fastStart: "in-memory" }) : new WebMOutputFormat(), target });
   const source = new CanvasSource(canvas, { codec, bitrate: QUALITY_HIGH, keyFrameInterval: 2 });
   output.addVideoTrack(source, { frameRate: fps });
-  const sound = spec.music ? new EncodedAudioPacketSource("aac") : null;
+  const sound = spec.music && !spec.part ? new EncodedAudioPacketSource("aac") : null;
   if (sound) output.addAudioTrack(sound);
   await output.start();
   let frame = 0;
   seconds = spec.scenes.reduce((n, s) => n + s.duration, 0);
-  for (let i = 0; i < spec.scenes.length; i++) {
+  for (const s of spec.scenes.slice(0, from)) frame += Math.round(s.duration * fps);
+  const start = frame;
+  for (let i = from; i < to; i++) {
     const s = spec.scenes[i];
     const n = Math.round(s.duration * fps);
     for (let f = 0; f < n; f++, frame++) {
       const t = f / fps;
       clock = frame / fps;
       picture(i, t);
-      await source.add(frame / fps, 1 / fps);
+      await source.add((frame - start) / fps, 1 / fps);
     }
   }
   if (sound) await play(sound, spec.music!, frame / fps);
@@ -1273,7 +1278,7 @@ async function render(spec: Spec): Promise<{ data: string; ext: string; seconds:
   const bytes = new Uint8Array(target.buffer!);
   let bin = "";
   for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode(...bytes.subarray(i, i + 32768));
-  return { data: btoa(bin), ext: mp4 ? "mp4" : "webm", seconds: frame / fps, codec };
+  return { data: btoa(bin), ext: mp4 ? "mp4" : "webm", seconds: (frame - start) / fps, codec };
 }
 
 (window as any).renderVideo = render;

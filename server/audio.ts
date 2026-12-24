@@ -2,15 +2,16 @@
  * Sound files: write what is said in them (transcribe.ts), change them (ffmpeg), and the voices of Pocket TTS.
  * ffmpeg and Pocket TTS are fetched once, when first needed, into ORDO's own folder. Nothing of the user leaves the computer.
  */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { CLI, DATA_DIR, OUT, rel, safeName, workPath } from "./config.ts";
+import { CLI, DATA_DIR, FOLDER_STATE, OUT, rel, safeName, workPath } from "./config.ts";
 import { fetchFiles, type Wanted } from "./downloads.ts";
 import { writeDocx, type ToolOutput } from "./files.ts";
 import { agreed, chosen } from "./folder.ts";
 import { upTo } from "./room.ts";
 import { HOME, WIN, cleanEnv, ownPython, runProgram, unzip } from "./toolkit.ts";
-import { type Said, transcribeSamples } from "./transcribe.ts";
+import { type Said, type Turn, transcribeSamples } from "./transcribe.ts";
 
 type Say = ((s: string) => void) | undefined;
 const SOUND = /\.(mp3|wav|m4a|ogg|oga|opus|flac|aac|wma|amr|aiff?|webm|mp4|m4v|mov|mkv|avi|3gp)$/i;
@@ -74,7 +75,17 @@ const two = (n: number, w = 2) => String(Math.floor(n)).padStart(w, "0");
 /** 3725.4 -> 01:02:05,400 (subtitles) or 1:02:05 (to read). */
 const clock = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}:${two((s / 60) % 60)}` : two(s / 60)) + `:${two(s % 60)}`;
 const stamp = (s: number, sep: string) => `${two(s / 3600)}:${two((s / 60) % 60)}:${two(s % 60)}${sep}${two((s * 1000) % 1000, 3)}`;
-export const timed = (said: Said[]) => said.map((x) => `[${clock(x.from)}] ${x.text}`).join("\n");
+export const timed = (said: Said[]) => turns(said).map((x) => `[${clock(x.from)}] ${x.who ? `${x.who}: ` : ""}${x.text}`).join("\n");
+/** With the speakers known: one line for each turn, not for each sentence. */
+function turns(said: Said[]): Said[] {
+  const out: Said[] = [];
+  for (const x of said) {
+    const last = out[out.length - 1];
+    if (x.who && last?.who === x.who && x.from - last.to < 3 && last.text.length < 500) (last.to = x.to), (last.text += ` ${x.text}`);
+    else out.push({ ...x });
+  }
+  return out;
+}
 /** Subtitles: two lines of 42 letters at most at a time; a long sentence is shared out by its length. */
 export function subtitles(said: Said[], vtt: boolean) {
   const cues = said.flatMap((x) => {
@@ -97,10 +108,41 @@ function fresh(name: string) {
   return out;
 }
 export function saveText(name: string, said: Said[], as: string): string | Promise<string> {
-  if (as === "docx") return writeDocx(path.basename(fresh(`${name}.docx`)), name, said.map((x) => `**${clock(x.from)}** ${x.text}`).join("\n\n"));
+  if (as === "docx") return writeDocx(path.basename(fresh(`${name}.docx`)), name, turns(said).map((x) => `**${clock(x.from)}${x.who ? ` · ${x.who}` : ""}** ${x.text}`).join("\n\n"));
   const out = fresh(`${name}.${as}`);
   fs.writeFileSync(out, as === "txt" ? timed(said) : subtitles(said, as === "vtt"), "utf-8");
   return out;
+}
+
+// ------------------------------------------------------------------ who speaks
+/** pyannote's segmentation 3.0 (MIT) and a voice print of WeSpeaker (CC BY 4.0), as converted for sherpa-onnx. */
+const VOICE_FILES: Wanted[] = [
+  { url: "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/9403a6902bb58e3d5ae8c7e77c3422de279db2e0/model.onnx", name: "segmentation.onnx", size: 5992913, sha256: "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079" },
+  { url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx", name: "embedding.onnx", size: 26530589, sha256: "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b" },
+];
+const SPEAKER: Record<string, string> = { arabic: "المتحدث", darija: "المتحدث", french: "Personne", spanish: "Persona" };
+/** The turns of each person (-1: find how many there are), numbered in the order in which they speak. */
+async function whoSpeaks(sound: Float32Array, people: number, say?: Say): Promise<Turn[]> {
+  const py = await ownPython("speakers", path.join(DATA_DIR, "python", "speakers.txt"), 5e8, say, () => mayInstall("INSTALL the tool that tells who speaks, one time (about 100 MB)", `In ORDO's own folder: ${HOME}`));
+  const dir = path.join(HOME, "speakers-models"), stem = path.join(HOME, `speakers_${process.pid}_${Date.now()}`);
+  await fetchFiles(VOICE_FILES, dir, "the voices", () => {});
+  say?.("telling the voices apart…");
+  try {
+    fs.writeFileSync(`${stem}.raw`, Buffer.from(sound.buffer, sound.byteOffset, sound.byteLength));
+    const r = await runProgram(py, [path.join(DATA_DIR, "python", "speakers.py")], { cwd: HOME, env: cleanEnv({ PYTHONUTF8: "1" }), seconds: 2 * 3600, input: JSON.stringify({ sound: `${stem}.raw`, speakers: people, segmentation: path.join(dir, "segmentation.onnx"), embedding: path.join(dir, "embedding.onnx"), out: `${stem}.json` }) });
+    if (!fs.existsSync(`${stem}.json`)) throw new Error(r.err.split("\n").filter((l) => l.trim()).slice(-1)[0]?.slice(0, 300) ?? r.why);
+    const order: string[] = [], out: Turn[] = [];
+    for (const t of JSON.parse(fs.readFileSync(`${stem}.json`, "utf-8")) as Turn[]) {
+      if (!order.includes(t.who)) order.push(t.who);
+      const who = String(order.indexOf(t.who) + 1), last = out[out.length - 1];
+      if (last?.who === who && t.from - last.to < 1.5) last.to = Math.max(last.to, t.to);
+      else out.push({ from: t.from, to: t.to, who });
+    }
+    if (!out.length) throw new Error("no voice was found");
+    return out;
+  } finally {
+    for (const e of ["raw", "json"]) fs.rmSync(`${stem}.${e}`, { force: true });
+  }
 }
 
 export async function transcribe_audio(a: Record<string, any>, say?: Say): Promise<ToolOutput> {
@@ -112,11 +154,16 @@ export async function transcribe_audio(a: Record<string, any>, say?: Say): Promi
   const room = Math.floor(upTo(8000, 190_000) / files.length);
   for (const p of files) {
     try {
-      const t = await transcribeSamples(await samplesOf(p, say), { language: a.language, onStatus: (s) => say?.(`${path.basename(p)}: ${s}`) });
+      const sound = await samplesOf(p, say), tell = (s: string) => say?.(`${path.basename(p)}: ${s}`);
+      const people = a.speakers === true || a.speakers === "true" ? -1 : Math.max(0, Math.min(20, Math.round(Number(a.speakers) || 0)));
+      let turns: Turn[] | undefined, note = "";
+      if (people) turns = await whoSpeaks(sound, people, tell).catch((e) => ((note = `\nNOTE: who speaks could not be told: ${e?.message ?? e}`), undefined));
+      const t = await transcribeSamples(sound, { language: a.language, turns, onStatus: tell });
+      for (const x of t.said) if (x.who) x.who = `${SPEAKER[t.language] ?? "Speaker"} ${x.who}`;
       const text = timed(t.said), long = text.length > room;
       // What does not fit in the answer is kept in a file, never lost.
       if (as || long) links.push(await saveText(path.parse(p).name, t.said, as || "txt"));
-      out.push(`${rel(p)} (${clock(t.seconds)}, ${t.language}):\n${long ? `${text.slice(0, room)}\n… the rest is in ${rel(links[links.length - 1])}: read it (read_document) before a summary` : text}${as ? `\nSaved: ${rel(links[links.length - 1])}` : ""}`);
+      out.push(`${rel(p)} (${clock(t.seconds)}, ${t.language}):\n${long ? `${text.slice(0, room)}\n… the rest is in ${rel(links[links.length - 1])}: read it (read_document) before a summary` : text}${as ? `\nSaved: ${rel(links[links.length - 1])}` : ""}${note}`);
     } catch (e: any) {
       out.push(`${rel(p)}: ERROR: ${e?.message ?? e}`);
     }
@@ -260,30 +307,100 @@ export const POCKET: Record<string, { model: string; voice: string }> = {
   en: { model: "english", voice: "alba" }, fr: { model: "french", voice: "estelle" }, es: { model: "spanish", voice: "lola" }, de: { model: "german", voice: "juergen" }, it: { model: "italian", voice: "giovanni" }, pt: { model: "portuguese", voice: "rafael" }, nl: { model: "dutch", voice: "daan" },
 };
 export const VOICES = ["alba", "anna", "azelma", "bill_boerst", "caro_davy", "charles", "cosette", "daan", "eponine", "estelle", "eve", "fantine", "george", "giovanni", "jane", "javert", "jean", "juergen", "lola", "marius", "mary", "michael", "paul", "peter_yearsley", "rafael", "stuart_bell", "vera"];
-export async function pocket(text: string, language: string, voice: string, speed: number, out: string, say?: Say): Promise<string> {
+/** Each text in its WAV, with one voice. Gives the name of the voice. */
+async function pocketSays(items: Array<{ text: string; out: string }>, language: string, voice: string, say?: Say): Promise<string> {
   const own = POCKET[language];
   if (!own) throw new Error("Pocket TTS does not speak this language");
   const py = await ownPython("voice", path.join(DATA_DIR, "python", "voice.txt"), 2.5e9, say, () => mayInstall("INSTALL the voices of Pocket TTS, one time (about 250 MB to download, 1 GB on the disk)", `They read texts aloud on this computer.\nIn ORDO's own folder: ${HOME}`));
   const name = VOICES.includes(voice) ? voice : own.voice;
-  const raw = `${out}.part.wav`;
   // Plain downloads: the other way of Hugging Face is closed on many office networks.
   const env = cleanEnv({ HF_HOME: path.join(HOME, "voice-models"), HF_HUB_DISABLE_XET: "1", HF_HUB_DISABLE_TELEMETRY: "1", HF_HUB_DISABLE_SYMLINKS_WARNING: "1", PYTHONUTF8: "1" });
-  const go = (offline: boolean) => runProgram(py, [path.join(DATA_DIR, "python", "voice.py")], {
-    cwd: HOME, env: { ...env, ...(offline ? { HF_HUB_OFFLINE: "1" } : {}) }, seconds: 3600, input: JSON.stringify({ text, language: own.model, voice: name, out: raw }),
-    onText: (t) => { const s = /SAID ([\d.]+)\s*$/.exec(t); say?.(s ? `${name} is speaking: ${clock(+s[1])}` : "Pocket TTS: preparing the voice (downloaded the first time)…"); },
-  });
+  const missing = () => items.filter((x) => !fs.existsSync(x.out));
+  let r = { err: "", why: "" };
+  // What is there already is used without the internet.
+  for (const offline of [true, false]) {
+    if (!missing().length) break;
+    r = await runProgram(py, [path.join(DATA_DIR, "python", "voice.py")], {
+      cwd: HOME, env: { ...env, ...(offline ? { HF_HUB_OFFLINE: "1" } : {}) }, seconds: 3600, input: JSON.stringify({ language: own.model, voice: name, items: missing() }),
+      onText: (t) => { const s = /SAID ([\d.]+)\s*$/.exec(t); say?.(s ? `${name} is speaking: ${clock(+s[1])}` : "Pocket TTS: preparing the voice (downloaded the first time)…"); },
+    });
+  }
+  if (missing().length) throw new Error(`Pocket TTS could not speak: ${r.err.split("\n").filter((l) => l.trim()).slice(-1)[0]?.slice(0, 300) ?? r.why}`);
+  return name;
+}
+export async function pocket(text: string, language: string, voice: string, speed: number, out: string, say?: Say): Promise<string> {
+  const raw = `${out}.part.wav`;
   try {
-    // What is there already is used without the internet.
-    let r = await go(true);
-    if (!fs.existsSync(raw)) r = await go(false);
-    if (!fs.existsSync(raw)) throw new Error(`Pocket TTS could not speak: ${r.err.split("\n").filter((l) => l.trim()).slice(-1)[0]?.slice(0, 300) ?? r.why}`);
-    const mp3 = /\.mp3$/i.test(out);
-    if (speed !== 1 || mp3) await run(["-i", raw, ...(speed !== 1 ? ["-af", tempo(speed)] : []), ...CODEC[mp3 ? "mp3" : "wav"], out], say);
+    const name = await pocketSays([{ text, out: raw }], language, voice, say);
+    if (speed !== 1) await run(["-i", raw, "-af", tempo(speed), ...CODEC.wav, out], say);
     else fs.renameSync(raw, out);
     return name;
   } finally {
     fs.rmSync(raw, { force: true });
   }
+}
+
+// ------------------------------------------------------------------ the voice of a video
+const SPOKEN = path.join(FOLDER_STATE, "video-voices");
+/** The sound of a WAV file (16 bits), one channel. */
+export function wavOf(file: string): { rate: number; pcm: Int16Array } {
+  const b = fs.readFileSync(file);
+  let [at, rate, channels] = [12, 24000, 1];
+  while (at + 8 <= b.length) {
+    const id = b.toString("latin1", at, at + 4), n = b.readUInt32LE(at + 4);
+    if (id === "fmt ") [channels, rate] = [b.readUInt16LE(at + 10), b.readUInt32LE(at + 12)];
+    if (id === "data") {
+      const all = b.subarray(at + 8, Math.min(b.length, at + 8 + n)), pcm = new Int16Array(Math.floor(all.length / 2 / channels));
+      for (let i = 0; i < pcm.length; i++) pcm[i] = all.readInt16LE(i * 2 * channels);
+      return { rate, pcm };
+    }
+    at += 8 + n + (n & 1);
+  }
+  throw new Error("this is not a WAV file");
+}
+/** What is said in the scenes, one WAV for each text (kept: a change of a scene says only that one again). */
+export async function narrate(texts: string[], voice: string, say?: Say): Promise<{ files: string[]; who: string }> {
+  const { plainSpeech, tongueOf, windowsVoice } = await import("./extras.ts");
+  fs.mkdirSync(SPOKEN, { recursive: true });
+  for (const f of fs.readdirSync(SPOKEN)) if (Date.now() - fs.statSync(path.join(SPOKEN, f)).mtimeMs > 60 * 86400_000) fs.rmSync(path.join(SPOKEN, f), { force: true });
+  const lang = tongueOf(texts.join(" ")), own = POCKET[lang] && voice !== "windows";
+  const items = texts.map((t) => ({ text: plainSpeech(t), out: path.join(SPOKEN, `${crypto.createHash("sha1").update(`${own ? "pocket" : "windows"} ${lang} ${own && VOICES.includes(voice) ? voice : ""} ${plainSpeech(t)}`).digest("hex").slice(0, 24)}.wav`) }));
+  const files = items.map((x) => x.out), wanted = [...new Map(items.map((x) => [x.out, x])).values()].filter((x) => !fs.existsSync(x.out));
+  let who = own ? (VOICES.includes(voice) ? voice : POCKET[lang].voice) : "Windows";
+  if (wanted.length) {
+    if (own) who = await pocketSays(wanted, lang, voice, say);
+    else for (const [i, x] of wanted.entries()) {
+      say?.(`speaking: ${i + 1}/${wanted.length}`);
+      who = await windowsVoice(x.text, lang, x.out, 1);
+    }
+  }
+  return { files, who };
+}
+/** The parts of a video in one file, with its music and its voice: the music goes down while the voice speaks. */
+export async function joinVideo(o: { parts: string[]; out: string; dir: string; music?: Buffer; voice?: Array<{ file: string; at: number }>; seconds: number; subtitles?: string }, say?: Say) {
+  const list = path.join(o.dir, "parts.txt"), args = ["-f", "concat", "-safe", "0", "-i", list], mix: string[] = [], maps = ["-map", "0:v:0"];
+  fs.writeFileSync(list, o.parts.map((p) => `file '${p.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`).join("\n"));
+  let n = 1, music = "", voice = "";
+  if (o.music) {
+    fs.writeFileSync(path.join(o.dir, "music.aac"), o.music);
+    args.push("-i", path.join(o.dir, "music.aac"));
+    music = `${n++}:a`;
+  }
+  if (o.voice?.length) {
+    const clips = o.voice.map((v) => ({ at: v.at, ...wavOf(v.file) })), rate = clips[0].rate, all = new Int16Array(Math.ceil(o.seconds * rate));
+    for (const c of clips) for (let i = 0, k = Math.round(c.at * rate); i * c.rate < c.pcm.length * rate && k + i < all.length; i++) all[k + i] = c.pcm[Math.floor((i * c.rate) / rate)] ?? 0;
+    fs.writeFileSync(path.join(o.dir, "voice.pcm"), Buffer.from(all.buffer));
+    args.push("-f", "s16le", "-ar", String(rate), "-ac", "1", "-i", path.join(o.dir, "voice.pcm"));
+    voice = `${n++}:a`;
+  }
+  if (o.subtitles) args.push("-i", o.subtitles), n++;
+  const same = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo";
+  if (voice) mix.push(`[${voice}]loudnorm=I=-16:TP=-1.5:LRA=9,${same}${music ? ",asplit[v][k]" : "[o]"}`);
+  if (voice && music) mix.push(`[${music}]${same},volume=0.55[m]`, "[m][k]sidechaincompress=threshold=0.015:ratio=9:attack=120:release=1100[d]", "[d][v]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95:level=0[o]");
+  if (voice) maps.push("-map", "[o]", "-c:a", "aac", "-b:a", "160k");
+  else if (music) maps.push("-map", music, "-c:a", "copy");
+  if (o.subtitles) maps.push("-map", `${n - 1}:s`, "-c:s", "mov_text");
+  await run([...args, ...(mix.length ? ["-filter_complex", mix.join(";")] : []), ...maps, "-c:v", "copy", "-t", o.seconds.toFixed(3), "-movflags", "+faststart", o.out], say);
 }
 
 // ------------------------------------------------------------------ declarations
@@ -293,7 +410,7 @@ const PATHS = { type: "array", items: { type: "string" }, description: "the soun
 const fn = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
 export const AUDIO_DECLARATIONS: any[] = [
   fn("transcribe_audio", "Write what is said in audio or video files, with the times (Arabic, Darija, French, English, Spanish). Can save it as text, Word or subtitles.",
-    { paths: PATHS, pattern: str("or a pattern: *.mp3"), language: str("only if the user says it (default: heard by itself)", { enum: ["arabic", "darija", "french", "english", "spanish"] }), save_as: str("also save: txt, docx (Word), srt or vtt (subtitles)", { enum: ["txt", "docx", "srt", "vtt"] }) }),
+    { paths: PATHS, pattern: str("or a pattern: *.mp3"), speakers: str("only if the user wants to know who speaks: true, or how many persons there are"), language: str("only if the user says it (default: heard by itself)", { enum: ["arabic", "darija", "french", "english", "spanish"] }), save_as: str("also save: txt, docx (Word), srt or vtt (subtitles)", { enum: ["txt", "docx", "srt", "vtt"] }) }),
   fn("edit_audio", "Change sound files, or take the sound of a video: cut = keep a part, remove = take a part out, split, join, mix = music under a voice, convert, volume, speed, clean = less noise, remove_silence, info. Makes a new file.",
     { action: str("what to do", { enum: ["info", "cut", "remove", "split", "join", "mix", "convert", "volume", "speed", "clean", "remove_silence"] }), paths: PATHS, start: str('cut, remove: from, e.g. "1:30"'), end: str("cut, remove: to"), minutes: num("split: length of each part"), format: str("mp3, wav, m4a, ogg, opus, flac"), volume: num("percent: 150 = louder; mix: that of the music (20)"), speed: num("1.5 = faster"), filename: str("name of the new file") }, ["action", "paths"]),
 ];

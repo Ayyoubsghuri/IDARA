@@ -169,7 +169,7 @@ async function listen(e: Engine, audio: Float32Array): Promise<string> {
 }
 
 /** What is said, piece by piece, with its time in seconds (16 kHz mono, -1 to 1). Null when this computer has no speech engine. */
-export async function transcribeDarija(audio: Float32Array, onStatus: (s: string) => void): Promise<Array<{ from: number; to: number; text: string }> | null> {
+export async function transcribeDarija(audio: Float32Array, onStatus: (s: string) => void, parts = pieces(audio)): Promise<Array<{ from: number; to: number; text: string }> | null> {
   const bin = llamaServer();
   if (!bin) return null;
   await ensureModel(onStatus);
@@ -182,7 +182,6 @@ export async function transcribeDarija(audio: Float32Array, onStatus: (s: string
       if (engine === mine) engine = null;
       throw err;
     });
-    const parts = pieces(audio);
     const said: Array<{ from: number; to: number; text: string }> = [];
     for (const [i, p] of parts.entries()) {
       onStatus(parts.length > 1 ? `listening: part ${i + 1} of ${parts.length}…` : `listening to ${Math.round(audio.length / RATE)} s of speech…`);
