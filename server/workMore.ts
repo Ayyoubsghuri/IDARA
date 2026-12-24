@@ -25,6 +25,9 @@ type Message = { role: string; content: string; tool_calls?: any[]; tool_name?: 
 /** One card of the chat: "Slide 3 of 9 · Population". */
 export interface Step { say: (text: string) => void; end: (ok: boolean, text: string) => void }
 export interface Work {
+  /** Recordings already read from beginning to end: their notes within a given room, and for a document its chapters. */
+  talk?: { fit: (max: number) => string; title: string; pages: Array<{ title: string; says: string; notes: string }> };
+  /** The files are recordings written down: what was said, and nothing around it. */ spoken?: boolean;
   /** Without the switch "Work more": what can be checked without the model is, a second reader is not asked for each page. */ brisk?: boolean;
   kind: WorkKind; request: string; /** Paths of the work folder. */ files: string[]; /** What ORDO already knows for sure about the request. */ facts: string[];
   /** The web is read first: a subject of the world, without a file of the user. */ web?: boolean;
@@ -130,7 +133,7 @@ export function wrongOwners(text: string, digest: string): string[] {
   const groups = groupsOf(digest), sums = [...digest.matchAll(/; together (.+?) = (\d[\d.]*) \(/g)].map((m) => ({ names: m[1].split(" + "), n: Number(m[2]) })), owners = new Map<number, Set<string>>();
   for (const g of groups) for (const x of g) (owners.get(x.value) ?? owners.set(x.value, new Set()).get(x.value)!).add(x.key);
   const out: string[] = [];
-  for (const line of text.split(/\n|(?<=[.;!?؟])\s+/)) {
+  for (const line of text.split("\n").flatMap(sentences)) {
     const said = ` ${normValue(line)} `, has = (k: string) => k.length > 1 && said.includes(` ${k} `);
     for (const n of figures(line)) {
       // The sum of three places said of others.
@@ -223,6 +226,12 @@ export function mended(s: string): any {
 const clockOf = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
+/** "Bill No. 69.26", "art. 12", "M. Alami": the point there does not end the sentence. */
+export const sentences = (t: string) => t.split(/(?<=[.!?؟;])(?<!(?:^|[^\p{L}])(?:nos?|n|num|arts?|mr|mrs|ms|mm?|mme|dr|pr|pp?|vol|al|cf|st|ref|réf)\.)\s+/iu);
+const GUESS = /\b(likely|unlikely|typically|presumably|probably|supposedly|probablement|vraisemblablement|sans doute|typiquement|g[ée]n[ée]ralement associ[ée]\w*)\b|من المحتمل|من المرجح|على الأرجح|عادة ما|يفترض أن/giu;
+/** What is supposed and not read: said by nobody in the material. */
+export const guesses = (text: string, seen: string) => [...new Set([...text.matchAll(GUESS)].map((m) => m[0]))].filter((x) => !seen.toLowerCase().includes(x.toLowerCase()));
+
 /** How many pages the user asked for ("12 slides"); 0 = nothing said. */
 export function askedPages(request: string): number {
   const m = /(\d{1,3})\s*(?:slides?|pages?|diapos?\w*|parts?|parties|sections?|chapit\w*|chapters?|sc[eè]nes?|شرائح|شريحة|صفحات|صفحة|مشاهد|مشهد|أجزاء|محاور)/i.exec(digits(request)) ?? /(?:شرائح|صفحات|slides|pages)\s*[:=]?\s*(\d{1,2})\b/i.exec(digits(request));
@@ -237,6 +246,8 @@ export function askedLength(request: string): number {
 }
 /** "long, detailed": as many scenes as the subject needs. */
 export const POINTS = /\b(points?|bullets?|bullet[- ]?points?|key ?points|list of|point ?list|puces|tirets|liste des|les points)\b|نقاط|النقط|نقط|لائحة|قائمة|رؤوس أقلام/i;
+/** The request is about something the user gave, not about a subject of the world. */
+const ABOUT_A_FILE = /\b(transcri\w*|attached|attachment|(?:this|the|ce|cet|le|du) (?:file|document|audio|recording|video|transcript|fichier|enregistrement|pdf)|ci-joint|pi[èe]ce jointe)\b|(?:هذا|هاد|في|من) (?:الملف|التسجيل|الوثيقة|المستند|الصوت)|المرفق|فر[ّ]?غ/i;
 export const DETAILED = /\b(long(er|ue)?|detailed?|d[ée]taill[ée]e?s?|in depth|en d[ée]tail|complete|compl[eè]te?|documentar(y|ies)|documentaires?|explain\w*|expli(que|cati)\w*)\b|مفصل|مفصّل|طويل|وثائقي|بالتفصيل|يشرح|شرح/i;
 /** "without a voice". */
 export const VOICELESS = /\b(no|without( an?y?)?|sans)\s+(voice|voice[- ]?over|narrat\w+|speech|voix|voix[- ]off|commentaire)\b|(بدون|بلا|من غير)\s*(ال)?(صوت|تعليق|راوي)/i, VOICED = /\b(voice|voice[- ]?over|narrat\w+|voix|speak\w*|parl[ée]\w*)\b|صوت|تعليق صوتي|راوي/i;
@@ -256,7 +267,8 @@ export async function workMore(w: Work): Promise<{ ok: boolean; text: string }> 
 
   // ---------------------------------------------------------------- 1. everything is read
   const tables: string[] = [], notes: Array<{ file: string; text: string }> = [], all: Array<{ file: string; where: string; text: string; key: string; whole?: boolean }> = [], unread: string[] = [];
-  for (const file of w.files.slice(0, upTo(12, 60))) {
+  if (w.talk?.fit(1e6)) notes.push({ file: w.files[0], text: w.talk.fit(1e6) });
+  for (const file of w.talk ? [] : w.files.slice(0, upTo(12, 60))) {
     halt();
     if (/\.(png|jpe?g|webp|gif|svg|bmp|mp4|webm|mp3|wav|m4a)$/i.test(file)) continue;
     const card = w.step("work_read", { file: path.basename(file) });
@@ -304,6 +316,14 @@ export async function workMore(w: Work): Promise<{ ok: boolean; text: string }> 
       for (const s of web.sources) for (let i = 0; i < s.text.length; i += 1100) all.push({ file: "web", where: `source ${s.n}, ${s.site}`, text: s.text.slice(i, i + 1100), key: flat(`${s.title} ${s.text.slice(i, i + 1100)}`) });
     }
   }
+  // Nothing to write from: the pages would be filled with general talk about "the document". It is said, and no file is made.
+  const pictured = w.files.some((f) => /\.(png|jpe?g|webp|gif|svg|bmp)$/i.test(f));
+  if (!tables.length && !notes.length && !web?.facts.length && !w.facts.length && !pictured && (w.before ?? "").length < 200 && (w.files.length || ABOUT_A_FILE.test(w.request))) {
+    const names = (unread.length ? unread : w.files.map((f) => path.basename(f))).join(w.lang === "ar" ? "، " : ", ");
+    return { ok: true, text: w.lang === "ar" ? `لم أكتب المستند: ${names ? `لم أستطع قراءة أي شيء في ${names}` : "لم أجد الملف الذي تتحدث عنه"}، ولن أملأ الصفحات بكلام عام. أرفق الملف مرة أخرى مع طلبك.`
+      : w.lang === "fr" ? `Je n'ai pas écrit le document : ${names ? `rien n'a pu être lu dans ${names}` : "je ne trouve pas le fichier dont vous parlez"}, et je ne remplis pas des pages avec des généralités. Joignez le fichier à nouveau avec votre demande.`
+      : `I did not write the document: ${names ? `nothing could be read in ${names}` : "I cannot find the file you speak of"}, and I will not fill pages with general talk. Attach the file again with your request.` };
+  }
   /** Enough was read on the web to write without looking again. */
   const read = Boolean(web && web.facts.length > 7);
   const room = upTo(Math.min(24_000, Math.round(NUM_CTX * 0.75)), 400_000);
@@ -311,6 +331,8 @@ export async function workMore(w: Work): Promise<{ ok: boolean; text: string }> 
   const perPage = upTo(room * 0.5, 60_000);
   /** The same share for each file, so that the first does not hide the others. */
   const share = (max: number) => {
+    // Of a recording, less about each subject, and never only its beginning.
+    if (w.talk) return w.talk.fit(max);
     let each = Math.floor(max / Math.max(1, notes.length));
     // A model with room: what the short ones leave goes to the long ones.
     if (allOfIt()) for (let left = max, sizes = notes.map((n) => n.text.length).sort((a, b) => a - b); sizes.length; left -= Math.min(sizes.shift()!, each)) each = Math.floor(left / sizes.length);
@@ -355,7 +377,8 @@ The story: why it matters, the situation today in figures, the main parts one by
   // "A point list", "les points", "نقاط": points were asked for, not chapters of prose.
   const points = /^(docx|pdf)$/.test(w.kind) && POINTS.test(w.request);
   const LISTED = `The user wants a LIST OF POINTS, not an essay. Each part is one group of points about the same thing, in the order of the document, and together they hold everything that is in it: every subject, question, answer, decision, text of law, person and figure. No introduction, no conclusion, no recommendations, nothing about "the aim of this document".`;
-  const rules = points ? LISTED : {
+  const SPOKEN = `The material is what was SAID in a recording. The document tells it to someone who was not there: each part is one subject that was spoken about, in the order of the recording and through to its end; who asked or said what (name and role as in the material), what was answered, with the exact figures, dates, texts of law and decisions. The first part says in a few lines what the meeting is, when and who takes part.${/recommand|recommend|توصي|اقتراح/i.test(w.request) ? "" : " No recommendations: nobody asked for them."} Never write what a person or a party "typically" thinks or what a text "likely" does: only what is said.`;
+  const rules = points ? LISTED : w.spoken && w.kind !== "pptx" && w.kind !== "video" ? SPOKEN : {
     pptx: "The cover is made by itself: do not plan it. First what must be understood, then the proof, at the end what to do or the conclusion. One message for each slide, its title is one short sentence with that message (at most 10 words), true for the figures of the material, never one bare word. Vary the forms; use a chart wherever figures are compared." + (read ? VARIED : ""),
     docx: "Each part is one chapter of the document: introduction with the context and the aim, the analysis part by part, conclusion and recommendations. No part repeats another.",
     pdf: "Each part is one chapter of the document: introduction with the context and the aim, the analysis part by part, conclusion and recommendations. No part repeats another.",
@@ -383,9 +406,9 @@ A voice tells the story while the scenes show it. The scenes follow each other l
     { role: "user", content: `${material(room)}\n\nREQUEST: ${w.request}\n\nWrite the plan: ${lo === hi ? `exactly ${lo}` : `${lo} to ${hi}`} ${N.many}.${more} JSON only.` },
   ], { ...schema, properties: { ...schema.properties, pages: { ...schema.properties.pages, minItems: lo, maxItems: hi } } }, film && lo > 12 ? 9000 : 5000);
   // A figure of the plan that is not in the material would be copied into the pages: its sentence goes.
-  const whole = `${material(1e6)}\n${w.request}`, totals = tables.join("\n"), sure = (t: string) => t.split(/(?<=[.!?؟;])\s+/).filter((x) => !unknownFigures(x, whole).length && !wrongOwners(x, totals).length).join(" ");
+  const whole = `${material(1e6)}\n${w.request}`, totals = tables.join("\n"), sure = (t: string) => sentences(t).filter((x) => !unknownFigures(x, whole).length && !wrongOwners(x, totals).length).join(" ");
   // Without its first sentence, the rest speaks of nothing.
-  const says = (t: string) => { const [first] = t.split(/(?<=[.!?؟;])\s+/); return first && sure(first) ? sure(t) : ""; };
+  const says = (t: string) => { const [first] = sentences(t); return first && sure(first) ? sure(t) : ""; };
   const bare = (t: string) => t.trim().replace(/^\s*(?:(?:slide|scene|part|partie|diapositive|sc[èe]ne|الشريحة|الجزء)\s*)?\d{1,2}\s*[:.)\-–]\s*/i, "").replace(/\*\*/g, "").trim();
   const good = (p: any): PagePlan[] => {
     const seen = new Set<string>();
@@ -393,7 +416,10 @@ A voice tells the story while the scenes show it. The scenes follow each other l
       .map((x: any) => ({ title: unknownFigures(bare(String(x.title)), whole).length ? bare(String(x.title)).replace(/\s*[:(–-][^:(–-]*\d.*$/, "") : bare(String(x.title)), says: says(String(x.says).trim()) || bare(String(x.title)), form: !N.forms.includes(x.form) ? N.forms[0] : x.form === "image" && !read && !pictures.length ? "text" : x.form, data: sure(String(x.data ?? "")), search: (Array.isArray(x.search) ? x.search : []).map(String).slice(0, 10), picture: /https?:|www\.|\.(jpe?g|png|webp|svg)\b/i.test(String(x.picture ?? "")) ? "" : String(x.picture ?? "").trim() })).slice(0, hi);
   };
   planning.say("…");
-  let plan = await planIt(""), list = good(plan);
+  // Of a recording that was read, the review of the notes is the plan: each part has its own notes.
+  const own1 = w.talk?.pages.length ? w.talk.pages : null;
+  let plan: any = own1 ? { title: w.talk!.title || own1[0].title, subtitle: "" } : await planIt("");
+  let list: PagePlan[] = own1 ? own1.map((p) => ({ title: p.title, says: p.says, form: points ? "list" : "text", data: "", search: [], picture: "" })) : good(plan);
   // "Plan of a PowerPoint presentation" is not a title.
   const subject = (p: any) => {
     const t = bare(String(p?.title ?? "")).replace(/^(?:(?:plan|projet|titre|structure|title|outline)\s+(?:de|du|d'|of|for)?\s*(?:la|the|a)?\s*)?(?:(?:pr[ée]sentation|presentation|powerpoint|rapport|report|slides?|diaporama|document|word|pdf|vid[ée]o)\s*)+(?:[:–-]\s*|(?:sur|about|on|de|du|des)\s+(?:la\s+|le\s+|les\s+|the\s+)?|$)/i, "").trim();
@@ -404,7 +430,7 @@ A voice tells the story while the scenes show it. The scenes follow each other l
     if (u === s) p.subtitle = "";
     return u;
   };
-  if (list.length < Math.min(lo, 3) || (want && list.length !== want) || !rightLanguage(list.map((p) => `${p.title}. ${p.says}`).join(" "), w.lang)) {
+  if (!own1 && (list.length < Math.min(lo, 3) || (want && list.length !== want) || !rightLanguage(list.map((p) => `${p.title}. ${p.says}`).join(" "), w.lang))) {
     const again = await planIt(` (The plan before had ${list.length} ${N.many}${want ? `: ${want} are wanted` : ""}. ${inLanguage(w.lang)})`), l = good(again);
     if (l.length >= Math.min(list.length, lo) || (want && l.length === want)) (plan = again), (list = l);
   }
@@ -468,6 +494,8 @@ A voice tells the story while the scenes show it. The scenes follow each other l
   const inFull = allOfIt() && notes.every((n) => material(perPage).includes(n.text) && all.filter((x) => x.file === n.file).every((x) => n.text.includes(x.text)));
   /** What is needed for this page: its passages first, the whole of the tables that it speaks of. */
   const forPage = (p: PagePlan): string => {
+    const mine = own1?.[list.indexOf(p)];
+    if (mine) return `THE NOTES OF THIS ${N.one.toUpperCase()} (all of it goes into what you write):\n${mine.notes}`;
     const ask = [...new Set([p.title, p.says, p.data, ...p.search].flatMap((t) => keywords(t)))], max = upTo(room * (read ? 0.2 : 0.4), 30_000);
     const weight = new Map(ask.map((k) => [k, Math.log(1 + all.length / (1 + all.filter((x) => x.key.includes(k)).length))]));
     const best = all.map((x) => ({ x, s: ask.reduce((n, k) => n + (x.key.includes(k) ? weight.get(k)! : 0), 0) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
@@ -481,7 +509,7 @@ A voice tells the story while the scenes show it. The scenes follow each other l
     return [rank.length ? `FACTS FOR THIS ${N.one.toUpperCase()}:\n${rank.map((x) => `- ${x.f.text}`).join("\n")}` : "", out.length ? `PASSAGES FOR THIS ${N.one.toUpperCase()}:\n${out.join("\n\n")}` : ""].filter(Boolean).join("\n\n");
   };
   // The same first words for every page: the model reads them once, not once for each page.
-  const common = material(perPage), rulesOfAll = `${points ? "WRITE ONLY POINTS: each line begins with \"- **the thing**: \" and then says in one or two simple sentences what it is, who said it and what it means, for someone who was not there. As many points as there are things to say. No paragraphs.\n" : ""}You write the ${N.many} of a ${w.kind === "video" ? "video" : w.kind === "pptx" ? "PowerPoint" : "report"} for professional use in Morocco, ONE at a time: "${plan.title}". Give all your care to the one you are asked for: it must be excellent, precise and useful, never basic or general.
+  const common = own1 ? "" : material(perPage), rulesOfAll = `${points ? "WRITE ONLY POINTS: each line begins with \"- **the thing**: \" and then says in one or two simple sentences what it is, who said it and what it means, for someone who was not there. As many points as there are things to say. No paragraphs.\n" : ""}${w.spoken ? "THE MATERIAL IS WHAT WAS SAID IN A RECORDING. Tell what was said, by whom, and nothing else: no supposition, no general knowledge about the persons, the parties or the laws.\n" : ""}You write the ${N.many} of a ${w.kind === "video" ? "video" : w.kind === "pptx" ? "PowerPoint" : "report"} for professional use in Morocco, ONE at a time: "${plan.title}". Give all your care to the one you are asked for: it must be excellent, precise and useful, never basic or general.
 THE WHOLE PLAN:
 ${outline}
 
@@ -521,6 +549,8 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
     const faced = Array.isArray(s.compare) && s.compare.length > 1, big = p.form === "figures" && Array.isArray(s.bullets) && s.bullets.filter((b: string) => figureOf(String(b))).length > 1;
     const out: string[] = [], text = flatText(s), un = unknownFigures([text, s.notes, s.say].filter(Boolean).join("\n"), seen);
     if (un.length) out.push(`these figures are not in the material: ${un.slice(0, 8).join(", ")}. Use only the exact figures you were given, or take them out`);
+    const supposed = w.files.length && !read ? guesses([text, s.notes, s.say].filter(Boolean).join("\n"), seen) : [];
+    if (supposed.length) out.push(`you suppose things (${supposed.slice(0, 5).join(", ")}): write only what the material says; what it does not say is left out`);
     const names = sameTongue ? unknownNames([...(s.bullets ?? []), s.notes, s.content].filter(Boolean).join("\n"), `${seen}\n${webText}`) : [];
     if (names.length) out.push(`these names are not in the facts: ${names.slice(0, 5).join(", ")}. Only what was read, nothing from memory`);
     if (read && w.kind === "pptx" && isLabel(String(s.title ?? "")) && figures(text).size > 1) out.push(`the title "${s.title}" is only a label: write the news of the slide as a sentence with a verb and its main figure ("Desalination must grow six times by 2030")`);
@@ -608,8 +638,15 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
 
   /** After the second writing: what is not in the files, or is given to the wrong one, does not go into the document. */
   const purge = (s: Record<string, any>, seen: string): number => {
-    const sound = (x: string) => !unknownFigures(x, seen).length && !wrongOwners(x, totals).length && !(sameTongue && unknownNames(x, `${seen}\n${webText}`).length);
-    const right = (t: string) => t.split(/(?<=[.;!?؟])[ \t]+/).filter(sound).join(" ");
+    const sound = (x: string) => !(w.files.length && !read && guesses(x, seen).length) && !unknownFigures(x, seen).length && !wrongOwners(x, totals).length && !(sameTongue && unknownNames(x, `${seen}\n${webText}`).length);
+    const right = (t: string) => {
+      const all = sentences(t), kept = all.filter(sound);
+      if (kept.length === all.length) return t;
+      const left = kept.join(" ");
+      // A bold that lost its end, a point that lost all but its number.
+      const whole = (left.match(/\*\*/g)?.length ?? 0) % 2 ? left.replace(/\*\*(?!.*\*\*)/, "") : left;
+      return /\p{L}{3}/u.test(whole.replace(/\*\*[^*]*\*\*/g, "")) || !/^\s*(?:[-*]|\d+[.)])\s/.test(t) ? whole : "";
+    };
     if (Array.isArray(s.chart?.data)) { const d = s.chart.data.filter((x: any) => sound(`${x.label} ${x.value}`)); if (d.length > 1) s.chart.data = d; else delete s.chart; }
     if (Array.isArray(s.compare)) { s.compare = s.compare.map((c: any) => ({ ...c, points: c.points.filter((x: string) => sound(String(x))) })).filter((c: any) => c.points.length); if (s.compare.length < 2) delete s.compare; }
     if (Array.isArray(s.bullets)) { const b = s.bullets.map((x: string) => (sound(x) ? x : right(x))).filter((x: string) => x.length > 3 && !/:$/.test(x)); if (b.length) s.bullets = b; else if (s.chart || s.table) delete s.bullets; }

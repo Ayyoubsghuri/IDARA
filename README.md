@@ -308,6 +308,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/docxText.ts` | Text and tables of Word files, fast also on very long ones |
 | `server/transcribe.ts`, `server/darija.ts` | Local speech to text for voice notes and audio / video files: fihrIA-ASR (and Voxtral when asked) with llama.cpp in `bin/llama` (added by the release build, or `ORDO_LLAMA_SERVER`); Whisper large-v3 where it is missing |
 | `server/translateDoc.ts` | The last Word document in another language, piece by piece, each piece compared with the original |
+| `server/talk.ts` | A long recording read once, part by part; its notes serve every later request |
 | `server/speakers.ts` | The names of the persons of a recording, from what is said in it; requests that ask only for the text |
 | `server/gpu.ts` | The graphics card for the speech models: found, tried once, used when its memory is free (`ORDO_SPEECH_GPU=off` never uses it) |
 | `server/audio.ts`, `data/python/voice.*`, `data/voices` | Sound files: transcripts and subtitles, changes with ffmpeg, the voices of Pocket TTS and VoxCPM2 |
