@@ -1,6 +1,6 @@
 /**
- * Speech to text for Arabic, Moroccan Darija mixed with French, French, English, Spanish… The models run on the processor
- * by llama.cpp's llama-server, which is shipped with the desktop app (bin/llama): fihrIA-ASR 1.7B (fihriaLab, Apache 2.0),
+ * Speech to text for Arabic, Moroccan Darija mixed with French, French, English, Spanish… The models run on the graphics
+ * card when it can (gpu.ts), else on the processor, by llama.cpp's llama-server, which is shipped with the desktop app (bin/llama): fihrIA-ASR 1.7B (fihriaLab, Apache 2.0),
  * quick, for voice notes; Voxtral Mini 4B Realtime (Mistral AI, Apache 2.0), more exact
  * and slower, for recordings: its Arabic version for Arabic, the general one for French, English, Spanish and the others.
  * The same engine speaks Arabic, with VoxCPM2. Each is downloaded once into the work folder; nothing leaves the computer.
@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { ROOT, STATE } from "./config.ts";
 import { fetchFiles } from "./downloads.ts";
+import { type Card, findCard, isReal, judge, setLast, tryCard, verdict, wantsCard } from "./gpu.ts";
 
 interface Model { name: string; dir: string; repo: string; files: Array<{ name: string; from?: string; size: number; sha256: string }> }
 /** Voice notes: small and quick (1.6 GB), about four times faster than the speech. */
@@ -83,17 +84,33 @@ function ensureModel(m: Model, onStatus: (s: string) => void) {
 }
 
 // ---------------------------------------------------------------- engine
-interface Engine { proc: ChildProcess; url: string; key: string }
+interface Engine { proc: ChildProcess; url: string; key: string; card: Card | null }
 let engine: Promise<Engine> | null = null;
 /** The model it runs: one at a time, for the memory. */
 let loaded: Model | null = null;
 let idle: NodeJS.Timeout | undefined;
 let busy = 0;
+/** A card that failed since ORDO was opened is left alone, until it is turned on again. */
+const failed = new Set<string>();
+export const forgetFailed = () => failed.clear();
 
+/** Done when its memory is given back; the next engine waits for it. */
+let ending: Promise<void> = Promise.resolve();
 function stop() {
   const e = engine;
   engine = null;
-  void e?.then((x) => x.proc.kill()).catch(() => {});
+  return (ending = (async () => {
+    const x = await e?.catch(() => null);
+    if (x) await end(x.proc);
+  })());
+}
+function end(proc: ChildProcess) {
+  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve();
+  return new Promise<void>((ok) => {
+    const limit = setTimeout(ok, 5000);
+    proc.once("exit", () => (clearTimeout(limit), ok()));
+    proc.kill();
+  });
 }
 const freePort = () =>
   new Promise<number>((ok, no) => {
@@ -104,15 +121,15 @@ const freePort = () =>
     });
   });
 
-async function launch(bin: string, m: Model): Promise<Engine> {
+async function launch(bin: string, m: Model, card: Card | null): Promise<Engine> {
   const port = await freePort();
   const key = crypto.randomBytes(16).toString("hex");
   // One core stays free: with all of them, each thread waits for the one that the window or another program took (six times slower).
   const cores = os.cpus().length, threads = Math.max(2, Math.min(8, cores > 4 ? Math.max(3, Math.floor(cores / 2)) : cores - 1));
   const proc = spawn(bin, [
     "-m", path.join(m.dir, m.files[0].name), "--mmproj", path.join(m.dir, m.files[1].name),
-    // On the processor: the graphics memory is for the chat model.
-    "--jinja", "-c", "4096", "-np", "1", "-ngl", "0", "--no-mmproj-offload", "-t", String(threads), "--host", "127.0.0.1", "--port", String(port),
+    // "--device none": without it, the engine still sends a part of the work to the card.
+    "--jinja", "-c", "4096", "-np", "1", ...(card ? ["--device", card.id, "-ngl", "999"] : ["--device", "none", "-ngl", "0", "--no-mmproj-offload"]), "-t", String(threads), "--host", "127.0.0.1", "--port", String(port),
   ], { cwd: path.dirname(bin), windowsHide: true, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, LLAMA_API_KEY: key } });
   let log = "";
   proc.stderr?.on("data", (d) => (log = (log + d).slice(-3000)));
@@ -128,7 +145,7 @@ async function launch(bin: string, m: Model): Promise<Engine> {
   const url = `http://127.0.0.1:${port}`;
   for (const end = Date.now() + 90_000; Date.now() < end; ) {
     if (dead) throw new Error(`the speech engine did not start: ${dead} ${log.trim().split("\n").slice(-2).join(" ").slice(0, 300)}`);
-    if (await fetch(`${url}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false)) return { proc, url, key };
+    if (await fetch(`${url}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false)) return { proc, url, key, card };
     await new Promise((ok) => setTimeout(ok, 150));
   }
   proc.kill();
@@ -184,8 +201,8 @@ export function pieces(audio: Float32Array, longest = 28): Float32Array[] {
 /** "language Darija" is stuck to the first word, which can be a French one ("language DarijaDessine la carte"). */
 const LABEL = /^\s*language\s+(?:None|Darija|Arabic|French|English|Spanish|German|Italian|Portuguese|Dutch|Turkish|Persian|Chinese|Cantonese|Japanese|Korean|Russian|Hindi|[A-Z][a-z]+)\s*(?:<asr_text>)?/;
 
-async function listen(e: Engine, audio: Float32Array): Promise<string> {
-  const seconds = audio.length / RATE;
+const listen = (e: Engine, audio: Float32Array) => hear(e, wav(audio), "wav", audio.length / RATE);
+async function hear(e: Engine, sound: Buffer, format: "wav" | "mp3", seconds: number): Promise<string> {
   const r = await fetch(`${e.url}/v1/chat/completions`, {
     method: "POST",
     signal: AbortSignal.timeout(Math.round(60_000 + seconds * 15_000)),
@@ -195,7 +212,7 @@ async function listen(e: Engine, audio: Float32Array): Promise<string> {
       max_tokens: Math.min(512, Math.ceil(40 + seconds * 14)),
       messages: [
         { role: "system", content: "" },
-        { role: "user", content: [{ type: "input_audio", input_audio: { data: wav(audio).toString("base64"), format: "wav" } }] },
+        { role: "user", content: [{ type: "input_audio", input_audio: { data: sound.toString("base64"), format } }] },
       ],
     }),
   });
@@ -245,15 +262,15 @@ function listenLive(e: Engine, audio: Float32Array): Promise<string> {
 export async function listenTo(audio: Float32Array, onStatus: (s: string) => void, parts = pieces(audio), which: keyof typeof MODELS = "fihria"): Promise<Array<{ from: number; to: number; text: string }> | null> {
   const m = MODELS[which];
   if (!llamaServer()) return null;
-  return withEngine(m, onStatus, async (e) => {
-    const live = m !== FIHRIA;
-    const began = Date.now();
-    let done = 0;
-    const total = parts.reduce((n, p) => n + p.length, 0);
-    const said: Array<{ from: number; to: number; text: string }> = [];
-    for (const [i, p] of parts.entries()) {
-      const left = done ? ((Date.now() - began) / done) * (total - done) / 60_000 : 0;
-      onStatus(parts.length > 1 ? `listening: part ${i + 1} of ${parts.length}${left > 1 ? `, about ${Math.round(left)} min left` : ""}…` : `listening to ${Math.round(p.length / RATE)} s of speech…`);
+  const live = m !== FIHRIA, total = parts.reduce((n, p) => n + p.length, 0);
+  const said: Array<{ from: number; to: number; text: string }> = [];
+  // What is done stays done when the work goes on elsewhere.
+  let at = 0, done = 0;
+  return withEngine(m, onStatus, total / RATE > 60, async (e) => {
+    const began = Date.now(), before = done;
+    for (; at < parts.length; at++) {
+      const p = parts[at], left = done > before ? ((Date.now() - began) / (done - before)) * (total - done) / 60_000 : 0;
+      onStatus(parts.length > 1 ? `listening: part ${at + 1} of ${parts.length}${left > 1 ? `, about ${Math.round(left)} min left` : ""}…` : `listening to ${Math.round(p.length / RATE)} s of speech…`);
       const from = (p.byteOffset - audio.byteOffset) / 4 / RATE, text = await (live ? listenLive : listen)(e, p);
       done += p.length;
       if (text) said.push({ from, to: from + p.length / RATE, text });
@@ -266,10 +283,11 @@ export async function listenTo(audio: Float32Array, onStatus: (s: string) => voi
 export async function sayArabic(text: string, clip: string, onStatus: (s: string) => void, said: (seconds: number, share: number) => void): Promise<{ rate: number; pcm: Buffer }> {
   const rate = 48000, ref = fs.readFileSync(clip).toString("base64"), parts = passages(text);
   if (!parts.length) throw new Error("there is nothing to say");
-  return withEngine(SPEAKER, onStatus, async (e) => {
-    const out: Buffer[] = [];
-    let bytes = 0;
-    for (const [i, p] of parts.entries()) {
+  const out: Buffer[] = [];
+  let bytes = 0, i = 0;
+  return withEngine(SPEAKER, onStatus, true, async (e) => {
+    for (; i < parts.length; i++) {
+      const p = parts[i];
       // About 13 letters in a second. A passage that comes out much too long repeats itself, or much too short lost words: once more, with another seed.
       const normal = p.text.length / 13 + 0.6;
       let best: Buffer | null = null, far = Infinity;
@@ -284,6 +302,7 @@ export async function sayArabic(text: string, clip: string, onStatus: (s: string
         if (off < far) (far = off), (best = pcm);
         if (ratio > 0.45 && ratio < 2) break;
       }
+      if (e.card && far > Math.log(2.5)) throw new Error("the voice comes out wrong");
       out.push(best!, Buffer.alloc(Math.round(rate * (p.end ? 0.5 : 0.2)) * 2));
       bytes += out.at(-2)!.length + out.at(-1)!.length;
       said(bytes / 2 / rate, (i + 1) / parts.length);
@@ -313,8 +332,37 @@ export function passages(text: string): Array<{ text: string; end: boolean }> {
   return out;
 }
 
-/** The engine with this model: started when it is not, kept for the next minutes. */
-async function withEngine<T>(m: Model, onStatus: (s: string) => void, work: (e: Engine) => Promise<T>): Promise<T> {
+/** The memory it takes on the card: its files, and what it works with (MiB). */
+const needs = (m: Model) => Math.round((m.files.reduce((n, f) => n + f.size, 0) * 1.05) / 1048576 + 900);
+/** The card for this work, or why it is the processor. */
+async function cardFor(bin: string, m: Model, onStatus: (s: string) => void): Promise<{ card: Card | null; why: string }> {
+  if (!wantsCard()) return { card: null, why: "" };
+  const card = await findCard(bin);
+  if (!card) return { card: null, why: "" };
+  const v = verdict(card);
+  if (failed.has(card.name) || v?.good === false) return { card: null, why: `${card.name}: ${v?.why || "it failed"}` };
+  if (card.free < needs(m)) return { card: null, why: `${card.name} has ${(card.free / 1024).toFixed(1)} GB free, ${(needs(m) / 1024).toFixed(1)} are needed${card.total > needs(m) ? " (the chat model may be holding them)" : ""}` };
+  if (v) return { card, why: "" };
+  // Only the quick model has clips to be tried with. For the others, a card not tried yet must be a real one.
+  if (m !== FIHRIA) return { card: isReal(card) ? card : null, why: isReal(card) ? "" : `${card.name}: not tried yet` };
+  onStatus(`trying the graphics card (${card.name}), one time…`);
+  let bad: string;
+  const e = await launch(bin, m, card).catch((err) => String(err?.message ?? err).slice(0, 200));
+  // It did not take the model (its memory, its driver): tried again the next time ORDO is opened.
+  if (typeof e === "string") return failed.add(card.name), { card: null, why: `${card.name}: ${e}` };
+  try {
+    const on = e;
+    bad = await Promise.race([tryCard((clip) => hear(on, clip, "mp3", 11)), new Promise<string>((ok) => setTimeout(ok, 60_000, "it is too slow").unref())]);
+  } catch (err: any) {
+    bad = String(err?.message ?? err).slice(0, 200);
+  }
+  await end(e.proc);
+  judge(card, !bad, bad);
+  return bad ? { card: null, why: `${card.name}: ${bad}` } : { card, why: "" };
+}
+
+/** The engine with this model: started when it is not, kept for the next minutes. Long work goes to the graphics card when it can. */
+async function withEngine<T>(m: Model, onStatus: (s: string) => void, long: boolean, work: (e: Engine) => Promise<T>): Promise<T> {
   const bin = llamaServer();
   if (!bin) throw new Error("the engine of the speech models is not here (it comes with the ORDO app)");
   await ensureModel(m, onStatus);
@@ -323,17 +371,50 @@ async function withEngine<T>(m: Model, onStatus: (s: string) => void, work: (e: 
   clearTimeout(idle);
   busy++;
   try {
-    if (loaded !== m && busy === 1) stop();
-    if (!engine) (engine = launch(bin, m)), (loaded = m);
-    const mine = engine;
-    return await work(await mine.catch((err) => {
+    // Another work with the same model: the engine is shared.
+    if (busy === 1 || !engine) {
+      const before = engine, same = loaded === m;
+      loaded = m;
+      engine = (async () => {
+        await ending;
+        let old = (await before?.catch(() => null)) ?? null;
+        if (old && (!same || old.proc.exitCode !== null)) await end(old.proc), (old = null);
+        if (old && !long) return old;
+        const { card, why } = long ? await cardFor(bin, m, onStatus) : { card: null, why: "" };
+        if (long) onStatus(setLast(card ? `on the graphics card (${card.name})` : `on the processor${why ? `: ${why}` : ""}`));
+        if (old && !card) return old;
+        if (old) await end(old.proc);
+        if (!card) return launch(bin, m, null);
+        return launch(bin, m, card).catch((err) => {
+          failed.add(card.name);
+          onStatus(setLast(`on the processor: ${card.name} did not take the model (${String(err?.message ?? err).slice(0, 120)})`));
+          return launch(bin, m, null);
+        });
+      })();
+    }
+    const mine = engine!, e = await mine.catch((err) => {
       if (engine === mine) engine = null;
       throw err;
-    }));
+    });
+    try {
+      return await work(e);
+    } catch (err: any) {
+      if (!e.card) throw err;
+      // The card gave up (its memory was taken, its driver stopped): the processor goes on from there.
+      failed.add(e.card.name);
+      onStatus(setLast(`on the processor: ${e.card.name} stopped (${String(err?.message ?? err).slice(0, 120)})`));
+      await end(e.proc);
+      if (engine === mine || !engine) engine = launch(bin, m, null);
+      return await work(await engine!);
+    }
   } finally {
     if (--busy === 0) {
-      idle = setTimeout(stop, IDLE_MS);
-      idle.unref();
+      // On a card, its memory goes back at once: the chat model needs it now.
+      const e = await engine?.catch(() => null);
+      if (busy === 0) {
+        if (e?.card) await stop();
+        else clearTimeout(idle), (idle = setTimeout(() => void stop(), IDLE_MS)), idle.unref();
+      }
     }
   }
 }

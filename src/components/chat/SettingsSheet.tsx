@@ -20,6 +20,7 @@ import { Switch } from "@/src/components/ui/switch";
 import { Separator } from "@/src/components/ui/separator";
 import { Button } from "@/src/components/ui/button";
 import { DoclingSetting } from "./DoclingSetting";
+import { SpeechSetting } from "./SpeechSetting";
 import { ApiKeys, LocalTip } from "./ModelsDialog";
 
 interface SettingsSheetProps {
@@ -321,8 +322,9 @@ export function SettingsSheet({
           <Separator />
 
           <section className="space-y-3">
-            <h3 className="font-display text-xs font-semibold text-foreground">Documents</h3>
+            <h3 className="font-display text-xs font-semibold text-foreground">Documents and sound</h3>
             <DoclingSetting open={open} />
+            <SpeechSetting open={open} />
           </section>
 
           <Separator />
