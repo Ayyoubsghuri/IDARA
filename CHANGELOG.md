@@ -1,5 +1,9 @@
 # What changed in each version of ORDO
 
+## 1.31.3 (2026-12-24)
+
+- **Word reports look cleaner**: the title and headings now keep their own style, so Word no longer swaps in its pale blue headings; a modern body font (Calibri; Arial for Arabic), steadier sizes and spacing. Arabic stays right-to-left.
+
 ## 1.31.2 (2026-12-24)
 
 - **Slides: no word cut in two in a table**, a line chart only for years and dates (cars, phosphates and planes side by side are bars), no chart where two bars have the same name, and full stops between the sentences of a conclusion.
