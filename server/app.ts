@@ -702,7 +702,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
               else kept = rel(await saveText(path.parse(a.name!).name, t.said, "txt"));
             }
             a.transcript = `${text.slice(0, room)}${kept ? `\n… the rest is in ${kept}: read all of it (read_document) before a summary or a translation` : ""}`;
-            if (last && !t.cached) say(`${a.name} (${t.seconds} s, ${t.language}): « ${t.text.slice(0, 600)}${t.text.length > 600 ? "…" : ""} »\n`);
+            if (last && !t.cached) say(`${a.name} (${t.seconds} s, ${t.languages ?? t.language}): « ${t.text.slice(0, 600)}${t.text.length > 600 ? "…" : ""} »\n`);
             if (!m.content?.trim() || /^Analyze the attached media\.?$/i.test(m.content.trim())) m.content = { arabic: "اكتب ما قيل في هذا التسجيل، ثم لخصه في بضعة أسطر.", darija: "اكتب ما قيل في هذا التسجيل، ثم لخصه في بضعة أسطر.", french: "Écris ce qui est dit dans cet enregistrement, puis résume-le en quelques lignes." }[t.language] ?? "Write what is said in this recording, then sum it up in a few lines.";
             continue;
           }

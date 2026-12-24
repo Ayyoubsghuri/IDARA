@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.33.2 (2026-12-24)
+
+- **Recordings in French, Arabic and Darija, in the same file too**: each sentence is written in the language it is said in, and ORDO tells which languages it heard. Before, it chose one language for the whole recording.
+- **Much faster**: one hour of sound takes about a quarter of an hour on a computer with 4 cores, without a graphics card. Recordings now use fihrIA, the model of the voice notes (nothing more to download); ask for Voxtral by name if you want it, it is about ten times slower.
+
 ## 1.33.1 (2026-12-24)
 
 - **Recordings are heard by Voxtral (Mistral AI) in place of Whisper**, which invented words: its Arabic version for Arabic and Darija, also mixed with French, and the general one for French. ORDO hears by itself which one is needed and downloads it once (3.2 or 3.6 GB). It is slower: without a graphics card, two to three minutes for one minute of sound. Where nobody speaks, nothing is written. Voice notes are as quick as before.

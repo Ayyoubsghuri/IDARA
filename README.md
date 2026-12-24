@@ -164,11 +164,11 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   - « Fais la somme des montants par service, un graphique et un rapport Word »
   - « رتب المستفيدين حسب المبلغ وارسم مبيانا للعشرة الأوائل »
 - **Voice notes and audio**: record with the microphone button or attach an audio / video file (MP3, WAV, M4A, OGG,
-  WEBM, MP4…, up to 100 MB). It is transcribed on your computer by Voxtral (Mistral AI): one model for Arabic and
-  Moroccan Darija (also mixed with French), one for French (another language: name it in your request). A voice note goes to fihrIA-ASR, which answers in seconds. A voice note sent alone is your request, and its text appears in your message.
+  WEBM, MP4…, up to 100 MB). It is transcribed on your computer by fihrIA-ASR, which writes French, Arabic and
+  Moroccan Darija as they follow each other in one recording. One hour of sound takes about a quarter of an hour on 4 cores. A voice note sent alone is your request, and its text appears in your message.
   Ask for a Word file or subtitles (srt, vtt), or "who says what": each line then has its speaker (a tool of about 140 MB, installed once).
-  Each Voxtral (3.2 and 3.6 GB; about 5 GB of memory while it listens) is downloaded once,
-  the first time, into `travail/.ordo/models/`; after that it works offline. Without a graphics card one minute of sound takes two to three minutes. A computer with less than 11 GB of memory uses fihrIA for all.
+  The model is downloaded once,
+  the first time, into `travail/.ordo/models/`; after that it works offline. Ask for Voxtral (Mistral AI) by name to use it instead: two models of 3.2 and 3.6 GB, 11 GB of memory, about ten times slower.
 - **Change a sound** (*Edit audio*): cut, remove a part, split, join, music under a voice, convert, volume, speed, less noise, no silences,
   the sound of a video. The first file stays as it was. ffmpeg (about 40 MB) is downloaded the first time
 - **Plan first** (local models): for each request the agent first writes a JSON plan in the thinking panel (intent, constraints,
@@ -304,7 +304,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/pdfWord.ts` | PDF → Word with the same layout |
 | `server/pdfText.ts` | Text and tables of PDF files, by the place of the words |
 | `server/docxText.ts` | Text and tables of Word files, fast also on very long ones |
-| `server/transcribe.ts`, `server/darija.ts` | Local speech to text for voice notes and audio / video files: Voxtral and fihrIA-ASR with llama.cpp in `bin/llama` (added by the release build, or `ORDO_LLAMA_SERVER`); Whisper large-v3 where it is missing |
+| `server/transcribe.ts`, `server/darija.ts` | Local speech to text for voice notes and audio / video files: fihrIA-ASR (and Voxtral when asked) with llama.cpp in `bin/llama` (added by the release build, or `ORDO_LLAMA_SERVER`); Whisper large-v3 where it is missing |
 | `server/audio.ts`, `data/python/voice.*` | Sound files: transcripts and subtitles, changes with ffmpeg, the voices of Pocket TTS |
 | `server/render.ts` | SVG/HTML → PNG/PDF with the desktop app's built-in browser |
 | `data/sound/` | Music of the videos: a loop of 5 bars and its ending (AAC, 90 beats a minute), and the strength of its low notes |
@@ -352,7 +352,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 - [ppt-agent-skill](https://github.com/Akxan/ppt-agent-skill) (MIT, © 2025 sunbigfly): the styles of the presentations and their method (`data/design/LICENSE-ppt-agent-skill.txt`).
 - [Agent S](https://github.com/simular-ai/agent-s) (Apache-2.0, Simular): the script that works in the window of a program (`data/apps/pc.ps1`), adapted for ORDO.
 - [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (code MIT; model and voices by Kyutai, [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)): the voices that read aloud.
-- [Voxtral Mini 4B Realtime](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602) and its [Arabic version](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-Arabic) (Apache-2.0, Mistral AI), as converted by [ggml-org](https://huggingface.co/ggml-org/Voxtral-Mini-4B-Realtime-2602-GGUF) and [mradermacher](https://huggingface.co/mradermacher/Voxtral-Mini-4B-Realtime-Arabic-GGUF): what is said in recordings.
+- [Voxtral Mini 4B Realtime](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602) and its [Arabic version](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-Arabic) (Apache-2.0, Mistral AI), as converted by [ggml-org](https://huggingface.co/ggml-org/Voxtral-Mini-4B-Realtime-2602-GGUF) and [mradermacher](https://huggingface.co/mradermacher/Voxtral-Mini-4B-Realtime-Arabic-GGUF): what is said in recordings, when asked for.
 - [Whisper large-v3](https://huggingface.co/openai/whisper-large-v3) (Apache-2.0, OpenAI), as [converted by onnx-community](https://huggingface.co/onnx-community/whisper-large-v3-ONNX): the same, when ORDO is started from its source without llama.cpp.
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0), with the segmentation model of [pyannote](https://github.com/pyannote/pyannote-audio) (MIT) and a voice print of [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ([CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)): who speaks in recordings.
 - [FFmpeg](https://ffmpeg.org) (GPL), downloaded as a separate program from [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg): reads and changes sounds.

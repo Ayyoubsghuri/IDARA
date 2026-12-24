@@ -158,12 +158,12 @@ export async function transcribe_audio(a: Record<string, any>, say?: Say): Promi
       const people = a.speakers === true || a.speakers === "true" ? -1 : Math.max(0, Math.min(20, Math.round(Number(a.speakers) || 0)));
       let turns: Turn[] | undefined, note = "";
       if (people) turns = await whoSpeaks(sound, people, tell).catch((e) => ((note = `\nNOTE: who speaks could not be told: ${e?.message ?? e}`), undefined));
-      const t = await transcribeSamples(sound, { language: a.language, turns, onStatus: tell });
+      const t = await transcribeSamples(sound, { language: a.language, voxtral: a.voxtral === true || a.voxtral === "true", turns, onStatus: tell });
       for (const x of t.said) if (x.who) x.who = `${SPEAKER[t.language] ?? "Speaker"} ${x.who}`;
       const text = timed(t.said), long = text.length > room;
       // What does not fit in the answer is kept in a file, never lost.
       if (as || long) links.push(await saveText(path.parse(p).name, t.said, as || "txt"));
-      out.push(`${rel(p)} (${clock(t.seconds)}, ${t.language}):\n${long ? `${text.slice(0, room)}\n… the rest is in ${rel(links[links.length - 1])}: read it (read_document) before a summary` : text}${as ? `\nSaved: ${rel(links[links.length - 1])}` : ""}${note}`);
+      out.push(`${rel(p)} (${clock(t.seconds)}, ${t.languages ?? t.language}):\n${long ? `${text.slice(0, room)}\n… the rest is in ${rel(links[links.length - 1])}: read it (read_document) before a summary` : text}${as ? `\nSaved: ${rel(links[links.length - 1])}` : ""}${note}`);
     } catch (e: any) {
       out.push(`${rel(p)}: ERROR: ${e?.message ?? e}`);
     }
@@ -410,7 +410,7 @@ const PATHS = { type: "array", items: { type: "string" }, description: "the soun
 const fn = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
 export const AUDIO_DECLARATIONS: any[] = [
   fn("transcribe_audio", "Write what is said in audio or video files, with the times (Arabic, Darija, French, English, Spanish). Can save it as text, Word or subtitles.",
-    { paths: PATHS, pattern: str("or a pattern: *.mp3"), speakers: str("only if the user wants to know who speaks: true, or how many persons there are"), language: str("only if the user says it (default: heard by itself)", { enum: ["arabic", "darija", "french", "english", "spanish"] }), save_as: str("also save: txt, docx (Word), srt or vtt (subtitles)", { enum: ["txt", "docx", "srt", "vtt"] }) }),
+    { paths: PATHS, pattern: str("or a pattern: *.mp3"), speakers: str("only if the user wants to know who speaks: true, or how many persons there are"), language: str("only if the user says that ALL of it is in one language; never when there are two (default: heard by itself, passage by passage)", { enum: ["arabic", "darija", "french", "english", "spanish"] }), voxtral: str("true only if the user asks for Voxtral (much slower)"), save_as: str("also save: txt, docx (Word), srt or vtt (subtitles)", { enum: ["txt", "docx", "srt", "vtt"] }) }),
   fn("edit_audio", "Change sound files, or take the sound of a video: cut = keep a part, remove = take a part out, split, join, mix = music under a voice, convert, volume, speed, clean = less noise, remove_silence, info. Makes a new file.",
     { action: str("what to do", { enum: ["info", "cut", "remove", "split", "join", "mix", "convert", "volume", "speed", "clean", "remove_silence"] }), paths: PATHS, start: str('cut, remove: from, e.g. "1:30"'), end: str("cut, remove: to"), minutes: num("split: length of each part"), format: str("mp3, wav, m4a, ogg, opus, flac"), volume: num("percent: 150 = louder; mix: that of the music (20)"), speed: num("1.5 = faster"), filename: str("name of the new file") }, ["action", "paths"]),
 ];

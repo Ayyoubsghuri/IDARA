@@ -251,7 +251,7 @@ export async function listenTo(audio: Float32Array, onStatus: (s: string) => voi
     const said: Array<{ from: number; to: number; text: string }> = [];
     for (const [i, p] of parts.entries()) {
       const left = done ? ((Date.now() - began) / done) * (total - done) / 60_000 : 0;
-      onStatus(parts.length > 1 ? `listening: part ${i + 1} of ${parts.length}${left > 1 ? `, about ${Math.round(left)} min left` : ""}…` : `listening to ${Math.round(audio.length / RATE)} s of speech…`);
+      onStatus(parts.length > 1 ? `listening: part ${i + 1} of ${parts.length}${left > 1 ? `, about ${Math.round(left)} min left` : ""}…` : `listening to ${Math.round(p.length / RATE)} s of speech…`);
       const from = (p.byteOffset - audio.byteOffset) / 4 / RATE, text = await (live ? listenLive : listen)(e, p);
       done += p.length;
       if (text) said.push({ from, to: from + p.length / RATE, text });

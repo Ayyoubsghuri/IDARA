@@ -1,9 +1,9 @@
 /**
  * Speech to text for voice notes and audio / video files, fully local after the first download.
  *
- * In the desktop app, darija.ts: Voxtral (Mistral AI) for a recording, in its Arabic version when Arabic or Darija is heard;
- * fihrIA for a voice note, which must be quick, and to tell which language a recording is in. Whisper (OpenAI, Apache 2.0)
- * only where the engine of the app is missing (ORDO started from its source): it invents words where nobody speaks.
+ * In the desktop app, darija.ts: fihrIA, which is quick and writes French, Arabic and Darija as they follow each other;
+ * Voxtral (Mistral AI), about ten times slower, when the user asks for it. Whisper (OpenAI, Apache 2.0) only where the
+ * engine of the app is missing (ORDO started from its source): it invents words where nobody speaks.
  * The models are downloaded once into the work folder; transcripts are cached by audio hash, because
  * every chat request sends the whole conversation again.
  */
@@ -118,6 +118,8 @@ export interface Transcript {
   cached: boolean;
   said: Said[];
   language: string;
+  /** Both languages, when French and Arabic are in one recording. */
+  languages?: string;
 }
 
 /** Words of Darija that standard Arabic does not have. */
@@ -170,14 +172,14 @@ function spread(from: number, to: number, text: string): Said[] {
 }
 
 /** What is said in this sound (16 kHz mono, -1 to 1). note: a voice note, for the model of Darija first. */
-export async function transcribeSamples(audio: Float32Array, o: { language?: unknown; note?: boolean; turns?: Turn[]; onStatus?: (s: string) => void } = {}): Promise<Transcript> {
+export async function transcribeSamples(audio: Float32Array, o: { language?: unknown; note?: boolean; voxtral?: boolean; turns?: Turn[]; onStatus?: (s: string) => void } = {}): Promise<Transcript> {
   const onStatus = o.onStatus ?? (() => {});
   const seconds = Math.round(audio.length / RATE);
   if (audio.length < RATE / 2) throw new Error("the audio is empty or too short");
   if (seconds > MAX_FILE) throw new Error("the recording is longer than six hours: split it first (edit_audio, split)");
   const said = String(o.language ?? "").toLowerCase();
   const asked = said === "darija" ? "darija" : (Object.entries(LANGUAGES).find(([k, v]) => said === k || said === v)?.[1] as string | undefined);
-  const hash = crypto.createHash("sha1").update(`v9 ${asked ?? ""} ${Boolean(o.note)} ${o.turns ? JSON.stringify(o.turns) : ""} ${OTHER ?? ""}`).update(new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength)).digest("hex");
+  const hash = crypto.createHash("sha1").update(`v11 ${asked ?? ""} ${Boolean(o.note)} ${Boolean(o.voxtral)} ${o.turns ? JSON.stringify(o.turns) : ""} ${OTHER ?? ""}`).update(new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength)).digest("hex");
   const cacheFile = path.join(CACHE, `${hash}.json`);
   try {
     return { ...(JSON.parse(fs.readFileSync(cacheFile, "utf-8")) as Transcript), cached: true };
@@ -194,28 +196,51 @@ export async function transcribeSamples(audio: Float32Array, o: { language?: unk
   // With the speakers known, each turn is heard by itself: what each one says is never mixed.
   const at = (t: number) => Math.max(0, Math.min(audio.length, Math.round(t * RATE)));
   const cut = (longest: number) => (o.turns?.length ? o.turns.flatMap((t) => pieces(audio.subarray(at(t.from - 0.15), at(t.to + 0.15)), longest)) : pieces(audio, longest));
-  let got: { said: Said[]; language: string };
+  let got: { said: Said[]; language: string; languages?: string };
   if (llamaServer() && !OTHER) {
-    const run = async (which: "fihria" | "arabic" | "voxtral", parts: Float32Array[]) => ((await listenTo(audio, onStatus, parts, which)) ?? []).flatMap((x) => spread(x.from, x.to, x.text));
-    const words = (said: Said[]) => said.map((x) => x.text).join(" ");
-    /** French, Arabic or Darija: what is spoken here. Another language only when the user names it. */
-    const tongue = (text: string) => ((text.match(/[\u0600-\u06ff]/g) ?? []).length > (text.match(/\p{Script=Latin}/gu) ?? []).length ? (isDarija(text) ? "darija" : "arabic") : "french");
-    let language = asked ?? "", said: Said[] = [];
-    if (o.note || !voxtralFits()) said = await run("fihria", cut(28));
-    else {
-      // The quick model hears the beginning, the middle and the end. Arabic in one of them: the Arabic model, which writes the French between the Arabic too.
-      const all = cut(16), long = all.filter((p) => p.length > 3 * RATE), from = long.length ? long : all, some = [...new Set([0, from.length >> 1, from.length - 1])].map((i) => from[i]).filter(Boolean);
-      if (!language) {
-        const heardIn = (await run("fihria", some)).map((x) => tongue(x.text));
-        language = heardIn.find((x) => x === "darija") ?? heardIn.find((x) => x === "arabic") ?? "french";
+    const run = async (which: "fihria" | "arabic" | "voxtral", parts: Float32Array[], about = "") => ((await listenTo(audio, (m) => onStatus(about ? `${about}: ${m}` : m), parts, which)) ?? []).flatMap((x) => spread(x.from, x.to, x.text));
+    const letters = (text: string) => ({ arabic: (text.match(/[\u0600-\u06ff]/g) ?? []).length, latin: (text.match(/\p{Script=Latin}/gu) ?? []).length });
+    const arabicOf = (text: string) => (isDarija(text) ? "darija" : "arabic");
+    let said: Said[];
+    // Other languages than French and Arabic: the quick model is not made for them.
+    if (!(o.voxtral || asked === "english" || asked === "spanish") || !voxtralFits()) {
+      said = await run("fihria", cut(o.note ? 28 : 12));
+      const n = letters(said.map((x) => x.text).join(" ")), both = Math.min(n.arabic, n.latin) > 0.1 * (n.arabic + n.latin);
+      const arabic = arabicOf(said.filter((x) => letters(x.text).arabic).map((x) => x.text).join(" ")), main = n.arabic > n.latin ? arabic : "french";
+      got = { said, language: asked && asked !== "arabic" ? asked : main, languages: !asked && both ? (main === "french" ? `french and ${arabic}` : `${arabic} and french`) : undefined };
+    } else {
+      const parts = cut(6), start = (p: Float32Array) => (p.byteOffset - audio.byteOffset) / 4 / RATE;
+      const inside = (list: Said[], p: Float32Array) => list.filter((x) => x.from >= start(p) - 0.01 && x.from < start(p) + p.length / RATE - 0.01);
+      // French and Arabic follow each other in one recording: the quick model hears all of it, and each passage goes to the model of its language.
+      const quick = asked ? [] : await run("fihria", parts, "which languages are spoken");
+      const before = asked === "arabic" || asked === "darija";
+      const isArabic: boolean[] = [], mixed = new Set<Float32Array>();
+      for (const p of parts) {
+        const n = letters(inside(quick, p).map((x) => x.text).join(" "));
+        // Both languages in one passage: Voxtral loses one of them, the quick model writes both. Nothing heard: as the passage before.
+        if (Math.min(n.arabic, n.latin) > 0.15 * (n.arabic + n.latin)) mixed.add(p);
+        isArabic.push(asked ? before : n.arabic + n.latin < 4 ? (isArabic.at(-1) ?? false) : n.arabic > 0.15 * (n.arabic + n.latin));
       }
-      onStatus(`the recording is in ${language}`);
-      const best = await run(/^(arabic|darija)$/.test(language) ? "arabic" : "voxtral", all).catch((e) => (onStatus(`${e?.message ?? e}: trying the other model…`), null));
-      // Where it wrote nothing, the quick model listens once more: nobody speaks there, or Voxtral missed it.
-      const start = (p: Float32Array) => (p.byteOffset - audio.byteOffset) / 4 / RATE, missed = all.filter((p) => !best?.some((x) => x.from >= start(p) - 0.01 && x.from < start(p) + p.length / RATE));
-      said = !best ? await run("fihria", cut(28)) : missed.length ? [...best, ...(await run("fihria", missed))].sort((x, y) => x.from - y.from) : best;
+      const long = { arabic: 0, french: 0 };
+      parts.forEach((p, i) => (long[isArabic[i] ? "arabic" : "french"] += p.length / RATE));
+      if (!asked) onStatus(long.arabic && long.french ? `${Math.round(long.french / 60) || "<1"} min in French, ${Math.round(long.arabic / 60) || "<1"} min in Arabic` : `the recording is in ${long.arabic ? "Arabic" : "French"}`);
+      said = [...mixed].flatMap((p) => inside(quick, p));
+      const arabicSaid: Said[] = [...said];
+      for (const which of ["arabic", "voxtral"] as const) {
+        const mine = parts.filter((p, i) => isArabic[i] === (which === "arabic") && !mixed.has(p));
+        if (!mine.length) continue;
+        const best = await run(which, mine, which === "arabic" ? "Arabic" : asked ? "" : "French").catch((e) => (onStatus(`${e?.message ?? e}: the quick model writes it…`), null));
+        const spare = best || !asked ? quick : await run("fihria", mine);
+        // Where Voxtral wrote nothing, what the quick model heard is kept.
+        const now = mine.flatMap((p) => { const x = inside(best ?? [], p); return x.length ? x : inside(spare, p); });
+        said.push(...now);
+        if (which === "arabic") arabicSaid.push(...now);
+      }
+      said.sort((x, y) => x.from - y.from);
+      const arabic = arabicOf(arabicSaid.map((x) => x.text).join(" "));
+      const main = asked && asked !== "arabic" ? asked : long.arabic > long.french ? arabic : "french";
+      got = { said, language: main, languages: !asked && long.arabic && long.french ? (main === "french" ? `french and ${arabic}` : `${arabic} and french`) : undefined };
     }
-    got = { said, language: asked && asked !== "arabic" ? asked : tongue(words(said)) };
   } else got = await whisper(audio, asked === "darija" ? "arabic" : asked, onStatus, cut(28));
   for (const x of got.said) x.who = o.turns?.find((t) => (x.from + x.to) / 2 < t.to + 0.15)?.who;
   const text = heard(got.said.map((x) => x.text).join(" ").replace(/\s+/g, " ").trim());
