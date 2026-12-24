@@ -29,7 +29,7 @@ import { changeSlide, deckState } from "./slideBox.ts";
 import { undoSlides } from "./slideEdit.ts";
 import { addMade, boardRoutes } from "./boardApi.ts";
 import { QUICK, RESEARCH, THERE, needsWeb } from "./research.ts";
-import { askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
+import { DETAILED, askedLength, askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
 import { usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
 import { FOLDER_PROMPT, type Reply, beginTurn, endTurn, folderPlan, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
@@ -1053,9 +1053,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const hasOwn = Boolean(sources.length || lastHasFiles || hasFiles);
       const canWork = useTools && !direct && !splitAsk && !folder && !deck;
       // Without the switch too, for a model of this computer: a presentation, or a report on a subject of the world. In one go it writes three words for each slide.
-      const asKind = canWork && (settings.workMore || !api) ? workKind(question, target, plan?.tools ?? []) : null;
+      /** A long video, or one that explains: planned scene by scene, whatever the model. */
+      const filmSeconds = askedLength(question), longFilm = filmSeconds >= 60 || (DETAILED.test(question) && !filmSeconds);
+      const asKind = canWork && (settings.workMore || !api || longFilm) ? workKind(question, target, plan?.tools ?? (api && longFilm ? toolPlan(question, { hasFiles, lastHasFiles, hasVideo: recentWork("videos"), off })?.tools : null) ?? []) : null;
       const asPages = askedPages(question);
-      const kind = asKind && (settings.workMore || (asKind !== "video" && !QUICK.test(question) && !THERE.test(question) && !(asPages && asPages < 4) && (asKind === "pptx" || needsWeb(question, hasOwn, off)))) ? asKind : null;
+      const kind = asKind && (settings.workMore || (asKind === "video" ? longFilm || (!api && !filmSeconds && !QUICK.test(question) && !askedTemplate(question) && !TALL_RE.test(question) && needsWeb(question, hasOwn, off)) : !api && !QUICK.test(question) && !THERE.test(question) && !(asPages && asPages < 4) && (asKind === "pptx" || needsWeb(question, hasOwn, off)))) ? asKind : null;
       const studies = !kind && !api && canWork && !target && !hasOwn && !trivial && RESEARCH.test(question) && needsWeb(question, false, off);
       if (kind || studies) {
         const uploads = (list: ClientMessage[]) => list.flatMap((m) => m.attachments ?? []).map((a) => `uploads/${path.basename(String(a.name ?? ""))}`).filter((p) => fs.existsSync(path.resolve(WORK, p)));

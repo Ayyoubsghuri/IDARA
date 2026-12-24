@@ -1,5 +1,11 @@
 # What changed in each version of ORDO
 
+## 1.33.0 (2026-12-24)
+
+- **Longer and better videos**: ask for "a 5 minute video about …" (up to 15 minutes) or a detailed one. ORDO reads the web, plans the film scene by scene, writes each scene with its facts, puts real photos, and a natural voice tells the story over the music. Subtitles are in the video and in a file beside it; the sources are at the end. "Without a voice" and "without music" work too. In Arabic the voice is the one of Windows, if it is installed.
+- **Recordings are heard by the big Whisper** (large-v3, 1.2 GB, downloaded once) in place of the turbo one: more exact, slower.
+- **Who says what**: "transcribe this meeting and tell me who speaks" writes the name of the speaker (Speaker 1, Speaker 2…) before each line. A tool of about 140 MB, installed the first time.
+
 ## 1.32.0 (2026-12-24)
 
 - **Transcribe your recordings: Arabic, French, English** (Spanish too): attach an audio or a video file, or type `ordo "transcribe meeting.mp3"` in cmd. A better speech model writes them now (Whisper large-v3-turbo, 0.8 GB, downloaded once, then offline); Darija still goes to the model made for it. You get the text with its times, and on request a Word file or subtitles (`srt`, `vtt`). Recordings up to 100 MB in the window, and up to six hours long. The **+** button now shows sound and video files.

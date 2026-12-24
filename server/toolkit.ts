@@ -162,7 +162,7 @@ export function ownPython(name: string, list: string, room: number, say: Status,
     const free = fs.statfsSync(HOME);
     if (free.bavail * free.bsize < room) throw new Error(`it needs ${(room / 1e9).toFixed(1)} GB of free disk space`);
     await uv(say);
-    say?.("installing the voices (first time only, a few minutes)…");
+    say?.("installing (first time only, a few minutes)…");
     for (const args of [["venv", "--python", "3.12", "--allow-existing", dir], ["pip", "install", "--python", exe, "--require-hashes", "--only-binary", ":all:", "-r", list]]) {
       const r = await runProgram(UV_EXE, args, { cwd: HOME, env: uvEnv(), seconds: 1800 });
       if (r.code !== 0) throw new Error(`it could not be installed: ${(r.err || r.why).split("\n").slice(-4).join(" ").slice(0, 500)}`);

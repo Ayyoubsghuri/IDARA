@@ -102,8 +102,10 @@ export const SCENE_PROPS: Props = {
   chart: str("chart: bar, line or pie", { enum: ["bar", "line", "pie"] }),
   data: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "number" } } }, description: "chart: [{label, value}] from a tool or a file" },
   image: str('image: file of the work folder, e.g. "resultats/diagramme.svg"'),
-  duration: num("seconds (empty = long enough to read)"),
+  say: str("what the voice says during this scene, 1 to 3 full sentences: when the user wants a voice, or a video that explains"),
+  duration: num("seconds (empty = long enough to read and to say)"),
 };
+const VOICE = str("empty = a natural voice of the language; a name (estelle, alba, george, mary…) or none");
 const TEMPLATE = str(`the design, chosen from the subject: ${TEMPLATE_NAMES.map((n) => `${n} = ${VIDEO_TEMPLATES[n].use}`).join("; ")}`, { enum: TEMPLATE_NAMES });
 const SCENES = { type: "array", items: { type: "object", properties: SCENE_PROPS, required: ["type"] }, description: "the scenes, in order" };
 const MUSIC = { type: "boolean", description: "false only if the user wants no music (default true)" };
@@ -528,14 +530,15 @@ export const TOOL_DECLARATIONS = [
     { ...NEWS_PROPS, articles: { type: "array", items: { type: "number" }, description: "numbers of the last search_news to show, in order; empty = search with query / days" }, last: { type: "boolean", description: "true = the news just shown or printed in the newspaper" }, title: str("title of the video (default أخبار اليوم)"), format: str("16:9 screen (default), 9:16 phone / reel, 1:1 square", { enum: ["16:9", "9:16", "1:1"] }), template: str("another design, only if the user names one (default news)", { enum: TEMPLATE_NAMES }), music: MUSIC }),
   fn("news_sources", "The list of news sites: list, check which ones work, add or remove a site.",
     { action: str("what to do", { enum: ["list", "check", "add", "remove"] }), site: str("address of the site to add or remove") }, ["action"]),
-  fn("create_video", "Make a video (MP4) from scenes: titles, texts, lists, big numbers, animated charts, and pictures from the work folder. It animates and joins them; it does not film or invent images. It puts music on it and changes the scenes on its beat.",
-    { filename: str('e.g. "bilan_2025.mp4"'), format: str("16:9 screen, 9:16 phone, 1:1 square; empty = the one of the template", { enum: ["16:9", "9:16", "1:1"] }), template: TEMPLATE, scenes: SCENES, style: VIDEO_STYLE, music: MUSIC }, ["filename", "template", "scenes"]),
+  fn("create_video", "Make a video (MP4) from scenes: titles, texts, lists, big numbers, animated charts, and pictures from the work folder. It animates and joins them; it does not film or invent images. It puts music on it, and a voice that says the text say of each scene. Up to 15 minutes.",
+    { filename: str('e.g. "bilan_2025.mp4"'), format: str("16:9 screen, 9:16 phone, 1:1 square; empty = the one of the template", { enum: ["16:9", "9:16", "1:1"] }), template: TEMPLATE, scenes: SCENES, style: VIDEO_STYLE, music: MUSIC, voice: VOICE }, ["filename", "template", "scenes"]),
   fn("edit_video", "Change a video made with create_video: replace parts of scenes, add or remove scenes, colours, font, format, music. The rest stays.",
     {
       path: str("the video (empty = the latest one)"),
       change_scenes: { type: "array", items: { type: "object", properties: { scene: { type: "number", description: "scene number, from 1" }, ...SCENE_PROPS }, required: ["scene"] }, description: "scene number and only what changes in it" },
       add_scenes: SCENES,
       music: { type: "boolean", description: "true = add the music, false = remove it" },
+      voice: VOICE,
       add_at: num("position of the added scenes (empty = at the end)"),
       remove_scenes: { type: "array", items: { type: "number" }, description: "scene numbers to remove" },
       template: { ...TEMPLATE, description: "another design for the whole video" },
@@ -1092,7 +1095,7 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
     }
     case "create_video":
     case "edit_video": {
-      const r = name === "create_video" ? await create_video(a) : await edit_video(a);
+      const r = name === "create_video" ? await create_video(a, toolStatus) : await edit_video(a, toolStatus);
       return { text: r.text, ...(r.file ? { links: [r.file], studio: { id: newId(), name: path.basename(r.file), type: "web", updatedAt: Date.now(), web: r.web } } : {}) };
     }
     case "gis_import": return gis_import(a);

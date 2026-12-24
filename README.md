@@ -164,9 +164,10 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   - « Fais la somme des montants par service, un graphique et un rapport Word »
   - « رتب المستفيدين حسب المبلغ وارسم مبيانا للعشرة الأوائل »
 - **Voice notes and audio**: record with the microphone button or attach an audio / video file (MP3, WAV, M4A, OGG,
-  WEBM, MP4…, up to 100 MB). It is transcribed on your computer: files in Arabic, French, English and Spanish by Whisper large-v3-turbo,
+  WEBM, MP4…, up to 100 MB). It is transcribed on your computer: files in Arabic, French, English and Spanish by Whisper large-v3,
   Moroccan Darija (also mixed with French) by fihrIA-ASR. A voice note sent alone is your request, and its text appears in your message.
-  Ask for a Word file or subtitles (srt, vtt). Whisper (0.8 GB; it needs about 3 GB of free memory while it listens) is downloaded once,
+  Ask for a Word file or subtitles (srt, vtt), or "who says what": each line then has its speaker (a tool of about 140 MB, installed once).
+  Whisper (1.2 GB; it needs about 4 GB of free memory while it listens) is downloaded once,
   the first time, into `travail/.ordo/models/`; after that it works offline.
 - **Change a sound** (*Edit audio*): cut, remove a part, split, join, music under a voice, convert, volume, speed, less noise, no silences,
   the sound of a video. The first file stays as it was. ffmpeg (about 40 MB) is downloaded the first time
@@ -211,6 +212,8 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   with the headline, photo, summary and source of each ("reel" = tall, for the phone).
 - **Videos** (*Make video*, *Edit video*): MP4 made on your computer from scenes (titles, texts, lists, big numbers,
   animated charts and pictures), for screen, phone or square. They have music: the scenes change on its beat and it ends with the video ("without music" = silent). It does not film or invent images.
+  Say how long ("a 5 minute video about the port of Tanger Med", up to 15 minutes) or "detailed": the film is researched and planned scene by scene, with photos and
+  a voice that tells it (Pocket TTS; in Arabic the voice of Windows), subtitles and its sources.
   Eight **templates**, chosen from the words of the request (« فيديو تهنئة », "news video", "reel for Instagram"),
   or by name (« بقالب رسمي », "use the news template").
 - **Your map data (GIS)** (*Import map data*, *GIS layers*, *Search the map data*, *Edit map data*): attach a CSV or Excel file with
@@ -302,7 +305,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/pdfWord.ts` | PDF → Word with the same layout |
 | `server/pdfText.ts` | Text and tables of PDF files, by the place of the words |
 | `server/docxText.ts` | Text and tables of Word files, fast also on very long ones |
-| `server/transcribe.ts`, `server/darija.ts` | Local speech to text for voice notes and audio / video files: Whisper large-v3-turbo, and fihrIA-ASR (Darija) with llama.cpp in `bin/llama` (added by the release build, or `ORDO_LLAMA_SERVER`) |
+| `server/transcribe.ts`, `server/darija.ts` | Local speech to text for voice notes and audio / video files: Whisper large-v3, and fihrIA-ASR (Darija) with llama.cpp in `bin/llama` (added by the release build, or `ORDO_LLAMA_SERVER`) |
 | `server/audio.ts`, `data/python/voice.*` | Sound files: transcripts and subtitles, changes with ffmpeg, the voices of Pocket TTS |
 | `server/render.ts` | SVG/HTML → PNG/PDF with the desktop app's built-in browser |
 | `data/sound/` | Music of the videos: a loop of 5 bars and its ending (AAC, 90 beats a minute), and the strength of its low notes |
@@ -350,5 +353,6 @@ The instructions sent to the model with every request are in `data/system_prompt
 - [ppt-agent-skill](https://github.com/Akxan/ppt-agent-skill) (MIT, © 2025 sunbigfly): the styles of the presentations and their method (`data/design/LICENSE-ppt-agent-skill.txt`).
 - [Agent S](https://github.com/simular-ai/agent-s) (Apache-2.0, Simular): the script that works in the window of a program (`data/apps/pc.ps1`), adapted for ORDO.
 - [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (code MIT; model and voices by Kyutai, [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)): the voices that read aloud.
-- [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) (MIT, OpenAI), as [converted by onnx-community](https://huggingface.co/onnx-community/whisper-large-v3-turbo): what is said in recordings.
+- [Whisper large-v3](https://huggingface.co/openai/whisper-large-v3) (Apache-2.0, OpenAI), as [converted by onnx-community](https://huggingface.co/onnx-community/whisper-large-v3-ONNX): what is said in recordings.
+- [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0), with the segmentation model of [pyannote](https://github.com/pyannote/pyannote-audio) (MIT) and a voice print of [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ([CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)): who speaks in recordings.
 - [FFmpeg](https://ffmpeg.org) (GPL), downloaded as a separate program from [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg): reads and changes sounds.

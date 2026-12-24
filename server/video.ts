@@ -1,6 +1,8 @@
 /** Videos made on this computer: titles, texts, figures, charts and pictures, animated and joined. */
 import fs from "fs";
+import os from "os";
 import path from "path";
+import { joinVideo, narrate, subtitles, wavOf } from "./audio.ts";
 import { DATA_DIR, FOLDER_STATE, OUT, fileUrl, rel, safeName, workPath } from "./config.ts";
 import { cssColor } from "./colors.ts";
 import { runInPage, svgToPng } from "./render.ts";
@@ -11,8 +13,10 @@ import { TEMPLATE_NAMES, VIDEO_TEMPLATES, chooseTemplate } from "./videoTemplate
 
 export const SCENE_TYPES = ["title", "text", "bullets", "number", "chart", "image"];
 const SIZES: Record<string, [number, number]> = { "16:9": [1920, 1080], "9:16": [1080, 1920], "1:1": [1080, 1080] };
-const MAX_SECONDS = 180;
-const MAX_SCENES = 30;
+const MAX_SECONDS = 15 * 60;
+const MAX_SCENES = 120;
+/** A longer video is drawn in parts of about this many seconds: all of it at once does not fit in the memory. */
+const PART = 60;
 
 interface VideoArgs {
   template?: string;
@@ -22,6 +26,8 @@ interface VideoArgs {
   style?: Record<string, unknown>;
   /** false = a silent video. */
   music?: boolean;
+  /** Who says the text `say` of the scenes: a voice of Pocket TTS, "windows", "none"; empty = the one of the language. */
+  voice?: string;
 }
 export interface VideoResult {
   text: string;
@@ -53,6 +59,19 @@ function musicFor(seconds: number) {
   const dir = path.join(DATA_DIR, "sound");
   const m = JSON.parse(fs.readFileSync(path.join(dir, "theme.json"), "utf-8"));
   return { ...m, bars: Math.max(0, Math.ceil((Math.round(seconds / HALF) - 4) / 2)), data: fs.readFileSync(path.join(dir, "theme.aac")).toString("base64") };
+}
+
+/** The same music as a sound file, for a video drawn in parts (viewer/video.ts lays it in the same way). */
+function musicFile(m: ReturnType<typeof musicFor>, seconds: number): Buffer {
+  const b = Buffer.from(m.data, "base64"), packets: Buffer[] = [];
+  for (let i = 0; i + 7 < b.length; ) {
+    const n = ((b[i + 3] & 3) << 11) | (b[i + 4] << 3) | (b[i + 5] >> 5);
+    packets.push(b.subarray(i, i + n));
+    i += n;
+  }
+  const loop = packets.slice(0, m.loop), end = packets.slice(m.loop), n = m.bars * 125, first = m.loop - (n % m.loop);
+  const all = n ? [...Array.from({ length: n - m.join }, (_, i) => loop[(first + i) % m.loop]), ...end] : end.slice(m.join);
+  return Buffer.concat(all.slice(0, Math.ceil((seconds * 48000) / 1024)));
 }
 
 /** Chart values: [{label, value}], {"name": value} or [["name", value]]. */
@@ -111,14 +130,17 @@ function fontsFor(asked: string, also?: string): { css: string; family: string }
   return { css: css.join("\n"), family: [...(asked && !own ? [`"${asked}"`] : []), ...names.filter((n) => !also || own === also || !n.includes(`ordo-${also}-`))].join(", ") };
 }
 
-async function build(a: VideoArgs) {
+/** The words said begin a little after the picture. */
+const BEFORE = 0.6;
+/** `spoken`: the seconds that what is said in each scene lasts (0 = nothing is said). */
+async function build(a: VideoArgs, spoken: number[] = []) {
   const problems: string[] = [];
   const scenes: any[] = [];
   const given = (Array.isArray(a.scenes) ? a.scenes : []).filter((s) => s && typeof s === "object").slice(0, MAX_SCENES);
   for (const [i, s] of given.entries()) {
     const type = kindOf(s);
     const where = `scene ${i + 1} (${type})`;
-    const o: any = { type, title: String(s.title ?? "").trim(), text: String(s.text ?? s.subtitle ?? s.caption ?? "").trim() };
+    const o: any = { type, ...(spoken[i] ? { said: i } : {}), title: String(s.title ?? "").trim(), text: String(s.text ?? s.subtitle ?? s.caption ?? "").trim() };
     // News: the subject above the headline, the paper and the date below.
     for (const k of ["kicker", "foot"]) if (s[k]) o[k] = String(s[k]).slice(0, 90);
     // Photos of the first and last pictures of the news.
@@ -180,11 +202,14 @@ async function build(a: VideoArgs) {
       continue;
     }
     const d = Number(s.duration);
-    o.duration = Math.min(30, Math.max(1.5, Number.isFinite(d) && d > 0 ? d : Math.min(14, need)));
+    o.duration = Math.min(30, Math.max(1.5, Number.isFinite(d) && d > 0 ? d : Math.min(14, spoken[i] ? Math.min(need, 5) : need)));
+    // The picture stays until the end of what is said.
+    if (spoken[i]) o.duration = Math.max(o.duration, spoken[i] + BEFORE + 0.9);
     scenes.push(o);
   }
   const total = scenes.reduce((n, s) => n + s.duration, 0);
-  if (total > MAX_SECONDS) {
+  if (total > MAX_SECONDS && spoken.some(Boolean)) problems.push(`it lasts ${Math.round(total / 60)} minutes: ${MAX_SECONDS / 60} are advised at most`);
+  else if (total > MAX_SECONDS) {
     for (const s of scenes) s.duration = Math.max(1.5, (s.duration * MAX_SECONDS) / total);
     problems.push(`shortened to ${MAX_SECONDS} seconds, the longest video ORDO makes`);
   }
@@ -208,13 +233,13 @@ function styleOf(a: VideoArgs, template: string, problems: string[]) {
 }
 
 /** The page that draws a video, or only pictures of it at some moments (tests, the README). */
-async function pageOf(a: VideoArgs, stills?: number[]) {
+async function pageOf(a: VideoArgs, stills?: number[], spoken?: number[]) {
   // No template given: chosen from the title and from what the scenes are.
   if (!TEMPLATE_NAMES.includes(String(a.template))) a = { ...a, template: chooseTemplate(`${a.filename ?? ""} ${a.scenes?.[0]?.title ?? ""}`.replace(/_/g, " "), a.scenes ?? [], a.format) };
   const template = String(a.template);
   const format = SIZES[String(a.format)] ? String(a.format) : VIDEO_TEMPLATES[template].format ?? "16:9";
   const [width, height] = SIZES[format];
-  const { scenes, style, problems } = await build({ ...a, format });
+  const { scenes, style, problems } = await build({ ...a, format }, spoken);
   if (!scenes.length) return { error: `ERROR: no scene to show. ${problems.join("; ") || `Give scenes: [{type: ${SCENE_TYPES.join(" | ")}, ...}]`}.` };
   const js = fs.readFileSync(path.join(DATA_DIR, "vendor", "video-renderer.js"), "utf-8").replace(/<\/script/gi, "<\\/script");
   // The news has its headlines in a tall narrow type, unless the user chose a font.
@@ -224,9 +249,13 @@ async function pageOf(a: VideoArgs, stills?: number[]) {
   const tag = /[\u0600-\u06ff]/.test(first) ? "أخبار" : /[éèàêçù]|\b(le|la|les|des|du|une?)\b/i.test(first) ? "INFOS" : "NEWS";
   const music = a.music === false ? undefined : musicFor(scenes.reduce((n, s) => n + s.duration, 0));
   const spec = JSON.stringify({ width, height, fps: 30, scenes, style: { ...style, font: fonts.family, ...(narrow ? { head: '"ordo-condensed-latin", "ordo-condensed-arabic"' } : {}), ...(template === "data" ? { serif: '"ordo-amiri-latin", "ordo-amiri-arabic", Georgia, serif' } : {}) }, tag, about: first, stills, music }).replace(/</g, "\\u003c");
+  /** The page with its spec; for a part of the video, only the pictures of its scenes. */
+  const html = (part?: [number, number]) => {
+    const own = part ? spec.replace(/^\{/, `{"part":[${part}],`) : spec;
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${fonts.css}</style></head><body><script>${js}</script><script>window.SPEC=${own}</script></body></html>`;
+  };
   return {
-    html: `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${fonts.css}</style></head><body><script>${js}</script><script>window.SPEC=${spec}</script></body></html>`,
-    a, template, format, width, height, scenes, problems,
+    html, music, a, template, format, width, height, scenes, problems,
   };
 }
 type Rendered = { data: string; ext: string; seconds: number; codec: string };
@@ -235,25 +264,94 @@ type Rendered = { data: string; ext: string; seconds: number; codec: string };
 export async function videoStills(a: VideoArgs, at: number[]): Promise<string[]> {
   const p = await pageOf(a, at);
   if ("error" in p) throw new Error(p.error);
-  return JSON.parse((await runInPage<Rendered>(p.html!, "window.renderVideo(window.SPEC)"))!.data);
+  return JSON.parse((await runInPage<Rendered>(p.html!(), "window.renderVideo(window.SPEC)"))!.data);
 }
 
-export async function makeVideo(asked: VideoArgs, keep?: string, mapArgs?: object): Promise<VideoResult> {
-  const p = await pageOf(asked);
+/** What the scenes say, spoken: the sound of each, and how long it lasts. Without a voice the video is made all the same. */
+async function speech(a: VideoArgs, say?: (s: string) => void) {
+  const scenes = (Array.isArray(a.scenes) ? a.scenes : []).slice(0, MAX_SCENES), which = scenes.map((s, i) => (String(s?.say ?? "").trim() ? i : -1)).filter((i) => i >= 0);
+  if (!which.length || /^(none|no|off|false)$/i.test(String(a.voice ?? ""))) return { files: [] as string[], seconds: [] as number[], who: "", why: "" };
+  try {
+    const r = await narrate(which.map((i) => String(scenes[i].say)), String(a.voice ?? "").toLowerCase(), say);
+    const files: string[] = [], seconds: number[] = [];
+    which.forEach((i, k) => {
+      const w = wavOf(r.files[k]);
+      [files[i], seconds[i]] = [r.files[k], w.pcm.length / w.rate];
+    });
+    return { files, seconds, who: r.who, why: "" };
+  } catch (e: any) {
+    return { files: [], seconds: [], who: "", why: String(e?.message ?? e) };
+  }
+}
+
+export async function makeVideo(asked: VideoArgs, keep?: string, mapArgs?: object, say?: (s: string) => void): Promise<VideoResult> {
+  const told = await speech(asked, say);
+  const p = await pageOf(asked, undefined, told.seconds);
   if ("error" in p) return { text: p.error! };
   const { a, template, format, width, height, scenes, problems } = p;
-  const r = await runInPage<Rendered>(p.html, "window.renderVideo(window.SPEC)");
-  if (!r) return { text: "ERROR: videos need the ORDO desktop app." };
-  fs.mkdirSync(OUT, { recursive: true });
+  if (told.why) problems.push(`no voice in the video: ${told.why}`);
+  const total = scenes.reduce((n, s) => n + s.duration, 0);
   const base = keep ?? (safeName(String(a.filename || scenes[0].title || "video")).replace(/\.(mp4|webm|mov|avi)$/i, "").slice(0, 60) || "video");
-  const out = path.join(OUT, `${base}.${r.ext}`);
-  fs.writeFileSync(out, Buffer.from(r.data, "base64"));
+  fs.mkdirSync(OUT, { recursive: true });
+  let r: { ext: string; seconds: number; codec: string } | null = null, out = "", srt = "";
+  if (!told.who && total <= PART * 2) {
+    const one = await runInPage<Rendered>(p.html(), "window.renderVideo(window.SPEC)");
+    if (!one) return { text: "ERROR: videos need the ORDO desktop app." };
+    r = one;
+    out = path.join(OUT, `${base}.${one.ext}`);
+    fs.writeFileSync(out, Buffer.from(one.data, "base64"));
+  } else {
+    const dir = fs.mkdtempSync(path.join(FOLDER_STATE, "video-"));
+    try {
+      // Whole scenes, about a minute in each part.
+      const parts: Array<[number, number]> = [];
+      for (let i = 0, n = Infinity; i < scenes.length; n += scenes[i++].duration) n >= PART ? (parts.push([i, i + 1]), (n = 0)) : (parts[parts.length - 1][1] = i + 1);
+      const files = parts.map((_, i) => path.join(dir, `part_${i}.mp4`));
+      let [next, ready] = [0, 0];
+      const seconds: number[] = [];
+      const draw = async () => {
+        for (let i = next++; i < parts.length; i = next++) {
+          say?.(`drawing the video: ${Math.round((100 * ready) / parts.length)}%`);
+          const one = await runInPage<Rendered>(p.html(parts[i]), "window.renderVideo(window.SPEC)");
+          if (!one) throw new Error("videos need the ORDO desktop app.");
+          fs.writeFileSync(files[i], Buffer.from(one.data, "base64"));
+          seconds[i] = one.seconds;
+          r = one;
+          ready++;
+        }
+      };
+      // Two at a time on a computer that can.
+      await Promise.all(Array.from({ length: Math.min(parts.length, os.cpus().length >= 6 ? 2 : 1) }, draw));
+      const long = seconds.reduce((n, x) => n + x, 0);
+      let at = 0;
+      const voice: Array<{ file: string; at: number }> = [], said: Array<{ from: number; to: number; text: string }> = [];
+      for (const s of scenes) {
+        if (s.said !== undefined) {
+          voice.push({ file: told.files[s.said], at: at + BEFORE });
+          said.push({ from: at + BEFORE, to: at + BEFORE + told.seconds[s.said], text: String(a.scenes![s.said].say).replace(/\s+/g, " ").trim() });
+        }
+        at += s.duration;
+      }
+      out = path.join(OUT, `${base}.mp4`);
+      if (said.length) fs.writeFileSync((srt = path.join(OUT, `${base}.srt`)), subtitles(said, false), "utf-8");
+      say?.("putting the sound on the video…");
+      const made = path.join(dir, "all.mp4");
+      await joinVideo({ parts: files, out: made, dir, music: p.music ? musicFile(p.music, long) : undefined, voice, seconds: long, subtitles: srt || undefined }, say);
+      fs.copyFileSync(made, out);
+      r = { ...r!, ext: "mp4", seconds: long };
+    } catch (e: any) {
+      return { text: `ERROR: ${e?.message ?? e}` };
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
   fs.mkdirSync(path.dirname(specFile(out)), { recursive: true });
-  fs.writeFileSync(specFile(out), JSON.stringify({ filename: base, format, template, ...(mapArgs ? { mapArgs } : { scenes: a.scenes }), style: a.style ?? {}, ...(a.music === false ? { music: false } : {}), file: rel(out) }), "utf-8");
+  fs.writeFileSync(specFile(out), JSON.stringify({ filename: base, format, template, ...(mapArgs ? { mapArgs } : { scenes: a.scenes }), style: a.style ?? {}, ...(a.music === false ? { music: false } : {}), ...(a.voice ? { voice: a.voice } : {}), file: rel(out) }), "utf-8");
   const lines = [
-    `Video saved: ${rel(out)} (${Math.round(r.seconds)} s, ${width}×${height}, ${a.music === false ? "no sound" : "with music, the scenes on its beat"}), opened in the side panel.`,
+    `Video saved: ${rel(out)} (${Math.round(r.seconds)} s, ${width}×${height}, ${[told.who ? `a voice says the text of the scenes (${told.who})` : "", a.music === false ? (told.who ? "no music" : "no sound") : told.who ? "music under it" : "with music, the scenes on its beat"].filter(Boolean).join(", ")}), opened in the side panel.`,
     `Template: ${template} (${VIDEO_TEMPLATES[template].use}). Others: ${TEMPLATE_NAMES.filter((n) => n !== template).join(", ")} (edit_video, template).`,
     `Scenes: ${scenes.map((s, i) => `${i + 1} ${s.type}${s.title ? ` "${s.title.slice(0, 40)}"` : ""} ${s.duration.toFixed(1)}s`).join("; ")}. Change it with edit_video.`,
+    ...(srt ? [`Subtitles: in the video (switched on in the player), and in ${rel(srt)}.`] : []),
     ...problems.map((p) => `NOTE: ${p}.`),
   ];
   if (r.codec !== "avc") lines.push("NOTE: this computer has no H.264 encoder, so the video is in VP9: browsers and VLC play it, PowerPoint may not.");
@@ -269,9 +367,9 @@ export function savePhoto(id: string, dataUrl: string): string {
   return `news:${name}`;
 }
 
-export const create_video = (a: VideoArgs) => makeVideo(a);
+export const create_video = (a: VideoArgs, say?: (s: string) => void) => makeVideo(a, undefined, undefined, say);
 
-export async function edit_video(a: Record<string, any>): Promise<VideoResult> {
+export async function edit_video(a: Record<string, any>, say?: (s: string) => void): Promise<VideoResult> {
   const dir = path.join(FOLDER_STATE, "videos");
   const specs = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => path.join(dir, f)).sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs) : [];
   const wanted = a.path ? specFile(workPath(String(a.path).replace(/\?v=\d+$/, ""))) : specs[0];
@@ -316,8 +414,12 @@ export async function edit_video(a: Record<string, any>): Promise<VideoResult> {
     spec.music = a.music;
     changed.push(a.music ? "music added" : "music removed");
   }
-  if (!changed.length) return { text: "ERROR: say what to change: change_scenes, add_scenes, remove_scenes, template, style, format or music." };
-  const r = await makeVideo({ ...spec, scenes }, spec.filename);
+  if (a.voice && a.voice !== spec.voice) {
+    spec.voice = String(a.voice);
+    changed.push("voice");
+  }
+  if (!changed.length) return { text: "ERROR: say what to change: change_scenes, add_scenes, remove_scenes, template, style, format, music or voice." };
+  const r = await makeVideo({ ...spec, scenes }, spec.filename, undefined, say);
   if (r.file) r.text = `Changed: ${changed.join(", ")}.\n${r.text}`;
   return r;
 }

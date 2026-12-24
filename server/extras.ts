@@ -47,6 +47,27 @@ function hush() {
 }
 process.once("exit", hush);
 
+/** What is written for the eye is not read. */
+export const plainSpeech = (t: string) => t.replace(/https?:\/\/\S+/g, " ").replace(/[*_#`|>]+/g, " ").replace(/[ \t]+/g, " ").trim().slice(0, 30000);
+export const tongueOf = (text: string) => (/[\u0600-\u06FF]/.test(text) ? "ar" : /[éèêàçùœ]|\b(le|la|les|des|est|une|dans|pour)\b/i.test(text) ? "fr" : "en");
+const TONGUES: Record<string, string> = { ar: "Arabic", fr: "French", en: "English", es: "Spanish", de: "German", it: "Italian", pt: "Portuguese", nl: "Dutch" };
+/** The voice of Windows for this language, in a WAV. Gives its name. */
+export async function windowsVoice(text: string, lang: string, out: string, speed: number): Promise<string> {
+  if (!WIN) throw new Error(`${TONGUES[lang] ?? "this language"} is read with the voices of Windows: it works in the Windows version only`);
+  const txt = path.join(os.tmpdir(), `ordo_${process.pid}_${Date.now()}.txt`), tmp = `${txt}.wav`;
+  fs.writeFileSync(txt, text, "utf-8");
+  try {
+    const r = await powershell(TTS, { ORDO_TEXT: txt, ORDO_WAV: tmp, ORDO_LANG: lang, ORDO_RATE: String(speed) }, 300000);
+    if (/^NOVOICE/m.test(r.out)) throw new Error(`this Windows has no ${TONGUES[lang]} voice (it has: ${r.out.replace(/^NOVOICE /, "") || "none"}). Tell the user how to add it: Windows Settings > Time & language > Speech > Add voices. It is free.`);
+    if (r.code || !fs.existsSync(tmp)) throw new Error(`Windows could not read the text: ${r.err || r.out}`);
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, fs.readFileSync(tmp));
+    return r.out.replace(/^VOICE /, "");
+  } finally {
+    fs.rmSync(txt, { force: true });
+    fs.rmSync(tmp, { force: true });
+  }
+}
 export async function speak(a: Record<string, any>, say?: (s: string) => void): Promise<ToolOutput> {
   if (a.stop === true) {
     const was = Boolean(playing);
@@ -59,11 +80,9 @@ export async function speak(a: Record<string, any>, say?: (s: string) => void): 
     if (d.text.startsWith("ERROR")) return d;
     text = d.text;
   }
-  // What is written for the eye is not read.
-  text = text.replace(/https?:\/\/\S+/g, " ").replace(/[*_#`|>]+/g, " ").replace(/[ \t]+/g, " ").trim().slice(0, 30000);
+  text = plainSpeech(text);
   if (!text) return { text: "ERROR: give text, or path of the document to read." };
-  const lang = /^(ar|fr|en|es|de|it|pt|nl)$/i.test(String(a.language ?? "")) ? String(a.language).toLowerCase() : /[\u0600-\u06FF]/.test(text) ? "ar" : /[éèêàçùœ]|\b(le|la|les|des|est|une|dans|pour)\b/i.test(text) ? "fr" : "en";
-  const NAMES: Record<string, string> = { ar: "Arabic", fr: "French", en: "English", es: "Spanish", de: "German", it: "Italian", pt: "Portuguese", nl: "Dutch" };
+  const lang = /^(ar|fr|en|es|de|it|pt|nl)$/i.test(String(a.language ?? "")) ? String(a.language).toLowerCase() : tongueOf(text);
   const { POCKET, VOICES, pocket } = await import("./audio.ts");
   const stem = safeName(String(a.filename || (a.path ? path.parse(String(a.path)).name : "lecture"))).replace(/\.\w{2,4}$/, "");
   const wav = path.join(OUT, `${stem}.wav`);
@@ -84,25 +103,16 @@ export async function speak(a: Record<string, any>, say?: (s: string) => void): 
       if (m.links?.[0]) file = m.links[0];
     }
     play(wav);
-    return { text: `${a.play === false || !WIN ? "Made" : "Reading aloud now, and saved as"} ${rel(file)} (Pocket TTS, voice ${who}, ${NAMES[lang]}).${voice && voice !== who ? ` There is no voice "${voice}"; there are: ${VOICES.join(", ")}.` : ""} To stop: speak with stop = true.`, links: [file] };
+    return { text: `${a.play === false || !WIN ? "Made" : "Reading aloud now, and saved as"} ${rel(file)} (Pocket TTS, voice ${who}, ${TONGUES[lang]}).${voice && voice !== who ? ` There is no voice "${voice}"; there are: ${VOICES.join(", ")}.` : ""} To stop: speak with stop = true.`, links: [file] };
   } catch (e: any) {
     why = String(e?.message ?? e);
   }
-  if (!WIN) return { text: `ERROR: ${why || "Arabic is read with the voices of Windows: it works in the Windows version only."}` };
-  const txt = path.join(os.tmpdir(), `ordo_${process.pid}_${Date.now()}.txt`);
-  const tmp = `${txt}.wav`;
-  fs.writeFileSync(txt, text, "utf-8");
   try {
-    const r = await powershell(TTS, { ORDO_TEXT: txt, ORDO_WAV: tmp, ORDO_LANG: lang, ORDO_RATE: String(speed) }, 300000);
-    if (/^NOVOICE/m.test(r.out)) return { text: `ERROR: this Windows has no ${NAMES[lang]} voice (it has: ${r.out.replace(/^NOVOICE /, "") || "none"}). Tell the user how to add it: Windows Settings > Time & language > Speech > Add voices. It is free.${why ? ` (Pocket TTS did not work either: ${why})` : ""}` };
-    if (r.code || !fs.existsSync(tmp)) return { text: `ERROR: Windows could not read the text: ${r.err || r.out}` };
-    fs.mkdirSync(OUT, { recursive: true });
-    fs.writeFileSync(wav, fs.readFileSync(tmp));
+    const who = await windowsVoice(text, lang, wav, speed);
     play(wav);
-    return { text: `${a.play === false ? "Made" : "Reading aloud now, and saved as"} ${rel(wav)} (${r.out.replace(/^VOICE /, "")}${why ? `; the voices of Pocket TTS were not used: ${why}` : ""}). To stop: speak with stop = true.`, links: [wav] };
-  } finally {
-    fs.rmSync(txt, { force: true });
-    fs.rmSync(tmp, { force: true });
+    return { text: `${a.play === false ? "Made" : "Reading aloud now, and saved as"} ${rel(wav)} (${who}${why ? `; the voices of Pocket TTS were not used: ${why}` : ""}). To stop: speak with stop = true.`, links: [wav] };
+  } catch (e: any) {
+    return { text: `ERROR: ${e?.message ?? e}${why ? ` (Pocket TTS did not work either: ${why})` : ""}` };
   }
 }
 

@@ -1,7 +1,7 @@
 /**
  * Speech to text for voice notes and audio / video files, fully local after the first download.
  *
- * Two models, each for what it does best. Arabic, French, English and Spanish: Whisper large-v3-turbo (OpenAI, MIT),
+ * Two models, each for what it does best. Arabic, French, English and Spanish: Whisper large-v3 (OpenAI, Apache 2.0),
  * run here with ONNX Runtime. Moroccan Darija mixed with French: darija.ts, in the desktop app. A voice note goes to the
  * second one (people speak Darija to ORDO); a file goes to Whisper, and to the other when Darija is heard in it.
  * The models are downloaded once into the work folder; transcripts are cached by audio hash, because
@@ -15,16 +15,16 @@ import { STATE } from "./config.ts";
 import { llamaServer, pieces, transcribeDarija } from "./darija.ts";
 import { fetchFiles } from "./downloads.ts";
 
-const TURBO = "onnx-community/whisper-large-v3-turbo";
-const TURBO_URL = `https://huggingface.co/${TURBO}/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a`;
-const TURBO_FILES = [
-  { name: "config.json", size: 1332, sha256: "35cd83669f75bc2867f3b3a4461850392d5e308cd6ea951c3700539883c28df1" },
-  { name: "generation_config.json", size: 3897, sha256: "16f95291d2f47c944d3c2b19390bba7965666555c1ea2a0bdc850d1fab45612f" },
+const LARGE = "onnx-community/whisper-large-v3-ONNX";
+const LARGE_URL = `https://huggingface.co/${LARGE}/resolve/3b6257ad5e67aa523c7c07f4fea04d445eecc4a6`;
+const LARGE_FILES = [
+  { name: "config.json", size: 1288, sha256: "a306bdf86d5f79595082755649214d8ba2b4e2cb2a7c124c6325c3acb7abf303" },
+  { name: "generation_config.json", size: 3896, sha256: "33ff6901e35fd6ff9d7ac219a7c88118d383dac59f4a48c1bca46b86a11e20c9" },
   { name: "preprocessor_config.json", size: 340, sha256: "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711" },
-  { name: "tokenizer.json", size: 2480617, sha256: "6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca" },
-  { name: "tokenizer_config.json", size: 282843, sha256: "844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389" },
-  { name: "onnx/encoder_model_q4.onnx", size: 424942775, sha256: "7e64b20dd7b556cb7a2c1c65d9fbf31af985323c006f993d2a9dd10083547d78" },
-  { name: "onnx/decoder_model_merged_q4.onnx", size: 334147222, sha256: "8b933ac24074a24a1635084d06a4ed37e387ef22d980f184a5fc27418e9ceeb8" },
+  { name: "tokenizer.json", size: 3930645, sha256: "5c1bf30c9e716e1477bedef846b01be0013daecb89e9e3ef7ab89b23c178df1b" },
+  { name: "tokenizer_config.json", size: 282873, sha256: "3c75940dfce3a294fca7041a5faff011677f1b68fa85e47511bb8cf6dccaded6" },
+  { name: "onnx/encoder_model_q4.onnx", size: 424915933, sha256: "0042c87ca689b2503689d2ec2d6c0a0d9bb8ead5cbe5180ff70fbbf0b21f4902" },
+  { name: "onnx/decoder_model_merged_q4.onnx", size: 797258751, sha256: "d02d5453f8dd09f7c5d34cb0c7432131c4e151f4797387282a59ad82db388655" },
 ];
 /** Another Whisper of Hugging Face, by its name. */
 const OTHER = process.env.ORDO_WHISPER_MODEL;
@@ -43,10 +43,10 @@ async function loadAsr(onStatus: (s: string) => void): Promise<Asr> {
     asrPromise = (async () => {
       if (!OTHER) {
         let shown = -5;
-        await fetchFiles(TURBO_FILES.map((f) => ({ ...f, url: `${TURBO_URL}/${f.name}` })), path.join(MODELS, TURBO), "the speech model", (pct) => {
+        await fetchFiles(LARGE_FILES.map((f) => ({ ...f, url: `${LARGE_URL}/${f.name}` })), path.join(MODELS, LARGE), "the speech model", (pct) => {
           if (pct < shown + 5) return;
           shown = pct;
-          onStatus(`downloading the speech model (0.8 GB, first time only): ${pct}%`);
+          onStatus(`downloading the speech model (1.2 GB, first time only): ${pct}%`);
         }, () => onStatus("checking the speech model…"));
       }
       onStatus("starting the speech model…");
@@ -54,7 +54,7 @@ async function loadAsr(onStatus: (s: string) => void): Promise<Asr> {
       t.env.cacheDir = MODELS;
       t.env.allowLocalModels = true;
       t.env.localModelPath = MODELS;
-      const asr = await t.pipeline("automatic-speech-recognition", OTHER || TURBO, { dtype: OTHER ? "q8" : { encoder_model: "q4", decoder_model_merged: "q4" }, device: "cpu", local_files_only: !OTHER } as any);
+      const asr = await t.pipeline("automatic-speech-recognition", OTHER || LARGE, { dtype: OTHER ? "q8" : { encoder_model: "q4", decoder_model_merged: "q4" }, device: "cpu", local_files_only: !OTHER } as any);
       return asr as unknown as Asr;
     })();
     asrPromise.catch(() => (asrPromise = null)); // try again next time (e.g. no internet the first time)
@@ -109,7 +109,9 @@ function pcmToFloat(b64: string): Float32Array {
 }
 
 /** One stretch of speech, in seconds from the start. */
-export interface Said { from: number; to: number; text: string }
+export interface Said { from: number; to: number; text: string; who?: string }
+/** One person speaking, in seconds. */
+export interface Turn { from: number; to: number; who: string }
 export interface Transcript {
   text: string;
   seconds: number;
@@ -127,7 +129,7 @@ export const isDarija = (text: string) => {
 /** Said again and again over noise or music: Whisper invents it. */
 const once = (t: string) => t.replace(/(\S+(?:\s+\S+){0,7}?)(?:\s+\1){3,}/gu, "$1").replace(/\s+/g, " ").trim();
 
-async function whisper(audio: Float32Array, asked: string | undefined, onStatus: (s: string) => void, darijaToo: boolean): Promise<{ said: Said[]; language: string } | "darija"> {
+async function whisper(audio: Float32Array, asked: string | undefined, onStatus: (s: string) => void, darijaToo: boolean, parts: Float32Array[]): Promise<{ said: Said[]; language: string } | "darija"> {
   clearTimeout(idle);
   busy++;
   try {
@@ -142,8 +144,7 @@ async function whisper(audio: Float32Array, asked: string | undefined, onStatus:
           : `the speech model could not be loaded: ${msg.slice(0, 200)}`
       );
     }
-    const parts = pieces(audio);
-    const language = asked ?? (parts.length ? await detectLanguage(asr, parts[0]) : "arabic");
+    const language = asked ?? (parts.length ? await detectLanguage(asr, parts.find((p) => p.length > 3 * RATE) ?? parts[0]) : "arabic");
     const said: Said[] = [];
     for (const [i, p] of parts.entries()) {
       const start = (p.byteOffset - audio.byteOffset) / 4 / RATE;
@@ -171,14 +172,14 @@ function spread(from: number, to: number, text: string): Said[] {
 }
 
 /** What is said in this sound (16 kHz mono, -1 to 1). note: a voice note, for the model of Darija first. */
-export async function transcribeSamples(audio: Float32Array, o: { language?: unknown; note?: boolean; onStatus?: (s: string) => void } = {}): Promise<Transcript> {
+export async function transcribeSamples(audio: Float32Array, o: { language?: unknown; note?: boolean; turns?: Turn[]; onStatus?: (s: string) => void } = {}): Promise<Transcript> {
   const onStatus = o.onStatus ?? (() => {});
   const seconds = Math.round(audio.length / RATE);
   if (audio.length < RATE / 2) throw new Error("the audio is empty or too short");
   if (seconds > MAX_FILE) throw new Error("the recording is longer than six hours: split it first (edit_audio, split)");
   const said = String(o.language ?? "").toLowerCase();
   const asked = said === "darija" ? "darija" : (Object.entries(LANGUAGES).find(([k, v]) => said === k || said === v)?.[1] as string | undefined);
-  const hash = crypto.createHash("sha1").update(`v4 ${asked ?? ""} ${Boolean(o.note)} ${OTHER ?? ""}`).update(new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength)).digest("hex");
+  const hash = crypto.createHash("sha1").update(`v5 ${asked ?? ""} ${Boolean(o.note)} ${o.turns ? JSON.stringify(o.turns) : ""} ${OTHER ?? ""}`).update(new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength)).digest("hex");
   const cacheFile = path.join(CACHE, `${hash}.json`);
   try {
     return { ...(JSON.parse(fs.readFileSync(cacheFile, "utf-8")) as Transcript), cached: true };
@@ -192,10 +193,14 @@ export async function transcribeSamples(audio: Float32Array, o: { language?: unk
   // A quiet microphone is made louder before the transcription.
   if (peak < 0.5) audio = audio.map((v) => Math.max(-1, Math.min(1, v * Math.min(30, 0.8 / peak))));
 
+  // With the speakers known, each turn is heard by itself: what each one says is never mixed.
+  const at = (t: number) => Math.max(0, Math.min(audio.length, Math.round(t * RATE)));
+  const parts = o.turns?.length ? o.turns.flatMap((t) => pieces(audio.subarray(at(t.from - 0.15), at(t.to + 0.15)))) : pieces(audio);
   const engine = Boolean(llamaServer()) && !OTHER;
   let got: { said: Said[]; language: string } | "darija" = "darija";
-  if (!engine || !(asked === "darija" || (o.note && !asked))) got = await whisper(audio, asked === "darija" ? "arabic" : asked, onStatus, engine && !asked);
-  if (got === "darija") got = { said: ((await transcribeDarija(audio, onStatus)) ?? []).flatMap((x) => spread(x.from, x.to, x.text)), language: "darija" };
+  if (!engine || !(asked === "darija" || (o.note && !asked))) got = await whisper(audio, asked === "darija" ? "arabic" : asked, onStatus, engine && !asked, parts);
+  if (got === "darija") got = { said: ((await transcribeDarija(audio, onStatus, parts)) ?? []).flatMap((x) => spread(x.from, x.to, x.text)), language: "darija" };
+  for (const x of got.said) x.who = o.turns?.find((t) => (x.from + x.to) / 2 < t.to + 0.15)?.who;
   const text = heard(got.said.map((x) => x.text).join(" ").replace(/\s+/g, " ").trim());
   if (!text) throw new Error("no speech was recognised in the audio");
   const out: Transcript = { text, seconds, cached: false, ...got };

@@ -23,6 +23,8 @@ const has = (re: RegExp, t: string) => re.test(t);
 
 export const WEB_RE = /\b(browser|scrap(e|es|ing|er|per|e?r)|crawl|navigateur|website|web ?site|web ?page|internet|online|en ligne|google|sur le web|on the web|search the web|url|browse|surf)\b|https?:\/\/|\bwww\.|(^|\s)[\w-]+\.(ma|com|org|net|gov|fr)\b|متصفح|الانترنت|الإنترنت|انترنت|إنترنت|موقع إلكتروني|موقع الكتروني|الموقع|كوكل|جوجل|غوغل|الويب|\b(exchange rate|taux de change|prayer times?|youtube|facebook|instagram|linkedin|wikipedia|avito|jumia|amazon|scroll|web|pages? web|link|lien|download|t[ée]l[ée]charge\w*|weather|m[ée]t[ée]o)\b|يوتيوب|أوقات الصلاة|مواقيت الصلاة|سعر الصرف|تعليقات|فيسبوك|فايسبوك|انستغرام|ويكيبيديا|أفيتو|افيتو|جوميا|حمّل|تحميل|الطقس|أحوال الطقس|صفحة ويب|رابط/i;
 export const NEWS_RE = /\b(news(paper)?s?|press|headlines?|actualit[ée]s?|presse|journal|journaux|hespress|delon|akhbar|ak5bar|jarida)\b|(^|[\s«"'وبلفك])(ال)?[اأ]?خبار|مستجدات|(^|[\s«"'وبلفك])(ال)?(جريدة|جرائد|صحافة|صحف)|هسبريس|ديلون/i;
+/** Asked without a verb: "a 3 minute video about…", « vidéo de 3 minutes sur… ». */
+const VIDEO_OF = /^\s*(?:(?:an?|une?)\s+)?(?:(?:\d+[\w-]*|short|long|detailed|minutes?|seconds?|min|sec|grande|courte|longue|petite)\s+){0,3}(?:video|vid[ée]o|فيديو)\s.{0,30}?(?<!\p{L})(?<!say )(?:about|sur|على|عن|حول)\s/iu;
 export const VIDEO_RE = /\b(video|vid[ée]o|clip|mp4|reel|motion)s?\b|فيديو|ڤيديو|فيديوهات|شريط مصور/i;
 /** Map data of the user: layers, coordinates, GIS files. */
 export const GIS_RE = /\b(gis|sig|geo ?json|topojson|kml|kmz|gpx|shape ?files?|shp|gpkg|geo ?packages?|qgis|arcgis|layers?|couches?|gps|coordinates?|coordonn[ée]es|lat(itude)?s?|lon(gitude)?s?|lambert|utm|geo ?data|map data|donn[ée]es g[ée]ographiques|points? (on|in|sur)( the| la)? (map|carte))\b|\.(geojson|kml|kmz|gpx|shp|gpkg)\b|طبقة|طبقات|الطبقات|إحداثيات|احداثيات|الإحداثيات|الاحداثيات|خط (ال)?(طول|عرض)|نظم المعلومات الجغرافية|معطيات جغرافية|بيانات جغرافية|(نقط|مواقع) (على|ف|في) ?ال?خريطة/i;
@@ -177,7 +179,7 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
   else if (has(AUDIO_RE, t) && !YOUTUBE.test(t) && (!has(VIDEO_RE, t.replace(/\.(mp4|mov|mkv|webm|avi)\b/gi, "")) || /\b(to|into|en|as) (an? )?(mp3|wav|m4a|audio)\b|\b(sound|audio|son) (of|from|out of|de)\b|\btranscri/i.test(t))) {
     if (/\b(cut|trim|crop|split|join|merge|convert|louder|softer|volume|faster|slower|speed|noise|clean|silence|mix|background music|extract|remove|coupe\w*|d[ée]coupe\w*|fusionn\w*|bruit|extrai\w*|plus (fort|vite|lent))\b|قص|قطع|دمج|حول|ضجيج|صمت|سرع|نقص|زيد/i.test(t)) use(["edit_audio"], "change the sound with edit_audio (one call for each change)");
     // A recording attached to the message is written out in it already: again only for a file.
-    if (opts.heard ? /subtitle|sous[- ]titre|\b(srt|vtt|docx|word)\b|ترجمة الفيديو/i.test(t) : /transcri|subtitle|sous[- ]titre|text|texte|write|[ée]cri|said|says|summar|r[ée]sum|minutes|translat|tradui|فرغ|فرّغ|تفريغ|كتب|لخص|ترجم|نص|شنو (قال|كيقول)/i.test(t)) use(["transcribe_audio"], "write what is said with transcribe_audio (save_as srt for subtitles, docx for Word), then do the rest from that text");
+    if (opts.heard ? /subtitle|sous[- ]titre|\b(srt|vtt|docx|word)\b|ترجمة الفيديو/i.test(t) : /transcri|subtitle|sous[- ]titre|text|texte|write|[ée]cri|said|says|summar|r[ée]sum|minutes|translat|tradui|فرغ|فرّغ|تفريغ|كتب|لخص|ترجم|نص|شنو (قال|كيقول)/i.test(t)) use(["transcribe_audio"], "write what is said with transcribe_audio (save_as srt for subtitles, docx for Word; speakers = true to know who speaks), then do the rest from that text");
   }
   const news = has(NEWS_RE, t) && !/\bpress (enter|the|on)\b/i.test(t);
   // The news as a video. "The news template" names a design, not the subject.
@@ -217,7 +219,7 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
     else if (exp || (/\b(layers|couches)\b|طبقات/i.test(t))) { geoDone = true; use(["gis_layers"], "use gis_layers (list, show, rename, export with to = geojson / csv / xlsx / kml, delete, restore)"); }
     else if (ask) { geoDone = true; use(["gis_query", "gis_import", "gis_layers"], `answer from the data with gis_query${layer ? `, layer = "${layer}"` : files.length ? `, after gis_import of "${files[0]}"` : ""} (by = a column to count by it; near + radius_km; column + value)`); }
   }
-  const video = on("create_video") && !newsVideo && (music || has(VIDEO_RE, t)) && (music || has(MAKE, t) || (opts.hasVideo && has(EDITWORD, t)) || (opts.hasVideo && namedTemplate(t)));
+  const video = on("create_video") && !newsVideo && (music || has(VIDEO_RE, t)) && (music || has(MAKE, t) || VIDEO_OF.test(t) || (opts.hasVideo && has(EDITWORD, t)) || (opts.hasVideo && namedTemplate(t)));
   const fileTask = !geoDone && (opts.lastHasFiles || (opts.hasFiles && (has(FILE_OPS, t) || has(EXCEL, t) || /uploads\//.test(t))));
   if (fileTask) {
     use(["read_excel", "read_document", "describe_excel", "list_files"], "first read the attached file with read_excel (Excel/CSV/Word/PDF tables) or read_document (Word/PDF text) to see its exact columns or text");
