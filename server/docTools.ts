@@ -164,7 +164,50 @@ function bodyTables(doc: string): string[] {
   return doc.match(/<w:tbl>[\s\S]*?<\/w:tbl>/g) ?? [];
 }
 
+export interface WordLine { at: number; text: string; bullet: boolean }
+const PARA = /<w:p[ >][\s\S]*?<\/w:p>/g;
+/** The paragraphs of a Word file, with the number that set_paragraphs takes. */
+export async function wordLines(file: string): Promise<WordLine[]> {
+  const { zip } = await loadDocx(file);
+  const doc = await zip.file("word/document.xml")!.async("string");
+  // A paragraph that holds others (a text box, a picture with its caption) is left as it is.
+  return [...doc.matchAll(PARA)].map((m, at) => ({ at, text: wText(m[0]), bullet: /<w:numPr>/.test(m[0]), odd: /<w:(?:txbxContent|instrText|sectPr)|<w:p[ >][\s\S]*<w:p[ >]/.test(m[0]) })).filter((l) => l.text.trim() && !l.odd).map(({ odd: _, ...l }) => l);
+}
+/** A paragraph with a new text: only the words that differ are touched, so bold, colours and links stay. */
+function setParagraph(p: string, to: string): string {
+  const nodes = [...p.matchAll(/(<w:t(?:\s[^>]*)?>)([\s\S]*?)<\/w:t>/g)], texts = nodes.map((m) => xmlUnesc(m[2])), was = texts.join("");
+  const lead = /^\s*/.exec(was)![0], tail = was.trim() ? /\s*$/.exec(was)![0] : "", a = was.match(/\s+|[^\s]+/g) ?? [], b = (lead + to + tail).match(/\s+|[^\s]+/g) ?? [];
+  const len = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) len[i][j] = a[i] === b[j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+  const ops: Array<[number, number, string]> = [];
+  for (let i = 0, j = 0, pos = 0; i < a.length || j < b.length; ) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { pos += a[i].length; i++; j++; continue; }
+    const from = pos;
+    let put = "";
+    while ((i < a.length || j < b.length) && !(i < a.length && j < b.length && a[i] === b[j])) if (j >= b.length || (i < a.length && len[i + 1][j] >= len[i][j + 1])) pos += a[i++].length; else put += b[j++];
+    ops.push([from, pos, put]);
+  }
+  const start: number[] = [];
+  texts.reduce((n, t) => (start.push(n), n + t.length), 0);
+  const out = [...texts];
+  for (const [s, e, put] of ops.reverse()) {
+    // Words added between two styles go with the words before them.
+    let first = texts.findIndex((t, k) => s >= start[k] && (s < start[k] + t.length || (s === e && s === start[k] + t.length)));
+    if (first < 0) first = texts.length - 1;
+    for (let k = texts.length - 1; k >= first; k--) {
+      const x = Math.max(0, s - start[k]), y = Math.min(texts[k].length, e - start[k]);
+      if (k > first && y <= 0) continue;
+      out[k] = out[k].slice(0, x) + (k === first ? put : "") + out[k].slice(Math.max(x, y));
+    }
+  }
+  let res = "", pos = 0;
+  nodes.forEach((m, k) => { res += p.slice(pos, m.index) + `${/xml:space=/.test(m[1]) ? m[1] : m[1].replace(/^<w:t/, '<w:t xml:space="preserve"')}${xmlEsc(out[k])}</w:t>`; pos = m.index! + m[0].length; });
+  return res + p.slice(pos);
+}
+
 export async function edit_word(args: {
+  /** From ORDO itself, not from a model: paragraphs by number, null takes one out. */
+  set_paragraphs?: Record<number, string | null>;
   path: string; replacements?: Array<{ find: string; replace: string }> | Record<string, string>; append?: string[] | string;
   delete_paragraphs_containing?: string[]; match_case?: boolean; output?: string;
   insert_after?: Array<{ after: string; paragraphs: string[] }>;
@@ -178,7 +221,17 @@ export async function edit_word(args: {
     : Object.entries(args.replacements ?? {}).map(([k, v]) => [k, String(v ?? "")]);
   const counts = await applyReplacements(zip, pairs.filter(([f]) => f), args.match_case !== false);
   let doc = await zip.file("word/document.xml")!.async("string");
-  let deleted = 0;
+  let deleted = 0, set = 0;
+  if (args.set_paragraphs) {
+    let at = -1;
+    doc = doc.replace(PARA, (para) => {
+      const to = args.set_paragraphs![++at];
+      if (to === undefined) return para;
+      if (to === null) { deleted++; return ""; }
+      set++;
+      return setParagraph(para, to);
+    });
+  }
   for (const needle of args.delete_paragraphs_containing ?? []) {
     doc = doc.replace(/<w:p[ >][\s\S]*?<\/w:p>/g, (para) => {
       const text = [...para.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g)].map((m) => xmlUnesc(m[1])).join("");
@@ -255,6 +308,7 @@ export async function edit_word(args: {
   const short = (t: string) => (t.length > 80 ? t.slice(0, 80).replace(/\s+/g, " ") + "…" : t);
   const lines = pairs.map(([f, r]) => `"${short(f)}" → "${short(r)}": ${counts[f] ?? 0} replacement(s)`);
   const none = pairs.filter(([f]) => !counts[f]).map(([f]) => short(f));
+  if (set) lines.push(`${set} paragraph(s) corrected`);
   if (deleted) lines.push(`${deleted} paragraph(s) deleted`);
   lines.push(...notes);
   if (append.length) lines.push(`${append.length} paragraph(s) added at the end`);

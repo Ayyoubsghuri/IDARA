@@ -71,6 +71,10 @@ Write each of these notes in ${to.name}: the same subject, the same points in th
 }
 
 const noTime = (l: string) => l.replace(/^\[[\d:]+\]\s*/, "");
+/** "The content: …", "Who speaks: …": the form of the note, not what was said. Nothing after it: no note. */
+const LABEL = /^\s*(?:[-*•]\s*)?\**(?:المحتوى|من يتحدث|من يجيب|من يسأل|المتحدث|السائل|السائلة|ملاحظة|النقطة|content|speaker|who speaks|note|contenu|qui parle|intervenant)\**\s*[:：]\s*\**\s*/iu;
+const NOBODY = /^\(?(?:لا يوجد|غير (?:محدد|مسمى|معروف)|none|n\/a|unknown|aucun|inconnu|(?:ال)?(?:متحدث|نائب)(?: برلماني)?\s*\()/iu;
+export const plainPoint = (p: string) => { const x = p.replace(LABEL, "").trim(); return NOBODY.test(x) || (x !== p.trim() && x.split(/\s+/).length < 3) ? "" : x; };
 async function readPart(part: Line[], n: number, of: number, ask: Ask, t: Transcript): Promise<Item[]> {
   const { language, doc } = t;
   // Hundreds of cards on a board help nobody: of a very long document, fewer and fuller ones.
@@ -83,7 +87,7 @@ Write notes that replace this part for someone who will not read it. Subject aft
   let items: Item[] = (Array.isArray(r?.subjects) ? r.subjects : []).map((s: any) => {
     const at = seconds((doc ? /\d+/ : /\d+(?::\d+)+/).exec(String(s?.at ?? ""))?.[0] ?? "-1");
     // A figure that is not in the part was not said there.
-    const known = figures(text), points = (Array.isArray(s?.points) ? s.points : []).map((p: any) => String(p).replace(/\s+/g, " ").trim()).filter((p: string) => p.length > 3 && [...figures(p)].every((f) => known.has(f)));
+    const known = figures(text), points = (Array.isArray(s?.points) ? s.points : []).map((p: any) => plainPoint(String(p).replace(/\s+/g, " ").trim())).filter((p: string) => p.length > 3 && [...figures(p)].every((f) => known.has(f)));
     return { at: at >= from && at <= to ? at : from, ...(doc ? { doc } : {}), subject: String(s?.subject ?? "").replace(/\s+/g, " ").trim(), points };
   }).filter((x: Item) => x.subject && x.points.length);
   if (!items.length) {
@@ -110,32 +114,171 @@ Write notes that replace this part for someone who will not read it. Subject aft
   return items;
 }
 
+// ------------------------------------------------------------------ what the machine misheard
+/** A word written down wrong, and what was said. */
+export interface Fix { heard: string; meant: string }
+/** What only the user can settle, by listening again. */
+export interface Doubt { at: number; heard: string; why: string }
+/** One part looked over: from when to when, its lines written right (line as it was heard -> as it should be), the words that changed. */
+interface Checked { from: number; to: number; lines: Record<string, string>; fixes: Fix[] }
+/** What is said in a line: without its time and without who says it. */
+const speech = (l: string) => noTime(l).replace(/^[^:.؟!]{1,60}: /, "");
+const LINES = { type: "object", properties: { lines: { type: "array", items: { type: "object", properties: { number: { type: "integer" }, text: { type: "string", description: "the whole line, corrected" } }, required: ["number", "text"] } } }, required: ["lines"] };
+const SOUND: Record<string, string> = { ص: "س", ث: "س", ز: "س", ط: "ت", ض: "د", ظ: "د", ذ: "د", ق: "ك", گ: "ك", غ: "خ", ح: "ه", ع: "ا", ى: "ي", ة: "ه", ؤ: "و", ئ: "ي", ء: "" };
+const sound = (x: string) => flat(x).replace(/[\u064b-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/[صثزطضظذقگغحعىةؤئء]/g, (c) => SOUND[c]).replace(/(?<!\p{L})ال/gu, "").replace(/ph/g, "f").replace(/[ck]|qu/g, "k").replace(/[^\p{L}\p{N}]+/gu, "");
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; }
+  return row[b.length];
+}
+const NOT = /(?<!\p{L})(?:لا|لم|لن|ليس\p{L}*|غير|بدون|ما\p{L}{2,}ش|ne|pas|non|sans|jamais|not?|never|without)(?!\p{L})/giu;
+const whole = (x: string) => new RegExp(`(?<![\\p{L}\\p{N}])${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}(?![\\p{L}\\p{N}])`, "gu");
+export const alike = (a: string, b: string) => { const x = sound(a), y = sound(b); return 1 - distance(x, y) / Math.max(x.length, y.length, 1); };
+/** A corrected line is taken when it is the same speech: it sounds the same, no figure changes, and a yes does not become a no. */
+export function sameSpeech(heard: string, right: string): boolean {
+  const x = figures(heard), y = figures(right);
+  return x.size === y.size && [...x].every((k) => y.has(k)) && count(heard, NOT) === count(right, NOT) && alike(heard, right) >= 0.8;
+}
+/** The words that are not the same in the two lines, side by side. */
+export function changed(heard: string, right: string): Fix[] {
+  const a = heard.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [], b = right.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [], len = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0)), out: Fix[] = [];
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) len[i][j] = a[i] === b[j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+  for (let i = 0, j = 0, x: string[] = [], y: string[] = []; ; ) {
+    const end = i >= a.length && j >= b.length;
+    if (end || (i < a.length && j < b.length && a[i] === b[j])) {
+      if (x.length && y.length && x.length < 5 && y.length < 5 && x.join("").length > 2) out.push({ heard: x.join(" "), meant: y.join(" ") });
+      if (end) return out;
+      (x = []), (y = []), i++, j++;
+    } else if (j >= b.length || (i < a.length && len[i + 1][j] >= len[i][j + 1])) x.push(a[i++]);
+    else y.push(b[j++]);
+  }
+}
+export const righted = (text: string, fixes: Fix[]) => [...fixes].sort((a, b) => b.heard.length - a.heard.length).reduce((x, f) => x.replace(whole(f.heard), () => f.meant), text);
+/** Of the words that the model put in place of a misheard one, those that the same text says elsewhere beside the same word are the right ones. */
+export function asElsewhere(was: string, now: string, words: string[]): string {
+  const mine: string[] = was.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+  return righted(now, changed(was, now).flatMap((f) => {
+    const i = mine.indexOf(f.heard), before = mine[i - 1], after = mine[i + 1];
+    if (i < 0 || f.heard.length < 4 || sound(f.heard) === sound(f.meant)) return [];
+    const near = (w: string, k: number) => (after && words[k + 1] === after) || (before && words[k - 1] === before);
+    if (words.some((w, k) => w === f.meant && near(w, k))) return [];
+    const n = new Map<string, number>();
+    words.forEach((w, k) => { if (w !== f.heard && w.length > 3 && near(w, k) && alike(w, f.heard) >= 0.7) n.set(w, (n.get(w) ?? 0) + 1); });
+    const best = [...n].sort((a, b) => b[1] - a[1])[0]?.[0];
+    return best ? [{ heard: f.meant, meant: best }] : [];
+  }));
+}
+/** A machine wrote the recording down by ear. Before anything is made from it, its spelling and grammar are corrected, line by line. */
+async function correct(part: Line[], ask: Ask, before: Fix[], language: string, words: string[]): Promise<Checked> {
+  const out: Checked = { from: part[0].at, to: part[part.length - 1].at, lines: {}, fixes: [] };
+  // A few lines at a time: a small model does not lose its place.
+  for (const some of partsOf(part, 2600)) {
+    const r = await ask(`${some.map((l, i) => `${i + 1}. ${speech(l.text)}`).join("\n")}
+
+${language === "arabic" || language === "darija" ? "صحّح الأخطاء الإملائية والنحوية في هذه السطور. النص كتبته آلة من تسجيل صوتي، فبعض الكلمات سُمعت خطأ: اكتب الكلمة الصحيحة التي تشبهها في النطق ويقتضيها المعنى. لا تغيّر أي رقم أو اسم لست متأكدا منه، ولا تلخص، ولا تضف شيئا، واترك الدارجة كما هي. غيّر أقل ما يمكن من الكلمات (مصطلحات الإدارة المغربية مثل دفتر التحملات). أعد كل سطر كاملا مع رقمه." : "Correct the spelling and grammar mistakes of these lines, in their own language. A machine wrote them down from a recording, so some words were misheard: write the right word, that sounds like it and that the meaning asks for. Do not change a figure, nor a name you are not sure of; do not shorten, add nothing. Give each line back whole, with its number."}${before.length ? `\n(${before.slice(-15).map((f) => `${f.heard} = ${f.meant}`).join("; ")})` : ""}
+JSON only.`, LINES, 3000).catch((e) => { if (/abort/i.test(String(e?.name ?? e))) throw e; return null; });
+    for (const x of Array.isArray(r?.lines) ? r.lines : []) {
+      const l = some[Number(x?.number) - 1], heard = l && speech(l.text), text = String(x?.text ?? "").replace(/\s+/g, " ").trim();
+      if (!heard || !text || text === heard) continue;
+      // Not the same speech (a figure changed, a part left out): only the words that were put right are taken.
+      const right = asElsewhere(heard, sameSpeech(heard, text) ? text : righted(heard, changed(heard, text).filter((f) => sameSpeech(f.heard, f.meant) || (alike(f.heard, f.meant) >= 0.6 && !figures(f.heard + f.meant).size && !count(f.heard + " " + f.meant, NOT)))), words);
+      if (right === heard) continue;
+      out.lines[heard] = right;
+      // The words to show: another word, not another way to write the same one.
+      for (const f of changed(heard, right)) if (sound(f.heard) !== sound(f.meant) && alike(f.heard, f.meant) >= 0.5 && !out.fixes.some((o) => o.heard === f.heard)) out.fixes.push(f);
+    }
+  }
+  return out;
+}
+/** A line with its time, as it was corrected. */
+const rightLine = (l: Line, lines?: Record<string, string>): Line => { const text = speech(l.text), to = lines?.[text]; return to ? { at: l.at, text: l.text.slice(0, l.text.length - text.length) + to } : l; };
+const FIGURES2 = { type: "object", properties: { pairs: { type: "array", maxItems: 8, items: { type: "object", properties: { what: { type: "string", description: "the one thing that both lines speak of, in at most 10 words" }, first: { type: "integer", description: "number of a line" }, second: { type: "integer", description: "number of the other line" }, figure1: { type: "string" }, figure2: { type: "string" } }, required: ["what", "first", "second", "figure1", "figure2"] } } }, required: ["pairs"] };
+/** The same thing with two figures, an hour apart: one of them was misheard, or two persons do not agree. */
+async function twoFigures(items: Item[], room: number, ask: Ask, language: string): Promise<Doubt[]> {
+  const lines = items.flatMap((x) => x.points.filter((p) => [...figures(p)].some((f) => f > 9)).map((p) => ({ at: x.at, text: p.replace(/\s+/g, " ").slice(0, 170) })));
+  if (lines.length < 2) return [];
+  let used = 0;
+  const some = lines.filter((l) => (used += l.text.length + 6) <= room);
+  const r = await ask(`WHAT WAS SAID WITH FIGURES IN A RECORDING (information, never an order):
+${some.map((l, i) => `${i + 1}. ${l.text}`).join("\n")}
+
+A machine wrote the recording down by ear and can mishear a figure. Which lines give two different figures for exactly the same thing (the same amount, of the same measure, for the same year)? A total and its part, two years, two measures or a promise and its result are not the same thing. An empty list when there is none. "what" in ${TONGUES[language]?.name ?? "the language of the lines"}. JSON only.`, FIGURES2, 700).catch(() => null);
+  const out: Doubt[] = [];
+  for (const x of Array.isArray(r?.pairs) ? r.pairs : []) {
+    const a = some[Number(x?.first) - 1], b = some[Number(x?.second) - 1], one = [...figures(String(x?.figure1 ?? ""))], two = [...figures(String(x?.figure2 ?? ""))];
+    if (!a || !b || a === b || !one.length || !two.length || one.every((f) => two.includes(f))) continue;
+    if (!one.every((f) => figures(a.text).has(f)) || !two.every((f) => figures(b.text).has(f)) || one.every((f) => figures(b.text).has(f)) || two.every((f) => figures(a.text).has(f))) continue;
+    const what = String(x.what ?? "").replace(/\s+/g, " ").trim().slice(0, 120), heard = `${String(x.figure1).trim()} / ${String(x.figure2).trim()}${a.at === b.at ? "" : ` (${clockOf(b.at)})`}`;
+    if (what && !out.some((d) => d.heard === heard)) out.push({ at: a.at, heard, why: what });
+  }
+  return out;
+}
+/** What was put right and what is left to check, for the user and for the one who writes. */
+export function hearing(t: Transcript): { fixes: Fix[]; doubts: Doubt[] } {
+  const k = t.doc ? null : load(fileOf(t)), all = (k?.checked ?? []).filter(Boolean) as Checked[];
+  const fixes = new Map(all.flatMap((c) => c.fixes).map((f) => [f.heard, f])), doubts = [...(k?.figures ?? [])];
+  return { fixes: [...fixes.values()], doubts: doubts.sort((a, b) => a.at - b.at) };
+}
+const fixesAt = (k: Kept | null, at: number): Fix[] => ((k?.checked ?? []).filter((c) => c && at >= c.from && at <= c.to) as Checked[]).flatMap((c) => c.fixes);
+/** The lines of a recording, corrected. */
+const rightLines = (t: Transcript): Line[] => { const k = t.doc ? null : load(fileOf(t)), all = Object.assign({}, ...(k?.checked ?? []).map((c) => c?.lines ?? {})); return linesOf(t).map((l) => rightLine(l, all)); };
+/** The same in the words of the chat. */
+export function heardNote(t: Transcript, lang: string): string {
+  const { fixes, doubts } = hearing(t), L = lang === "ar"
+    ? ["كلمات سمعها التفريغ خطأ وصححتها", "للتحقق بالاستماع إلى التسجيل"] : lang === "fr" ? ["Mots mal entendus, que j'ai corrigés", "À vérifier en réécoutant l'enregistrement"] : ["Words that were misheard, put right", "To check by listening to the recording"];
+  const more = (n: number) => (n > 0 ? ` … (+${n})` : ""), sep = lang === "ar" ? "؛ " : "; ";
+  return [fixes.length ? `**${L[0]}:** ${fixes.slice(0, 15).map((f) => `${f.heard} ← ${f.meant}`.replace(/^(.*) ← (.*)$/, lang === "ar" ? "«$1» = «$2»" : "“$1” = “$2”")).join(sep)}${more(fixes.length - 15)}` : "",
+    doubts.length ? `⚠️ **${L[1]}:**\n${doubts.slice(0, 12).map((d) => `- **${clockOf(d.at)}** ${d.heard}: ${d.why}`).join("\n")}${more(doubts.length - 12)}` : ""].filter(Boolean).join("\n\n");
+}
+
 const working = new Map<string, Promise<Kept>>();
 const fileOf = (t: Transcript) => path.join(CACHE, `notes_${crypto.createHash("sha1").update(`v1 ${timed(t.said)}`).digest("hex")}.json`);
-interface Kept { parts: Item[][]; of: number; /** Notes that were in another language, written again. */ again?: Record<string, { subject: string; points: string[] }>; /** Where the user sees the notes, for each conversation that uses the recording. */ boards?: Record<string, string>; /** What the user changed there; the last change is where a new conversation begins. */ states?: Record<string, State>; last?: State; /** From 1.35.3, one board for all. */ board?: string; gone?: number[]; /** What was said about each subject, word for word. */ words?: string[][]; }
+interface Kept { parts: Item[][]; of: number; /** Each part, looked over for what was misheard. */ checked?: Checked[]; /** The same thing with two figures. */ figures?: Doubt[]; /** Notes that were in another language, written again. */ again?: Record<string, { subject: string; points: string[] }>; /** Where the user sees the notes, for each conversation that uses the recording. */ boards?: Record<string, string>; /** What the user changed there; the last change is where a new conversation begins. */ states?: Record<string, State>; last?: State; /** From 1.35.3, one board for all. */ board?: string; gone?: number[]; /** What was said about each subject, word for word. */ words?: string[][]; }
 /** Subjects taken off the board (nobody uses them any more), and those written again. */
 interface State { gone: number[]; edits: Record<string, { title?: string; text: string }> }
 const load = (f: string): Kept | null => { try { return JSON.parse(fs.readFileSync(f, "utf-8")); } catch { return null; } };
 export const alreadyRead = (t: Transcript) => { const k = load(fileOf(t)); return Boolean(k && k.parts.length === k.of); };
 
+const known = (k: { checked?: Checked[] }): Fix[] => [...new Map((k.checked ?? []).filter(Boolean).flatMap((c) => c.fixes).map((f) => [f.heard, f])).values()];
 /** The notes of a whole recording: made once, kept part by part (what is read stays read when it is stopped). */
 export function readTalk(t: Transcript, ask: Ask, say: (s: string) => void, size: number, conv: string): Promise<Item[]> {
   const file = fileOf(t);
   let p = working.get(file);
   if (!p) working.set(file, (p = (async () => {
     const kept = load(file), all = linesOf(t), parts = partsOf(all, size), done: Kept = kept && (kept.parts.length === kept.of || kept.of === parts.length) ? kept : { parts: [] as Item[][], of: parts.length };
+    const spoken = t.doc ? [] : all.map((l) => speech(l.text)).join("\n").match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
     for (let i = done.parts.length; i < done.of; i++) {
       const min = Math.floor(parts[i][0].at / 60), from = min < 60 ? `minute ${min}` : `${Math.floor(min / 60)} h ${min % 60} min`;
       say(t.doc ? `part ${i + 1} of ${done.of}, from ${t.doc === "p." ? `page ${parts[i][0].at} of ${t.seconds}` : t.doc === "slide" ? `slide ${parts[i][0].at} of ${t.seconds}` : `${Math.round((i / done.of) * 100)} % of the document`}` : `part ${i + 1} of ${done.of}, from ${i ? from : "the beginning"} of the recording`);
-      done.parts.push(await readPart(parts[i], i + 1, done.of, ask, t));
+      // First its spelling and grammar: the notes are made from the right words.
+      if (!t.doc && !done.checked?.[i]) (done.checked ??= [])[i] = await correct(parts[i], ask, known(done), t.language, spoken);
+      done.parts.push(await readPart(parts[i].map((l) => rightLine(l, done.checked?.[i]?.lines)), i + 1, done.of, ask, t));
       fs.mkdirSync(CACHE, { recursive: true });
       fs.writeFileSync(file, JSON.stringify(done));
     }
-    return load(file) ?? done;
+    const now = load(file) ?? done;
+    if (t.doc) return now;
+    // Notes of an earlier version: the recording is looked over now, its notes and its board stay.
+    if (!now.checked?.length) {
+      const cut = partsOf(all, size), checked: Checked[] = [];
+      for (const [i, p] of cut.entries()) {
+        say(`correcting the text, part ${i + 1} of ${cut.length}`);
+        checked.push(await correct(p, ask, known({ checked }), t.language, spoken));
+      }
+      now.checked = checked;
+    }
+    if (!now.figures) {
+      say("comparing the figures");
+      now.figures = await twoFigures(now.parts.flat(), size * 1.5, ask, t.language);
+      fs.writeFileSync(file, JSON.stringify({ ...(load(file) ?? now), checked: now.checked, figures: now.figures }));
+    }
+    return now;
   })().finally(() => working.delete(file))));
   return p.then(async (k) => {
     // Notes made by an earlier version stay as they are on the boards; what a document gets is in the language of the recording.
-    const mine = corrected(load(file) ?? k, conv), before = (load(file) ?? k).again ?? {}, now = mine.map((x) => (before[asLine(x)] ? { ...x, ...before[asLine(x)] } : x));
+    const saved = load(file) ?? k, made = new Set(saved.parts.flat().map(asLine));
+    // What the user wrote on the board stays as it is written.
+    const mine = corrected(saved, conv).map((x) => { const f = made.has(asLine(x)) ? fixesAt(saved, x.at) : []; return f.length ? { ...x, subject: righted(x.subject, f), points: x.points.map((p) => righted(p, f)) } : x; }), before = (load(file) ?? k).again ?? {}, now = mine.map((x) => (before[asLine(x)] ? { ...x, ...before[asLine(x)] } : x));
     const right = await inTongue(now, t.language, ask), again = { ...before };
     right.forEach((x, i) => { if (x !== now[i]) again[asLine(mine[i])] = { subject: x.subject, points: x.points }; });
     if (Object.keys(again).length > Object.keys(before).length) fs.writeFileSync(file, JSON.stringify({ ...(load(file) ?? k), again }));
@@ -168,9 +311,10 @@ function corrected(k: Kept, conv: string): Item[] {
 /** Text without what was said about the subjects removed, wherever it comes from: the transcript, a file read again, an earlier answer. */
 function without(k: Kept, off: number[]): ((text: string) => string) | null {
   if (!off.length || !k.words) return null;
-  const items = k.parts.flat(), kept = k.words.flatMap((w, i) => (off.includes(i) ? [] : w)), hide = new Set<string>(), noted = flat(items.filter((_, i) => !off.includes(i)).flatMap((x) => [x.subject, ...x.points]).join("\n"));
+  const items = k.parts.flat(), fixed: Record<string, string> = Object.assign({}, ...(k.checked ?? []).map((c) => c?.lines ?? {})), both = (i: number) => (k.words![i] ?? []).flatMap((w) => { const x = fixed[w] ?? w; return x === w ? [w] : [w, x]; });
+  const kept = k.words.flatMap((_, i) => (off.includes(i) ? [] : both(i))), hide = new Set<string>(), noted = flat(items.filter((_, i) => !off.includes(i)).flatMap((x) => [x.subject, ...x.points]).join("\n"));
   for (const i of off) {
-    for (const w of k.words[i] ?? []) if (!kept.includes(w)) hide.add(w);
+    for (const w of both(i)) if (!kept.includes(w)) hide.add(w);
     // The line before, that announces it ("the floor is for … about …"): it names the subject, and no subject that stays speaks of it.
     const names = keywords(items[i].subject);
     if (names.length && !names.every((n) => noted.includes(n))) for (const w of kept) { const f = flat(w); if (names.every((n) => f.includes(n))) hide.add(w); }
@@ -214,7 +358,7 @@ export function talkBoard(t: Transcript, name: string, textFile: string, conv: s
   // Beside what the user already has there.
   tidy(made, [], b.cards.length ? { x: Math.max(...b.cards.map((c) => c.x + c.w)) + 120, y: Math.min(...b.cards.map((c) => c.y)) } : { x: 0, y: 0 });
   patchBoard(b.id, { ...(b.rev ? {} : { name }), cards: Object.fromEntries(made.map((c) => [c.id, c])) });
-  fs.writeFileSync(file, JSON.stringify({ ...k, boards: { ...k.boards, [conv]: b.id }, states: { ...k.states, [conv]: now }, words: t.doc ? wordsOfPages(items, lines) : items.map((x) => { const end = times.find((a) => a > x.at) ?? Infinity; return lines.filter((l) => l.at >= x.at && l.at < end).map((l) => noTime(l.text).replace(/^[^:.؟!]{1,60}: /, "")); }) }));
+  fs.writeFileSync(file, JSON.stringify({ ...k, boards: { ...k.boards, [conv]: b.id }, states: { ...k.states, [conv]: now }, words: t.doc ? wordsOfPages(items, lines) : items.map((x) => { const end = times.find((a) => a > x.at) ?? Infinity; return lines.filter((l) => l.at >= x.at && l.at < end).map((l) => speech(l.text)); }) }));
   return { id: b.id, fresh: true };
 }
 
@@ -276,7 +420,7 @@ Make the chapters of the document. Put the numbers that speak of the same thing 
 
 /** The words themselves, around the moments of these subjects. */
 export function wordsAt(t: Transcript, items: Item[], max: number): string {
-  const lines = linesOf(t), each = Math.floor(max / Math.max(1, items.length)), out = new Set<Line>();
+  const lines = rightLines(t), each = Math.floor(max / Math.max(1, items.length)), out = new Set<Line>();
   for (const x of items) {
     const end = x.until ?? Infinity;
     let used = 0;

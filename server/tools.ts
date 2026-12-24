@@ -1285,7 +1285,7 @@ export async function executeTool(name: string, args: Record<string, unknown>, s
     const said = TOOL_DECLARATIONS.find((t) => t.function.name === name) ?? (name === "look_at_image" ? SEE : undefined);
     const params: any = (said && whole() ? forApi(said) : said)?.function.parameters;
     args = (fixArgs(params, spelling(params, args ?? {})) ?? {}) as Record<string, unknown>;
-    const strange = params ? Object.keys(args).filter((k) => !(k in (params.properties ?? {}))) : [];
+    const strange = params ? Object.keys(args).filter((k) => k !== "set_paragraphs" && !(k in (params.properties ?? {}))) : [];
     const out = await run(name, args);
     // Say what was not understood instead of ignoring it in silence.
     if (strange.length) out.text += `\nNOTE: ${name} has no parameter ${strange.join(", ")} (ignored unless it is another spelling). Its parameters: ${Object.keys(params.properties ?? {}).join(", ")}.`;

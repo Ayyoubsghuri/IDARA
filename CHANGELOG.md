@@ -1,5 +1,11 @@
 # What changed in each version of ORDO
 
+## 1.37.2 (2026-12-24)
+
+- **A report from a recording is written from corrected words.** The transcription mishears some words. Before the notes and the report, the model now corrects the spelling, the grammar and the misheard words of the text, part by part, once. A figure is never changed: when the same thing was heard with two figures, the chat gives both with their times, to check by ear.
+- **"Fix the Arabic in it" goes over the whole Word file**, not only the sentence you quote: spelling, grammar, misheard words, spoken Moroccan put into written Arabic. The layout and the figures stay. Repeated lines and scraps of speech are taken out. The chat lists the words changed and the lines removed. In French and English too.
+- **Cleaner reports from recordings**: no more "content:", "who speaks:" or cut-off sentences left at the end of a chapter.
+
 ## 1.37.1 (2026-12-24)
 
 - **ORDO finds your own tools more easily.** Say the words of the name in any order, in Arabic too. In the script, `names: price with tax, prix TTC` gives other names to it. When you ask for your tool, ORDO no longer takes one of its own that does something close.
