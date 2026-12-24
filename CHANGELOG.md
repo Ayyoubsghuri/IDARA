@@ -1,5 +1,11 @@
 # What changed in each version of ORDO
 
+## 1.37.0 (2026-12-24)
+
+- **My tools.** Your own tools in your ORDO, on your computer only. Settings → *My tools*: add a Python script (or put it in `Documents\ORDO\my-tools`), and ORDO uses it like its own tools, in the window and in cmd (`/tools`). The first line of the script says what it does. Each tool has its switch. ORDO shows you the script and asks before its first run, and again when it changes.
+- **Connected tools (MCP) and skills in the window too**, not only in cmd: *Connect (MCP)* takes the command or the address of a tool, and its key.
+- *Clear data* now leaves your tools and skills, unless you tick them.
+
 ## 1.36.0 (2026-12-24)
 
 - **Map videos.** "Make a map video of a trip from Casablanca to Paris to Istanbul": the camera comes near, the line travels from place to place and the names appear. Also countries that light up one after the other, countries coloured by a figure, towns as circles, and your own places (Excel with coordinates, KML, GeoJSON). In every design, with the music and the voice. The map is inside ORDO and works offline: countries and towns, no streets.

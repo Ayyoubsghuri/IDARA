@@ -221,7 +221,13 @@ export interface StreamEventPayload {
     | "done"
     | "error"
     | "board"
-    | "transcript";
+    | "transcript"
+    | "confirm";
+  /** confirm: the question, and what a yes for good covers */
+  title?: string;
+  detail?: string;
+  danger?: boolean;
+  always?: string;
   /** board: changed without opening its tab */
   quiet?: boolean;
   /** reasoning_delta: how many letters of the end it takes the place of (a progress) */

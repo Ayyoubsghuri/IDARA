@@ -11,6 +11,7 @@ import { CLI, OUT, fileUrl, rel, safeName, workPath } from "./config.ts";
 import { upTo, whole } from "./room.ts";
 import { AUDIO_DECLARATIONS, AUDIO_DISPLAY, AUDIO_RE, AUDIO_TOOLS, edit_audio, transcribe_audio } from "./audio.ts";
 import { ALOUD_RE, SCHEDULE_RE, compare_documents, schedule_task, speak } from "./extras.ts";
+import { mineFor, myDeclarations, runMine } from "./mine.ts";
 import { CONTROL_ALIAS, CONTROL_DECLARATIONS, CONTROL_DISPLAY, controlTool } from "./control.ts";
 import { FOLDER_DECLARATIONS, FOLDER_DISPLAY, FOLDER_TOOLS, FolderOutput, chartFile, folderTool } from "./folder.ts";
 import { stylesOf } from "./slides.ts";
@@ -718,9 +719,19 @@ const forApi = (t: (typeof TOOL_DECLARATIONS)[number]) => {
 export function allTools(off: Set<string> = new Set()) {
   return [...TOOL_DECLARATIONS, ...(CLI ? [] : [SEE])].filter((t) => !(CLI && SIDE_PANEL.has(t.function.name)) && !off.has(t.function.name)).map(forApi);
 }
+/** The user's own tools are read again at each request, and stand in the list like the others. */
+const OWN = new Set<string>();
+export function readOwnTools() {
+  const own = myDeclarations(), list = TOOL_DECLARATIONS as any[];
+  for (let i = list.length - 1; i >= 0; i--) if (OWN.has(list[i].function.name)) list.splice(i, 1);
+  OWN.clear();
+  for (const t of own) if (!list.some((x) => x.function.name === t.function.name)) OWN.add(t.function.name), list.push(t);
+}
 /** A smaller tool list helps a small model pick the right tool. `needed` = tools the request plan names. */
 export function selectTools(hasFiles: boolean, lastText: string, needed: string[] = [], off: Set<string> = new Set()) {
-  return pickTools(hasFiles, lastText, needed).filter((t) => !off.has(t.function.name));
+  const own = new Set([...needed, ...mineFor(lastText, TOOL_DECLARATIONS.map((t) => t.function.name)), ...(CLI ? [] : ["use_service", "skill"])]);
+  const list = pickTools(hasFiles, lastText, needed).filter((t) => !OWN.has(t.function.name));
+  return [...list, ...TOOL_DECLARATIONS.filter((t) => OWN.has(t.function.name) && own.has(t.function.name))].filter((t) => !off.has(t.function.name));
 }
 function pickTools(hasFiles: boolean, lastText: string, needed: string[]) {
   const wanted = new Set([...needed, ...OPTIONAL_TOOLS.filter(([, re]) => re.test(lastText)).flatMap(([n]) => n)]);
@@ -822,6 +833,7 @@ const DISPLAY: Record<string, string> = {
 };
 
 export function formatToolDisplayName(name: string): string {
+  if (/^my_/.test(name)) return `My tool: ${name.slice(3).replace(/_/g, " ")}`;
   return DISPLAY[name] ?? name.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
@@ -927,6 +939,8 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
     const done = (await controlTool(name, a, toolSignal, toolStatus)) ?? (await folderTool(name, a, toolSignal));
     if (done) return done;
   }
+  if (/^my_/.test(name)) return runMine(name, a, toolSignal, toolStatus);
+  if (!CLI && (name === "use_service" || name === "skill")) return (await controlTool(name, a, toolSignal, toolStatus)) as ToolOutput;
   if (name === "look_at_image") return (await import("./folder.ts")).look_at_image(a) as Promise<ToolOutput>;
   switch (name) {
     case "acronym": return { text: acronym({ query: String(a.query ?? a.acronym ?? "") }) };

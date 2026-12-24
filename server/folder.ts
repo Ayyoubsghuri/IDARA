@@ -2,6 +2,7 @@
  * ORDO in a terminal ("ordo" typed in a folder): the tools that work on that folder, the journal that makes every change
  * undoable, and the questions asked before deleting files, moving many of them, running a command or opening a program.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { execFile, spawn, spawnSync } from "child_process";
 import crypto from "crypto";
 import fs from "fs";
@@ -19,15 +20,19 @@ import { electron, htmlToPng, runInPage } from "./render.ts";
 export interface Question { title: string; detail: string; danger: boolean; always?: string; choices?: string[]; words?: boolean }
 export interface Reply { ok: boolean; always?: boolean; text?: string }
 type Ask = (q: Question) => Promise<Reply>;
-let ask: Ask | null = null;
-export const setAsk = (f: Ask | null) => (ask = f);
+let terminal: Ask | null = null;
+export const setAsk = (f: Ask | null) => (terminal = f);
+/** In the window several answers can be under way: each one asks in its own conversation. */
+export const askIn = new AsyncLocalStorage<Ask>();
+const asker = () => askIn.getStore() ?? terminal;
 export const REFUSED = "ERROR: not done: the user said no. Do not try it another way; ask what they want instead.";
-export const agreed = async (title: string, detail: string, danger = false) => (ask ? (await ask({ title, detail, danger })).ok : false);
+export const agreed = async (title: string, detail: string, danger = false) => (await asker()?.({ title, detail, danger }))?.ok ?? false;
 /** What the user said yes to until ORDO is closed: a program, a service. */
 const trusted = new Set<string>();
 /** Like agreed; the user can also say yes for all the time ORDO is open. A dangerous thing is asked every time. */
 export async function agreedFor(key: string, name: string, title: string, detail: string, danger = false) {
   if (!danger && trusted.has(key)) return true;
+  const ask = asker();
   if (!ask) return false;
   const r = await ask({ title, detail, danger, ...(danger ? {} : { always: name }) });
   if (r.ok && r.always && !danger) trusted.add(key);
@@ -35,6 +40,7 @@ export async function agreedFor(key: string, name: string, title: string, detail
 }
 /** A question to the user in the middle of the work: their words, or null when nobody answers. */
 export async function askWords(title: string, choices: string[]) {
+  const ask = asker();
   if (!ask) return null;
   const r = await ask({ title, detail: "", danger: false, words: true, choices });
   return r.ok ? r.text ?? "" : null;

@@ -9,12 +9,14 @@ import { closeBrowser } from "./browser.ts";
 import { schedule_task } from "./extras.ts";
 import { forgetKept } from "./kept.ts";
 import { savedKeys, saveKey } from "./keys.ts";
+import { skills } from "./control.ts";
+import { MY_TOOLS, listMine } from "./mine.ts";
 import { forgetNews } from "./news.ts";
 import { removeKey } from "./providers.ts";
 import { electron } from "./render.ts";
 
 /** In the state folder, what is not a memory: engines downloaded, the choice of graphics card, the connections to services. */
-const ENGINES = ["models", "docling", "apps"], KEEP = [...ENGINES, "speech-gpu.json", "mcp.json"];
+const ENGINES = ["models", "docling", "apps"], KEEP = [...ENGINES, "speech-gpu.json", "mcp.json", "my-tools.json", "skills"];
 const local = process.platform === "win32" && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "ORDO") : "";
 const engines = () => [...ENGINES.map((x) => path.join(STATE, x)), ...(local ? [path.join(local, "docling"), path.join(local, "apps")] : [])].filter((p) => fs.existsSync(p));
 const inside = (dir: string) => { try { return fs.readdirSync(dir).map((f) => path.join(dir, f)); } catch { return []; } };
@@ -33,9 +35,9 @@ function sizeOf(list: string[]) {
   list.forEach(go);
   return { n, bytes };
 }
-export const whatThereIs = () => ({ files: sizeOf(files()), engines: sizeOf(engines()) });
+export const whatThereIs = () => ({ files: sizeOf(files()), engines: sizeOf(engines()), tools: { n: listMine().tools.length + skills().length, bytes: 0 } });
 
-export async function clearAll(o: { files?: boolean; keys?: boolean; engines?: boolean }): Promise<{ left: string[] }> {
+export async function clearAll(o: { files?: boolean; keys?: boolean; engines?: boolean; tools?: boolean }): Promise<{ left: string[] }> {
   if (CLI) throw new Error("this is done in the settings of the ORDO window");
   const left: string[] = [];
   const attempt = async (what: string, f: () => unknown) => {
@@ -68,6 +70,13 @@ export async function clearAll(o: { files?: boolean; keys?: boolean; engines?: b
     for (const id of ["claude", "openai", "xai"] as const) await attempt(`key of ${id}`, () => removeKey(id));
     for (const k of savedKeys()) await attempt(k, () => saveKey(k as `app:${string}`, null));
     await gone(path.join(STATE, "mcp.json"));
+  }
+  if (o.tools) {
+    await gone(path.join(STATE, "skills"));
+    const own = inside(MY_TOOLS);
+    if (e) for (const p of own) await attempt(path.basename(p), () => e.shell.trashItem(p));
+    else if (own.length) left.push("my tools: there is no recycle bin here, they were not removed");
+    await gone(path.join(STATE, "my-tools.json"));
   }
   if (o.files) {
     if (e) for (const p of files()) await attempt(path.basename(p), () => e.shell.trashItem(p));

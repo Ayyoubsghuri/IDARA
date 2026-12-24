@@ -195,7 +195,7 @@ function find(a: Record<string, any>): { name: string; title: string; server: Mc
   if (!asked) return "ERROR: give service (see find_app), or url / command for one that is not in the list.";
   const own = kept[asked] ? asked : kept[nameFor(asked)] ? nameFor(asked) : Object.keys(kept).find((k) => k.toLowerCase() === asked.toLowerCase());
   const item = itemOf(own ?? asked);
-  if (own) return { name: own, title: item?.title ?? own, server: kept[own], key: item?.key, fresh: false };
+  if (own) return { name: own, title: item?.title ?? own, server: kept[own], key: item?.key ?? Object.keys(kept[own].env ?? {})[0], fresh: false };
   if (!item) return `ERROR: ${asked} is not in the list. Look with find_app, or give the url (https://…/mcp) or the command (npx …) of its MCP server.`;
   if (!item.mcp) return `ERROR: ${item.title} has no direct connection. ${item.kind === "app" ? "Use app_help and use_app." : `Read ${item.start ?? item.site} with web_read, then call_api.`}`;
   return { name: item.name, title: item.title, server: item.mcp, key: item.key, fresh: true, about: item.site };
@@ -346,6 +346,18 @@ export async function call_api(a: Record<string, any>, signal?: AbortSignal): Pr
 // ------------------------------------------------------------------ /apps and /key of the terminal
 export function services() {
   return Object.entries(savedServers()).map(([name, s]) => ({ name, what: s.url ?? [s.command, ...(s.args ?? [])].join(" "), connected: open.has(name), key: Boolean(appKey(name)), signed: Boolean(signIn(name)) }));
+}
+/** Added in the settings: the address or the command of an MCP server. The key goes in the private file of the keys. */
+export function addService(asked: string, what: string, key: string) {
+  const [exe, ...args] = (what.match(/"[^"]*"|\S+/g) ?? []).map((x) => x.replace(/^"|"$/g, ""));
+  if (!exe) throw new Error("give the address (https://…) or the command (npx …) of the tool");
+  const web = /^https?:\/\//i.test(exe), name = nameFor(asked || (web ? new URL(exe).hostname.replace(/^(www|mcp|api)\./, "").split(".")[0] : args.find((x) => !x.startsWith("-")) ?? exe));
+  if (savedServers()[name]) throw new Error(`${name} is already there: remove it first, or give another name`);
+  // A program gets its key in a variable: NAME=key.
+  const [, variable, value] = web ? [] : /^([A-Za-z_]\w*)=(.+)$/.exec(key) ?? [];
+  if (key && !web && !variable) throw new Error("for a command, write the key as NAME=key (the name is in the page of the tool)");
+  saveServers({ ...savedServers(), [name]: web ? { url: exe } : { command: exe, args, ...(variable ? { env: { [variable]: "" } } : {}) } });
+  if (key) saveKey(`app:${name}`, value ?? key);
 }
 export async function removeService(asked: string) {
   const all = savedServers();

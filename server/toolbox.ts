@@ -9,7 +9,8 @@ import { tokens as roughly } from "./context.ts";
 import { controlPlan } from "./control.ts";
 import { ALOUD_RE, SCHEDULE_RE } from "./extras.ts";
 import { DASH_RE, GIS_RE, NEWS_RE, PHOTO_RE, PICTURE_RE, VIDEO_RE } from "./toolHints.ts";
-import { BOARD_RE, GIS_TOOLS, allTools } from "./tools.ts";
+import { mineFor } from "./mine.ts";
+import { BOARD_RE, GIS_TOOLS, TOOL_DECLARATIONS, allTools } from "./tools.ts";
 
 /** Figures and signs take more tokens than words: about two characters each. */
 const tokens = (s: string) => roughly(s) + Math.floor((s.match(/[^\p{L}\s]/gu)?.length ?? 0) / 4.5);
@@ -66,9 +67,10 @@ const SIGNS: Array<[RegExp | ((t: string) => boolean), string[]]> = [
   [/\b(resize|thumbnails?|watermark|crop|redimensionn\w*)\b/i, ["images"]],
   [AUDIO_RE, AUDIO_TOOLS],
 ];
+const declared = () => TOOL_DECLARATIONS.map((t) => t.function.name as string);
 /** The tools of the request itself, by its words. `needed` = those ORDO knows it needs. */
 export const wantedTools = (question: string, needed: string[] = []) =>
-  [...new Set([...needed, ...SIGNS.flatMap(([re, names]) => ((typeof re === "function" ? re(question) : re.test(question)) ? names : [])), ...(controlPlan(question)?.tools ?? [])])];
+  [...new Set([...needed, ...SIGNS.flatMap(([re, names]) => ((typeof re === "function" ? re(question) : re.test(question)) ? names : [])), ...(controlPlan(question)?.tools ?? []), ...mineFor(question, declared()), ...(CLI ? [] : declared().filter((n) => n === "use_service" || n === "skill"))])];
 
 /** What each tool is for, in a few words: the model chooses from this list. */
 const FOR: Record<string, string> = {
