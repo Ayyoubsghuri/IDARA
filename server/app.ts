@@ -38,9 +38,10 @@ import { allowWebPictures } from "./pictures.ts";
 import { setScheduleConsent } from "./extras.ts";
 import { withPeriod } from "./news.ts";
 import { chooseCard, gpuState } from "./gpu.ts";
+import { findNames, keepNames, knownNames, onlyWriting } from "./speakers.ts";
 import { forgetFailed, llamaServer } from "./darija.ts";
 import { doclingState, installDocling, removeDocling } from "./docling.ts";
-import { AUDIO_TOOLS, nameVoices, samplesOf, saveText, speakersAsked, timed, whoSpeaks } from "./audio.ts";
+import { AUDIO_TOOLS, clockOf, keepText, nameVoices, samplesOf, saveText, speakersAsked, timed, whoSpeaks } from "./audio.ts";
 import { type Transcript, pcmToFloat as samplesOfPcm, transcribePcm, transcribeSamples } from "./transcribe.ts";
 import { fit, lessRoom, tooLong } from "./context.ts";
 import { given, modelIsApi, spend, spent, upTo, whole } from "./room.ts";
@@ -695,6 +696,46 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       }));
     }
 
+    /** A short form filled in by the model, without long thoughts. */
+    const askJson = async (prompt: string, format: object): Promise<any> => {
+      const quiet = noThink(modelInfo);
+      for (const f of [format, undefined]) {
+        try {
+          const r = await streamChat({ model, messages: [{ role: "user", content: prompt }], stream: true, ...(f ? { format: f } : {}), options: { num_ctx: NUM_CTX, temperature: 0.1, num_predict: 1500 }, ...(quiet !== undefined && modelInfo.thinking !== false ? { think: quiet } : {}) }, abort.signal, () => {}, () => {});
+          return JSON.parse(r.content.replace(/^[^{]*|[^}]*$/g, ""));
+        } catch (err) {
+          if (abort.signal.aborted || !f) throw err;
+        }
+      }
+    };
+    /** The recordings of the last message, written down. */
+    const recordings: Array<{ name: string; t: Transcript }> = [];
+    /** Only what is said was asked for: it is given as it was heard, all of it, without a model that copies it (and shortens it, or changes words). */
+    const giveWritten = async (question: string) => {
+      const lang = detectLanguage(question), docx = /\bdocx\b|\bword\b|وورد/i.test(question), out: string[] = [];
+      const L = lang === "ar"
+        ? { all: (n: string, d: string) => `**${n}**: كُتب التسجيل كاملا، من البداية إلى النهاية (${d}).`, file: "النص الكامل في", start: "هذه بدايته فقط، والباقي في الملف:", who: "الأصوات", check: "الأسماء مأخوذة مما قيل في التسجيل، فراجعها. من ليس له اسم بقي برقمه: قل لي مثلا «المتحدث 3 هو …» وسأكتبه في النص كله.", one: "لم يُميَّز بين المتحدثين." }
+        : lang === "fr"
+        ? { all: (n: string, d: string) => `**${n}** : tout l'enregistrement est écrit, du début à la fin (${d}).`, file: "Le texte complet est dans", start: "Voici seulement le début, la suite est dans le fichier :", who: "Voix", check: "Les noms viennent de ce qui est dit dans l'enregistrement : vérifiez-les. Une voix sans nom garde son numéro : dites-moi par exemple « la voix 3 est … » et je l'écris dans tout le texte.", one: "Les personnes n'ont pas pu être distinguées." }
+        : { all: (n: string, d: string) => `**${n}**: the whole recording is written down, from beginning to end (${d}).`, file: "The full text is in", start: "This is only its beginning, the rest is in the file:", who: "Voices", check: "The names come from what is said in the recording: check them. A voice without a name keeps its number: tell me for example \"voice 3 is …\" and I write it in the whole text.", one: "The persons could not be told apart." };
+      for (const { name, t } of recordings) {
+        const text = timed(t.said), long = text.length > 5000, stem = path.parse(name).name, files: string[] = [];
+        if (long || docx) files.push(docx ? await saveText(stem, t.said, "docx") : await keepText(stem, t.said));
+        const time = new Map<string, number>();
+        for (const x of t.said) if (x.who) time.set(x.who, (time.get(x.who) ?? 0) + x.to - x.from);
+        let shown = "";
+        for (const l of text.split("\n")) {
+          if (long && shown && shown.length + l.length > 3000) break;
+          shown += `${l.replace(/^(\[[\d:]+\]) (.+)$/, (_, at: string, rest: string) => { const who = [...time.keys()].find((w) => rest.startsWith(`${w}: `)); return who ? `**${at} ${who}:** ${rest.slice(who.length + 2)}` : `**${at}** ${rest}`; })}\n\n`;
+        }
+        const paths = files.map((f) => rel(f));
+        for (const p of paths) writeSse(res, { type: "file_created", file: await studioFileFor(p) });
+        const asked = speakersAsked(question) !== 0;
+        out.push([L.all(name, clockOf(t.seconds)), paths.length ? `${L.file} **${paths.join(", ")}**` : "", time.size ? `${L.who}: ${[...time].sort((a, b) => b[1] - a[1]).map(([w, s]) => `${w} (${clockOf(s)})`).join(lang === "ar" ? "، " : ", ")}\n\n${L.check}` : asked ? L.one : "", long ? L.start : "", shown.trim() + (long ? "\n\n…" : "")].filter(Boolean).join("\n\n"));
+      }
+      writeSse(res, { type: "text_delta", text: out.join("\n\n---\n\n") });
+    };
+
     /** Transcribe the audio of the messages (cached), shown as a step in the thinking panel. */
     const transcribeAttachments = async (msgs: ClientMessage[]) => {
       const todo = msgs.flatMap((m) => (m.role === "user" ? (m.attachments ?? []).filter((a) => (a.kind === "audio" || a.kind === "video") && (a.pcm || a.data || uploaded(a.saved))).map((a) => ({ m, a })) : []));
@@ -733,20 +774,23 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             const sound = file ? await samplesOf(file, status) : samplesOfPcm(a.pcm!);
             const turns = await whoSpeaks(sound, people, status).catch((e) => ((voices = `(Who speaks could not be told: ${String(e?.message ?? e).slice(0, 200)}. Say so; never guess who speaks.)\n`), undefined));
             t = await transcribeSamples(sound, { onStatus: status, turns });
-            nameVoices(t.said, t.language);
-            const many = new Set(t.said.map((x) => x.who).filter(Boolean)).size;
-            if (many) voices = `(${many} voice(s) told apart by their sound; the number of the voice is before each line. Keep these numbers. A real name takes the place of a number ONLY when the recording itself says it: a chairman who gives the floor to someone names the NEXT voice. Never guess a name from what you know, or from the name of the file. To write the names in the whole text: transcribe_audio with the path, speakers = ${people > 0 ? people : "true"}, names = {"2": "…"} and save_as = docx or txt; it is quick, the recording is not heard again.)\n`;
+            const numbers = [...new Set(t.said.map((x) => x.who).filter(Boolean))] as string[], many = numbers.length;
+            // Their names, from what is said in the whole recording; found once.
+            let names = knownNames(t.said);
+            if (!names && many) {
+              names = await findNames(t.said, askJson, status).then((n) => (keepNames(t.said, n), n)).catch((e) => (status(`the names could not be looked for: ${String(e?.message ?? e).slice(0, 200)}`), {}));
+              if (abort.signal.aborted) return;
+            }
+            nameVoices(t.said, t.language, names ?? {});
+            if (many) voices = `(${many} voice(s) told apart by their sound. Named from what is said in the recording: ${numbers.filter((n) => names?.[n]).map((n) => `${n} = ${names![n]}`).join("; ") || "none"}; the others keep their number. Copy these names as they are; never guess another one. If the user says who a voice is: transcribe_audio with the path, speakers = ${people > 0 ? people : "true"}, names = {"2": "…"} (the number of the voice) and save_as = docx or txt; it is quick, the recording is not heard again.)\n`;
           } else if (a.pcm) t = await transcribePcm(a.pcm, status, note);
           else t = await transcribeSamples(await samplesOf(uploaded(a.saved) ?? saveUpload(a.name!, a.data!), status), { note, onStatus: status });
           if (!note) {
             const last = m === msgs[msgs.length - 1], text = timed(t.said), room = upTo(6000, 120_000);
             let kept = "";
-            if (text.length > room) {
-              const file = path.join(OUT, `${safeName(path.parse(a.name!).name)}.txt`);
-              if (fs.existsSync(file) && fs.readFileSync(file, "utf-8") === text) kept = rel(file);
-              else kept = rel(await saveText(path.parse(a.name!).name, t.said, "txt"));
-            }
-            a.transcript = `${voices}${text.slice(0, room)}${kept ? `\n… the rest is in ${kept}: read all of it (read_document) before a summary or a translation` : ""}`;
+            if (text.length > room) kept = rel(await keepText(path.parse(a.name!).name, t.said));
+            a.transcript = `${voices}${text.slice(0, room)}${kept ? `\n… THE WHOLE RECORDING IS WRITTEN DOWN, to its end (${clockOf(t.seconds)}), in ${kept}; above is only its beginning. Never offer to go on with the transcription, never copy the text again: give the name of the file. Read all of it (read_document) before a summary or a translation.` : ""}`;
+            if (last) recordings.push({ name: a.name!, t });
             if (last && !t.cached) say(`${a.name} (${t.seconds} s, ${t.languages ?? t.language}): « ${(people ? text : t.text).slice(0, 600)}${t.text.length > 600 ? "…" : ""} »\n`);
             if (!m.content?.trim() || /^Analyze the attached media\.?$/i.test(m.content.trim())) m.content = { arabic: "اكتب ما قيل في هذا التسجيل، ثم لخصه في بضعة أسطر.", darija: "اكتب ما قيل في هذا التسجيل، ثم لخصه في بضعة أسطر.", french: "Écris ce qui est dit dans cet enregistrement, puis résume-le en quelques lignes." }[t.language] ?? "Write what is said in this recording, then sum it up in a few lines.";
             continue;
@@ -1012,6 +1056,12 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         } catch { /* the board was deleted meanwhile */ }
         writeSse(res, { type: "done", durationMs: Date.now() - startTime, model, used: spent() });
       };
+
+      const attached = (lastUser?.attachments ?? []).length;
+      if (recordings.length && recordings.length === attached && onlyWriting(question)) {
+        await giveWritten(question);
+        return finish();
+      }
 
       let history = lately(body.messages);
       while (history.length > 1 && history[0].role !== "user") history = history.slice(1);

@@ -12,6 +12,7 @@ import { writeDocx, type ToolOutput } from "./files.ts";
 import { agreed, chosen } from "./folder.ts";
 import { upTo } from "./room.ts";
 import { HOME, WIN, cleanEnv, ownPython, runProgram, unzip } from "./toolkit.ts";
+import { keepNames, knownNames } from "./speakers.ts";
 import { CACHE, type Said, type Turn, transcribeSamples } from "./transcribe.ts";
 
 type Say = ((s: string) => void) | undefined;
@@ -75,6 +76,7 @@ export async function samplesOf(file: string, say?: Say): Promise<Float32Array> 
 const two = (n: number, w = 2) => String(Math.floor(n)).padStart(w, "0");
 /** 3725.4 -> 01:02:05,400 (subtitles) or 1:02:05 (to read). */
 const clock = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}:${two((s / 60) % 60)}` : two(s / 60)) + `:${two(s % 60)}`;
+export const clockOf = (s: number) => clock(Math.round(s));
 const stamp = (s: number, sep: string) => `${two(s / 3600)}:${two((s / 60) % 60)}:${two(s % 60)}${sep}${two((s * 1000) % 1000, 3)}`;
 export const timed = (said: Said[]) => turns(said).map((x) => `[${clock(x.from)}] ${x.who ? `${x.who}: ` : ""}${x.text}`).join("\n");
 /** With the speakers known: one line for each turn, not for each sentence. */
@@ -107,6 +109,16 @@ function fresh(name: string) {
   for (let i = 2; fs.existsSync(out); i++) out = path.join(OUT, `${n}_${i}${ext}`);
   fs.mkdirSync(OUT, { recursive: true });
   return out;
+}
+/** The same, once: a file that already says exactly this is kept as it is. */
+export async function keepText(name: string, said: Said[]): Promise<string> {
+  const text = timed(said), stem = safeName(name);
+  for (let i = 1; i < 30; i++) {
+    const f = path.join(OUT, `${stem}${i > 1 ? `_${i}` : ""}.txt`);
+    if (!fs.existsSync(f)) break;
+    if (fs.readFileSync(f, "utf-8") === text) return f;
+  }
+  return saveText(name, said, "txt");
 }
 export function saveText(name: string, said: Said[], as: string): string | Promise<string> {
   if (as === "docx") return writeDocx(path.basename(fresh(`${name}.docx`)), name, turns(said).map((x) => `**${clock(x.from)}${x.who ? ` · ${x.who}` : ""}** ${x.text}`).join("\n\n"));
@@ -184,7 +196,13 @@ export async function transcribe_audio(a: Record<string, any>, say?: Say): Promi
       let turns: Turn[] | undefined, note = "";
       if (people) turns = await whoSpeaks(sound, people, tell).catch((e) => ((note = `\nNOTE: who speaks could not be told: ${e?.message ?? e}`), undefined));
       const t = await transcribeSamples(sound, { language: a.language, voxtral: a.voxtral === true || a.voxtral === "true", turns, onStatus: tell });
-      nameVoices(t.said, t.language, a.names && typeof a.names === "object" ? a.names : {});
+      if (turns) {
+        // The names given now join the ones found before, for the next times.
+        const more = a.names && typeof a.names === "object" ? Object.fromEntries(Object.entries(a.names).map(([k, v]) => [k.replace(/\D+/g, ""), String(v ?? "").trim()]).filter(([k, v]) => k && v)) : {};
+        const names = { ...knownNames(t.said), ...more };
+        if (Object.keys(more).length) keepNames(t.said, names);
+        nameVoices(t.said, t.language, names);
+      }
       const text = timed(t.said), long = text.length > room;
       // What does not fit in the answer is kept in a file, never lost.
       if (as || long) links.push(await saveText(path.parse(p).name, t.said, as || "txt"));
