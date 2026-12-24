@@ -95,7 +95,8 @@ const freePort = () =>
 async function launch(bin: string, m: Model): Promise<Engine> {
   const port = await freePort();
   const key = crypto.randomBytes(16).toString("hex");
-  const threads = Math.max(2, Math.min(8, Math.floor(os.cpus().length / (os.cpus().length > 4 ? 2 : 1))));
+  // One core stays free: with all of them, each thread waits for the one that the window or another program took (six times slower).
+  const cores = os.cpus().length, threads = Math.max(2, Math.min(8, cores > 4 ? Math.max(3, Math.floor(cores / 2)) : cores - 1));
   const proc = spawn(bin, [
     "-m", path.join(m.dir, m.files[0].name), "--mmproj", path.join(m.dir, m.files[1].name),
     // On the processor: the graphics memory is for the chat model.

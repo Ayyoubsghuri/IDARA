@@ -164,7 +164,7 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   - « Fais la somme des montants par service, un graphique et un rapport Word »
   - « رتب المستفيدين حسب المبلغ وارسم مبيانا للعشرة الأوائل »
 - **Voice notes and audio**: record with the microphone button or attach an audio / video file (MP3, WAV, M4A, OGG,
-  WEBM, MP4…, up to 100 MB). It is transcribed on your computer by fihrIA-ASR, which writes French, Arabic and
+  WEBM, MP4…, up to 200 MB). It is transcribed on your computer by fihrIA-ASR, which writes French, Arabic and
   Moroccan Darija as they follow each other in one recording. One hour of sound takes about a quarter of an hour on 4 cores. A voice note sent alone is your request, and its text appears in your message.
   Ask for a Word file or subtitles (srt, vtt), or "who says what": each line then has its speaker (a tool of about 140 MB, installed once).
   The model is downloaded once,
