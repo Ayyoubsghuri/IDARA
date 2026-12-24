@@ -83,7 +83,8 @@ export function readTalk(t: Transcript, ask: Ask, say: (s: string) => void, size
   if (!p) working.set(file, (p = (async () => {
     const kept = load(file), all = linesOf(t), parts = partsOf(all, size), done: Kept = kept && (kept.parts.length === kept.of || kept.of === parts.length) ? kept : { parts: [] as Item[][], of: parts.length };
     for (let i = done.parts.length; i < done.of; i++) {
-      say(`${i + 1}/${done.of} · ${clockOf(parts[i][0].at)}`);
+      const min = Math.floor(parts[i][0].at / 60), from = min < 60 ? `minute ${min}` : `${Math.floor(min / 60)} h ${min % 60} min`;
+      say(`part ${i + 1} of ${done.of}, from ${i ? from : "the beginning"} of the recording`);
       done.parts.push(await readPart(parts[i], i + 1, done.of, ask));
       fs.mkdirSync(CACHE, { recursive: true });
       fs.writeFileSync(file, JSON.stringify(done));
