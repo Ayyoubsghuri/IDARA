@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { clockOf, timed } from "./audio.ts";
-import { createBoard, patchBoard, readBoard, sizeOf, tidy, type Card } from "./board.ts";
+import { kept as boardKept, patchBoard, readBoard, sizeOf, tidy, type Card } from "./board.ts";
 import { CACHE, type Transcript } from "./transcribe.ts";
 import { flat, keywords } from "./webRead.ts";
 import { figures, sentences } from "./workMore.ts";
@@ -68,14 +68,16 @@ Write notes that replace this part for someone who will not read it. Subject aft
   return items;
 }
 
-const working = new Map<string, Promise<Item[]>>();
+const working = new Map<string, Promise<Kept>>();
 const fileOf = (t: Transcript) => path.join(CACHE, `notes_${crypto.createHash("sha1").update(`v1 ${timed(t.said)}`).digest("hex")}.json`);
-interface Kept { parts: Item[][]; of: number; /** Where the user sees the notes. */ board?: string; /** What was said about each subject, word for word. */ words?: string[][]; /** Subjects taken off the board: nobody uses them any more. */ gone?: number[] }
+interface Kept { parts: Item[][]; of: number; /** Where the user sees the notes, for each conversation that uses the recording. */ boards?: Record<string, string>; /** What the user changed there; the last change is where a new conversation begins. */ states?: Record<string, State>; last?: State; /** From 1.35.3, one board for all. */ board?: string; gone?: number[]; /** What was said about each subject, word for word. */ words?: string[][]; }
+/** Subjects taken off the board (nobody uses them any more), and those written again. */
+interface State { gone: number[]; edits: Record<string, { title?: string; text: string }> }
 const load = (f: string): Kept | null => { try { return JSON.parse(fs.readFileSync(f, "utf-8")); } catch { return null; } };
 export const alreadyRead = (t: Transcript) => { const k = load(fileOf(t)); return Boolean(k && k.parts.length === k.of); };
 
 /** The notes of a whole recording: made once, kept part by part (what is read stays read when it is stopped). */
-export function readTalk(t: Transcript, ask: Ask, say: (s: string) => void, size: number): Promise<Item[]> {
+export function readTalk(t: Transcript, ask: Ask, say: (s: string) => void, size: number, conv: string): Promise<Item[]> {
   const file = fileOf(t);
   let p = working.get(file);
   if (!p) working.set(file, (p = (async () => {
@@ -86,29 +88,35 @@ export function readTalk(t: Transcript, ask: Ask, say: (s: string) => void, size
       fs.mkdirSync(CACHE, { recursive: true });
       fs.writeFileSync(file, JSON.stringify(done));
     }
-    return corrected(done);
+    return load(file) ?? done;
   })().finally(() => working.delete(file))));
-  return p;
+  return p.then((k) => corrected(load(file) ?? k, conv));
 }
 
 const cardText = (x: Item) => x.points.map((p) => `- ${p}`).join("\n");
-/** What the user corrected on the board counts from then on. */
-function corrected(k: Kept): Item[] {
-  const times = [...new Set(k.parts.flat().map((x) => x.at))].sort((a, b) => a - b), off = new Set(goneOf(k));
-  return texts(k, k.parts.flat().map((x) => ({ ...x, until: times.find((t) => t > x.at) }))).filter((_, i) => !off.has(i));
+/** The cards of a recording, on a board that holds others. */
+const cardId = (k: Kept, i: number | "text") => `talk_${crypto.createHash("sha1").update(JSON.stringify(k.parts[0]?.[0] ?? "") + k.of).digest("hex").slice(0, 8)}_${i}`;
+function stateOn(k: Kept, board: string, id: (i: number) => string): State | null {
+  if (!boardKept(board)) return null;
+  const cards = new Map(readBoard(board).cards.map((c) => [c.id, c])), out: State = { gone: [], edits: {} };
+  k.parts.flat().forEach((x, i) => {
+    const c = cards.get(id(i));
+    if (!c) out.gone.push(i);
+    else if (c.text && c.text !== cardText(x)) out.edits[i] = { title: c.title, text: c.text };
+  });
+  return out;
 }
-/** The subjects whose card the user removed. The board itself deleted: those that were removed before. */
-function goneOf(k: Kept): number[] {
-  try {
-    const here = new Set(readBoard(k.board ?? "").cards.map((c) => c.id));
-    return k.parts.flat().flatMap((_, i) => (here.has(`talk${i}`) ? [] : [i]));
-  } catch {
-    return k.gone ?? [];
-  }
+/** What counts in this conversation: its own cards; before it has any, what the user changed last. */
+const stateOf = (k: Kept, conv: string): State => stateOn(k, k.boards?.[conv] ?? "", (i) => cardId(k, i)) ?? k.last ?? stateOn(k, k.board ?? "", (i) => `talk${i}`) ?? { gone: k.gone ?? [], edits: {} };
+function corrected(k: Kept, conv: string): Item[] {
+  const all = k.parts.flat(), times = [...new Set(all.map((x) => x.at))].sort((a, b) => a - b), s = stateOf(k, conv);
+  return all.map((x, i) => {
+    const e = s.edits[i], points = (e?.text ?? "").split("\n").map((l) => l.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
+    return { ...x, until: times.find((t) => t > x.at), ...(points.length ? { subject: e.title?.replace(/^\[[\d:]+\]\s*/, "") || x.subject, points } : {}) };
+  }).filter((_, i) => !s.gone.includes(i));
 }
 /** Text without what was said about the subjects removed, wherever it comes from: the transcript, a file read again, an earlier answer. */
-function without(k: Kept): ((text: string) => string) | null {
-  const off = goneOf(k);
+function without(k: Kept, off: number[]): ((text: string) => string) | null {
   if (!off.length || !k.words) return null;
   const items = k.parts.flat(), kept = k.words.flatMap((w, i) => (off.includes(i) ? [] : w)), hide = new Set<string>(), noted = flat(items.filter((_, i) => !off.includes(i)).flatMap((x) => [x.subject, ...x.points]).join("\n"));
   for (const i of off) {
@@ -128,45 +136,35 @@ function without(k: Kept): ((text: string) => string) | null {
   };
 }
 /** What must not be used of this recording any more; also written down, for the day its board is deleted. */
-export function forgotten(t: Transcript): ((text: string) => string) | null {
+export function forgotten(t: Transcript, conv: string): ((text: string) => string) | null {
   const file = fileOf(t), k = load(file);
   if (!k) return null;
-  const off = goneOf(k);
-  if (JSON.stringify(off) !== JSON.stringify(k.gone ?? [])) fs.writeFileSync(file, JSON.stringify({ ...k, gone: off }));
-  return without(k);
+  const now = stateOf(k, conv);
+  if (k.boards?.[conv] && JSON.stringify(now) !== JSON.stringify(k.states?.[conv])) fs.writeFileSync(file, JSON.stringify({ ...k, last: now, states: { ...k.states, [conv]: now } }));
+  return without(k, now.gone);
 }
 /** The same for a question asked on the board itself. */
 export function forgottenOn(board: string): (text: string) => string {
-  const all = fs.existsSync(CACHE) ? fs.readdirSync(CACHE).filter((f) => f.startsWith("notes_")).map((f) => load(path.join(CACHE, f))).filter((k): k is Kept => k?.board === board).map(without) : [];
+  const all = fs.existsSync(CACHE) ? fs.readdirSync(CACHE).filter((f) => f.startsWith("notes_")).map((f) => load(path.join(CACHE, f))).flatMap((k) => {
+    if (!k) return [];
+    const conv = Object.entries(k.boards ?? {}).find(([, b]) => b === board)?.[0];
+    return conv === undefined && k.board !== board ? [] : [without(k, conv === undefined ? stateOn(k, board, (i) => `talk${i}`)?.gone ?? [] : stateOf(k, conv).gone)];
+  }) : [];
   return (text) => all.reduce((x, f) => (f ? f(x) : x), text);
 }
-function texts(k: Kept, items: Item[]): Item[] {
-  try {
-    const cards = new Map(readBoard(k.board ?? "").cards.map((c) => [c.id, c]));
-    return items.map((x, i) => {
-      const c = cards.get(`talk${i}`);
-      if (!c?.text || c.text === cardText(x)) return x;
-      const points = c.text.split("\n").map((l) => l.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
-      return points.length ? { ...x, subject: c.title?.replace(/^\[[\d:]+\]\s*/, "") || x.subject, points } : x;
-    });
-  } catch {
-    return items;
-  }
-}
-/** The notes as cards, in the order of the recording, with its text beside them: made once. Gives the board, and whether it is new. */
-export function talkBoard(t: Transcript, name: string, textFile: string): { id: string; fresh: boolean } | null {
+/** The notes as cards on the board of the conversation, in the order of the recording, with its text beside them: made once. */
+export function talkBoard(t: Transcript, name: string, textFile: string, conv: string, board: string): { id: string; fresh: boolean } | null {
   const file = fileOf(t), k = load(file);
   if (!k || k.parts.length !== k.of) return null;
-  try {
-    if (k.board) return readBoard(k.board), { id: k.board, fresh: false };
-  } catch { /* deleted by the user: made again */ }
-  const b = createBoard(name), items = k.parts.flat(), off = k.gone ?? [], lines = linesOf(t), times = [...new Set(items.map((x) => x.at))].sort((a, b) => a - b), made = [
-    { id: "text", kind: "file" as const, title: path.basename(textFile), path: textFile },
-    ...items.map((x, i) => ({ id: `talk${i}`, kind: "note" as const, title: `[${clockOf(x.at)}] ${x.subject}`, text: cardText(x) })).filter((_, i) => !off.includes(i)),
+  if (k.boards?.[conv] && boardKept(k.boards[conv])) return { id: k.boards[conv], fresh: false };
+  const b = readBoard(board), now = stateOf(k, conv), items = k.parts.flat(), lines = linesOf(t), times = [...new Set(items.map((x) => x.at))].sort((a, b) => a - b), made = [
+    { id: cardId(k, "text"), kind: "file" as const, title: path.basename(textFile), path: textFile },
+    ...items.map((x, i) => ({ id: cardId(k, i), kind: "note" as const, title: now.edits[i]?.title ?? `[${clockOf(x.at)}] ${x.subject}`, text: now.edits[i]?.text ?? cardText(x) })).filter((_, i) => !now.gone.includes(i)),
   ].map((c) => ({ ...c, ...sizeOf(c), x: 0, y: 0 }) as Card);
-  tidy(made, [], { x: 0, y: 0 });
-  patchBoard(b.id, { cards: Object.fromEntries(made.map((c) => [c.id, c])) });
-  fs.writeFileSync(file, JSON.stringify({ ...k, board: b.id, words: items.map((x) => { const end = times.find((a) => a > x.at) ?? Infinity; return lines.filter((l) => l.at >= x.at && l.at < end).map((l) => noTime(l.text).replace(/^[^:.؟!]{1,60}: /, "")); }) }));
+  // Beside what the user already has there.
+  tidy(made, [], b.cards.length ? { x: Math.max(...b.cards.map((c) => c.x + c.w)) + 120, y: Math.min(...b.cards.map((c) => c.y)) } : { x: 0, y: 0 });
+  patchBoard(b.id, { ...(b.rev ? {} : { name }), cards: Object.fromEntries(made.map((c) => [c.id, c])) });
+  fs.writeFileSync(file, JSON.stringify({ ...k, boards: { ...k.boards, [conv]: b.id }, states: { ...k.states, [conv]: now }, words: items.map((x) => { const end = times.find((a) => a > x.at) ?? Infinity; return lines.filter((l) => l.at >= x.at && l.at < end).map((l) => noTime(l.text).replace(/^[^:.؟!]{1,60}: /, "")); }) }));
   return { id: b.id, fresh: true };
 }
 

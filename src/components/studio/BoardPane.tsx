@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/src/lib/utils";
 import { fileToPcm16k } from "@/src/lib/audio";
+import { chooseBoard, chosenBoard } from "@/src/lib/boards";
 import { requestOpenFile } from "@/src/lib/openFile";
 import type { WorkspaceSettings } from "@/src/types/chat";
 
@@ -15,7 +16,7 @@ interface Source { n: number; card: string; title: string; file?: string; url?: 
 interface Card { id: string; kind: Kind; x: number; y: number; w: number; h: number; title?: string; text?: string; path?: string; url?: string; sources?: Source[] }
 interface Link { id: string; from: string; to: string; label?: string }
 interface Board { id: string; name: string; rev: number; cards: Card[]; links: Link[]; stale?: string[] }
-interface Patch { cards?: Record<string, Card | null>; links?: Record<string, Link | null> }
+interface Patch { name?: string; cards?: Record<string, Card | null>; links?: Record<string, Link | null> }
 interface Preview { kind: "image" | "slide" | "table" | "text" | "video" | "none"; url?: string; html?: string; width?: number; height?: number; columns?: string[]; rows?: string[][]; text?: string; about?: string }
 
 const KIND: Record<Kind, { name: string; icon: typeof StickyNote; ink: string }> = {
@@ -83,7 +84,7 @@ function wire(a: Card, b: Card): { d: string; x: number; y: number } {
 }
 
 /** The board as it was left: opening one of its files and coming back loses nothing. */
-let left: { board: Board; view: { x: number; y: number; k: number }; history: { back: Patch[]; next: Patch[] } } | null = null;
+const before = new Map<string, { board: Board; view: { x: number; y: number; k: number }; history: { back: Patch[]; next: Patch[] } }>();
 const known = new Map<string, Preview>();
 function FileFace({ card }: { card: Card }) {
   const [p, setP] = useState<Preview | null>(known.get(card.path!) ?? null);
@@ -137,7 +138,11 @@ interface Answer { q: string; text: string; sources: Source[]; status: string; e
  * The Board: the files, notes, web pages and ideas of a subject on one large surface, joined by links that say how they go together.
  * Questions are answered from the cards, with the page or the line each sentence comes from.
  */
-export function BoardPane({ settings, onMake }: { settings: WorkspaceSettings; onMake: (prompt: string, board: { id: string; cards: string[] }) => void }) {
+export function BoardPane({ settings, conversation, onMake }: { settings: WorkspaceSettings; /** Each conversation has its board. */ conversation: { id: string; title: string }; onMake: (prompt: string, board: { id: string; cards: string[] }) => void }) {
+  const conv = conversation.id, left = before.get(conv);
+  const title = useRef(conversation.title);
+  title.current = conversation.title;
+  const [own, setOwn] = useState("");
   const [list, setList] = useState<Array<{ id: string; name: string; cards: number }>>([]);
   const [board, setBoard] = useState<Board | null>(left?.board ?? null);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -159,8 +164,9 @@ export function BoardPane({ settings, onMake }: { settings: WorkspaceSettings; o
   const live = useRef({ board, view, sel });
   live.current = { board, view, sel };
   const history = useRef<{ back: Patch[]; next: Patch[] }>(left?.history ?? { back: [], next: [] });
-  useEffect(() => () => { if (live.current.board) left = { board: live.current.board, view: live.current.view, history: history.current }; }, []);
+  useEffect(() => () => { if (live.current.board) before.set(conv, { board: live.current.board, view: live.current.view, history: history.current }); }, [conv]);
   const [, redraw] = useState(0);
+  const named = useRef(false);
   const pending = useRef<{ id: string; patch: Patch } | null>(null);
   const timer = useRef<number>(0);
   const asking = useRef<AbortController | null>(null);
@@ -174,12 +180,15 @@ export function BoardPane({ settings, onMake }: { settings: WorkspaceSettings; o
     pending.current = null;
     if (!p) return;
     await fetch(`/api/boards/${p.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p.patch), keepalive: JSON.stringify(p.patch).length < 60_000 })
-      .then((r) => { if (!r.ok) throw new Error(); }).catch(() => setNote("The last change could not be saved: is ORDO still running?"));
+      .then((r) => { if (!r.ok) throw new Error(); if (p.patch.name) void names().catch(() => {}); }).catch(() => setNote("The last change could not be saved: is ORDO still running?"));
   }, []);
   const write = useCallback((id: string, p: Patch) => {
     const now = pending.current?.id === id ? pending.current.patch : {};
     if (pending.current && pending.current.id !== id) void flush();
-    pending.current = { id, patch: { cards: { ...now.cards, ...p.cards }, links: { ...now.links, ...p.links } } };
+    // The board of a new conversation is written with its first card, under the name of the conversation.
+    const b = live.current.board, name = now.name ?? (b?.id === id && !b.rev && !named.current && title.current ? title.current : undefined);
+    if (name) named.current = true;
+    pending.current = { id, patch: { ...(name ? { name } : {}), cards: { ...now.cards, ...p.cards }, links: { ...now.links, ...p.links } } };
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void flush(), 350);
   }, [flush]);
@@ -233,12 +242,13 @@ export function BoardPane({ settings, onMake }: { settings: WorkspaceSettings; o
   }, []);
   const open = useCallback(async (id: string, keep = false) => {
     await flush();
-    const b = await api<Board>(`/api/boards/${id}`);
+    const b = await api<Board & { own: string }>(`/api/board-of?${new URLSearchParams({ conv, chosen: id, name: title.current })}`);
+    setOwn(b.own);
     const before = live.current.board;
     live.current.board = b;
     setBoard(b);
-    localStorage.setItem("ordo_board", id);
-    if (!keep || before?.id !== id) {
+    if (id && id === b.id) chooseBoard(conv, id);
+    if (!keep || before?.id !== b.id) {
       history.current = { back: [], next: [] };
       setSel(new Set()), setAnswer(null), setFind({ q: "", hits: null });
       requestAnimationFrame(() => fit(b.cards));
@@ -249,7 +259,7 @@ export function BoardPane({ settings, onMake }: { settings: WorkspaceSettings; o
       setSel(new Set(fresh.map((c) => c.id)));
       requestAnimationFrame(() => fit(b.cards));
     }
-  }, [fit, flush]);
+  }, [conv, fit, flush]);
   const names = useCallback(async () => {
     const r = await api<{ items: Array<{ id: string; name: string; cards: number }> }>("/api/boards");
     setList(r.items);
@@ -257,22 +267,26 @@ export function BoardPane({ settings, onMake }: { settings: WorkspaceSettings; o
   }, []);
   useEffect(() => {
     void (async () => {
-      const items = await names(), wanted = localStorage.getItem("ordo_board");
-      const id = items.find((b) => b.id === wanted)?.id ?? items[0]?.id;
-      if (id) await open(id, true);
-      else {
-        const b = await api<Board>("/api/boards", { name: "Board" });
-        await names();
-        await open(b.id);
-      }
+      await names();
+      await open(chosenBoard(conv) ?? "", true);
     })().catch((e) => setNote(e.message));
     const changed = (e: Event) => {
-      const id = (e as CustomEvent<{ id: string }>).detail.id;
+      const { id, conv: of } = (e as CustomEvent<{ id: string; conv: string }>).detail;
+      if (of !== conv) return;
       void names().then(() => open(id, true)).catch(() => {});
     };
     window.addEventListener("ordo:board", changed);
     return () => window.removeEventListener("ordo:board", changed);
-  }, [names, open]);
+  }, [conv, names, open]);
+
+  // Begun before the first message: it takes the title of the conversation when there is one.
+  useEffect(() => {
+    if (!conversation.title || !board || board.id !== own || !/^Board( \d+)?$/.test(board.name)) return;
+    const to = conversation.title;
+    named.current = true;
+    setBoard((b) => (b ? { ...b, name: to } : b));
+    if (board.cards.length) void flush().then(() => api(`/api/boards/${own}`, { name: to })).then(() => names()).catch(() => {});
+  }, [conversation.title, board, own, flush, names]);
 
   const newBoard = async () => {
     const b = await api<Board>("/api/boards", { name: "Board" });
@@ -283,6 +297,7 @@ export function BoardPane({ settings, onMake }: { settings: WorkspaceSettings; o
   const rename = async (to: string) => {
     setName(null);
     if (!board || !to.trim() || to.trim() === board.name) return;
+    named.current = true;
     await api(`/api/boards/${board.id}`, { name: to.trim() });
     setBoard({ ...board, name: to.trim() });
     void names();
@@ -586,6 +601,9 @@ export function BoardPane({ settings, onMake }: { settings: WorkspaceSettings; o
           <input autoFocus defaultValue={name} onFocus={(e) => e.target.select()} onBlur={(e) => void rename(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? e.currentTarget.blur() : e.key === "Escape" && setName(null))} className="h-7 w-44 rounded-md border border-ring bg-surface px-2 text-[13px] outline-none" aria-label="Name of the board" />
         ) : (
           <select aria-label="Board" value={board?.id ?? ""} onChange={(e) => (e.target.value === "+" ? void newBoard() : void open(e.target.value).catch((x) => setNote(x.message)))} className="h-7 max-w-48 cursor-pointer truncate rounded-md border border-border bg-surface px-2 text-[13px] font-semibold text-foreground">
+            {!board && <option value="">{conversation.title || "Board"}</option>}
+            {board && board.id !== own && !list.some((b) => b.id === board.id) && <option value={board.id}>{board.name}</option>}
+            {own && !list.some((b) => b.id === own) && <option value={own}>{conversation.title || "This conversation"}</option>}
             {list.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             <option value="+">+ New board</option>
           </select>
@@ -626,8 +644,9 @@ export function BoardPane({ settings, onMake }: { settings: WorkspaceSettings; o
                 if (!board || !window.confirm(`Delete the board "${board.name}"? Your files are not deleted.`)) return;
                 pending.current = null;
                 await api(`/api/boards/${board.id}/delete`, {});
-                const left = await names();
-                if (left[0]) await open(left[0].id); else await newBoard();
+                await names();
+                chooseBoard(conv, "");
+                await open("");
               }}>Delete this board</Item>
             </div>
           )}

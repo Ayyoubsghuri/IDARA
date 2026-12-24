@@ -1,5 +1,12 @@
 # What changed in each version of ORDO
 
+## 1.35.4 (2026-12-24)
+
+- **Each conversation has its own board**: open another conversation and its board comes with it. A new conversation starts with an empty one, and what you put there before the first message stays with it.
+- **The model works on the board of its conversation only**, unless you name another board.
+- **A recording used in two conversations has its cards in both**: changes in one stay in that one. A new conversation starts from your last corrections and removals.
+- **Your boards from before are kept**: choose them in the menu at the top of the board.
+
 ## 1.35.3 (2026-12-24)
 
 - **A long recording is read once, all of it, and remembered.** ORDO cuts it into parts small enough for the model to read each one whole, writes down who said what with the time, looks for figures that were missed, then puts everything together by subject. The notes are kept on your computer: a second report, a list or a question starts from them and goes back to the words said at that moment, instead of the first minutes. Stopped in the middle, it goes on from there.

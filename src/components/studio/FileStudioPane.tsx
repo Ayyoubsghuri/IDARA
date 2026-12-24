@@ -63,6 +63,7 @@ interface FileStudioPaneProps {
   onClosePane: () => void;
   settings: WorkspaceSettings;
   /** A document asked from the cards of a board. */
+  conversation: { id: string; title: string };
   onMake: (prompt: string, board: { id: string; cards: string[] }) => void;
 }
 
@@ -86,6 +87,7 @@ export function FileStudioPane({
   onClosePane,
   settings,
   onMake,
+  conversation,
 }: FileStudioPaneProps) {
   const pillId = useId();
   const canvasRef = useBlurIn<HTMLDivElement>(activeTab);
@@ -257,7 +259,7 @@ export function FileStudioPane({
       {/* Main Studio Canvas */}
       <div className={cn("relative min-h-0 flex-1", activeTab !== "home" && "mx-2.5 mb-2.5 overflow-hidden rounded-2xl border border-border bg-background")}>
       <div ref={canvasRef} className={cn("relay-scroll h-full overflow-y-auto", activeTab !== "home" && activeTab !== "board" && "p-3.5 sm:p-5", activeTab === "board" && "overflow-hidden")}>
-        {activeTab === "board" && <Suspense fallback={null}><BoardPane settings={settings} onMake={onMake} /></Suspense>}
+        {activeTab === "board" && <Suspense fallback={null}><BoardPane key={conversation.id} conversation={conversation} settings={settings} onMake={onMake} /></Suspense>}
         {activeTab === "home" && <HomePane mode={agentMode} level={level} doing={doing} />}
         {activeTab === "files" && (
           <div className="mx-auto max-w-3xl space-y-5">

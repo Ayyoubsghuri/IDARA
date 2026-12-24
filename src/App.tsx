@@ -1,3 +1,4 @@
+import { chooseBoard, chosenBoard } from "./lib/boards";
 import { useStickToBottom } from "@/src/lib/useStickToBottom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onOpenFileRequest, workPathOf } from "@/src/lib/openFile";
@@ -129,6 +130,12 @@ export default function App() {
   const [activeId, setActiveId] = useState<string | null>(
     () => conversations[0]?.id ?? null
   );
+
+  /** The conversation not written yet: what is put on its board before the first message stays with it. */
+  const [draftId, setDraftId] = useState(() => uid("conv"));
+  const boardOf = activeId && conversations.some((c) => c.id === activeId) ? activeId : draftId;
+  const boardConv = useRef(boardOf);
+  boardConv.current = boardOf;
 
   // File Studio state (Excel, Charts, PDF/Markdown)
   const [studioFiles, setStudioFiles] = useState<StudioFile[]>(loadStudioFiles);
@@ -390,6 +397,7 @@ export default function App() {
       abortRef.current?.abort();
     }
     setActiveId(null);
+    setDraftId(uid("conv"));
     setInputValue("");
     setPendingAttachments([]);
     setSidebarOpen(false);
@@ -473,6 +481,7 @@ export default function App() {
           body: JSON.stringify({
             ...(fromBoard.current ? { board: fromBoard.current } : {}),
             session: convId,
+            shown: chosenBoard(convId),
             messages: historyForApi.map((m) => ({
               role: m.role,
               content: m.content,
@@ -628,14 +637,15 @@ export default function App() {
               ]);
               openFileInStudio(createdFile);
             } else if (event.type === "board" && event.id) {
-              if (!event.quiet) {
+              chooseBoard(convId, event.id);
+              // Another conversation is on screen: its board stays.
+              if (!event.quiet && boardConv.current === convId) {
                 setWorkspaceTab("board");
                 if (window.innerWidth >= 1024) setShowRightPane(true);
                 else setMobileWorkspaceOpen(true);
               }
-              // The tab may only be opening now: it reads the last board by itself.
-              localStorage.setItem("ordo_board", event.id);
-              window.dispatchEvent(new CustomEvent("ordo:board", { detail: { id: event.id } }));
+              // The tab may only be opening now: it reads the board of its conversation by itself.
+              window.dispatchEvent(new CustomEvent("ordo:board", { detail: { id: event.id, conv: convId } }));
             } else if (event.type === "references" && event.references) {
               const newRefs = event.references;
               updateAssistantMessage(convId, assistantId, (msg) => {
@@ -718,7 +728,7 @@ export default function App() {
 
       if (!targetConvId || !conversations.some((c) => c.id === targetConvId)) {
         const newConv: Conversation = {
-          id: uid("conv"),
+          id: draftId,
           title: deriveConversationTitle(trimmed, attachmentsToSend.length > 0),
           createdAt: Date.now(),
           updatedAt: Date.now(),
@@ -728,6 +738,7 @@ export default function App() {
         nextHistory = [userMessage];
         setConversations((prev) => [newConv, ...prev]);
         setActiveId(newConv.id);
+        setDraftId(uid("conv"));
       } else {
         const existing = conversations.find((c) => c.id === targetConvId)!;
         nextHistory = [...existing.messages, userMessage];
@@ -744,7 +755,7 @@ export default function App() {
       setPendingAttachments([]);
       await runStream(targetConvId, nextHistory);
     },
-    [activeId, conversations, runStream]
+    [activeId, conversations, draftId, runStream]
   );
 
   /** Asked from the board: the chat does it, and what is made joins the board. */
@@ -993,6 +1004,7 @@ export default function App() {
                 onUpdateFile={handleUpdateStudioFile}
                 settings={settings}
                 onMake={handleMake}
+                conversation={{ id: boardOf, title: activeConversation?.title ?? "" }}
                 onCreateFile={handleCreateStudioFile}
                 onImportSheet={handleImportSheet}
                 onCreateChartFromSheet={handleCreateChartFromSheet}
@@ -1035,6 +1047,7 @@ export default function App() {
                 onUpdateFile={handleUpdateStudioFile}
                 settings={settings}
                 onMake={handleMake}
+                conversation={{ id: boardOf, title: activeConversation?.title ?? "" }}
                 onCreateFile={handleCreateStudioFile}
                 onImportSheet={handleImportSheet}
                 onCreateChartFromSheet={handleCreateChartFromSheet}
