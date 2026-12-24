@@ -8,6 +8,7 @@ import { BrowserWindow, Menu, app, dialog, ipcMain, nativeImage, session, shell,
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { colourShortcuts, placesOf } from "./shortcuts.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, ".."); // contains dist/, data/ and build/server.mjs
@@ -40,6 +41,15 @@ const lastLook = () => {
 const groundOf = ({ look, dark }) => GROUNDS[look][dark ? "dark" : "light"];
 /** The icon of the window and the taskbar, in the colour of the theme (here, not in build-res: that folder is not installed). */
 const iconOf = ({ look }) => path.join(here, "icons", `${look}.png`);
+/** The shortcuts too, when ORDO is installed (the portable version has none). */
+const colourLinks = ({ look }) => {
+  if (process.platform !== "win32" || !app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR) return;
+  try {
+    colourShortcuts({ shell, places: placesOf(app), exe: process.execPath, icons: path.join(here, "icons"), look });
+  } catch {
+    /* the icon stays as it is */
+  }
+};
 const buttonsOf = ({ look, dark }) => (dark || look === "horizon" ? THEMES.dark : THEMES.light);
 const TITLEBAR_HEIGHT = 55; // ORDO's top bar is 56px
 
@@ -165,7 +175,7 @@ ipcMain.on("titlebar:theme", (event, dark, look) => {
     }
   }
   if (w && process.platform !== "darwin") {
-    if (now.look !== last.look) w.setIcon(nativeImage.createFromPath(iconOf(now)));
+    if (now.look !== last.look) w.setIcon(nativeImage.createFromPath(iconOf(now))), colourLinks(now);
     try {
       w.setTitleBarOverlay({ ...buttonsOf(now), height: TITLEBAR_HEIGHT });
       w.setBackgroundColor(groundOf(now));
@@ -219,6 +229,8 @@ app.whenReady().then(async () => {
     return;
   }
   void wakeOllama();
+  // An update of ORDO, or a shortcut made since, brings the usual icon back.
+  colourLinks(lastLook());
   // "ordo" in cmd. The portable version runs from a temporary folder: no command for it.
   if (app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR) {
     import(pathToFileURL(path.join(ROOT, "cli", "install.mjs")).href).then((m) => m.install()).catch(() => {});

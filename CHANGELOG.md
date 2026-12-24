@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.33.1 (2026-12-24)
+
+- **Recordings are heard by Voxtral (Mistral AI) in place of Whisper**, which invented words: its Arabic version for Arabic and Darija, also mixed with French, and the general one for French. ORDO hears by itself which one is needed and downloads it once (3.2 or 3.6 GB). It is slower: without a graphics card, two to three minutes for one minute of sound. Where nobody speaks, nothing is written. Voice notes are as quick as before.
+- **The shortcuts follow the theme**: the ORDO icon on the desktop and in the Start menu takes the colour of the theme too, when you change it and at each start. A shortcut with an icon that you chose yourself stays as it is; one pinned on the taskbar can keep its old picture until Windows draws it again.
+
 ## 1.33.0 (2026-12-24)
 
 - **Longer and better videos**: ask for "a 5 minute video about …" (up to 15 minutes) or a detailed one. ORDO reads the web, plans the film scene by scene, writes each scene with its facts, puts real photos, and a natural voice tells the story over the music. Subtitles are in the video and in a file beside it; the sources are at the end. "Without a voice" and "without music" work too. In Arabic the voice is the one of Windows, if it is installed.
