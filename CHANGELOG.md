@@ -6,6 +6,7 @@
 - **A report on a recording tells what was said in it, whatever the model writes.** Each page is compared with the notes of the recording: general talk that nobody said goes out, and what the model forgot is put back as it was noted.
 - **No commands in the text.** A model that writes `write_page: {…}` in its page no longer leaves it in the document; points and parts run together in one block are put on their own lines, and a title is not written twice.
 - **Pictures show in the side panel and in the printed PDF**, also when their name has spaces or Arabic words. A picture that does not exist leaves no trace.
+- **Clearer while it reads a recording**: "part 3 of 19, from minute 16 of the recording" instead of "3/19 · 16:23".
 - **Telling the voices apart is about 5 times quicker** on a recording longer than 5 minutes.
 
 ## 1.35.5 (2026-12-24)
