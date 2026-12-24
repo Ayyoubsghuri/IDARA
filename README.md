@@ -203,7 +203,7 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
 - **By itself, at a given time** (*Schedule*): "make the newspaper PDF every morning at 8", "كل صباح…", "chaque lundi…". Uses the Windows Task
   Scheduler (Setup version); list and remove them by asking. What needs a yes (deleting, moving, commands) is not done alone
 - **Read aloud** (*Read aloud*): a text or a document with the voices of Pocket TTS (French, English, Spanish, German, Italian, Portuguese, Dutch;
-  installed the first time), or the voice of Windows for Arabic, also saved as WAV or MP3. **Compare documents**: two versions of a
+  installed the first time) and, for Arabic, of Supertonic (women F1 to F5, men M1 to M5; about 450 MB, the first time), also saved as WAV or MP3. **Compare documents**: two versions of a
   Word / PDF / PowerPoint / text file, word by word, with a Word table of the differences
 - **News** (*Search news*, *Read article*, *Newspaper PDF*, *News video*, *News sites*): the 63 news sites and the classifier of
   [Delon](https://github.com/Ayyoubsghuri/Delon-News-Feed-Classifier). ORDO reads their feeds, uses their own search and Google News for
@@ -213,7 +213,7 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
 - **Videos** (*Make video*, *Edit video*): MP4 made on your computer from scenes (titles, texts, lists, big numbers,
   animated charts and pictures), for screen, phone or square. They have music: the scenes change on its beat and it ends with the video ("without music" = silent). It does not film or invent images.
   Say how long ("a 5 minute video about the port of Tanger Med", up to 15 minutes) or "detailed": the film is researched and planned scene by scene, with photos and
-  a voice that tells it (Pocket TTS; in Arabic the voice of Windows), subtitles and its sources.
+  a voice that tells it (Pocket TTS; Supertonic in Arabic), subtitles and its sources.
   Eight **templates**, chosen from the words of the request (« فيديو تهنئة », "news video", "reel for Instagram"),
   or by name (« بقالب رسمي », "use the news template").
 - **Your map data (GIS)** (*Import map data*, *GIS layers*, *Search the map data*, *Edit map data*): attach a CSV or Excel file with
@@ -305,7 +305,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/pdfText.ts` | Text and tables of PDF files, by the place of the words |
 | `server/docxText.ts` | Text and tables of Word files, fast also on very long ones |
 | `server/transcribe.ts`, `server/darija.ts` | Local speech to text for voice notes and audio / video files: fihrIA-ASR (and Voxtral when asked) with llama.cpp in `bin/llama` (added by the release build, or `ORDO_LLAMA_SERVER`); Whisper large-v3 where it is missing |
-| `server/audio.ts`, `data/python/voice.*` | Sound files: transcripts and subtitles, changes with ffmpeg, the voices of Pocket TTS |
+| `server/audio.ts`, `data/python/voice.*`, `data/python/arabic.*` | Sound files: transcripts and subtitles, changes with ffmpeg, the voices of Pocket TTS and Supertonic |
 | `server/render.ts` | SVG/HTML → PNG/PDF with the desktop app's built-in browser |
 | `data/sound/` | Music of the videos: a loop of 5 bars and its ending (AAC, 90 beats a minute), and the strength of its low notes |
 | `viewer/video.ts`, `viewer/videoData.ts` | Source of the video renderer; the figures template |
@@ -352,6 +352,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 - [ppt-agent-skill](https://github.com/Akxan/ppt-agent-skill) (MIT, © 2025 sunbigfly): the styles of the presentations and their method (`data/design/LICENSE-ppt-agent-skill.txt`).
 - [Agent S](https://github.com/simular-ai/agent-s) (Apache-2.0, Simular): the script that works in the window of a program (`data/apps/pc.ps1`), adapted for ORDO.
 - [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (code MIT; model and voices by Kyutai, [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)): the voices that read aloud.
+- [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (Supertone; code MIT, model [OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE), which forbids harmful uses): the voices that read Arabic.
 - [Voxtral Mini 4B Realtime](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602) and its [Arabic version](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-Arabic) (Apache-2.0, Mistral AI), as converted by [ggml-org](https://huggingface.co/ggml-org/Voxtral-Mini-4B-Realtime-2602-GGUF) and [mradermacher](https://huggingface.co/mradermacher/Voxtral-Mini-4B-Realtime-Arabic-GGUF): what is said in recordings, when asked for.
 - [Whisper large-v3](https://huggingface.co/openai/whisper-large-v3) (Apache-2.0, OpenAI), as [converted by onnx-community](https://huggingface.co/onnx-community/whisper-large-v3-ONNX): the same, when ORDO is started from its source without llama.cpp.
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0), with the segmentation model of [pyannote](https://github.com/pyannote/pyannote-audio) (MIT) and a voice print of [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ([CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)): who speaks in recordings.

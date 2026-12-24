@@ -25,6 +25,10 @@ expect(await go("transcribe_audio", { paths: ["resultats/réunion.mp3"], save_as
 fs.mkdirSync(path.join(dir, "uploads"), { recursive: true });
 fs.writeFileSync(path.join(dir, "uploads", "darija.wav"), Buffer.from(await (await fetch("https://huggingface.co/fihriaLab/fihrIA-ASR-1.7B-GGUF/resolve/main/sample.wav")).arrayBuffer()));
 expect(await go("transcribe_audio", { paths: ["uploads/darija.wav"] }), /ديالي طاح/);
+// An Arabic text sent as French: an Arabic voice reads it all the same, with its amount.
+expect(await go("speak", { text: "أتقدم إليكم بهذا الطلب قصد الزيادة في الأجر. المبلغ هو 3500 درهم.", language: "fr", voice: "estelle", play: false, filename: "طلب" }), /Supertonic/);
+const letter = await go("transcribe_audio", { paths: ["resultats/طلب.wav"] });
+for (const re of [/الزيادة/, /3500|آلاف/]) expect(letter, re);
 // Both languages in one recording: none is lost.
 await go("edit_audio", { action: "join", paths: ["resultats/réunion.mp3", "uploads/darija.wav", "resultats/en.wav", "resultats/réunion.mp3"], filename: "mixed.wav" });
 const mixed = await go("transcribe_audio", { paths: ["resultats/mixed.wav"] });
