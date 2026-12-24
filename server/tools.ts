@@ -568,7 +568,7 @@ export const TOOL_DECLARATIONS = [
     }, ["code"]),
   fn("memory", "Remember a fact or preference the user asks you to keep for the next conversations (e.g. their division, a signature, a recurring recipient), list the notes, or forget one.",
     { action: str("remember, list or forget", { enum: ["remember", "list", "forget"] }), text: str("the note to remember, or words of the note to forget") }),
-  fn("speak", "Turn a text or a document into speech: read it aloud, and save it as a sound file (WAV or MP3). Natural voices of Pocket TTS; Arabic with the voice of Windows. Only when the user asks to hear it or for a sound file.",
+  fn("speak", "Turn a text or a document into speech: read it aloud, and save it as a sound file (WAV or MP3). Natural voices of Pocket TTS; Arabic with the voice of Windows. When the user asks to hear it (\"read it aloud\", and also \"read this letter for me / to me\", \"lis-moi…\") or for a sound file.",
     { text: str("the text to say"), path: str("or: the document to read (Word, PDF, text)"), language: str("ar, fr, en, es, de, it, pt, nl (default: that of the text)"), voice: str("a voice of Pocket TTS: estelle (French), alba, anna, eve, mary, george, michael, paul, charles…; or windows"), speed: num("1 = normal, 0.5 to 3"), play: { type: "boolean", description: "false = only make the file" }, filename: str("name of the sound file"), stop: { type: "boolean", description: "true = stop reading" } }),
   ...AUDIO_DECLARATIONS,
   fn("compare_documents", "Compare two versions of a Word, PDF, PowerPoint or text document: paragraphs changed (word by word), added, removed; also a Word table of the differences. For Excel: compare_excel.",
