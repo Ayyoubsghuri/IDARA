@@ -484,10 +484,11 @@ export const TOOL_DECLARATIONS = [
     }, ["steps"]),
   fn("browser_look", "Look at the open page again, without acting: its elements and its text, or the part that speaks of something.",
     { find: str("words to look for in the page (goes to them)"), from: num("first character of the text, to continue reading") }),
-  fn("web_scrape", "Make an Excel file from web pages: tables, lists of products / results / offers, comments, the details of a page, links, pictures, contacts, or the fields you name. Goes through the next pages, and can open the page of each row.",
+  fn("web_scrape", "Make an Excel file from web pages: tables, lists of products / results / offers, comments, the details of a page, links, pictures, contacts, or the fields you name. Goes through the next pages, and can open the page of each row. For the prices of a product on several sites, give search (words) and no urls: it finds the shops, opens each one and its next pages.",
     {
+      search: str('words, when no address is known: "pc portable maroc". The sites are found and opened by the tool'),
       urls: { type: "array", items: { type: "string" }, description: "the page or pages (empty = the page now open)" },
-      what: str("what to take (empty = found automatically)", { enum: ["auto", "table", "list", "comments", "details", "links", "images", "contacts"] }),
+      what: str("what to take (empty = found automatically; products = name, price, link of each)", { enum: ["auto", "products", "table", "list", "comments", "details", "links", "images", "contacts"] }),
       fields: { type: "array", items: { type: "string" }, description: 'only these facts of each page, e.g. ["title", "price", "address"]' },
       pages: num("how many pages of results to go through (default 1)"),
       details: { type: "boolean", description: "also open the link of each row and add its text, date, e-mails and telephones" },
@@ -1075,7 +1076,7 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
     case "youtube":
     case "search_site":
     case "live_info": {
-      const r = await (name === "youtube" ? youtube(a) : name === "live_info" ? live_info(a) : name === "search_site" ? siteSearch(a, toolStatus, toolSignal) : webTool(name, a));
+      const r = await (name === "youtube" ? youtube(a) : name === "live_info" ? live_info(a) : name === "search_site" ? siteSearch(a, toolStatus, toolSignal) : webTool(name, a, toolStatus, toolSignal));
       if (r.image && r.files?.length) return { text: r.text, links: r.files, markdown: `![page](${fileUrl(r.files[0])})` };
       if (r.table) {
         const { name: title, columns, rows } = r.table;

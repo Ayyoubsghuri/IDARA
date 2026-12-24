@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.35.9 (2026-12-24)
+
+- **Prices from websites: ORDO goes into the sites.** "Scrape the prices of laptops and save them in Excel" stayed on the list of search results, and a small model then typed a few rows by itself. Now ORDO opens each shop of the results, goes through its next pages, and takes the name, price, old price, site and link of every product. It says which sites it could not read.
+- **No Excel typed from a list of search results**, and no more question about which fields you want.
+
 ## 1.35.8 (2026-12-24)
 
 - **Reading aloud starts after the first sentences**, and the rest is made while you listen; before, a long document was silent until all its sound was ready. Stop now really stops the voice, and keeps what was said so far.

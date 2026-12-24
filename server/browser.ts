@@ -666,7 +666,7 @@ const EXTRACT = (what: string, nth: number) => `(() => {
 })()`;
 
 /** Go to the next page of a list: its "next" link, else scroll down for more. Runs in the page. */
-const NEXT = `(() => {
+export const NEXT = `(() => {
   const RE = /^(next|next page|older|suivante?|page suivante|التالي|التالية|الصفحة التالية|›|»|>|→|>>)( ?[›»>→])?$/i;
   const all = [...document.querySelectorAll('a[rel~=next],a[href],button,[role=button]')];
   const ok = (e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && !e.disabled && e.getAttribute('aria-disabled') !== 'true' && !/disabled/.test(e.className) && !(e.closest('[role=slider],.carousel,.slider,[class*=carousel],[class*=slick]')); };
@@ -1240,9 +1240,29 @@ const contactsOf = (p: PageRead) => {
   return { emails: [...new Set([...say("mailto"), ...emailsIn(p.text)])], phones: phones.filter((x, i) => phones.findIndex((y) => digits(y) === digits(x)) === i) };
 };
 
-async function webScrape(a: Record<string, any>): Promise<BrowserResult> {
-  const urls = list(a.urls ?? a.url).slice(0, upTo(25, 200));
-  const what = String(a.what ?? "auto").toLowerCase();
+export const inQuiet = (d: Driver) => settle(d);
+const ENGINE = /^https?:\/\/([\w-]+\.)*(duckduckgo|bing|google)\.[a-z.]+\/(html|search|\?|$)/i;
+/** The words of a list of search results: such a list is a way to the sites, never the data itself. */
+export const searched = (url: string) => { try { return ENGINE.test(url) ? new URL(url).searchParams.get("q")?.trim() ?? "" : ""; } catch { return ""; } };
+async function webScrape(a: Record<string, any>, say?: (s: string) => void, signal?: AbortSignal): Promise<BrowserResult> {
+  const now = driver?.alive() ? await evaluate<string>(driver, "location.href").catch(() => "") : "", given = list(a.urls ?? a.url), onPage = Boolean(now) && !/^about:/.test(now) && !ENGINE.test(now);
+  const listed = given.map(searched).find(Boolean) || (given.length ? "" : searched(now));
+  let urls = given.filter((u) => !ENGINE.test(u)).filter((u) => /^https?:\/\/|[\w-]\.\w{2,}/i.test(u)).slice(0, upTo(25, 200));
+  const KINDS = /^(auto|table|list|products?|comments|details|links|images|contacts)$/, asked = String(a.what ?? "auto").toLowerCase().trim() || "auto", what = KINDS.test(asked) ? asked : "auto";
+  // Words instead of an address: the sites are found with a search. A small model writes them in any of these.
+  const query = String(a.search ?? a.query ?? "").trim() || (urls.length ? "" : [listed, given.filter((u) => !ENGINE.test(u)).join(" "), KINDS.test(asked) ? "" : asked, onPage ? "" : String(a.filename ?? "").replace(/\.\w{2,4}$/, "").replace(/[_-]+/g, " ")].find((x) => /\p{L}{3}/u.test(x))?.trim() ?? "");
+  const priced = /^products?$/.test(what) || [...(Array.isArray(a.fields) ? a.fields : [a.fields ?? ""])].some((f) => /price|prix|سعر|ثمن/i.test(String(f)));
+  if (/^(auto|list|products?|details)$/.test(what) && (query && !urls.length || priced && urls.length)) {
+    const { shopPrices } = await import("./shops.ts"), d = await open();
+    const got = await shopPrices(d, query, urls, Math.min(maxPages(), Math.max(1, Math.trunc(Number(a.pages) || 3))), say, signal);
+    if (got.rows.length > 2) return {
+      text: [`${got.rows.length} products with their prices, taken from the pages of ${got.report.length} site(s) themselves: ${got.report.join("; ")}.`, got.left.length ? `NOT taken, say it: ${got.left.join("; ")}.` : "", FENCE, ...got.rows.filter((r, i) => got.rows.slice(0, i).filter((x) => x[4] === r[4]).length < upTo(3, 60)).map((r) => r.slice(0, 5).map((x) => String(x).slice(0, 90)).join(" | ")), FENCE_END].filter(Boolean).join("\n"),
+      table: { name: String(a.filename ?? "").trim() || query || "prices", columns: got.columns, rows: got.rows },
+    };
+    if (/^products?$/.test(what)) return { text: `ERROR: no list of products with prices was found. ${got.left.join("; ")}. Say this to the user; never write prices that were not read.` };
+    if (!urls.length) urls = got.urls.slice(0, 5);
+    if (!urls.length) return { text: "ERROR: the web search gave no site. Say it to the user; never write data that was not read." };
+  }
   if (!urls.length && !driver?.alive()) return { text: "ERROR: no page is open. Give urls: the page or pages that show the data." };
   const d = await open();
   const name = String(a.filename ?? "").trim();
@@ -1447,7 +1467,7 @@ const COMMENTS = `(() => { ${LIB}
     return [author, clean((body || e).innerText, 3000), date]; }).filter((r) => r[1]); })()`;
 
 /** The tools of the web. */
-export async function webTool(name: string, a: Record<string, any>): Promise<BrowserResult> {
+export async function webTool(name: string, a: Record<string, any>, say?: (s: string) => void, signal?: AbortSignal): Promise<BrowserResult> {
   try {
     switch (name) {
       case "web_search":
@@ -1455,7 +1475,7 @@ export async function webTool(name: string, a: Record<string, any>): Promise<Bro
       case "web_read":
         return await webRead(a);
       case "web_scrape":
-        return await webScrape(a);
+        return await webScrape(a, say, signal);
       case "web_download":
         return await webDownload(a);
       case "browser_save":

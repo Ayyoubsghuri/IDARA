@@ -256,6 +256,8 @@ function itIs(messages: ClientMessage[], question: string): string | undefined {
     } else if (!OF_IT.test(said) && !ALOUD_RE.test(said)) return; // Something else was spoken of since.
   }
 }
+/** Data to be taken from websites. */
+const WANTS_ROWS = /\b(scrap\w*|crawl\w*|prices?|prix)\b|أسعار|اسعار|أثمنة|الأثمنة|ثمن/i;
 function recentWork(kind: "videos"): boolean {
   try {
     const dir = path.join(FOLDER_STATE, kind);
@@ -947,6 +949,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         args = { ...rest, ...(SILENT_RE.test(latestAsk) ? { music: false } : MUSIC_RE.test(latestAsk) ? { music: true } : {}) };
       }
       if (name === "create_presentation") args = (api ? apiLook : askedLook)(args, (body.messages ?? []).filter((m) => m.role === "user").slice(-2).map((m) => m.content ?? "").join("\n"));
+      // Rows typed from a list of search results are not data: the sites must be opened first.
+      const typed = name === "create_spreadsheet" && WANTS_ROWS.test((body.messages ?? []).filter((m) => m.role === "user").slice(-2).map((m) => m.content ?? "").join(" ")) && toolLog.some((l) => l.name === "web_search" && l.ok) && !toolLog.some((l) => (l.name === "web_scrape" || l.name === "web_read") && l.ok) && !toolLog.some((l) => l.name === name);
       const id = `call_${step}_${Math.random().toString(36).slice(2, 8)}`;
       const startedAt = Date.now();
       const base = { id, name, displayName: formatToolDisplayName(name), kind: "function", arguments: args, startedAt };
@@ -964,6 +968,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           ? ((text) => ({ ok: !text.startsWith("ERROR"), text, links: [] }))(readRest(args))
         : modelInfo.provider && SMALL_MODEL_TOOLS.includes(name)
           ? { ok: false, text: `ERROR: there is no tool ${name} here. Use run_code to compute, write_report to write a document.`, links: [] }
+        : typed
+          ? { ok: false, text: `ERROR: not made. Only the list of search results was seen, no site was opened. Call web_scrape with search = the words to look for (and what = products for prices): it opens each site and makes the Excel file itself.`, links: [] }
         : name === "control_windows" && process.platform !== "win32"
           ? { ok: false, text: "ERROR: control_windows works only on Windows.", links: [] }
         // Not in the short list of a local model, but it asked for one by its name: done (the user is asked anyway).
@@ -1397,9 +1403,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         : null;
       if (abort.signal.aborted) return;
       // The planner asks for a file, but the user asks to make one.
+      const asksFields = agentPlan?.decision === "clarify" && plan?.tools[0] === "web_scrape";
       const nothingMissing = agentPlan?.decision === "clarify" && wanted && !sources.length && !lastHasFiles && makesNew(question) && /\b(files?|pdf|document|fichier|excel|word|attach\w*|provided?|accessible)\b|ملف|وثيقة/i.test([...agentPlan.missing_info, agentPlan.reply].join(" "));
       if (nothingMissing && lastMsg?.role === "user") lastMsg.content += `\n\n(The user asks you to MAKE a new ${wanted!.ext} file: no file from the user is needed. Take the facts from the conversation or from your tools and make it now with ${wanted!.tool}.)`;
-      const reply = agentPlan && agentPlan.decision !== "execute" && !nothingMissing ? decisionReply(agentPlan, lang) : "";
+      const reply = agentPlan && agentPlan.decision !== "execute" && !nothingMissing && !asksFields ? decisionReply(agentPlan, lang) : "";
       if (agentPlan && reply && !sources.length && !refuses(reply)) {
         writeSse(res, { type: "text_delta", text: reply });
         finish();
