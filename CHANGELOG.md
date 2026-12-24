@@ -1,5 +1,13 @@
 # What changed in each version of ORDO
 
+## 1.35.6 (2026-12-24)
+
+- **Arabic PDFs look professional**: IBM Plex Sans Arabic instead of Tahoma, clear titles, more air between the lines, clean tables and page numbers when printed from the window.
+- **A report on a recording tells what was said in it, whatever the model writes.** Each page is compared with the notes of the recording: general talk that nobody said goes out, and what the model forgot is put back as it was noted.
+- **No commands in the text.** A model that writes `write_page: {…}` in its page no longer leaves it in the document; points and parts run together in one block are put on their own lines, and a title is not written twice.
+- **Pictures show in the side panel and in the printed PDF**, also when their name has spaces or Arabic words. A picture that does not exist leaves no trace.
+- **Telling the voices apart is about 5 times quicker** on a recording longer than 5 minutes.
+
 ## 1.35.5 (2026-12-24)
 
 - **Transcribing on the graphics card keeps what is really quicker.** ORDO hears one piece at a time, then tries two, three, four, and measures: one more is kept only when the recording goes at least 15 % quicker and the card stays near 80 %. Before, it filled the card without looking whether that helped.

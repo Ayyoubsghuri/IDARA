@@ -4,6 +4,7 @@
  * conversions, PowerPoint presentations, diagrams, search in files, write / edit text files,
  * copy / rename / delete files, and a small memory of facts the user asks to keep.
  */
+import { paperCss } from "./paper.ts";
 import { isLong, wordMarkdown, wordPlain, wordText } from "./docxText.ts";
 import { getPicture } from "./pictures.ts";
 import { blend, drawSlides, lookOf, ribbons, type Picture, type Slide } from "./slides.ts";
@@ -515,8 +516,7 @@ function mdToHtml(md: string, title = ""): string {
   }
   const rtl = AR.test(md);
   return `<!DOCTYPE html><html lang="${rtl ? "ar" : "fr"}" dir="${rtl ? "rtl" : "ltr"}"><head><meta charset="utf-8"><title>${xmlEsc(title)}</title><style>
-body{font-family:Arial,Tahoma,sans-serif;font-size:12pt;line-height:1.6;color:#111;margin:0 6mm}h1,h2,h3{color:#2F5D50;break-after:avoid;margin:18px 0 6px}h1{font-size:17pt}h2{font-size:14pt}h3{font-size:12.5pt}h1.title{font-size:23pt;border-bottom:1.5pt solid #2F5D50;padding-bottom:6px;margin:0 0 14px}p{margin:0 0 8px}.small{font-size:9.5pt;color:#5F6B66}.nth{padding-inline-start:18px;text-indent:-18px}a{color:#1F6FB2}
-table{border-collapse:collapse;width:100%;margin:8px 0}tr{break-inside:avoid}td,th{border:1px solid #C9D3CE;padding:4px 6px;font-size:10.5pt;text-align:start}th{background:#2F5D50;color:#fff}tr:nth-child(odd) td{background:#F2F6F4}ul{margin:2px 0}.img{text-align:center}img{max-width:100%}
+${paperCss(rtl)}
 </style></head><body>${out.join("\n").replace(/<\/ul>\n<ul>/g, "")}</body></html>`;
 }
 

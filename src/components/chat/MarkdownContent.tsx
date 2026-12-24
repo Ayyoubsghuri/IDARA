@@ -1,3 +1,4 @@
+import { pictureLinks, pictureUrl } from "@/src/lib/picture";
 import React, { useState } from "react";
 import { isPreviewable, requestOpenFile } from "@/src/lib/openFile";
 import ReactMarkdown from "react-markdown";
@@ -116,7 +117,7 @@ export const MarkdownContent = React.memo(function MarkdownContent({
           },
           img({ src, alt }) {
             // A file of the work folder written as resultats/… or uploads/…
-            const url = (typeof src === "string" ? src : "").replace(/^\/?(resultats|uploads)\//, "/files/$1/");
+            const url = pictureUrl(typeof src === "string" ? src : "");
             return (
               <a href={url} target="_blank" rel="noopener noreferrer" title="Ouvrir / فتح">
                 <img src={url} alt={alt ?? ""} loading="lazy" />
@@ -151,7 +152,7 @@ export const MarkdownContent = React.memo(function MarkdownContent({
           },
         }}
       >
-        {content}
+        {pictureLinks(content)}
       </ReactMarkdown>
       {isStreaming && (
         <span

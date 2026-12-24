@@ -1,3 +1,4 @@
+import { paperCss } from "./paper.ts";
 import { boardOf, hereNow, type Here } from "./board.ts";
 import express from "express";
 import { createHash } from "crypto";
@@ -614,6 +615,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
+
+  // The look of a printed document, for the PDF export of the window.
+  app.get("/api/paper.css", (req, res) => void res.type("css").send(paperCss(req.query.rtl === "1")));
 
   // Word export of a File Studio document (Arabic written right-to-left).
   app.post("/api/export/docx", async (req, res) => {
