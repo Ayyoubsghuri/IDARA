@@ -49,7 +49,9 @@ process.once("exit", hush);
 
 /** What is written for the eye is not read. */
 export const plainSpeech = (t: string) => t.replace(/https?:\/\/\S+/g, " ").replace(/[*_#`|>]+/g, " ").replace(/[ \t]+/g, " ").trim().slice(0, 30000);
-export const tongueOf = (text: string) => (/[\u0600-\u06FF]/.test(text) ? "ar" : /[éèêàçùœ]|\b(le|la|les|des|est|une|dans|pour)\b/i.test(text) ? "fr" : "en");
+/** Most of the letters are Arabic (a French letter with one Arabic name is French). */
+const inArabic = (text: string) => (text.match(/[\u0600-\u06FF]/g) ?? []).length > (text.match(/\p{Script=Latin}/gu) ?? []).length;
+export const tongueOf = (text: string) => (inArabic(text) ? "ar" : /[éèêàçùœ]|\b(le|la|les|des|est|une|dans|pour)\b/i.test(text) ? "fr" : "en");
 const TONGUES: Record<string, string> = { ar: "Arabic", fr: "French", en: "English", es: "Spanish", de: "German", it: "Italian", pt: "Portuguese", nl: "Dutch" };
 /** The voice of Windows for this language, in a WAV. Gives its name. */
 export async function windowsVoice(text: string, lang: string, out: string, speed: number): Promise<string> {
@@ -82,8 +84,9 @@ export async function speak(a: Record<string, any>, say?: (s: string) => void): 
   }
   text = plainSpeech(text);
   if (!text) return { text: "ERROR: give text, or path of the document to read." };
-  const lang = /^(ar|fr|en|es|de|it|pt|nl)$/i.test(String(a.language ?? "")) ? String(a.language).toLowerCase() : tongueOf(text);
-  const { POCKET, VOICES, pocket } = await import("./audio.ts");
+  // The letters decide between Arabic and the others, whatever the model says: a French voice reads Arabic as nonsense.
+  const said = String(a.language ?? "").toLowerCase(), lang = /^(ar|fr|en|es|de|it|pt|nl)$/.test(said) && (said === "ar") === inArabic(text) ? said : tongueOf(text);
+  const { ARABIC_VOICES, POCKET, VOICES, pocket } = await import("./audio.ts");
   const stem = safeName(String(a.filename || (a.path ? path.parse(String(a.path)).name : "lecture"))).replace(/\.\w{2,4}$/, "");
   const wav = path.join(OUT, `${stem}.wav`);
   const speed = Math.min(3, Math.max(0.5, Number(a.speed) || 1));
@@ -92,6 +95,7 @@ export async function speak(a: Record<string, any>, say?: (s: string) => void): 
     if (a.play !== false && WIN) playing = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "(New-Object Media.SoundPlayer $env:ORDO_WAV).PlaySync()"], { windowsHide: true, stdio: "ignore", env: { ...process.env, ORDO_WAV: file } }).on("error", () => {});
   };
   let why = "";
+  const maker = lang === "ar" ? "Supertonic" : "Pocket TTS";
   const voice = String(a.voice ?? "").toLowerCase();
   if (POCKET[lang] && voice !== "windows") try {
     fs.mkdirSync(OUT, { recursive: true });
@@ -103,16 +107,16 @@ export async function speak(a: Record<string, any>, say?: (s: string) => void): 
       if (m.links?.[0]) file = m.links[0];
     }
     play(wav);
-    return { text: `${a.play === false || !WIN ? "Made" : "Reading aloud now, and saved as"} ${rel(file)} (Pocket TTS, voice ${who}, ${TONGUES[lang]}).${voice && voice !== who ? ` There is no voice "${voice}"; there are: ${VOICES.join(", ")}.` : ""} To stop: speak with stop = true.`, links: [file] };
+    return { text: `${a.play === false || !WIN ? "Made" : "Reading aloud now, and saved as"} ${rel(file)} (${maker}, voice ${who}, ${TONGUES[lang]}).${voice && voice !== who.toLowerCase() ? ` The voice "${voice}" does not speak ${TONGUES[lang]}; there are: ${(lang === "ar" ? ARABIC_VOICES : VOICES).join(", ")}.` : ""} To stop: speak with stop = true.`, links: [file] };
   } catch (e: any) {
     why = String(e?.message ?? e);
   }
   try {
     const who = await windowsVoice(text, lang, wav, speed);
     play(wav);
-    return { text: `${a.play === false ? "Made" : "Reading aloud now, and saved as"} ${rel(wav)} (${who}${why ? `; the voices of Pocket TTS were not used: ${why}` : ""}). To stop: speak with stop = true.`, links: [wav] };
+    return { text: `${a.play === false ? "Made" : "Reading aloud now, and saved as"} ${rel(wav)} (${who}${why ? `; the voices of ${maker} were not used: ${why}` : ""}). To stop: speak with stop = true.`, links: [wav] };
   } catch (e: any) {
-    return { text: `ERROR: ${e?.message ?? e}${why ? ` (Pocket TTS did not work either: ${why})` : ""}` };
+    return { text: `ERROR: ${e?.message ?? e}${why ? ` (${maker} did not work either: ${why})` : ""}` };
   }
 }
 

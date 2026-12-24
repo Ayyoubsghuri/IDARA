@@ -2,6 +2,7 @@
 
 ## 1.33.3 (2026-12-24)
 
+- **Arabic is read by Arabic voices**: an Arabic letter could be given to a French or English voice, which said nonsense. Now the text itself decides, and ORDO has its own Arabic voices (Supertonic, about 450 MB, downloaded the first time): no voice of Windows is needed. Five women (F1 to F5) and five men (M1 to M5); numbers, amounts and dates are read in words. Arabic videos have this voice too.
 - **"Read this letter for me" is read aloud**: ORDO summed it up. The same for "lis-moi la lettre", "lis à voix haute", "fais un MP3 de ce texte" and "اقرأ لي". With another request in the same sentence ("read it for me and find the total"), it works on the document as before.
 
 ## 1.33.2 (2026-12-24)

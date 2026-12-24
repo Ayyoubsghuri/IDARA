@@ -2,6 +2,7 @@
  * Sound files: write what is said in them (transcribe.ts), change them (ffmpeg), and the voices of Pocket TTS.
  * ffmpeg and Pocket TTS are fetched once, when first needed, into ORDO's own folder. Nothing of the user leaves the computer.
  */
+import { numbersInArabic } from "./arabicNumbers.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -301,31 +302,42 @@ export async function edit_audio(a: Record<string, any>, say?: Say): Promise<Too
   }
 }
 
-// ------------------------------------------------------------------ Pocket TTS
-/** Its languages, with a voice for each. It has no Arabic: that stays with the voices of Windows. */
+// ------------------------------------------------------------------ Pocket TTS, and Supertonic 3 for Arabic
+/** The languages, with a voice for each. Pocket TTS has no Arabic: given an Arabic text, it says two minutes of nonsense. */
 export const POCKET: Record<string, { model: string; voice: string }> = {
-  en: { model: "english", voice: "alba" }, fr: { model: "french", voice: "estelle" }, es: { model: "spanish", voice: "lola" }, de: { model: "german", voice: "juergen" }, it: { model: "italian", voice: "giovanni" }, pt: { model: "portuguese", voice: "rafael" }, nl: { model: "dutch", voice: "daan" },
+  ar: { model: "supertonic-3", voice: "F1" }, en: { model: "english", voice: "alba" }, fr: { model: "french", voice: "estelle" }, es: { model: "spanish", voice: "lola" }, de: { model: "german", voice: "juergen" }, it: { model: "italian", voice: "giovanni" }, pt: { model: "portuguese", voice: "rafael" }, nl: { model: "dutch", voice: "daan" },
 };
 export const VOICES = ["alba", "anna", "azelma", "bill_boerst", "caro_davy", "charles", "cosette", "daan", "eponine", "estelle", "eve", "fantine", "george", "giovanni", "jane", "javert", "jean", "juergen", "lola", "marius", "mary", "michael", "paul", "peter_yearsley", "rafael", "stuart_bell", "vera"];
+/** The voices of Supertonic 3: women, then men. */
+export const ARABIC_VOICES = ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"];
+/** The voice asked for, or the usual one of the language. */
+export function voiceOf(language: string, voice: string): string {
+  if (language !== "ar") return VOICES.includes(voice) ? voice : POCKET[language].voice;
+  const v = voice.toUpperCase();
+  return ARABIC_VOICES.includes(v) ? v : /^(m|man|male|homme|masculin|george|michael|paul|charles|jean|marius)$/i.test(voice) || /رجل|ذكر|راجل/.test(voice) ? "M1" : POCKET.ar.voice;
+}
 /** Each text in its WAV, with one voice. Gives the name of the voice. */
 async function pocketSays(items: Array<{ text: string; out: string }>, language: string, voice: string, say?: Say): Promise<string> {
   const own = POCKET[language];
   if (!own) throw new Error("Pocket TTS does not speak this language");
-  const py = await ownPython("voice", path.join(DATA_DIR, "python", "voice.txt"), 2.5e9, say, () => mayInstall("INSTALL the voices of Pocket TTS, one time (about 250 MB to download, 1 GB on the disk)", `They read texts aloud on this computer.\nIn ORDO's own folder: ${HOME}`));
-  const name = VOICES.includes(voice) ? voice : own.voice;
+  const arabic = language === "ar", script = arabic ? "arabic" : "voice", maker = arabic ? "Supertonic" : "Pocket TTS";
+  const py = arabic
+    ? await ownPython("arabic", path.join(DATA_DIR, "python", "arabic.txt"), 1.2e9, say, () => mayInstall("INSTALL the Arabic voices of Supertonic, one time (about 450 MB to download)", `They read Arabic texts aloud on this computer.\nIn ORDO's own folder: ${HOME}`))
+    : await ownPython("voice", path.join(DATA_DIR, "python", "voice.txt"), 2.5e9, say, () => mayInstall("INSTALL the voices of Pocket TTS, one time (about 250 MB to download, 1 GB on the disk)", `They read texts aloud on this computer.\nIn ORDO's own folder: ${HOME}`));
+  const name = voiceOf(language, voice);
   // Plain downloads: the other way of Hugging Face is closed on many office networks.
-  const env = cleanEnv({ HF_HOME: path.join(HOME, "voice-models"), HF_HUB_DISABLE_XET: "1", HF_HUB_DISABLE_TELEMETRY: "1", HF_HUB_DISABLE_SYMLINKS_WARNING: "1", PYTHONUTF8: "1" });
+  const env = cleanEnv({ HF_HOME: path.join(HOME, "voice-models"), SUPERTONIC_CACHE_DIR: path.join(HOME, "voice-models", "supertonic-3"), HF_HUB_DISABLE_XET: "1", HF_HUB_DISABLE_TELEMETRY: "1", HF_HUB_DISABLE_SYMLINKS_WARNING: "1", PYTHONUTF8: "1" });
   const missing = () => items.filter((x) => !fs.existsSync(x.out));
   let r = { err: "", why: "" };
   // What is there already is used without the internet.
   for (const offline of [true, false]) {
     if (!missing().length) break;
-    r = await runProgram(py, [path.join(DATA_DIR, "python", "voice.py")], {
-      cwd: HOME, env: { ...env, ...(offline ? { HF_HUB_OFFLINE: "1" } : {}) }, seconds: 3600, input: JSON.stringify({ language: own.model, voice: name, items: missing() }),
-      onText: (t) => { const s = /SAID ([\d.]+)\s*$/.exec(t); say?.(s ? `${name} is speaking: ${clock(+s[1])}` : "Pocket TTS: preparing the voice (downloaded the first time)…"); },
+    r = await runProgram(py, [path.join(DATA_DIR, "python", `${script}.py`)], {
+      cwd: HOME, env: { ...env, ...(offline ? { HF_HUB_OFFLINE: "1" } : {}) }, seconds: 3600, input: JSON.stringify({ language: own.model, voice: name, items: missing().map((x) => (arabic ? { ...x, text: numbersInArabic(x.text) } : x)) }),
+      onText: (t) => { const s = /SAID ([\d.]+)\s*$/.exec(t); say?.(s ? `${name} is speaking: ${clock(+s[1])}` : `${maker}: preparing the voice (downloaded the first time)…`); },
     });
   }
-  if (missing().length) throw new Error(`Pocket TTS could not speak: ${r.err.split("\n").filter((l) => l.trim()).slice(-1)[0]?.slice(0, 300) ?? r.why}`);
+  if (missing().length) throw new Error(`${maker} could not speak: ${r.err.split("\n").filter((l) => l.trim()).slice(-1)[0]?.slice(0, 300) ?? r.why}`);
   return name;
 }
 export async function pocket(text: string, language: string, voice: string, speed: number, out: string, say?: Say): Promise<string> {
@@ -364,9 +376,9 @@ export async function narrate(texts: string[], voice: string, say?: Say): Promis
   fs.mkdirSync(SPOKEN, { recursive: true });
   for (const f of fs.readdirSync(SPOKEN)) if (Date.now() - fs.statSync(path.join(SPOKEN, f)).mtimeMs > 60 * 86400_000) fs.rmSync(path.join(SPOKEN, f), { force: true });
   const lang = tongueOf(texts.join(" ")), own = POCKET[lang] && voice !== "windows";
-  const items = texts.map((t) => ({ text: plainSpeech(t), out: path.join(SPOKEN, `${crypto.createHash("sha1").update(`${own ? "pocket" : "windows"} ${lang} ${own && VOICES.includes(voice) ? voice : ""} ${plainSpeech(t)}`).digest("hex").slice(0, 24)}.wav`) }));
+  const items = texts.map((t) => ({ text: plainSpeech(t), out: path.join(SPOKEN, `${crypto.createHash("sha1").update(`${own ? "pocket" : "windows"} ${lang} ${own ? voiceOf(lang, voice) : ""} ${plainSpeech(t)}`).digest("hex").slice(0, 24)}.wav`) }));
   const files = items.map((x) => x.out), wanted = [...new Map(items.map((x) => [x.out, x])).values()].filter((x) => !fs.existsSync(x.out));
-  let who = own ? (VOICES.includes(voice) ? voice : POCKET[lang].voice) : "Windows";
+  let who = own ? voiceOf(lang, voice) : "Windows";
   if (wanted.length) {
     if (own) who = await pocketSays(wanted, lang, voice, say);
     else for (const [i, x] of wanted.entries()) {
