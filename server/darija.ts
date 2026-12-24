@@ -312,31 +312,38 @@ export async function listenTo(audio: Float32Array, onStatus: (s: string) => voi
 }
 
 /** An Arabic text in sound (48 kHz, mono, 16 bits), with the voice of a clip (WAV or MP3). Passage by passage. */
-export async function sayArabic(text: string, clip: string, onStatus: (s: string) => void, said: (seconds: number, share: number) => void): Promise<{ rate: number; pcm: Buffer }> {
+export async function sayArabic(text: string, clip: string, onStatus: (s: string) => void, said: (seconds: number, share: number) => void, more: { /** Each passage as soon as it is said. */ piece?: (rate: number, pcm: Buffer) => void; /** Stopped by the user: what is said so far is given. */ signal?: AbortSignal } = {}): Promise<{ rate: number; pcm: Buffer }> {
   const rate = 48000, ref = fs.readFileSync(clip).toString("base64"), parts = passages(text);
   if (!parts.length) throw new Error("there is nothing to say");
   const out: Buffer[] = [];
   let bytes = 0, i = 0;
   return withEngine(SPEAKER, onStatus, true, async (e) => {
-    for (; i < parts.length; i++) {
+    for (; i < parts.length && !more.signal?.aborted; i++) {
       const p = parts[i];
       // About 13 letters in a second. A passage that comes out much too long repeats itself, or much too short lost words: once more, with another seed.
       const normal = p.text.length / 13 + 0.6;
       let best: Buffer | null = null, far = Infinity;
       for (const seed of [7, 21, 42]) {
+        const late = AbortSignal.timeout(Math.round(120_000 + normal * 60_000));
         const r = await fetch(`${e.url}/tts`, {
-          method: "POST", signal: AbortSignal.timeout(Math.round(120_000 + normal * 60_000)), headers: { "Content-Type": "application/json", Authorization: `Bearer ${e.key}` },
+          method: "POST", signal: more.signal ? AbortSignal.any([late, more.signal]) : late, headers: { "Content-Type": "application/json", Authorization: `Bearer ${e.key}` },
           body: JSON.stringify({ input: p.text, speaker_ref_b64: ref, seed, response_format: "pcm16" }),
-        });
+        }).catch((err) => { if (more.signal?.aborted) return null; throw err; });
+        // Not an error of the card.
+        if (!r) break;
         if (!r.ok) throw new Error(`the Arabic voice could not speak: ${(await r.text()).slice(0, 200)}`);
         if (!/rate=48000/.test(r.headers.get("content-type") ?? "")) throw new Error(`the Arabic voice answered ${r.headers.get("content-type")}`);
-        const pcm = Buffer.from(await r.arrayBuffer()), ratio = pcm.length / 2 / rate / normal, off = Math.abs(Math.log(Math.max(ratio, 0.01)));
+        const body = await r.arrayBuffer().catch((err) => { if (more.signal?.aborted) return null; throw err; });
+        if (!body) break;
+        const pcm = Buffer.from(body), ratio = pcm.length / 2 / rate / normal, off = Math.abs(Math.log(Math.max(ratio, 0.01)));
         if (off < far) (far = off), (best = pcm);
         if (ratio > 0.45 && ratio < 2) break;
       }
+      if (more.signal?.aborted) break;
       if (e.card && far > Math.log(2.5)) throw new Error("the voice comes out wrong");
       out.push(best!, Buffer.alloc(Math.round(rate * (p.end ? 0.5 : 0.2)) * 2));
       bytes += out.at(-2)!.length + out.at(-1)!.length;
+      more.piece?.(rate, Buffer.concat(out.slice(-2)));
       said(bytes / 2 / rate, (i + 1) / parts.length);
     }
     return { rate, pcm: Buffer.concat(out) };

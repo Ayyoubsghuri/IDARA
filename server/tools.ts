@@ -1088,7 +1088,7 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
       return { text: r.text, ...(r.picture ? { studio: { id: "browser_live", name: "Browser", type: "web", updatedAt: Date.now(), web: { url: r.picture, path: "browser", kind: "jpg" } } } : {}) };
     }
     case "speak":
-      return speak(a, toolStatus);
+      return speak(a, toolStatus, toolSignal);
     case "transcribe_audio":
       return transcribe_audio(a, toolStatus);
     case "edit_audio":

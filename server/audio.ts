@@ -396,24 +396,33 @@ export function voiceOf(language: string, voice: string): string {
   if (language !== "ar") return VOICES.includes(voice) ? voice : POCKET[language].voice;
   return /^(woman|female|femme|f[ée]minin\w*|girl|lady|f\d?|estelle|alba|anna|eve|mary|lola|jane|cosette|azelma|eponine|fantine|vera)$/i.test(voice) || /امرأة|مرأة|مرا|بنت|أنثى|سيدة|نساء/.test(voice) ? "woman" : "man";
 }
-async function arabicSays(items: Array<{ text: string; out: string }>, voice: string, say?: Say): Promise<string> {
+/** 16 bits, one channel. */
+function wavBytes(rate: number, pcm: Buffer): Buffer {
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0), head.writeUInt32LE(36 + pcm.length, 4), head.write("WAVEfmt ", 8), head.writeUInt32LE(16, 16), head.writeUInt16LE(1, 20), head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(rate, 24), head.writeUInt32LE(rate * 2, 28), head.writeUInt16LE(2, 32), head.writeUInt16LE(16, 34), head.write("data", 36), head.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([head, pcm]);
+}
+/** The sound is heard while the rest is made: pieces 1.wav, 2.wav… of a folder, each told when it is there. */
+export interface Live { dir: string; count: number; ready: (n: number) => void }
+async function arabicSays(items: Array<{ text: string; out: string }>, voice: string, say?: Say, live?: Live, signal?: AbortSignal): Promise<string> {
   const { arabicVoice, sayArabic } = await import("./darija.ts"), name = voiceOf("ar", voice), can = arabicVoice();
   if (!can.possible) throw new Error("the Arabic voice needs the ORDO app and 8 GB of memory");
   if (!can.here && !(await mayInstall("DOWNLOAD the Arabic voice, one time (3.6 GB)", "It reads Arabic texts aloud on this computer, without the internet afterwards."))) throw new Error("not done: the user does not want to download the Arabic voice. Ask what they want instead.");
   for (const [i, x] of items.entries()) {
-    const { rate, pcm } = await sayArabic(numbersInArabic(x.text), path.join(DATA_DIR, "voices", `arabic-${name}.mp3`), (t) => say?.(t), (seconds, share) => say?.(`the voice is speaking${items.length > 1 ? ` (${i + 1}/${items.length})` : ""}: ${clock(seconds)}, ${Math.round(share * 100)}% of the text`));
-    const head = Buffer.alloc(44);
-    head.write("RIFF", 0), head.writeUInt32LE(36 + pcm.length, 4), head.write("WAVEfmt ", 8), head.writeUInt32LE(16, 16), head.writeUInt16LE(1, 20), head.writeUInt16LE(1, 22);
-    head.writeUInt32LE(rate, 24), head.writeUInt32LE(rate * 2, 28), head.writeUInt16LE(2, 32), head.writeUInt16LE(16, 34), head.write("data", 36), head.writeUInt32LE(pcm.length, 40);
-    fs.writeFileSync(x.out, Buffer.concat([head, pcm]));
+    const { rate, pcm } = await sayArabic(numbersInArabic(x.text), path.join(DATA_DIR, "voices", `arabic-${name}.mp3`), (t) => say?.(t), (seconds, share) => say?.(`${live?.count ? "you are hearing it, the rest is being made" : "the voice is speaking"}${items.length > 1 ? ` (${i + 1}/${items.length})` : ""}: ${clock(seconds)}, ${Math.round(share * 100)}% of the text`), {
+      signal, ...(live ? { piece: (rate: number, pcm: Buffer) => { fs.writeFileSync(path.join(live.dir, `${++live.count}.wav`), wavBytes(rate, pcm)); live.ready(live.count); } } : {}),
+    });
+    if (!pcm.length) throw new Error("stopped by the user");
+    fs.writeFileSync(x.out, wavBytes(rate, pcm));
   }
   return name;
 }
 /** Each text in its WAV, with one voice. Gives the name of the voice. */
-async function pocketSays(items: Array<{ text: string; out: string }>, language: string, voice: string, say?: Say): Promise<string> {
+async function pocketSays(items: Array<{ text: string; out: string }>, language: string, voice: string, say?: Say, live?: Live, signal?: AbortSignal): Promise<string> {
   const own = POCKET[language];
   if (!own) throw new Error("Pocket TTS does not speak this language");
-  if (language === "ar") return arabicSays(items, voice, say);
+  if (language === "ar") return arabicSays(items, voice, say, live, signal);
   const py = await ownPython("voice", path.join(DATA_DIR, "python", "voice.txt"), 2.5e9, say, () => mayInstall("INSTALL the voices of Pocket TTS, one time (about 250 MB to download, 1 GB on the disk)", `They read texts aloud on this computer.\nIn ORDO's own folder: ${HOME}`));
   const name = voiceOf(language, voice);
   // Plain downloads: the other way of Hugging Face is closed on many office networks.
@@ -422,19 +431,20 @@ async function pocketSays(items: Array<{ text: string; out: string }>, language:
   let r = { err: "", why: "" };
   // What is there already is used without the internet.
   for (const offline of [true, false]) {
-    if (!missing().length) break;
+    if (!missing().length || signal?.aborted) break;
+    let line = "";
     r = await runProgram(py, [path.join(DATA_DIR, "python", "voice.py")], {
-      cwd: HOME, env: { ...env, ...(offline ? { HF_HUB_OFFLINE: "1" } : {}) }, seconds: 3600, input: JSON.stringify({ language: own.model, voice: name, items: missing() }),
-      onText: (t) => { const s = /SAID ([\d.]+)\s*$/.exec(t); say?.(s ? `${name} is speaking: ${clock(+s[1])}` : `Pocket TTS: preparing the voice (downloaded the first time)…`); },
+      cwd: HOME, env: { ...env, ...(offline ? { HF_HUB_OFFLINE: "1" } : {}) }, seconds: 3600, signal, input: JSON.stringify({ language: own.model, voice: name, items: missing(), ...(live && !live.count ? { live: live.dir } : {}) }),
+      onText: (t) => { if (live) { line += t; const rows = line.split("\n"); line = rows.pop()!; for (const x of rows) { const n = /^PIECE (\d+)/.exec(x)?.[1]; if (n) live.ready((live.count = Number(n))); } } const s = /SAID ([\d.]+)\s*(?:PIECE \d+\s*)?$/.exec(t); say?.(s ? `${live?.count ? "you are hearing it, the rest is being made" : `${name} is speaking`}: ${clock(+s[1])}` : `Pocket TTS: preparing the voice (downloaded the first time)…`); },
     });
   }
   if (missing().length) throw new Error(`Pocket TTS could not speak: ${r.err.split("\n").filter((l) => l.trim()).slice(-1)[0]?.slice(0, 300) ?? r.why}`);
   return name;
 }
-export async function pocket(text: string, language: string, voice: string, speed: number, out: string, say?: Say): Promise<string> {
+export async function pocket(text: string, language: string, voice: string, speed: number, out: string, say?: Say, live?: Live, signal?: AbortSignal): Promise<string> {
   const raw = `${out}.part.wav`;
   try {
-    const name = await pocketSays([{ text, out: raw }], language, voice, say);
+    const name = await pocketSays([{ text, out: raw }], language, voice, say, live, signal);
     if (speed !== 1) await run(["-i", raw, "-af", tempo(speed), ...CODEC.wav, out], say);
     else fs.renameSync(raw, out);
     return name;
