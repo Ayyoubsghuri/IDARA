@@ -1,0 +1,27 @@
+/** Sound, as the app does it: a voice of Pocket TTS, a change with ffmpeg, then what is said is written back. */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ordo صوت "));
+process.env.ORDO_WORK_DIR = dir;
+process.env.ORDO_APPS_DIR = path.join(dir, "apps");
+const { executeTool } = await import("../server/tools.ts");
+const go = async (name: string, args: Record<string, unknown>) => {
+  const t = Date.now();
+  const r = await executeTool(name, args);
+  console.log(`${name} (${((Date.now() - t) / 1000).toFixed(0)} s): ${r.text}`);
+  if (!r.ok) throw new Error(`${name} failed`);
+  return r.text;
+};
+const expect = (text: string, re: RegExp) => {
+  if (!re.test(text)) throw new Error(`expected ${re}`);
+};
+expect(await go("speak", { text: "Bonjour, le budget est validé et les travaux commencent lundi.", play: false, filename: "réunion.mp3" }), /Pocket TTS/);
+await go("speak", { text: "Good morning. The report is ready.", language: "en", play: false, filename: "en" });
+await go("edit_audio", { action: "join", paths: ["resultats/réunion.mp3", "resultats/en.wav"], filename: "both.m4a" });
+expect(await go("transcribe_audio", { paths: ["resultats/réunion.mp3"], save_as: "srt" }), /budget est valid/i);
+expect(await go("transcribe_audio", { paths: ["resultats/en.wav"] }), /report is ready/i);
+if (!fs.existsSync(path.join(dir, "resultats", "réunion.srt"))) throw new Error("no subtitles");
+console.log("sound: all right");
+process.exit(0);

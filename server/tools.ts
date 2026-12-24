@@ -9,6 +9,7 @@ import fs from "fs";
 import path from "path";
 import { CLI, OUT, fileUrl, rel, safeName, workPath } from "./config.ts";
 import { upTo, whole } from "./room.ts";
+import { AUDIO_DECLARATIONS, AUDIO_DISPLAY, AUDIO_RE, AUDIO_TOOLS, edit_audio, transcribe_audio } from "./audio.ts";
 import { ALOUD_RE, SCHEDULE_RE, compare_documents, schedule_task, speak } from "./extras.ts";
 import { CONTROL_ALIAS, CONTROL_DECLARATIONS, CONTROL_DISPLAY, controlTool } from "./control.ts";
 import { FOLDER_DECLARATIONS, FOLDER_DISPLAY, FOLDER_TOOLS, FolderOutput, chartFile, folderTool } from "./folder.ts";
@@ -564,8 +565,9 @@ export const TOOL_DECLARATIONS = [
     }, ["code"]),
   fn("memory", "Remember a fact or preference the user asks you to keep for the next conversations (e.g. their division, a signature, a recurring recipient), list the notes, or forget one.",
     { action: str("remember, list or forget", { enum: ["remember", "list", "forget"] }), text: str("the note to remember, or words of the note to forget") }),
-  fn("speak", "Read a text or a document aloud with the voices of Windows, and save it as a sound file (WAV). Only when the user asks to hear it.",
-    { text: str("the text to say"), path: str("or: the document to read (Word, PDF, text)"), language: str("ar, fr, en (default: that of the text)"), speed: num("1 = normal, 0.5 to 3"), play: { type: "boolean", description: "false = only make the file" }, filename: str("name of the sound file"), stop: { type: "boolean", description: "true = stop reading" } }),
+  fn("speak", "Turn a text or a document into speech: read it aloud, and save it as a sound file (WAV or MP3). Natural voices of Pocket TTS; Arabic with the voice of Windows. Only when the user asks to hear it or for a sound file.",
+    { text: str("the text to say"), path: str("or: the document to read (Word, PDF, text)"), language: str("ar, fr, en, es, de, it, pt, nl (default: that of the text)"), voice: str("a voice of Pocket TTS: estelle (French), alba, anna, eve, mary, george, michael, paul, charles…; or windows"), speed: num("1 = normal, 0.5 to 3"), play: { type: "boolean", description: "false = only make the file" }, filename: str("name of the sound file"), stop: { type: "boolean", description: "true = stop reading" } }),
+  ...AUDIO_DECLARATIONS,
   fn("compare_documents", "Compare two versions of a Word, PDF, PowerPoint or text document: paragraphs changed (word by word), added, removed; also a Word table of the differences. For Excel: compare_excel.",
     { old_file: str("the first / older document"), new_file: str("the second / newer document") }, ["old_file", "new_file"]),
   fn("schedule_task", "Do a request by itself at a given time: every day, some days, or once (e.g. the newspaper PDF every morning at 8). List or remove the scheduled requests.",
@@ -580,7 +582,7 @@ export const TOOL_DECLARATIONS = [
 
 /** What a terminal always offers: the work on the files of the folder. The rest comes when the request mentions it. */
 const TERMINAL_TOOLS = new Set([
-  ...FOLDER_TOOLS, "read_excel", "read_document", "edit_excel", "edit_word", "write_file", "edit_file", "search_files", "file_outline", "find_files", "file_manage", "create_spreadsheet", "write_report", "run_code", "web_search", "web_read", "memory", "current_time",
+  ...FOLDER_TOOLS, "transcribe_audio", "read_excel", "read_document", "edit_excel", "edit_word", "write_file", "edit_file", "search_files", "file_outline", "find_files", "file_manage", "create_spreadsheet", "write_report", "run_code", "web_search", "web_read", "memory", "current_time",
   "evaluate_expression", "analyze_dataset",
 ]);
 const EXCEL_HINT = /\.(xlsx?|csv|ods)\b|\b(excel|sheet|table|column|rows?|pivot|chart|graph|statistics?|total|colonnes?|lignes?|tableau|graphique)\b|اكسل|إكسل|جدول|عمود|سطر|رسم|مبيان|احصاء|إحصاء/i;
@@ -634,6 +636,7 @@ const OPTIONAL_TOOLS: Array<[string[], RegExp]> = [
   [["write_file", "edit_file", "file_manage"], /\.(txt|md|json|html|xml|csv)\b|\b(rename|renomme\w*|delete|supprime\w*|copy|copie\w*|move|d[ée]place\w*|folder|dossier|text file|fichier texte)\b|احذف|انسخ|انقل|سم|غير اسم|مجلد/i],
   [["stack_sheets"], /\b(sheets|feuilles|onglets|tabs)\b|أوراق|الأوراق|الورقات/i],
   [["speak"], ALOUD_RE],
+  [AUDIO_TOOLS, AUDIO_RE],
   [["schedule_task"], SCHEDULE_RE],
   [["schedule_task"], /\b(tasks?|t[âa]ches?|scheduled|programm[ée]e?s?)\b|مهام|المهام|مبرمج/i],
   [["compare_documents"], /\b(compar\w*|diff\w*|versions?|changes?|changements?)\b|قارن|مقارنة|الفرق|تغيير|تغييرات/i],
@@ -748,6 +751,7 @@ const DISPLAY: Record<string, string> = {
   file_manage: "Manage files",
   memory: "Memory",
   speak: "Read aloud",
+  ...AUDIO_DISPLAY,
   compare_documents: "Compare documents",
   schedule_task: "Schedule",
   current_time: "Date and time",
@@ -1069,7 +1073,11 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
       return { text: r.text, ...(r.picture ? { studio: { id: "browser_live", name: "Browser", type: "web", updatedAt: Date.now(), web: { url: r.picture, path: "browser", kind: "jpg" } } } : {}) };
     }
     case "speak":
-      return speak(a);
+      return speak(a, toolStatus);
+    case "transcribe_audio":
+      return transcribe_audio(a, toolStatus);
+    case "edit_audio":
+      return edit_audio(a, toolStatus);
     case "compare_documents":
       return compare_documents(a);
     case "schedule_task":
@@ -1144,6 +1152,7 @@ export interface ToolExecution {
 
 /** Names the models use for a tool that exists under another name. */
 const TOOL_ALIAS: Record<string, string> = {
+  transcribe: "transcribe_audio", speech_to_text: "transcribe_audio", audio_to_text: "transcribe_audio", make_subtitles: "transcribe_audio", cut_audio: "edit_audio", trim_audio: "edit_audio", join_audio: "edit_audio", convert_audio: "edit_audio",
   remove_background: "edit_picture", upscale: "edit_picture", upscale_image: "edit_picture", edit_image: "edit_picture", crop_image: "edit_picture", resize_image: "edit_picture", mind_map: "board", mindmap: "board", create_mind_map: "board", create_board: "board", add_to_board: "board", canvas: "board", edit_presentation: "edit_powerpoint", change_slide: "edit_slide", update_slide: "edit_slide", modify_slide: "edit_slide", add_slide: "edit_slide", add_image: "edit_powerpoint", add_images: "edit_powerpoint", insert_image: "edit_powerpoint", search_images: "find_pictures", image_search: "find_pictures", edit_pptx: "edit_powerpoint", create_powerpoint: "create_presentation", create_pptx: "create_presentation",
   edit_document: "edit_word", edit_docx: "edit_word", write_word: "write_report", create_word: "write_report", read_word: "read_document",
   read_pdf: "read_document", read_powerpoint: "read_document", write_excel: "create_spreadsheet", create_excel: "create_spreadsheet",

@@ -1,5 +1,12 @@
 # What changed in each version of ORDO
 
+## 1.32.0 (2026-12-24)
+
+- **Transcribe your recordings: Arabic, French, English** (Spanish too): attach an audio or a video file, or type `ordo "transcribe meeting.mp3"` in cmd. A better speech model writes them now (Whisper large-v3-turbo, 0.8 GB, downloaded once, then offline); Darija still goes to the model made for it. You get the text with its times, and on request a Word file or subtitles (`srt`, `vtt`). Recordings up to 100 MB in the window, and up to six hours long. The **+** button now shows sound and video files.
+- **Change a sound**: cut, remove a part, split, join, put music under a voice, convert, louder, faster, less noise, without silences, or take the sound out of a video. The first file is never changed.
+- **Natural voices (Pocket TTS)**: "read this aloud", "make an MP3 of this text", in French, English, Spanish, German, Italian, Portuguese and Dutch, on your computer. Installed the first time you ask (about 250 MB, plus the voice). Arabic stays with the voice of Windows: Pocket TTS does not speak it.
+- **The theme changes the opening screen and the icon too**: all six colours, in the window and the taskbar.
+
 ## 1.31.4 (2026-12-24)
 
 - **Auto-yes in cmd (`/yes`)**: ORDO runs the safe steps by itself — seeing which windows are open, opening a program, typing, searching — and only stops to ask before something that deletes, sends, pays, or runs a risky command. Turn it on with `/yes` (remembered), or start with `ordo --auto`; `/yes` again to stop.

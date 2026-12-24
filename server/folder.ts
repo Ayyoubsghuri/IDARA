@@ -662,34 +662,6 @@ async function replace_in_files(a: Record<string, any>): Promise<ToolOutput> {
   return { text: `Replaced ${hits.reduce((n, h) => n + h.n, 0)} time(s) in ${hits.length} file(s):\n${told(lines, 40)}${rest}`, links: hits.slice(0, 10).map((h) => h.p) };
 }
 
-async function transcribe_audio(a: Record<string, any>): Promise<ToolOutput> {
-  const files = chosen(a).filter((p) => /\.(mp3|wav|m4a|ogg|oga|opus|flac|aac|webm|mp4|m4v|mov|mkv|3gp)$/i.test(p));
-  if (!files.length) return { text: "ERROR: give paths (or pattern) of audio or video files: mp3, wav, m4a, ogg, opus, mp4, webm…" };
-  const { transcribePcm } = await import("./transcribe.ts");
-  const out: string[] = [];
-  for (const p of files.slice(0, upTo(20, 200))) {
-    if (real.statSync(p).size > 200e6) {
-      out.push(`${rel(p)}: too big (200 MB at most)`);
-      continue;
-    }
-    try {
-      const data = real.readFileSync(p).toString("base64");
-      const pcm = await runInPage<string>(`<meta charset="utf-8"><script type="text/plain" id="d">${data}</script>`, `(async () => {
-        const s = atob(document.getElementById('d').textContent), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
-        const x = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(b.buffer), c = new OfflineAudioContext(1, Math.ceil(x.duration * 16000), 16000), n = c.createBufferSource(); n.buffer = x; n.connect(c.destination); n.start();
-        const f = (await c.startRendering()).getChannelData(0), o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) o[i] = Math.max(-1, Math.min(1, f[i])) * 32767;
-        const u = new Uint8Array(o.buffer); let r = ''; for (let i = 0; i < u.length; i += 32768) r += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(r); })()`);
-      if (!pcm) throw new Error("this needs the ORDO desktop app");
-      const t = await transcribePcm(pcm);
-      out.push(`${rel(p)} (${t.seconds} s): « ${t.text} »`);
-      if (a.save === true) fs.writeFileSync(path.join(path.dirname(p), `${path.parse(p).name}.txt`), t.text);
-    } catch (e: any) {
-      out.push(`${rel(p)}: ${/decode/i.test(String(e)) ? "this audio format could not be read" : e?.message ?? e}`);
-    }
-  }
-  return { text: out.join("\n\n") };
-}
-
 export interface FolderOutput extends ToolOutput { images?: string[] }
 
 export async function look_at_image(a: Record<string, any>): Promise<FolderOutput> {
@@ -887,7 +859,6 @@ export const FOLDER_DECLARATIONS: any[] = [
     { action: str("what to do", { enum: ["resize", "convert", "compress", "rotate", "to_pdf", "info"] }), paths: PATHS, pattern: str("or a pattern (default: all the pictures)"), width: num("pixels"), height: num("pixels"), format: str("jpg, png, webp"), quality: num("10 to 100"), degrees: num("rotate: 90, 180, 270"), output: str("folder of the results, or name of the PDF") }, ["action"]),
   fn("convert_files", "Convert one or many files (Word → PDF, Excel → CSV, PDF → Word with its charts and tables made again…).", { paths: PATHS, pattern: str("or a pattern: *.docx"), to: str("pdf, docx, xlsx, csv, txt, md, html, png"), layout: str("only PDF → Word: better = clean document, charts made again; same = exact copy of the pages", { enum: ["better", "same"] }) }, ["to"]),
   fn("replace_in_files", "Replace a text in many files at once: text and code files, Word and Excel files (keeps their formatting).", { find: str("exact text"), replace: str("new text"), paths: PATHS, pattern: str("only these files: *.docx"), recursive: bool("false = not the subfolders") }, ["find", "replace"]),
-  fn("transcribe_audio", "Write what is said in audio or video files (Darija, Arabic, French, English).", { paths: PATHS, pattern: str("or a pattern: *.mp3"), save: bool("also save each text beside its file") }),
   fn("look_at_image", "See pictures of the folder (photo, scan, screenshot): describe them, read their text.", { paths: PATHS }, ["paths"]),
   fn("open_file", "Open a file with its Windows program, or a folder in the explorer, on the user's screen.", { path: str("file or folder (empty = this folder)") }),
   fn("run_command", "Run a Windows command (cmd) in this folder: git, python, node, ffmpeg, ipconfig, dir… when no other tool does it. The user is asked first.", { command: str("the command line"), timeout_s: num("time limit (default 120)") }, ["command"]),
@@ -896,7 +867,7 @@ export const FOLDER_DECLARATIONS: any[] = [
 export const FOLDER_TOOLS = FOLDER_DECLARATIONS.map((t) => t.function.name as string);
 export const FOLDER_DISPLAY: Record<string, string> = {
   folder_overview: "Look at the folder", read_file: "Read file", organize_files: "Organize files", rename_files: "Rename files", delete_files: "Delete files", find_duplicates: "Find duplicates", zip_files: "Zip archive", images: "Pictures", convert_files: "Convert files",
-  replace_in_files: "Replace in files", transcribe_audio: "Transcribe audio", look_at_image: "Look at picture", open_file: "Open file", run_command: "Run command", undo_changes: "Undo",
+  replace_in_files: "Replace in files", look_at_image: "Look at picture", open_file: "Open file", run_command: "Run command", undo_changes: "Undo",
 };
 
 /** Tools of the folder; null when the name is another tool's. */
@@ -925,8 +896,6 @@ export async function folderTool(name: string, a: Record<string, any>, signal?: 
       return convert_files(a);
     case "replace_in_files":
       return replace_in_files(a);
-    case "transcribe_audio":
-      return transcribe_audio(a);
     case "look_at_image":
       return look_at_image(a);
     case "open_file":

@@ -4,8 +4,8 @@
  * MP3, WAV, M4A/AAC, OGG/Opus, WEBM and the audio track of most MP4 videos: no ffmpeg needed.
  */
 const RATE = 16000;
-/** Longest audio sent (seconds), as on the server. */
-const MAX_SECONDS = 15 * 60;
+/** A longer sound is not sent twice: the server reads the file itself. */
+const MAX_SECONDS = 10 * 60;
 
 export async function fileToPcm16k(file: Blob): Promise<string | null> {
   const AC: typeof AudioContext | undefined = window.AudioContext ?? (window as any).webkitAudioContext;
@@ -13,7 +13,8 @@ export async function fileToPcm16k(file: Blob): Promise<string | null> {
   const ctx = new AC();
   try {
     const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
-    const seconds = Math.min(decoded.duration, MAX_SECONDS);
+    if (decoded.duration > MAX_SECONDS) return null;
+    const seconds = decoded.duration;
     const length = Math.max(1, Math.ceil(seconds * RATE));
     // OfflineAudioContext mixes the channels down to mono and resamples to 16 kHz.
     const offline = new OfflineAudioContext(1, length, RATE);

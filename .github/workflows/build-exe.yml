@@ -86,6 +86,10 @@ jobs:
         shell: pwsh
         run: Remove-Item -Recurse -Force speech-model
 
+      - name: Speak, change and transcribe a sound as the app does
+        timeout-minutes: 12
+        run: npx tsx scripts/test-audio.ts
+
       - name: Install Docling as the app does and read a PDF and a scan
         run: npx tsx scripts/test-docling.ts
         timeout-minutes: 20

@@ -4,6 +4,7 @@
  * Nothing of the Python or Node.js of the computer is used or changed.
  */
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DATA_DIR, STATE } from "./config.ts";
@@ -102,6 +103,13 @@ export const pythonReady = () => {
     return false;
   }
 };
+/** An archive (a wheel is a zip too) into this folder; the archive goes away. */
+export async function unzip(file: string, dir: string) {
+  if (WIN) return unpack(file, dir, false);
+  const r = await runProgram("unzip", ["-qo", file, "-d", dir], { cwd: dir, env: cleanEnv(), seconds: 300 });
+  if (r.code !== 0) throw new Error(`could not unpack ${path.basename(file)}: ${r.err.slice(-300) || r.why}`);
+  fs.rmSync(file, { force: true });
+}
 async function unpack(file: string, dir: string, strip: boolean) {
   const tar = WIN ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
   const r = await runProgram(tar, ["-xf", file, "-C", dir, ...(strip ? ["--strip-components=1"] : [])], { cwd: dir, env: cleanEnv(), seconds: 300 });
@@ -137,6 +145,32 @@ export async function python(say: Status): Promise<string> {
   installing ??= installPython(say).finally(() => (installing = null));
   await installing;
   return PY;
+}
+
+const others = new Map<string, Promise<string>>();
+/** Another Python of ORDO, with the libraries of one list: they do not mix with those of run_python. may: asks the user. */
+export function ownPython(name: string, list: string, room: number, say: Status, may: () => Promise<boolean>): Promise<string> {
+  const dir = path.join(HOME, name), ready = path.join(dir, "ready.txt"), exe = path.join(dir, ...(WIN ? ["Scripts", "python.exe"] : ["bin", "python"]));
+  const wanted = crypto.createHash("sha1").update(fs.readFileSync(list)).digest("hex");
+  if (fs.existsSync(exe) && fs.existsSync(ready) && fs.readFileSync(ready, "utf-8") === wanted) return Promise.resolve(exe);
+  let work = others.get(name);
+  if (!work) others.set(name, (work = (async () => {
+    if (!supported()) throw new Error("the Python of ORDO is not available for this computer");
+    if (!(await may())) throw new Error("not done: the user does not want to install it");
+    fs.mkdirSync(HOME, { recursive: true });
+    const free = fs.statfsSync(HOME);
+    if (free.bavail * free.bsize < room) throw new Error(`it needs ${(room / 1e9).toFixed(1)} GB of free disk space`);
+    await uv(say);
+    say?.("installing the voices (first time only, a few minutes)…");
+    for (const args of [["venv", "--python", "3.12", "--allow-existing", dir], ["pip", "install", "--python", exe, "--require-hashes", "--only-binary", ":all:", "-r", list]]) {
+      const r = await runProgram(UV_EXE, args, { cwd: HOME, env: uvEnv(), seconds: 1800 });
+      if (r.code !== 0) throw new Error(`it could not be installed: ${(r.err || r.why).split("\n").slice(-4).join(" ").slice(0, 500)}`);
+    }
+    fs.writeFileSync(ready, wanted);
+    fs.rmSync(path.join(HOME, "cache"), { recursive: true, force: true });
+    return exe;
+  })().finally(() => others.delete(name))));
+  return work;
 }
 
 // ------------------------------------------------------------------ npx and uvx, for the MCP servers

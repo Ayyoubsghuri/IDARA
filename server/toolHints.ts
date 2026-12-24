@@ -3,6 +3,7 @@
  * toolPlan() reads the request and names the tools it needs; the hint is added to the question,
  * and the agent loop reminds the model once if it answers without using any of them.
  */
+import { AUDIO_RE } from "./audio.ts";
 import { CLI } from "./config.ts";
 import { acronymHints } from "./acronyms.ts";
 import { splitInto } from "./splitAsk.ts";
@@ -155,7 +156,7 @@ export function directWeb(question: string, page: string): Direct | null {
   return null;
 }
 
-export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFiles: boolean; hasVideo?: boolean; hasNews?: boolean; geo?: string[]; off?: Set<string> }): ToolPlan | null {
+export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFiles: boolean; hasVideo?: boolean; hasNews?: boolean; heard?: boolean; geo?: string[]; off?: Set<string> }): ToolPlan | null {
   // Attachment notes are not the question, and a mind map is not a map.
   const asked = question.replace(/\[[^\]]*\]/g, " ").trim(), board = has(BOARD, asked);
   const t = asked.replace(/\b(mind[- ]?maps?|carte mentale)\b|خريطة ذهنية|خرائط ذهنية/gi, " ideas ");
@@ -173,6 +174,11 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
   // "The newspaper every morning at 8": a request for later, whatever it is about.
   if (has(SCHEDULE_RE, t) && !/\b(weather|m[ée]t[ée]o|prayer|pri[èe]re|forecast)\b|طقس|الصلاة|^(what|who|when|which|quel\w*|quand|qui|شنو|شكون|متى|فوقاش)(?=\s)/i.test(t)) return { tools: ["schedule_task"], hint: "(This is for a given time: ONE call of schedule_task with action create, request = what to do then without the time, every, time. If no hour is given take 08:00 and say so. Do not do the request itself now.)" };
   if (has(ALOUD_RE, t)) use(["speak"], "read it with speak (path of the document, or text; stop = true to stop)");
+  else if (has(AUDIO_RE, t) && !YOUTUBE.test(t) && (!has(VIDEO_RE, t.replace(/\.(mp4|mov|mkv|webm|avi)\b/gi, "")) || /\b(to|into|en|as) (an? )?(mp3|wav|m4a|audio)\b|\b(sound|audio|son) (of|from|out of|de)\b|\btranscri/i.test(t))) {
+    if (/\b(cut|trim|crop|split|join|merge|convert|louder|softer|volume|faster|slower|speed|noise|clean|silence|mix|background music|extract|remove|coupe\w*|d[ée]coupe\w*|fusionn\w*|bruit|extrai\w*|plus (fort|vite|lent))\b|قص|قطع|دمج|حول|ضجيج|صمت|سرع|نقص|زيد/i.test(t)) use(["edit_audio"], "change the sound with edit_audio (one call for each change)");
+    // A recording attached to the message is written out in it already: again only for a file.
+    if (opts.heard ? /subtitle|sous[- ]titre|\b(srt|vtt|docx|word)\b|ترجمة الفيديو/i.test(t) : /transcri|subtitle|sous[- ]titre|text|texte|write|[ée]cri|said|says|summar|r[ée]sum|minutes|translat|tradui|فرغ|فرّغ|تفريغ|كتب|لخص|ترجم|نص|شنو (قال|كيقول)/i.test(t)) use(["transcribe_audio"], "write what is said with transcribe_audio (save_as srt for subtitles, docx for Word), then do the rest from that text");
+  }
   const news = has(NEWS_RE, t) && !/\bpress (enter|the|on)\b/i.test(t);
   // The news as a video. "The news template" names a design, not the subject.
   const subject = t.replace(/\bnews (template|style|design|look|theme)\b|(template|style|design) (of )?(the )?news\b|(قالب|تصميم|ستايل) (ال)?[اأ]خبار/gi, " ");

@@ -168,8 +168,8 @@ async function listen(e: Engine, audio: Float32Array): Promise<string> {
     .replace(/\s+/g, " ").trim();
 }
 
-/** Text of the audio (16 kHz mono, -1 to 1). Null when this computer has no speech engine. */
-export async function transcribeDarija(audio: Float32Array, onStatus: (s: string) => void): Promise<string | null> {
+/** What is said, piece by piece, with its time in seconds (16 kHz mono, -1 to 1). Null when this computer has no speech engine. */
+export async function transcribeDarija(audio: Float32Array, onStatus: (s: string) => void): Promise<Array<{ from: number; to: number; text: string }> | null> {
   const bin = llamaServer();
   if (!bin) return null;
   await ensureModel(onStatus);
@@ -183,12 +183,13 @@ export async function transcribeDarija(audio: Float32Array, onStatus: (s: string
       throw err;
     });
     const parts = pieces(audio);
-    const texts: string[] = [];
+    const said: Array<{ from: number; to: number; text: string }> = [];
     for (const [i, p] of parts.entries()) {
       onStatus(parts.length > 1 ? `listening: part ${i + 1} of ${parts.length}…` : `listening to ${Math.round(audio.length / RATE)} s of speech…`);
-      texts.push(await listen(e, p));
+      const from = (p.byteOffset - audio.byteOffset) / 4 / RATE, text = await listen(e, p);
+      if (text) said.push({ from, to: from + p.length / RATE, text });
     }
-    return texts.filter(Boolean).join(" ");
+    return said;
   } finally {
     if (--busy === 0) {
       idle = setTimeout(stop, IDLE_MS);
