@@ -3,6 +3,7 @@
  * read before, and each word of it is paid for. So they start with the tools that the request needs and fetch the others
  * by name; a long result is given in parts; and old results shrink to their beginning. Nothing is out of their reach.
  */
+import { AUDIO_RE, AUDIO_TOOLS } from "./audio.ts";
 import { CLI } from "./config.ts";
 import { tokens as roughly } from "./context.ts";
 import { controlPlan } from "./control.ts";
@@ -62,7 +63,7 @@ const SIGNS: Array<[RegExp | ((t: string) => boolean), string[]]> = [
   [/\b(organi[sz]e|tidy|range|rename|renomme\w*)\b|رتب|نظم|غير اسم|سمي/i, ["organize_files", "rename_files"]],
   [/\b(zip|compress\w*)\b|اضغط/i, ["zip_files"]],
   [/\b(resize|thumbnails?|watermark|crop|redimensionn\w*)\b/i, ["images"]],
-  [/\b(transcri\w*|voice|audio|mp3)\b|تسجيل صوتي/i, ["transcribe_audio"]],
+  [AUDIO_RE, AUDIO_TOOLS],
 ];
 /** The tools of the request itself, by its words. `needed` = those ORDO knows it needs. */
 export const wantedTools = (question: string, needed: string[] = []) =>
@@ -75,7 +76,7 @@ const FOR: Record<string, string> = {
   create_spreadsheet: "new Excel", edit_excel: "change cells and rows, keeps the look", split_excel: "one sheet or file per value", filter_excel: "", transform_excel: "sort, choose, rename columns", merge_excel: "", join_excel: "match two tables", pivot_table: "", add_column: "computed", clean_excel: "", describe_excel: "profile", compare_excel: "two versions", stack_sheets: "", group_stats: "", make_chart: "from a file", create_chart: "from figures", extract_tables: "tables of PDF or Word", open_in_studio: "show a table",
   create_dashboard: "key figures and charts", create_diagram: "flowchart, organisation chart, mind map", find_pictures: "free photos", edit_picture: "background, enlarge", images: "resize, crop, convert many", board: "cards and links",
   browser_open: "use a site", browser_do: "click, type", browser_look: "read the open page", browser_save: "page as PDF or picture", web_scrape: "rows into Excel", web_download: "", youtube: "details, comments, transcript, play", live_info: "weather, exchange rates, prayer times, places, Wikipedia",
-  search_news: "Moroccan press", read_news: "", news_pdf: "newspaper", news_video: "", news_sources: "", create_video: "", edit_video: "", speak: "text to sound", transcribe_audio: "",
+  search_news: "Moroccan press", read_news: "", news_pdf: "newspaper", news_video: "", news_sources: "", create_video: "", edit_video: "", speak: "text to sound", transcribe_audio: "what is said, subtitles", edit_audio: "cut, join, convert, clean a sound",
   gis_import: "map data", gis_query: "", gis_edit: "", gis_layers: "", write_file: "text", edit_file: "text", file_manage: "copy, move, rename, delete", file_outline: "", memory: "keep a fact", schedule_task: "at a time, every day",
   organize_files: "many files into folders", rename_files: "", delete_files: "", find_duplicates: "", zip_files: "", convert_files: "many", replace_in_files: "", open_file: "on the user's screen", undo_changes: "",
   find_app: "which program or service can do it", app_help: "commands of a program", use_app: "drive a program", use_service: "online service (MCP)", call_api: "", run_python: "", command_output: "job in the background", control_windows: "click and type in any program", skill: "saved ways of working", search_past: "earlier conversations",

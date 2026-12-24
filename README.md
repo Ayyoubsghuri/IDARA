@@ -164,9 +164,12 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   - « Fais la somme des montants par service, un graphique et un rapport Word »
   - « رتب المستفيدين حسب المبلغ وارسم مبيانا للعشرة الأوائل »
 - **Voice notes and audio**: record with the microphone button or attach an audio / video file (MP3, WAV, M4A, OGG,
-  WEBM, MP4…). It is transcribed on your computer (fihrIA-ASR, made for Moroccan Darija mixed with French and English; Arabic, French and English too); a voice note sent
-  alone is your request, and its text appears in your message. The speech model (about 240 MB) is downloaded once,
+  WEBM, MP4…, up to 100 MB). It is transcribed on your computer: files in Arabic, French, English and Spanish by Whisper large-v3-turbo,
+  Moroccan Darija (also mixed with French) by fihrIA-ASR. A voice note sent alone is your request, and its text appears in your message.
+  Ask for a Word file or subtitles (srt, vtt). Whisper (0.8 GB; it needs about 3 GB of free memory while it listens) is downloaded once,
   the first time, into `travail/.ordo/models/`; after that it works offline.
+- **Change a sound** (*Edit audio*): cut, remove a part, split, join, music under a voice, convert, volume, speed, less noise, no silences,
+  the sound of a video. The first file stays as it was. ffmpeg (about 40 MB) is downloaded the first time
 - **Plan first** (local models): for each request the agent first writes a JSON plan in the thinking panel (intent, constraints,
   missing information, decision, steps, stop condition). It then executes those steps, asks you for what is missing
   (*clarify*), or explains why it cannot do it (*abstain*). Turn it off in Settings → *Plan before acting*.
@@ -198,7 +201,8 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   Can be switched off in the settings.
 - **By itself, at a given time** (*Schedule*): "make the newspaper PDF every morning at 8", "كل صباح…", "chaque lundi…". Uses the Windows Task
   Scheduler (Setup version); list and remove them by asking. What needs a yes (deleting, moving, commands) is not done alone
-- **Read aloud** (*Read aloud*): a text or a document with the voices of Windows, also saved as WAV. **Compare documents**: two versions of a
+- **Read aloud** (*Read aloud*): a text or a document with the voices of Pocket TTS (French, English, Spanish, German, Italian, Portuguese, Dutch;
+  installed the first time), or the voice of Windows for Arabic, also saved as WAV or MP3. **Compare documents**: two versions of a
   Word / PDF / PowerPoint / text file, word by word, with a Word table of the differences
 - **News** (*Search news*, *Read article*, *Newspaper PDF*, *News video*, *News sites*): the 63 news sites and the classifier of
   [Delon](https://github.com/Ayyoubsghuri/Delon-News-Feed-Classifier). ORDO reads their feeds, uses their own search and Google News for
@@ -268,7 +272,7 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
 
 Copy `.env.example` to `.env` to change: the model to start with (`ORDO_MODEL`), the API keys, the Ollama address (`OLLAMA_HOST`),
 the context size of the local models (`ORDO_NUM_CTX`, default 32768; lower it if the GPU runs out of memory), the work folder
-(`ORDO_WORK_DIR`), the port (`PORT`) and the speech model (by default fihrIA-ASR 1.7B; `ORDO_WHISPER_MODEL` uses a Whisper model instead, e.g. `Xenova/whisper-small`;
+(`ORDO_WORK_DIR`), the port (`PORT`) and the speech model (`ORDO_WHISPER_MODEL` uses another Whisper model for everything, e.g. `Xenova/whisper-small`;
 `Xenova/whisper-base` is faster and less accurate, `Xenova/whisper-medium` slower and better).
 
 The instructions sent to the model with every request are in `data/system_prompt.md`; the acronyms are in `data/acronyms.csv`.
@@ -298,7 +302,8 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/pdfWord.ts` | PDF → Word with the same layout |
 | `server/pdfText.ts` | Text and tables of PDF files, by the place of the words |
 | `server/docxText.ts` | Text and tables of Word files, fast also on very long ones |
-| `server/transcribe.ts`, `server/darija.ts` | Local speech to text for voice notes and audio / video files: fihrIA-ASR (Darija) with llama.cpp in `bin/llama` (added by the release build, or `ORDO_LLAMA_SERVER`), else Whisper |
+| `server/transcribe.ts`, `server/darija.ts` | Local speech to text for voice notes and audio / video files: Whisper large-v3-turbo, and fihrIA-ASR (Darija) with llama.cpp in `bin/llama` (added by the release build, or `ORDO_LLAMA_SERVER`) |
+| `server/audio.ts`, `data/python/voice.*` | Sound files: transcripts and subtitles, changes with ffmpeg, the voices of Pocket TTS |
 | `server/render.ts` | SVG/HTML → PNG/PDF with the desktop app's built-in browser |
 | `data/sound/` | Music of the videos: a loop of 5 bars and its ending (AAC, 90 beats a minute), and the strength of its low notes |
 | `viewer/video.ts`, `viewer/videoData.ts` | Source of the video renderer; the figures template |
@@ -344,3 +349,6 @@ The instructions sent to the model with every request are in `data/system_prompt
   [Awesome Agent-Native Services](https://github.com/haoruilee/awesome-agent-native-services) (CC0): the services. Details in `data/apps/SOURCES.txt`.
 - [ppt-agent-skill](https://github.com/Akxan/ppt-agent-skill) (MIT, © 2025 sunbigfly): the styles of the presentations and their method (`data/design/LICENSE-ppt-agent-skill.txt`).
 - [Agent S](https://github.com/simular-ai/agent-s) (Apache-2.0, Simular): the script that works in the window of a program (`data/apps/pc.ps1`), adapted for ORDO.
+- [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (code MIT; model and voices by Kyutai, [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)): the voices that read aloud.
+- [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) (MIT, OpenAI), as [converted by onnx-community](https://huggingface.co/onnx-community/whisper-large-v3-turbo): what is said in recordings.
+- [FFmpeg](https://ffmpeg.org) (GPL), downloaded as a separate program from [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg): reads and changes sounds.

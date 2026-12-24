@@ -4,7 +4,7 @@
  * or menu; ORDO's own top bar is the draggable title bar and the native minimise / maximise / close buttons
  * are drawn over its right end.
  */
-import { BrowserWindow, Menu, app, dialog, ipcMain, session, shell, systemPreferences } from "electron";
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeImage, session, shell, systemPreferences } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -18,19 +18,28 @@ const THEMES = {
   dark: { color: "#00000000", symbolColor: "#ffffff" },
   light: { color: "#00000000", symbolColor: "#2a1207" },
 };
-const GROUND = { dark: "#080201", light: "#fbf4ec" };
-// The theme "horizon" has a night sky under these buttons, by day too.
-const HORIZON = { dark: "#010814", light: "#f4f9ff" };
+// The window's colour before the page is drawn, one pair for each theme.
+const GROUNDS = {
+  ember: { dark: "#080201", light: "#fbf4ec" },
+  horizon: { dark: "#010814", light: "#f4f9ff" },
+  cobalt: { dark: "#03060f", light: "#f1f5ff" },
+  emerald: { dark: "#02110c", light: "#f0fcf6" },
+  amber: { dark: "#0f0a01", light: "#fffaf0" },
+  slate: { dark: "#050506", light: "#f4f4f6" },
+};
+const themeOf = (look) => (Object.hasOwn(GROUNDS, look) ? look : "ember");
 const LOOK_FILE = path.join(app.getPath("userData"), "look.txt");
 const lastLook = () => {
   try {
     const [look, mode] = fs.readFileSync(LOOK_FILE, "utf-8").trim().split(" ");
-    return { look: look === "horizon" ? "horizon" : "ember", dark: mode === "dark" };
+    return { look: themeOf(look), dark: mode === "dark" };
   } catch {
     return { look: "ember", dark: false };
   }
 };
-const groundOf = ({ look, dark }) => (look === "horizon" ? HORIZON : GROUND)[dark ? "dark" : "light"];
+const groundOf = ({ look, dark }) => GROUNDS[look][dark ? "dark" : "light"];
+/** The icon of the window and the taskbar, in the colour of the theme (here, not in build-res: that folder is not installed). */
+const iconOf = ({ look }) => path.join(here, "icons", `${look}.png`);
 const buttonsOf = ({ look, dark }) => (dark || look === "horizon" ? THEMES.dark : THEMES.light);
 const TITLEBAR_HEIGHT = 55; // ORDO's top bar is 56px
 
@@ -87,7 +96,7 @@ function createWindow() {
     show: false,
     title: "ORDO",
     backgroundColor: groundOf(lastLook()),
-    icon: path.join(ROOT, "build-res", "icon.png"),
+    icon: iconOf(lastLook()),
     titleBarStyle: "hidden",
     ...(isMac
       ? { trafficLightPosition: { x: 14, y: 20 } }
@@ -125,7 +134,7 @@ function createWindow() {
           width: 1000,
           height: 900,
           autoHideMenuBar: true,
-          icon: path.join(ROOT, "build-res", "icon.png"),
+          icon: iconOf(lastLook()),
           webPreferences: { sandbox: true, contextIsolation: true },
         },
       };
@@ -147,7 +156,7 @@ function createWindow() {
 
 ipcMain.on("titlebar:theme", (event, dark, look) => {
   const w = BrowserWindow.fromWebContents(event.sender);
-  const now = { look: look === "horizon" ? "horizon" : "ember", dark }, last = lastLook();
+  const now = { look: themeOf(look), dark }, last = lastLook();
   if (now.look !== last.look || now.dark !== last.dark) {
     try {
       fs.writeFileSync(LOOK_FILE, `${now.look} ${dark ? "dark" : "light"}`);
@@ -156,6 +165,7 @@ ipcMain.on("titlebar:theme", (event, dark, look) => {
     }
   }
   if (w && process.platform !== "darwin") {
+    if (now.look !== last.look) w.setIcon(nativeImage.createFromPath(iconOf(now)));
     try {
       w.setTitleBarOverlay({ ...buttonsOf(now), height: TITLEBAR_HEIGHT });
       w.setBackgroundColor(groundOf(now));

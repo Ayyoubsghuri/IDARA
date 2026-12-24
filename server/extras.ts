@@ -1,5 +1,5 @@
 /**
- * Read a text aloud (the voices of Windows), compare two documents, and requests that ORDO does by itself at a given time
+ * Read a text aloud (the voices of Pocket TTS, those of Windows for Arabic), compare two documents, and requests that ORDO does by itself at a given time
  * (Windows Task Scheduler + "ordo" in a terminal). Everything stays on this computer.
  */
 import { ChildProcess, execFile, spawn } from "child_process";
@@ -47,7 +47,7 @@ function hush() {
 }
 process.once("exit", hush);
 
-export async function speak(a: Record<string, any>): Promise<ToolOutput> {
+export async function speak(a: Record<string, any>, say?: (s: string) => void): Promise<ToolOutput> {
   if (a.stop === true) {
     const was = Boolean(playing);
     hush();
@@ -62,21 +62,44 @@ export async function speak(a: Record<string, any>): Promise<ToolOutput> {
   // What is written for the eye is not read.
   text = text.replace(/https?:\/\/\S+/g, " ").replace(/[*_#`|>]+/g, " ").replace(/[ \t]+/g, " ").trim().slice(0, 30000);
   if (!text) return { text: "ERROR: give text, or path of the document to read." };
-  if (!WIN) return { text: "ERROR: reading aloud uses the voices of Windows: it works in the Windows version only." };
-  const lang = /^(ar|fr|en|es)$/i.test(String(a.language ?? "")) ? String(a.language).toLowerCase() : /[\u0600-\u06FF]/.test(text) ? "ar" : /[éèêàçùœ]|\b(le|la|les|des|est|une|dans|pour)\b/i.test(text) ? "fr" : "en";
+  const lang = /^(ar|fr|en|es|de|it|pt|nl)$/i.test(String(a.language ?? "")) ? String(a.language).toLowerCase() : /[\u0600-\u06FF]/.test(text) ? "ar" : /[éèêàçùœ]|\b(le|la|les|des|est|une|dans|pour)\b/i.test(text) ? "fr" : "en";
+  const NAMES: Record<string, string> = { ar: "Arabic", fr: "French", en: "English", es: "Spanish", de: "German", it: "Italian", pt: "Portuguese", nl: "Dutch" };
+  const { POCKET, VOICES, pocket } = await import("./audio.ts");
+  const stem = safeName(String(a.filename || (a.path ? path.parse(String(a.path)).name : "lecture"))).replace(/\.\w{2,4}$/, "");
+  const wav = path.join(OUT, `${stem}.wav`);
+  const speed = Math.min(3, Math.max(0.5, Number(a.speed) || 1));
+  const play = (file: string) => {
+    hush();
+    if (a.play !== false && WIN) playing = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "(New-Object Media.SoundPlayer $env:ORDO_WAV).PlaySync()"], { windowsHide: true, stdio: "ignore", env: { ...process.env, ORDO_WAV: file } }).on("error", () => {});
+  };
+  let why = "";
+  const voice = String(a.voice ?? "").toLowerCase();
+  if (POCKET[lang] && voice !== "windows") try {
+    fs.mkdirSync(OUT, { recursive: true });
+    const who = await pocket(text, lang, voice, speed, wav, say);
+    let file = wav;
+    if (/\.mp3$/i.test(String(a.filename ?? ""))) {
+      const { edit_audio } = await import("./audio.ts");
+      const m = await edit_audio({ action: "convert", paths: [rel(wav)], format: "mp3", filename: `${stem}.mp3` }, say);
+      if (m.links?.[0]) file = m.links[0];
+    }
+    play(wav);
+    return { text: `${a.play === false || !WIN ? "Made" : "Reading aloud now, and saved as"} ${rel(file)} (Pocket TTS, voice ${who}, ${NAMES[lang]}).${voice && voice !== who ? ` There is no voice "${voice}"; there are: ${VOICES.join(", ")}.` : ""} To stop: speak with stop = true.`, links: [file] };
+  } catch (e: any) {
+    why = String(e?.message ?? e);
+  }
+  if (!WIN) return { text: `ERROR: ${why || "Arabic is read with the voices of Windows: it works in the Windows version only."}` };
   const txt = path.join(os.tmpdir(), `ordo_${process.pid}_${Date.now()}.txt`);
-  const wav = path.join(OUT, `${safeName(String(a.filename || (a.path ? path.parse(String(a.path)).name : "lecture"))).replace(/\.\w{2,4}$/, "")}.wav`);
   const tmp = `${txt}.wav`;
   fs.writeFileSync(txt, text, "utf-8");
   try {
-    const r = await powershell(TTS, { ORDO_TEXT: txt, ORDO_WAV: tmp, ORDO_LANG: lang, ORDO_RATE: String(Math.min(3, Math.max(0.5, Number(a.speed) || 1))) }, 300000);
-    if (/^NOVOICE/m.test(r.out)) return { text: `ERROR: this Windows has no ${{ ar: "Arabic", fr: "French", en: "English", es: "Spanish" }[lang]} voice (it has: ${r.out.replace(/^NOVOICE /, "") || "none"}). Tell the user how to add it: Windows Settings > Time & language > Speech > Add voices. It is free.` };
+    const r = await powershell(TTS, { ORDO_TEXT: txt, ORDO_WAV: tmp, ORDO_LANG: lang, ORDO_RATE: String(speed) }, 300000);
+    if (/^NOVOICE/m.test(r.out)) return { text: `ERROR: this Windows has no ${NAMES[lang]} voice (it has: ${r.out.replace(/^NOVOICE /, "") || "none"}). Tell the user how to add it: Windows Settings > Time & language > Speech > Add voices. It is free.${why ? ` (Pocket TTS did not work either: ${why})` : ""}` };
     if (r.code || !fs.existsSync(tmp)) return { text: `ERROR: Windows could not read the text: ${r.err || r.out}` };
     fs.mkdirSync(OUT, { recursive: true });
     fs.writeFileSync(wav, fs.readFileSync(tmp));
-    hush();
-    if (a.play !== false) playing = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "(New-Object Media.SoundPlayer $env:ORDO_WAV).PlaySync()"], { windowsHide: true, stdio: "ignore", env: { ...process.env, ORDO_WAV: wav } }).on("error", () => {});
-    return { text: `${a.play === false ? "Made" : "Reading aloud now, and saved as"} ${rel(wav)} (${r.out.replace(/^VOICE /, "")}). To stop: speak with stop = true.`, links: [wav] };
+    play(wav);
+    return { text: `${a.play === false ? "Made" : "Reading aloud now, and saved as"} ${rel(wav)} (${r.out.replace(/^VOICE /, "")}${why ? `; the voices of Pocket TTS were not used: ${why}` : ""}). To stop: speak with stop = true.`, links: [wav] };
   } finally {
     fs.rmSync(txt, { force: true });
     fs.rmSync(tmp, { force: true });
@@ -221,7 +244,7 @@ const tasks = (): Task[] => {
 /** A page or a file must never be able to plant a task: only a message of the user that speaks of a time. */
 let wanted = false;
 export const SCHEDULE_RE = /\b(every|each|chaque|tous les|toutes les|kola?|kul)\s+(\d+ )?(working |single )?(days?|mornings?|evenings?|nights?|noon|weeks?|workdays?|((mon|tues|wednes|thurs|fri|satur|sun)days?)|jours?|matins?|soirs?|nuits?|semaines?|(lun|mar|mercre|jeu|vendre)dis?|samedis?|dimanches?|nhar|yo?um|sba7|simana)\b|\b(schedule (it|this|that|a|the|me|to)|automatically at|daily at|weekly at|programme[rz]|programme[- ](le|la|moi|ça)|planifie[rz]?|remind me|rappelle[- ]moi|(tomorrow|demain|ghed+a) (morning|evening|at|matin|soir|[àa]|m3a)(?=\s|$)|m3a \d)|\b(at|à)\s*\d{1,2}([:h]\d{0,2}|\s*(am|pm)\b)|(كل|كول)\s+(يوم|نهار|صباح|مساء|ليلة|عشية|[أا]سبوع|سيمانة|[إا]ثنين|اثنين|ثلاثاء|[أا]ربعاء|خميس|جمعة|سبت|[أا]حد)|يوميا|يومياً|أسبوعيا|(^|[\s،])((غدا|غداً|غدوا) (في|مع|على|الصباح|صباحا|الساعة|ف)|برمج|ذكرني|فكرني)(?=[\s،]|$)|تلقائيا/i;
-export const ALOUD_RE = /\b(aloud|out loud|read (it |this |that |the \w+ |[\w.-]+ )?to me|stop (reading|speaking|talking)|text to speech|say (it|this) (aloud|in)|[àa] (haute|voix haute)|lis[- ](le|la|moi|les)\b.*(voix|[ée]coute)|sound file of)\b|بصوت|سمعني|نسمعو|قراه ليا|قرا ليا|اقرأ لي/i;
+export const ALOUD_RE = /\b(aloud|out loud|read (it |this |that |the \w+ |[\w.-]+ )?to me|stop (reading|speaking|talking)|text to speech|say (it|this) (aloud|in)|[àa] (haute|voix haute)|lis[- ](le|la|moi|les)\b.*(voix|[ée]coute)|sound file of|pocket ?tts|tts|voice[- ]?over|(text|this|it|document|word|pdf) (in)?to (an? )?(audio|speech|voice|mp3|podcast)|en (audio|podcast))\b|(إلى|الى|لـ?) ?(صوت|أوديو|اوديو)|بصوت|سمعني|نسمعو|قراه ليا|قرا ليا|اقرأ لي/i;
 export const setScheduleConsent = (question: string) => (wanted = SCHEDULE_RE.test(question));
 
 export function whenOf(a: Record<string, any>, now = new Date()): { trigger: string; at: string; days: string; text: string } | string {

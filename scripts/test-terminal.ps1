@@ -80,7 +80,7 @@ try {
   if ($o -match 'ERROR' -or $o -notmatch '(?i)notepad') { throw 'the window of a program is not used' }
   Stop-Process -Name notepad -ErrorAction SilentlyContinue
 
-  # The voices of Windows.
+  # The voices of Windows (without a yes, those of Pocket TTS are not installed).
   $o = Ask 'read this aloud: good morning' @(@{ name = 'speak'; arguments = @{ text = 'Good morning. This is ORDO.'; language = 'en'; play = $false; filename = 'hello' } })
   if (Test-Path "$dir\hello.wav") { Write-Host "voice: $((Get-Item "$dir\hello.wav").Length) bytes" }
   elseif ($o -notmatch 'has no English') { throw 'reading aloud does not work' }

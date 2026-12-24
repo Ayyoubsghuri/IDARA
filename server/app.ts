@@ -2,7 +2,7 @@ import express from "express";
 import { createHash } from "crypto";
 import fs from "fs";
 import path from "path";
-import { API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
+import { safeName, API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
 import { openPage, setBrowserConsent } from "./browser.ts";
 import { BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, selectTools, useModel } from "./tools.ts";
 import { acronymHints } from "./acronyms.ts";
@@ -37,7 +37,8 @@ import { allowWebPictures } from "./pictures.ts";
 import { setScheduleConsent } from "./extras.ts";
 import { withPeriod } from "./news.ts";
 import { doclingState, installDocling, removeDocling } from "./docling.ts";
-import { transcribePcm } from "./transcribe.ts";
+import { AUDIO_TOOLS, samplesOf, saveText, timed } from "./audio.ts";
+import { type Transcript, transcribePcm, transcribeSamples } from "./transcribe.ts";
 import { fit, lessRoom, tooLong } from "./context.ts";
 import { given, modelIsApi, spend, spent, upTo, whole } from "./room.ts";
 import { MORE, REST, Toolbox, inParts, lighten, readRest, wantedTools } from "./toolbox.ts";
@@ -394,7 +395,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     app.use((req, res, next) => (req.headers["x-ordo-key"] === opts.key ? next() : void res.status(403).end()));
     watchFolder();
   }
-  app.use(express.json({ limit: "60mb" }));
+  app.use(express.json({ limit: "400mb" }));
   let turnEnd: Promise<void> = Promise.resolve();
   /** Questions waiting for the user of the terminal. */
   const asked = new Map<string, (r: Reply) => void>();
@@ -684,12 +685,27 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       };
       for (const { m, a } of todo) {
         if (abort.signal.aborted) return;
-        if (!a.pcm) {
-          a.transcriptError = "the page could not decode this audio format (try MP3, WAV, M4A, OGG or WEBM)";
-          continue;
-        }
+        // What the user says into the microphone is the request; a recording they attach is something to work on.
+        const note = /^voice-note-/i.test(a.name ?? "");
+        const status = (st: string) => say(`${a.name}: ${st}\n`);
         try {
-          const t = await transcribePcm(a.pcm, (st) => say(`${a.name}: ${st}\n`));
+          let t: Transcript;
+          // The page sends the sound of short files; a long one, or a format it cannot read, is read here.
+          if (a.pcm) t = await transcribePcm(a.pcm, status, note);
+          else t = await transcribeSamples(await samplesOf(saveUpload(a.name!, a.data!), status), { note, onStatus: status });
+          if (!note) {
+            const last = m === msgs[msgs.length - 1], text = timed(t.said), room = upTo(6000, 120_000);
+            let kept = "";
+            if (text.length > room) {
+              const file = path.join(OUT, `${safeName(path.parse(a.name!).name)}.txt`);
+              if (fs.existsSync(file) && fs.readFileSync(file, "utf-8") === text) kept = rel(file);
+              else kept = rel(await saveText(path.parse(a.name!).name, t.said, "txt"));
+            }
+            a.transcript = `${text.slice(0, room)}${kept ? `\n… the rest is in ${kept}: read all of it (read_document) before a summary or a translation` : ""}`;
+            if (last && !t.cached) say(`${a.name} (${t.seconds} s, ${t.language}): « ${t.text.slice(0, 600)}${t.text.length > 600 ? "…" : ""} »\n`);
+            if (!m.content?.trim() || /^Analyze the attached media\.?$/i.test(m.content.trim())) m.content = { arabic: "اكتب ما قيل في هذا التسجيل، ثم لخصه في بضعة أسطر.", darija: "اكتب ما قيل في هذا التسجيل، ثم لخصه في بضعة أسطر.", french: "Écris ce qui est dit dans cet enregistrement, puis résume-le en quelques lignes." }[t.language] ?? "Write what is said in this recording, then sum it up in a few lines.";
+            continue;
+          }
           a.transcript = t.text;
           if (!t.cached) say(`${a.name} (${t.seconds} s): « ${t.text} »\n`);
           if (!m.content?.trim() || /^Analyze the attached media\.?$/i.test(m.content.trim())) {
@@ -981,7 +997,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         ...(lastUser?.attachments ?? []).map((a) => `uploads/${path.basename(String(a.name ?? ""))}`).filter((n) => latestRequest.split("[").some((x) => x.includes(`"${n}"`) && /attached MAP DATA \(|It holds coordinates/.test(x))),
         ...(useTools ? (await placesNamed(question, workFiles().map((p) => path.resolve(WORK, p)))).map(rel) : []),
       ];
-      let plan = useTools && !api ? toolPlan(question, { geo: [...new Set(geo)], hasFiles, lastHasFiles, hasVideo: recentWork("videos"), hasNews: body.messages.filter((m) => m.role === "user").slice(-4, -1).some((m) => NEWS_RE.test(String(m.content ?? ""))), off }) : null;
+      const sounds = body.messages.some((m) => m.role === "user" && (m.attachments ?? []).some((a) => a.kind === "audio" || a.kind === "video") && !(m.attachments ?? []).every((a) => /^voice-note-/i.test(a.name ?? "")));
+      let plan = useTools && !api ? toolPlan(question, { heard: (lastUser?.attachments ?? []).some((a) => a.transcript),  geo: [...new Set(geo)], hasFiles, lastHasFiles, hasVideo: recentWork("videos"), hasNews: body.messages.filter((m) => m.role === "user").slice(-4, -1).some((m) => NEWS_RE.test(String(m.content ?? ""))), off }) : null;
 
       // Planning phase: the model writes a JSON plan (shown in the thinking panel), then executes it.
       const trivial = !lastHasFiles && !plan && question.trim().split(/\s+/).length <= 3;
@@ -1118,9 +1135,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         lastMsg.content += `\n\n(The user has this web page ${CLI ? "open in ORDO's browser" : "open in the side panel"}: ${page} . If the request is about it, use browser_do (target = the words on the element) or browser_look to see it first; do not only describe it. To play a song or a video, click its title. If the request is about something else, ignore the page.)`;
       }
       /** The tools that the plan and the words of the request speak of. */
-      const likely = selectTools(hasFiles, question, [...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(page || direct ? BROWSER_TOOLS : [])], off);
+      const likely = selectTools(hasFiles, question, [...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(page || direct ? BROWSER_TOOLS : []), ...(sounds ? AUDIO_TOOLS : [])], off);
       if (api && useTools) {
-        const asked = wantedTools(question, [...(target ? [target.tool] : []), ...(direct ? [direct.name] : []), ...(page || direct ? ["browser_do", "browser_look"] : [])]);
+        const asked = wantedTools(question, [...(target ? [target.tool] : []), ...(direct ? [direct.name] : []), ...(page || direct ? ["browser_do", "browser_look"] : []), ...(sounds ? AUDIO_TOOLS : [])]);
         const more = new Set(messages.flatMap((m) => m.loads ?? []));
         // The same list as long as the provider has it in its cache.
         box = new Toolbox(off, cached ? (hides && cached.warm ? cached.tools : [...new Set([...cached.tools, ...asked.filter((n) => !more.has(n))])]) : asked, more, hides);

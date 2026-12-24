@@ -55,6 +55,8 @@ interface ComposerProps {
 }
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
+/** Recordings of meetings, lessons, interviews. */
+const MAX_SOUND_BYTES = 100 * 1024 * 1024;
 
 const THINKING_LEVELS: Array<{
   value: ThinkingLevel;
@@ -171,8 +173,9 @@ export function Composer({
 
     const results: ChatAttachment[] = [];
     for (const file of files) {
-      if (file.size > MAX_FILE_BYTES) {
-        showNotice(`${file.name} exceeds the 20 MB upload limit.`);
+      const sound = ["audio", "video"].includes(detectAttachmentKind(file.type || "application/octet-stream", file.name));
+      if (file.size > (sound ? MAX_SOUND_BYTES : MAX_FILE_BYTES)) {
+        showNotice(`${file.name} exceeds the ${sound ? 100 : 20} MB upload limit.`);
         continue;
       }
       try {
@@ -180,8 +183,8 @@ export function Composer({
         const { data, dataUrl } = await fileToBase64(file);
         const kind = detectAttachmentKind(mimeType, file.name);
         // Voice notes and audio / video files are decoded here for the speech-to-text.
-        const pcm = kind === "audio" || kind === "video" ? await fileToPcm16k(file) : null;
-        if ((kind === "audio" || kind === "video") && !pcm) showNotice(`${file.name}: the sound could not be decoded, it will not be transcribed.`);
+        // A big file, a long one or an unusual format goes without it: the server reads the sound itself.
+        const pcm = sound && file.size < 25e6 ? await fileToPcm16k(file) : null;
         results.push({
           id: uid("att"),
           name: file.name,
@@ -396,7 +399,7 @@ export function Composer({
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".gguf,.xlsx,.xls,.xlsm,.ods,.csv,.tsv,.docx,.pdf,.txt,.md,.json,.geojson,.topojson,.kml,.kmz,.gpx,.shp,.gpkg,.zip,image/png,image/jpeg,image/webp"
+              accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.opus,.flac,.aac,.wma,.amr,.mp4,.mov,.mkv,.webm,.gguf,.xlsx,.xls,.xlsm,.ods,.csv,.tsv,.docx,.pdf,.txt,.md,.json,.geojson,.topojson,.kml,.kmz,.gpx,.shp,.gpkg,.zip,image/png,image/jpeg,image/webp"
               className="hidden"
               onChange={(e) => {
                 if (e.target.files) {
