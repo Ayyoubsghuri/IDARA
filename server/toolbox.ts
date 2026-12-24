@@ -44,6 +44,7 @@ const SIGNS: Array<[RegExp | ((t: string) => boolean), string[]]> = [
   [/\b(lettres?|letters?|courriers?)\b|رسالة|مراسلة|إرسالية|كتاب إداري/i, ["official_letter"]],
   [/https?:|\bwww\.|\b[a-z0-9-]+\.(com|ma|org|net|fr|io)\b|\b(browser|navigateur|browse|website|scroll|click|log ?in)\b|المتصفح|افتح موقع/i, ["browser_open", "browser_do", "browser_look"]],
   [/\b(scrap\w*|crawl\w*)\b/i, ["web_scrape"]],
+  [/\b(inside|within|dans|in) (the|this|that|le|ce) (web ?)?site\b|\bdeep\b|(موقع|السيت)/i, ["search_site"]],
   [/youtu\.?be|يوتيوب/i, ["youtube"]],
   [/\b(weather|m[ée]t[ée]o|prayer|exchange rates?|taux de change)\b|الطقس|الصلاة|سعر الصرف/i, ["live_info"]],
   [NEWS_RE, ["search_news", "read_news"]],
@@ -75,7 +76,7 @@ const FOR: Record<string, string> = {
   fill_word_template: "{{fields}}", mail_merge: "one letter per row", merge_word: "", compare_documents: "two versions", create_document: "", convert_file: "any format; PDF to Word", pdf_tools: "merge, split, extract, rotate, number, watermark",
   create_spreadsheet: "new Excel", edit_excel: "change cells and rows, keeps the look", split_excel: "one sheet or file per value", filter_excel: "", transform_excel: "sort, choose, rename columns", merge_excel: "", join_excel: "match two tables", pivot_table: "", add_column: "computed", clean_excel: "", describe_excel: "profile", compare_excel: "two versions", stack_sheets: "", group_stats: "", make_chart: "from a file", create_chart: "from figures", extract_tables: "tables of PDF or Word", open_in_studio: "show a table",
   create_dashboard: "key figures and charts", create_diagram: "flowchart, organisation chart, mind map", find_pictures: "free photos", edit_picture: "background, enlarge", images: "resize, crop, convert many", board: "cards and links",
-  browser_open: "use a site", browser_do: "click, type", browser_look: "read the open page", browser_save: "page as PDF or picture", web_scrape: "rows into Excel", web_download: "", youtube: "details, comments, transcript, play", live_info: "weather, exchange rates, prayer times, places, Wikipedia",
+  browser_open: "use a site", browser_do: "click, type", browser_look: "read the open page", browser_save: "page as PDF or picture", web_scrape: "rows into Excel", search_site: "find something deep inside one website", web_download: "", youtube: "details, comments, transcript, play", live_info: "weather, exchange rates, prayer times, places, Wikipedia",
   search_news: "Moroccan press", read_news: "", news_pdf: "newspaper", news_video: "", news_sources: "", create_video: "", edit_video: "", speak: "text to sound", transcribe_audio: "what is said, subtitles", edit_audio: "cut, join, convert, clean a sound",
   gis_import: "map data", gis_query: "", gis_edit: "", gis_layers: "", write_file: "text", edit_file: "text", file_manage: "copy, move, rename, delete", file_outline: "", memory: "keep a fact", schedule_task: "at a time, every day",
   organize_files: "many files into folders", rename_files: "", delete_files: "", find_duplicates: "", zip_files: "", convert_files: "many", replace_in_files: "", open_file: "on the user's screen", undo_changes: "",
@@ -148,7 +149,7 @@ export const rulesFor = (names: string[], had: string[] = []) =>
 // ------------------------------------------------------------------ long results
 /** In tokens: a text to read, a page in the browser, anything else. */
 const READ = 15_000, PAGE = 10_000, OTHER = 6_000;
-const READERS = new Set(["read_document", "read_file", "read_excel", "search_files", "web_read", "web_search", "read_news", "youtube", "skill", "compare_documents", "extract_tables", "transcribe_audio", "app_help"]);
+const READERS = new Set(["read_document", "read_file", "read_excel", "search_files", "web_read", "web_search", "search_site", "read_news", "youtube", "skill", "compare_documents", "extract_tables", "transcribe_audio", "app_help"]);
 /** What matters is often at the end too. */
 const OUTPUTS = new Set(["run_command", "command_output", "run_code", "run_python", "use_app"]);
 const kept = new Map<string, string>();

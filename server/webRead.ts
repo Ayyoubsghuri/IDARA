@@ -100,28 +100,34 @@ export const emailsIn = (t: string) => [...new Set((t.match(/[\w.+-]+@[\w-]+(\.[
 /** Moroccan numbers (05…, 06…, +212…) and other international ones. */
 export const phonesIn = (t: string) => [...new Set((t.match(/(?<![\d.,/-])(?:(?:\+|00)\d{1,3}[ .-]?(?:\(0\)[ .-]?)?\d(?:[ .-]?\d){6,11}|0[5-8](?:[ .-]?\d{2}){4})(?![\d/-])/g) ?? []).map((p) => p.trim()))];
 
-/** The links of a page that speak of the question, the best first: what one would click to go further in. */
-export function linksAbout(html: string, base: string, question: string, max: number): Array<{ url: string; text: string }> {
-  const words = keywords(question);
-  if (!words.length) return [];
-  const out = new Map<string, { url: string; text: string; n: number }>();
-  const body = drop(html, "script|style|noscript|svg|template");
-  for (const m of body.matchAll(/<a\b[^>]*?\bhref\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a\s*>/gi)) {
+/** Pages that act instead of telling: never opened while reading. */
+const ACTS = /\b(log-?(in|out)|sign-?(in|out|up)|connexion|deconnexion|register|delete|remove|unsubscribe|cart|panier|basket|checkout|share|print|wp-admin|wp-login)\b|[?&](action|add-to-cart|replytocom|share|print)=/i;
+/** The links of a page to its own site (and its sub-sites), without those that act and without pictures. */
+export function linksOf(html: string, base: string): Array<{ url: string; text: string }> {
+  const from = new URL(base), host = from.hostname.replace(/^www\./, "");
+  const out = new Map<string, { url: string; text: string }>();
+  for (const m of drop(html, "script|style|noscript|svg|template").matchAll(/<a\b[^>]*?\bhref\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a\s*>/gi)) {
     let u: URL;
     try {
-      u = new URL(decodeHtml(m[1]), base);
+      u = new URL(decodeHtml(m[1]).trim(), base);
     } catch {
       continue;
     }
     u.hash = "";
-    // The same site only, and never what acts (sign out, delete…).
-    if (!/^https?:$/.test(u.protocol) || u.hostname.replace(/^www\./, "") !== new URL(base).hostname.replace(/^www\./, "") || u.href === base) continue;
-    if (/log-?(in|out)|sign-?(in|out|up)|delete|remove|unsubscribe|cart|checkout|share|print|action=/i.test(u.pathname + u.search) || /\.(jpe?g|png|gif|webp|svg|zip|mp4|mp3|exe)$/i.test(u.pathname)) continue;
-    const text = toText(m[2]).replace(/\s+/g, " ").slice(0, 160), f = flat(text);
-    const n = words.filter((w) => f.includes(w)).length;
-    if (n && n >= Math.min(2, words.length) && (out.get(u.href)?.n ?? 0) < n) out.set(u.href, { url: u.href, text, n });
+    const h = u.hostname.replace(/^www\./, "");
+    if (!/^https?:$/.test(u.protocol) || (h !== host && !h.endsWith(`.${host}`)) || u.href === from.href) continue;
+    if (ACTS.test(u.pathname + u.search) || /\.(jpe?g|png|gif|webp|svg|ico|css|js|xml|rss|zip|mp4|mp3|exe|dmg|apk)$/i.test(u.pathname)) continue;
+    const text = (toText(m[2]).replace(/\s+/g, " ").replace(/^[#\-\s]+/, "") || decodeHtml(/\b(?:title|aria-label|alt)\s*=\s*["']([^"']+)/i.exec(m[0])?.[1] ?? "")).trim().slice(0, 160);
+    const old = out.get(u.href);
+    if (!old || old.text.length < text.length) out.set(u.href, { url: u.href, text });
   }
-  return [...out.values()].sort((a, b) => b.n - a.n).slice(0, max).map(({ url, text }) => ({ url, text }));
+  return [...out.values()];
+}
+/** Those that speak of the question, the best first: what one would click to go further in. */
+export function linksAbout(html: string, base: string, question: string, max: number): Array<{ url: string; text: string }> {
+  const words = keywords(question);
+  if (!words.length) return [];
+  return linksOf(html, base).map((l) => ({ ...l, n: words.filter((w) => flat(l.text).includes(w)).length })).filter((l) => l.n >= Math.min(2, words.length) && !/\.\w{3,4}$/.test(new URL(l.url).pathname.replace(/\.(html?|php|aspx?|jsp)$/i, ""))).sort((x, y) => y.n - x.n).slice(0, max).map(({ url, text }) => ({ url, text }));
 }
 
 /** How much of the question a text speaks of, in one place (0 to 1). */

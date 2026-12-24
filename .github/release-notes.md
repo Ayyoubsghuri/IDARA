@@ -1,5 +1,6 @@
 ## New in {{VERSION}}
 
+- **Deep search inside one website**: "search inside this site for…", "cherche dans le site…", "قلب داخل الموقع على…". ORDO uses the site's own search box and its map, opens the pages that fit, goes back, follows their links several levels down and through the "next" pages, until it finds or reaches a limit (25 pages, more if you ask). It answers with the page and the way to it, lists the PDF and Office files found, and leaves the best page open. It keeps to what the site asks of robots, and stops when the site says it is too much.
 - **YouTube is searched to the end, by what you ask**: "a song by The Weeknd with *less* in it" reads all the pages of the results (about 140 videos, not the first ten) and finds Timeless, Heartless and Less Than Zero. "Another song" is never one already played, and other versions of the same song count as the same one.
 - **ORDO goes inside before it answers**: a page is seen whole, down to the part that loads while one scrolls, and what speaks of your request further down is read too; a web search opens more pages, follows their links about your question, and keeps the ones that answer best.
 - **No more "I am now playing it" when nothing was done**: ORDO checks that a tool really ran, and does it if not.
