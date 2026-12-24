@@ -1,5 +1,9 @@
 ## New in {{VERSION}}
 
+- **Each conversation has its own board**: open another conversation and its board comes with it. A new conversation starts with an empty one, and what you put there before the first message stays with it.
+- **The model works on the board of its conversation only**, unless you name another board.
+- **A recording used in two conversations has its cards in both**: changes in one stay in that one. A new conversation starts from your last corrections and removals.
+- **Your boards from before are kept**: choose them in the menu at the top of the board.
 - **A long recording is read once, all of it, and remembered.** ORDO cuts it into parts small enough for the model to read each one whole, writes down who said what with the time, looks for figures that were missed, then puts everything together by subject. The notes are kept on your computer: a second report, a list or a question starts from them and goes back to the words said at that moment, instead of the first minutes. Stopped in the middle, it goes on from there.
 - **The notes of a recording are on a board**: one card for each subject, with its time, and the whole text beside them. Correct a card, and ORDO uses your correction in every later answer and document. Delete a card, and the model no longer gets that subject: neither the notes nor the words that were said, in the chat, in documents and on the board. Ctrl+Z gives it back.
 - **No more empty reports.** When nothing could be read in the file, or it cannot be found, ORDO says so and makes no document. Before, it filled the pages with general talk.

@@ -4,7 +4,7 @@ import type { Express, Response } from "express";
 import fs from "fs";
 import path from "path";
 import { OUT, UPLOADS, fileUrl, rel } from "./config.ts";
-import { addMade, askBoard, boards, createBoard, deleteBoard, exportCanvas, findOnBoard, importCanvas, keepPage, patchBoard, preview, readBoard, sizeOf, stale, tidyBoard, type Ask, type Board, exactPdf } from "./board.ts";
+import { addMade, askBoard, boardOf, ownBoard, boards, createBoard, deleteBoard, exportCanvas, findOnBoard, importCanvas, keepPage, patchBoard, preview, readBoard, sizeOf, stale, tidyBoard, type Ask, type Board, exactPdf } from "./board.ts";
 import { saveUpload } from "./files.ts";
 import { executeTool } from "./tools.ts";
 import { modelIsApi, upTo } from "./room.ts";
@@ -19,6 +19,8 @@ export function boardRoutes(app: Express, o: { sse: (res: Response, m: Record<st
 
   app.get("/api/boards", (_req, res) => void answer(res, () => ({ items: boards() })));
   app.post("/api/boards", (req, res) => void answer(res, () => (req.body?.canvas ? importCanvas(String(req.body.name ?? "Board"), String(req.body.canvas)) : createBoard(String(req.body?.name ?? "")))));
+  /** The board of a conversation; `own` is the one made for it, also when the user chose another. */
+  app.get("/api/board-of", (req, res) => void answer(res, () => ({ ...full(boardOf(String(req.query.conv ?? ""), String(req.query.chosen ?? ""), String(req.query.name ?? ""))), own: ownBoard(String(req.query.conv ?? "")) })));
   app.get("/api/boards/:id", (req, res) => void answer(res, () => full(readBoard(req.params.id))));
   app.post("/api/boards/:id", (req, res) => void answer(res, () => ({ rev: patchBoard(req.params.id, req.body ?? {}).rev })));
   app.post("/api/boards/:id/delete", (req, res) => void answer(res, () => deleteBoard(req.params.id)));

@@ -1,3 +1,4 @@
+import { boardOf, hereNow, type Here } from "./board.ts";
 import express from "express";
 import { createHash } from "crypto";
 import fs from "fs";
@@ -626,7 +627,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   });
 
   app.post("/api/chat", async (req, res) => {
-    const body = req.body as { messages?: ClientMessage[]; settings?: ClientSettings; /** Asked from the board, from these cards. */ board?: { id: string; cards: string[] }; /** The conversation it belongs to. */ session?: string };
+    const body = req.body as { messages?: ClientMessage[]; settings?: ClientSettings; /** Asked from the board, from these cards. */ board?: { id: string; cards: string[] }; /** The conversation it belongs to. */ session?: string; /** The board the user chose for it, when it is not its own. */ shown?: string };
     if (!Array.isArray(body?.messages) || body.messages.length === 0) {
       res.status(400).json({ error: "Messages array is required." });
       return;
@@ -707,11 +708,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       }));
     }
 
+    /** Each conversation has its board. */
+    const conv = String(body.session ?? "").slice(0, 100), firstAsk = String((body.messages ?? []).find((m) => m.role === "user")?.content ?? "").replace(/\s+/g, " ").trim();
+    const here: Here = { id: boardOf(conv, String(body.shown ?? "")).id, name: firstAsk.slice(0, 48), asked: "" };
     /** What the user took off the board of a recording is not given to the model, whatever it reads. */
-    const forget = (text: string) => [...heardIn.values()].reduce((x, h) => { try { return forgotten(h.t)?.(x) ?? x; } catch { return x; } }, text);
+    const forget = (text: string) => [...heardIn.values()].reduce((x, h) => { try { return forgotten(h.t, conv)?.(x) ?? x; } catch { return x; } }, text);
     /** The notes of a recording, on a board: ready in the side panel, the chat stays where it is. */
     const showNotes = async (name: string, t: Transcript) => {
-      const b = talkBoard(t, path.parse(name).name, rel(await keepText(path.parse(name).name, t.said)));
+      const b = talkBoard(t, path.parse(name).name, rel(await keepText(path.parse(name).name, t.said)), conv, here.id);
       if (b?.fresh) writeSse(res, { type: "board", id: b.id, quiet: true });
     };
     /** A short form filled in by the model, without long thoughts. */
@@ -893,6 +897,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     };
 
     const latestAsk = (body.messages ?? []).filter((m) => m.role === "user").pop()?.content ?? "";
+    here.asked = latestAsk;
     /** Files the request names. */
     let sources: string[] = [];
     // The same file written 5 times: no more tools, the agent must answer.
@@ -942,7 +947,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         // Not in the short list of a local model, but it asked for one by its name: done (the user is asked anyway).
         : off.has(name) && !(CLI && CONTROL_TOOLS.has(name))
           ? { ok: false, text: `ERROR: ${name} is switched off in the settings (Customize). Tell the user they can switch it on there.`, links: [] }
-          : await executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text }));
+          : await hereNow.run(here, () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text })));
       // The same file made again and again: tell the model to stop if it is right.
       const again = result.links[0]?.path;
       const times = again ? toolLog.filter((l) => l.files.includes(again)).length + 1 : 0;
@@ -1238,7 +1243,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           const talks = [...heardIn.entries()].filter(([, h]) => h.long), read: Array<{ t: Transcript; items: Item[] }> = [];
           for (const [name, h] of talks) {
             const card = step("work_read", { file: name });
-            const items = await readTalk(h.t, askJson, card.say, upTo(6000, 40_000)).catch((e) => { card.end(false, String(e?.message ?? e).slice(0, 200)); return null; });
+            const items = await readTalk(h.t, askJson, card.say, upTo(6000, 40_000), conv).catch((e) => { card.end(false, String(e?.message ?? e).slice(0, 200)); return null; });
             if (abort.signal.aborted) return;
             if (!items) continue;
             read.push({ t: h.t, items });
@@ -1295,7 +1300,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } });
           const done = (ok: boolean, text: string) => writeSse(res, { type: "tool_result", toolCall: { ...base, status: ok ? "completed" : "error", result: { output: text, files: [] }, durationMs: Date.now() - startedAt, error: ok ? undefined : text } });
           try {
-            const items = await readTalk(h.t, askJson, (text) => writeSse(res, { type: "tool_status", id, text }), upTo(6000, 40_000));
+            const items = await readTalk(h.t, askJson, (text) => writeSse(res, { type: "tool_status", id, text }), upTo(6000, 40_000), conv);
             await showNotes(String(a.name), h.t).catch(() => {});
             const given = await forQuestion(h.t, items, question, upTo(12_000, 120_000), askJson);
             const old = forget(a.transcript);

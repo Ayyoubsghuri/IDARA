@@ -380,8 +380,8 @@ export const TOOL_DECLARATIONS = [
     { path: FILE, slide: num("number of the slide, 1 = the title slide"), ...SLIDE_FIELDS }, ["path", "slide"]),
   fn("board", "The Board beside the chat: cards (notes, ideas, questions, claims, evidence, decisions, files, web pages) joined by links. For a mind map, to gather and connect the material of a subject, to put a result or a file on the board, or to read what the user put on it. Cards are placed by ORDO.",
     {
-      action: str("add (default), read = what is on the board, new = another board, list = the names of the boards", { enum: ["add", "read", "new", "list"] }),
-      board: str("name of the board; empty = the last one used"),
+      action: str("add (default), read = what is on the board, new = another board, list = which board this is", { enum: ["add", "read", "new", "list"] }),
+      board: str("another board, only when the user names it; empty = the one of this conversation"),
       cards: { type: "array", items: { type: "object", properties: {
         title: { type: "string" }, text: str("the content, short"), type: str("kind of card", { enum: ["note", "idea", "question", "claim", "evidence", "decision"] }),
         file: str('a file to put on the board, e.g. "uploads/x.pdf"'), url: str("a web page"), parent: str("title of the card it hangs from (mind map)"), relation: str("what the link says"), group: str("title of the box it is in"),
