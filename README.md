@@ -218,7 +218,7 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   [GeoNames](https://www.geonames.org) (CC BY 4.0)
 - **My tools**: your own Python scripts (`Documents\ORDO\my-tools`) and connected tools (MCP), used like the others and kept on
   your computer. The first line says what the script does; `def run(price: float, rate: float = 20)` says what it asks for; `needs: qrcode`
-  names the libraries to download. A script without `run` gets its arguments like on a command line
+  names the libraries to download, `names: price with tax, prix TTC` other names for it. A script without `run` gets its arguments like on a command line
 - **Start over**: Settings → *Clear data…*
 - **Videos** (*Make video*, *Edit video*): MP4 made on your computer from scenes (titles, texts, lists, big numbers,
   animated charts and pictures), for screen, phone or square. They have music: the scenes change on its beat and it ends with the video ("without music" = silent). It does not film or invent images.

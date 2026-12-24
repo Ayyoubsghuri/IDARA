@@ -1,8 +1,7 @@
 ## New in {{VERSION}}
 
-- **My tools.** Your own tools in your ORDO, on your computer only. Settings → *My tools*: add a Python script (or put it in `Documents\ORDO\my-tools`), and ORDO uses it like its own tools, in the window and in cmd (`/tools`). The first line of the script says what it does. Each tool has its switch. ORDO shows you the script and asks before its first run, and again when it changes.
-- **Connected tools (MCP) and skills in the window too**, not only in cmd: *Connect (MCP)* takes the command or the address of a tool, and its key.
-- *Clear data* now leaves your tools and skills, unless you tick them.
+- **ORDO finds your own tools more easily.** Say the words of the name in any order, in Arabic too. In the script, `names: price with tax, prix TTC` gives other names to it. When you ask for your tool, ORDO no longer takes one of its own that does something close.
+- **What your tool makes opens by itself** in the side panel: page, picture, video, PDF, Excel, Word or PowerPoint.
 
 The changes of the versions before: [CHANGELOG](https://github.com/Ayyoubsghuri/Ordo/blob/main/CHANGELOG.md).
 
