@@ -49,6 +49,10 @@ const REAL = /nvidia|geforce|\brtx|\bgtx|quadro|tesla|radeon (rx|pro)|\barc(\(tm
 export const isReal = (c: Card) => REAL.test(c.name);
 export const readCards = (text: string): Card[] => [...text.matchAll(/^\s*((?:Vulkan|CUDA|Metal|MTL|ROCm|SYCL)\d+): (.+) \((\d+) MiB, (\d+) MiB free\)\s*$/gim)].map((m) => ({ id: m[1], name: m[2].trim(), total: Number(m[3]), free: Number(m[4]) }));
 
+function nvidiaTool() {
+  const own = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "nvidia-smi.exe");
+  return WIN && fs.existsSync(own) ? own : "nvidia-smi";
+}
 /** The best card of this computer, with the memory it has free now. */
 export async function findCard(bin: string): Promise<Card | null> {
   const r = await run(bin, ["--list-devices"], 20).catch(() => null);
@@ -57,8 +61,7 @@ export async function findCard(bin: string): Promise<Card | null> {
   if (!best) return null;
   // Windows tells each program what it may have, not what the others hold: NVIDIA's own tool knows.
   if (/nvidia|geforce/i.test(best.name)) {
-    const own = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "nvidia-smi.exe");
-    const s = await run(WIN && fs.existsSync(own) ? own : "nvidia-smi", ["--query-gpu=name,memory.free", "--format=csv,noheader,nounits"], 8).catch(() => null);
+    const s = await run(nvidiaTool(), ["--query-gpu=name,memory.free", "--format=csv,noheader,nounits"], 8).catch(() => null);
     for (const l of (s?.out ?? "").split("\n")) {
       const [name, free] = l.split(/,\s*(?=\d+\s*$)/);
       if (free && best.name.toLowerCase().includes(name.trim().toLowerCase())) best.free = Math.min(best.free, Number(free));
@@ -66,6 +69,21 @@ export async function findCard(bin: string): Promise<Card | null> {
   }
   return best;
 }
+
+/** NVIDIA's own tool: how much the card works now (0 to 100). null: it cannot be known. */
+export async function cardLoad(c: Card): Promise<number | null> {
+  if (!/nvidia|geforce/i.test(c.name)) return null;
+  const s = await run(nvidiaTool(), ["--query-gpu=name,utilization.gpu", "--format=csv,noheader,nounits"], 8).catch(() => null);
+  for (const l of (s?.out ?? "").split("\n")) {
+    const [name, load] = l.split(/,\s*(?=\d+\s*$)/);
+    if (load && c.name.toLowerCase().includes(name.trim().toLowerCase())) return Number(load);
+  }
+  return null;
+}
+/** The work wanted on the card, in percent: the computer stays usable. */
+const MOST = 80;
+/** How many pieces to hear at the same time from now on: one more while the card has room, one less when it is too full. */
+export const nextAtOnce = (now: number, load: number, most: number) => (load > MOST + 5 ? Math.max(1, now - 1) : load < MOST - 15 ? Math.min(most, now + 1) : now);
 
 /** Two clips whose words are known: the first one also prepares the card, the second one is timed. */
 export async function tryCard(listen: (clip: Buffer) => Promise<string>): Promise<string> {
