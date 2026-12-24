@@ -27,6 +27,8 @@ export const NEWS_RE = /\b(news(paper)?s?|press|headlines?|actualit[ée]s?|press
 const VIDEO_OF = /^\s*(?:(?:an?|une?)\s+)?(?:(?:\d+[\w-]*|short|long|detailed|minutes?|seconds?|min|sec|grande|courte|longue|petite)\s+){0,3}(?:video|vid[ée]o|فيديو)\s.{0,30}?(?<!\p{L})(?<!say )(?:about|sur|على|عن|حول)\s/iu;
 export const VIDEO_RE = /\b(video|vid[ée]o|clip|mp4|reel|motion)s?\b|فيديو|ڤيديو|فيديوهات|شريط مصور/i;
 /** Map data of the user: layers, coordinates, GIS files. */
+/** A video of this is a map. */
+export const MAP_RE = /\b(maps?|cartes?( g[ée]ographique)?|itin[ée]raires?|routes?|trip|journey|flights?|trajet|parcours|voyage de|travel(s|ing|ling)? from)\b|خريطة|خرائط|الخريطة|مسار|رحلة/i;
 export const GIS_RE = /\b(gis|sig|geo ?json|topojson|kml|kmz|gpx|shape ?files?|shp|gpkg|geo ?packages?|qgis|arcgis|layers?|couches?|gps|coordinates?|coordonn[ée]es|lat(itude)?s?|lon(gitude)?s?|lambert|utm|geo ?data|map data|donn[ée]es g[ée]ographiques|points? (on|in|sur)( the| la)? (map|carte))\b|\.(geojson|kml|kmz|gpx|shp|gpkg)\b|طبقة|طبقات|الطبقات|إحداثيات|احداثيات|الإحداثيات|الاحداثيات|خط (ال)?(طول|عرض)|نظم المعلومات الجغرافية|معطيات جغرافية|بيانات جغرافية|(نقط|مواقع) (على|ف|في) ?ال?خريطة/i;
 export const DASH_RE = /\b(dash ?boards?|tableau de bord|kpis?|overview)\b|لوحة (ال)?(قيادة|تحكم|معلومات|مؤشرات)|مؤشرات/i;
 const WORD = /\b(word|docx|letter|lettre|report|rapport|memo|note de service|courrier|document)\b|وورد|رسالة|مراسلة|تقرير|مذكرة|وثيقة|طلب خطي/i;
@@ -225,6 +227,8 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
     else if (ask) { geoDone = true; use(["gis_query", "gis_import", "gis_layers"], `answer from the data with gis_query${layer ? `, layer = "${layer}"` : files.length ? `, after gis_import of "${files[0]}"` : ""} (by = a column to count by it; near + radius_km; column + value)`); }
   }
   const video = on("create_video") && !newsVideo && (music || has(VIDEO_RE, t)) && (music || has(MAKE, t) || VIDEO_OF.test(t) || (opts.hasVideo && has(EDITWORD, t)) || (opts.hasVideo && namedTemplate(t)));
+  /** An animated map: a trip, countries, figures by country. */
+  const mapped = video && has(MAP_RE, t);
   const fileTask = !geoDone && (opts.lastHasFiles || (opts.hasFiles && (has(FILE_OPS, t) || has(EXCEL, t) || /uploads\//.test(t))));
   if (fileTask) {
     use(["read_excel", "read_document", "describe_excel", "list_files"], "first read the attached file with read_excel (Excel/CSV/Word/PDF tables) or read_document (Word/PDF text) to see its exact columns or text");
@@ -267,6 +271,7 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
   if (has(DASH_RE, t)) use(["create_dashboard"], fileTask ? "make the dashboard with create_dashboard (excel_path, label_column, value_columns)" : "make the dashboard with create_dashboard, using numbers from a tool");
   if (video) {
     if (opts.hasVideo && (music || has(EDITWORD, t) || (namedTemplate(t) && /\b(it|this|that|same|use|with)\b|هاد|هذا|نفس|بقالب/i.test(t) && t.length < 90)) && !/\b(new|nouvelle|nouveau|another video)\b|جديد/i.test(t)) use(["edit_video", "create_video"], `change the video already made with edit_video, only what the user asked${namedTemplate(t) ? ` (template = "${namedTemplate(t)}")` : ""}`);
+    else if (mapped) use(["create_video"], `make the video with ONE call of create_video, template = "${chooseTemplate(t)}": a title scene, then scenes of type "map" (a trip = places in order with route true, e.g. places ["Rabat", "Paris"]; countries = the countries to light up; data = [{label: country, value}] for figures, taken from a tool or the user's file${layer ? `; layer = "${layer}" for the user's places` : files.length ? `; layer = "${files[0]}" for the user's places` : ""}), then a title. ORDO draws the map and knows where the places are: no picture, no coordinates to look for`);
     else use(["create_video"], `make the video with create_video, template = "${chooseTemplate(t)}" (its scenes: ${VIDEO_TEMPLATES[chooseTemplate(t)].scenes}). Facts, numbers and chart data come from a tool or the user's file${chooseTemplate(t) === "news" ? ". Images = photos of the news" : ""}`);
   }
 

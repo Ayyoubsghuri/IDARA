@@ -19,6 +19,7 @@ import {
 import { Switch } from "@/src/components/ui/switch";
 import { Separator } from "@/src/components/ui/separator";
 import { Button } from "@/src/components/ui/button";
+import { ClearData } from "./ClearData";
 import { DoclingSetting } from "./DoclingSetting";
 import { SpeechSetting } from "./SpeechSetting";
 import { ApiKeys, LocalTip } from "./ModelsDialog";
@@ -28,6 +29,8 @@ interface SettingsSheetProps {
   onOpenChange: (open: boolean) => void;
   settings: WorkspaceSettings;
   onUpdateSettings: (patch: Partial<WorkspaceSettings>) => void;
+  /** What is running stops before the data is cleared. */
+  onClear: () => void;
 }
 
 const ACCENT_OPTIONS: Array<{ id: AccentPreset; label: string; swatch: string }> = [
@@ -44,6 +47,7 @@ export function SettingsSheet({
   onOpenChange,
   settings,
   onUpdateSettings,
+  onClear,
 }: SettingsSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -350,6 +354,10 @@ export function SettingsSheet({
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-xs leading-relaxed text-foreground placeholder:text-subtle-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-ring/20"
             />
           </section>
+
+          <Separator />
+
+          <ClearData onBefore={onClear} />
         </div>
 
         <div className="border-t border-border px-5 py-3.5">

@@ -9,6 +9,7 @@ interface Kept { /** The requests of the user, and where each one starts in the 
 
 const MANY = 10;
 const kept = new Map<string, Kept>();
+export const forgetKept = () => kept.clear();
 
 /** What came before this request, when the conversation is the one that is kept. `asks` = the earlier requests of the user. */
 export function recall(id: string, asks: string[]): Said[] | null {

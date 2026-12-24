@@ -16,6 +16,7 @@ import { mixedUnits } from "./units.ts";
 import { SCENE_PROPS, SLIDE_FIELDS, TOOL_DECLARATIONS, formatToolDisplayName, type ToolExecution } from "./tools.ts";
 import { getPicture, searchPictures } from "./pictures.ts";
 import { savePhoto } from "./video.ts";
+import { MAP_RE } from "./toolHints.ts";
 import { SILENT_RE, TALL_RE, chooseTemplate } from "./videoTemplates.ts";
 import { detectLanguage } from "./answerFilter.ts";
 import { factSheet, research, sourcesOf, unknownNames, type Findings } from "./research.ts";
@@ -50,7 +51,8 @@ const parseAny = (t: string): any => { try { return JSON.parse(t); } catch { ret
 export function workKind(request: string, wanted: { ext: string; tool: string } | null, planned: string[]): WorkKind | null {
   if (planned.some((t) => OTHER_WAY.test(t) || (!wanted && CHANGE.test(t))) || /\b(letters?|lettres?|courrier|convert\w*|conversion|translate|tradui\w*|merge|fusionne\w*)\b|حوّل|ترجم|رسالة|مراسلة/i.test(request)) return null;
   if (wanted) return /^(create_presentation|write_report)$/.test(wanted.tool) ? (wanted.ext as WorkKind) : null;
-  if (planned.includes("create_video")) return "video";
+  // A short film of a trip or of countries: one call makes it, there is nothing to look up on the web.
+  if (planned.includes("create_video")) return MAP_RE.test(request) && askedLength(request) < 60 && !DETAILED.test(request) ? null : "video";
   if (!MAKES.test(request) && !/\b(summar\w*|r[ée]sum\w*)\b|لخص/i.test(request)) return null;
   if (planned.includes("create_presentation")) return "pptx";
   if (planned.includes("write_report")) return "docx";
@@ -61,7 +63,7 @@ const NAMES: Record<WorkKind, { one: string; many: string; ar: string; fr: strin
   pptx: { one: "Slide", many: "slides", ar: "الشريحة", fr: "Diapositive", forms: ["points", "figures", "chart", "table", "steps", "compare", "picture", "statement"] },
   docx: { one: "Part", many: "parts", ar: "الجزء", fr: "Partie", forms: ["text", "text and chart", "text and table", "list"] },
   pdf: { one: "Part", many: "parts", ar: "الجزء", fr: "Partie", forms: ["text", "text and chart", "text and table", "list"] },
-  video: { one: "Scene", many: "scenes", ar: "المشهد", fr: "Scène", forms: ["title", "text", "bullets", "number", "chart", "image"] },
+  video: { one: "Scene", many: "scenes", ar: "المشهد", fr: "Scène", forms: ["title", "text", "bullets", "number", "chart", "map", "image"] },
 };
 const DATA = ["acronym", "filter_excel", "group_stats", "search_files", "find_pictures", "web_search"];
 
@@ -422,7 +424,7 @@ The story: why it matters, the situation today in figures, the main parts one by
     pdf: "Each part is one chapter of the document: introduction with the context and the aim, the analysis part by part, conclusion and recommendations. No part repeats another.",
     video: "Each scene is on the screen for a few seconds: one idea, very few words. First scene = title, last scene = title with the closing words. Between them vary number, chart, bullets, text, image." + (told ? `
 A voice tells the story while the scenes show it. The scenes follow each other like a good documentary: an opening that makes one want to know more (a striking fact or a question, not "welcome"), then the parts of the subject in an order where each one leads to the next, then what must be remembered. says = what the voice tells in this scene, one new thing each time.
-- number = one strong figure. chart = a figure over the years or between places: data = every label with its value, copied from the facts. bullets = 3 or 4 things of the same kind. image = a real place, building, machine or people${read ? ": about one scene in three, its words in picture" : ", only with a picture of the user"}. text = one strong sentence.
+- number = one strong figure. chart = a figure over the years or between places: data = every label with its value, copied from the facts. bullets = 3 or 4 things of the same kind. map = where it happens: places (with route when one goes from one to the next), countries, or data by country; ORDO draws it and it moves. image = a real place, building, machine or people${read ? ": about one scene in three, its words in picture" : ", only with a picture of the user"}. text = one strong sentence.
 - Never the same form twice in a row. Every part of the subject that has facts gets its scenes.` : ""),
   }[w.kind];
   const planIt = async (more: string): Promise<any> => {
@@ -627,6 +629,7 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
     } else if (w.kind === "video") {
       if (flatText({ ...s, data: [], chart: undefined }).length > 330) out.push("too much text for a scene: 30 words at most");
       if (s.type === "number" && !s.value) out.push("value is missing");
+      if (s.type === "map" && ![s.places, s.countries, s.data].some((x) => Array.isArray(x) && x.length) && !s.layer && !s.area) out.push("a map scene needs places, countries or data ({label: country, value})");
       if (told) {
         const n = String(s.say ?? "").split(/\s+/).filter(Boolean).length;
         if (n < speak * 0.6) out.push(`say has only ${n} words: the voice needs about ${speak}, with the fact and what it means`);

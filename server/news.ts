@@ -228,6 +228,7 @@ function article(e: ReturnType<typeof parseFeed>[number], source: string, undate
 }
 
 let store: Map<string, Article> | null = null;
+export const forgetNews = () => void (store = null);
 const articles = () => (store ??= new Map(readState<Article[]>("articles.json", []).map((a) => [a.id, a])));
 function keep(list: Article[]) {
   const s = articles();

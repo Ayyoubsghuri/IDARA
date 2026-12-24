@@ -212,6 +212,10 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   older news, reads the articles and keeps the same story once (same link, copied text, or told again under another title), and prints the newspaper أخبار اليوم (or any topic) as an A4 PDF: laid out as a magazine with the photos of the articles: the news of **today**, or of the period you name ("this week", "3 أيام", "hier"). Needs internet
   « دير ليا فيديو ديال الأخبار », "news video of this week", "put them in a video": the same news as an **MP4 instead of the newspaper**,
   with the headline, photo, summary and source of each ("reel" = tall, for the phone).
+- **Map videos**: « a map video of a trip from Rabat to Paris », countries lit up or coloured by a figure, your own places.
+  The map (`data/map`) is made with Natural Earth, public domain, in its edition for Morocco; some towns of Morocco come from
+  [GeoNames](https://www.geonames.org) (CC BY 4.0)
+- **Start over**: Settings → *Clear data…*
 - **Videos** (*Make video*, *Edit video*): MP4 made on your computer from scenes (titles, texts, lists, big numbers,
   animated charts and pictures), for screen, phone or square. They have music: the scenes change on its beat and it ends with the video ("without music" = silent). It does not film or invent images.
   Say how long ("a 5 minute video about the port of Tanger Med", up to 15 minutes) or "detailed": the film is researched and planned scene by scene, with photos and

@@ -9,6 +9,7 @@
 import { BufferTarget, CanvasSource, EncodedAudioPacketSource, EncodedPacket, Mp4OutputFormat, Output, QUALITY_HIGH, WebMOutputFormat, getFirstEncodableVideoCodec } from "mediabunny";
 
 import { dataTemplate } from "./videoData.ts";
+import { MapScene, World, mapPainter } from "./videoMap.ts";
 
 interface Scene {
   type: string;
@@ -26,6 +27,7 @@ interface Scene {
   foot?: string;
   chart?: string;
   data?: Array<{ label: string; value: number }>;
+  map?: MapScene;
   duration: number;
 }
 interface Spec {
@@ -37,6 +39,8 @@ interface Spec {
   /** Word of the news bar, and what is written in it. */
   tag: string;
   about: string;
+  /** The countries of the map, when a scene shows one. */
+  world?: World;
   stills?: number[];
   part?: [number, number];
   /** The packets (ADTS) of the music, and how they are laid: see server/video.ts. */
@@ -831,6 +835,31 @@ async function render(spec: Spec): Promise<{ data: string; ext: string; seconds:
 
   const figures = dataTemplate({ g, W, H, u, M, style, palette: PALETTES.data, font, fit, block, mix, alpha, beat, pulse: () => pulse, clock: () => clock });
 
+  const paintMap = mapPainter({ g, W, H, u, M, world: spec.world, style, font, mix, alpha, clock: () => clock, pulse: () => pulse });
+  /** The map fills the picture; the words are above and below what it shows. */
+  const mapScene = (s: Scene, t: number) => {
+    const inset = (T === "event" ? [66, 66, 66, 66] : T === "official" ? [0, 38, 0, 17] : T === "news" ? [0, 88, 0, 0] : [0, 0, 0, 0]).map((x) => x * u);
+    // Where the heading ends is known before it is drawn: it lies over the map.
+    const lines = s.title ? fit(s.title, T === "news" ? 96 : T === "social" ? 92 : T === "event" || T === "heritage" ? 78 : 70, 700, W - 2 * M, 2) : null;
+    const top = Math.max(inset[1] + 40 * u, lines ? (T === "news" ? BAR + 50 * u : M) + lines.l.length * lines.px * 1.3 * u + (T === "event" || T === "heritage" || T === "official" || T === "data" ? 70 : 40) * u : M * 0.6);
+    const under = s.text ? fit(s.text, 44, 500, W - 2 * M, 2) : null;
+    const foot = Math.max(inset[3] + 40 * u, under ? under.l.length * under.px * 1.4 * u + B * 0.75 + 30 * u : B * 0.7);
+    paintMap(s.map!, { x: M * 0.7, y: top, w: W - 1.4 * M, h: H - top - foot }, t, s.duration, inset);
+    const shade = (y: number, h: number, up: boolean) => {
+      const c = g.createLinearGradient(0, y, 0, y + h);
+      c.addColorStop(up ? 0 : 1, alpha(style.background, 0.92));
+      c.addColorStop(up ? 0.7 : 0.4, alpha(style.background, 0.8));
+      c.addColorStop(up ? 1 : 0, alpha(style.background, 0));
+      g.fillStyle = c;
+      g.fillRect(inset[0], y, W - inset[0] - inset[2], h);
+    };
+    if (s.title) shade(inset[1], top - inset[1], true), heading(s, t);
+    if (under) {
+      shade(H - foot, foot - inset[3], false);
+      block(s.text!, H - foot + 30 * u, 44, 500, style.text_color, t - on(0.6), { lines: 2, lead: 1.4 });
+    }
+  };
+
   const bars = (s: Scene, t: number, y0: number) => {
     const data = (s.data ?? []).slice(0, wide ? 10 : 12);
     const top = Math.max(...data.map((d) => Math.abs(d.value)), 1e-9);
@@ -1004,7 +1033,9 @@ async function render(spec: Spec): Promise<{ data: string; ext: string; seconds:
       if ((s.type === "image" && s.photo) || s.type === "text") return story(s, t);
       masthead(s, ink, style.accent);
     }
-    if (s.type === "title") {
+    if (s.type === "map" && s.map) {
+      mapScene(s, t);
+    } else if (s.type === "title") {
       titleScene(s, t);
     } else if (s.type === "number") {
       const y = heading(s, t);
