@@ -344,5 +344,3 @@ The instructions sent to the model with every request are in `data/system_prompt
   [Awesome Agent-Native Services](https://github.com/haoruilee/awesome-agent-native-services) (CC0): the services. Details in `data/apps/SOURCES.txt`.
 - [ppt-agent-skill](https://github.com/Akxan/ppt-agent-skill) (MIT, © 2025 sunbigfly): the styles of the presentations and their method (`data/design/LICENSE-ppt-agent-skill.txt`).
 - [Agent S](https://github.com/simular-ai/agent-s) (Apache-2.0, Simular): the script that works in the window of a program (`data/apps/pc.ps1`), adapted for ORDO.
-- Ideas, without their code: [OpenManus](https://github.com/FoundationAgents/OpenManus) (plan with steps, questions, Python),
-  [hermes-agent](https://github.com/nousresearch/hermes-agent) (kept ways of working, earlier conversations, commands in the background).
