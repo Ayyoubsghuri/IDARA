@@ -5,6 +5,7 @@
 - **Transcribe your recordings: Arabic, French, English** (Spanish too): attach an audio or a video file, or type `ordo "transcribe meeting.mp3"` in cmd. A better speech model writes them now (Whisper large-v3-turbo, 0.8 GB, downloaded once, then offline); Darija still goes to the model made for it. You get the text with its times, and on request a Word file or subtitles (`srt`, `vtt`). Recordings up to 100 MB in the window, and up to six hours long. The **+** button now shows sound and video files.
 - **Change a sound**: cut, remove a part, split, join, put music under a voice, convert, louder, faster, less noise, without silences, or take the sound out of a video. The first file is never changed.
 - **Natural voices (Pocket TTS)**: "read this aloud", "make an MP3 of this text", in French, English, Spanish, German, Italian, Portuguese and Dutch, on your computer. Installed the first time you ask (about 250 MB, plus the voice). Arabic stays with the voice of Windows: Pocket TTS does not speak it.
+- **Installs also under an Arabic user name**: what ORDO downloads by itself (Python, Docling, ffmpeg) can be unpacked in a folder with Arabic letters.
 - **The theme changes the opening screen and the icon too**: all six colours, in the window and the taskbar.
 
 ## 1.31.4 (2026-12-24)

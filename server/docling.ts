@@ -146,7 +146,8 @@ async function doInstall() {
       tell("step 1 of 3: preparing…");
       await fetchFiles([pack], tools, "Docling", (p) => tell(`step 1 of 3: preparing… ${p}%`));
       const tar = WIN ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
-      await runHidden(tar, ["-xf", path.join(tools, pack.name), "-C", tools, ...(WIN ? [] : ["--strip-components=1"])]);
+      // From its folder (cwd = HOME), with short names: the tar of Windows cannot open a path with Arabic letters.
+      await runHidden(tar, ["-xf", path.join("tools", pack.name), "-C", "tools", ...(WIN ? [] : ["--strip-components=1"])]);
       fs.rmSync(path.join(tools, pack.name), { force: true });
     }
     const store = path.join(HOME, "download");
