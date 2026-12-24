@@ -3,6 +3,7 @@
  * Everything is read first, then a plan says what each page will tell, then each page gets the whole attention of the model: its own
  * data, its own tools, a check of its figures, a second writing when it is weak. The file is built at the end, from finished pages.
  */
+import { plainPoint } from "./talk.ts";
 import fs from "fs";
 import path from "path";
 import { NUM_CTX, OUT, rel, safeName, workPath } from "./config.ts";
@@ -554,7 +555,7 @@ A voice tells the story while the scenes show it. The scenes follow each other l
     return [rank.length ? `FACTS FOR THIS ${N.one.toUpperCase()}:\n${rank.map((x) => `- ${x.f.text}`).join("\n")}` : "", out.length ? `PASSAGES FOR THIS ${N.one.toUpperCase()}:\n${out.join("\n\n")}` : ""].filter(Boolean).join("\n\n");
   };
   // The same first words for every page: the model reads them once, not once for each page.
-  const common = own1 ? "" : material(perPage), rulesOfAll = `${points ? "WRITE ONLY POINTS: each line begins with \"- **the thing**: \" and then says in one or two simple sentences what it is, who said it and what it means, for someone who was not there. As many points as there are things to say. No paragraphs.\n" : ""}${w.spoken ? "THE MATERIAL IS WHAT WAS SAID IN A RECORDING. Tell what was said, by whom, and nothing else: no supposition, no general knowledge about the persons, the parties or the laws.\n" : ""}You write the ${N.many} of a ${w.kind === "video" ? "video" : w.kind === "pptx" ? "PowerPoint" : "report"} for professional use in Morocco, ONE at a time: "${plan.title}". Give all your care to the one you are asked for: it must be excellent, precise and useful, never basic or general.
+  const common = own1 ? "" : material(perPage), rulesOfAll = `${points ? "WRITE ONLY POINTS: each line begins with \"- **the thing**: \" and then says in one or two simple sentences what it is, who said it and what it means, for someone who was not there. As many points as there are things to say. No paragraphs.\n" : ""}${w.spoken ? "THE MATERIAL IS WHAT WAS SAID IN A RECORDING, written down by a machine: correct its spelling and grammar, and the words it misheard. Tell what was said, by whom, and nothing else: no supposition, no general knowledge about the persons, the parties or the laws.\n" : ""}You write the ${N.many} of a ${w.kind === "video" ? "video" : w.kind === "pptx" ? "PowerPoint" : "report"} for professional use in Morocco, ONE at a time: "${plan.title}". Give all your care to the one you are asked for: it must be excellent, precise and useful, never basic or general.
 THE WHOLE PLAN:
 ${outline}
 
@@ -594,7 +595,7 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
   const pointsOf = (p: PagePlan, text: string): { points: string[]; said: string } | null => {
     const said = own1?.[list.indexOf(p)]?.notes, ar = (t: string) => (t.match(/[\u0600-\u06ff]/g)?.length ?? 0) > (t.match(/[a-z]/gi)?.length ?? 0);
     if (!said || ar(said) !== ar(text) || (!ar(said) && detectLanguage(said) !== detectLanguage(text))) return null;
-    return { points: said.split("\n\nTHE WORDS THEMSELVES")[0].split("\n").filter((l) => /^- /.test(l)).map((l) => l.slice(2).trim()), said };
+    return { points: said.split("\n\nTHE WORDS THEMSELVES")[0].split("\n").filter((l) => /^- /.test(l)).map((l) => plainPoint(l.slice(2))).filter(Boolean), said };
   };
   const wrong = (s: Record<string, any>, p: PagePlan, seen: string, i: number): string[] => {
     const faced = Array.isArray(s.compare) && s.compare.length > 1, big = p.form === "figures" && Array.isArray(s.bullets) && s.bullets.filter((b: string) => figureOf(String(b))).length > 1;
@@ -791,7 +792,8 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
     if (spec && noted) {
       for (const x of general(spec.content, noted.said)) spec.content = spec.content.replace(x, "");
       spec.content = spec.content.replace(/^\s*(?:[-*]\s*)?(?:\*\*[^*\n]*\*\*\s*:?)?\s*$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
-      const lost = leftOut(noted.points, spec.content);
+      // What was put in the notes word for word, to keep its figure, is for the one who writes: a report does not end with scraps of speech.
+      const words = noted.said.split("THE WORDS THEMSELVES")[1] ?? "", lost = [...new Set(leftOut(noted.points, spec.content))].filter((x) => !words.includes(x) && x.split(/\s+/).length > 3);
       if (lost.length) spec.content = `${spec.content}\n\n${lost.map((x) => `- ${x}`).join("\n")}`.trim();
     }
     if (!spec) return card.end(false, "this page could not be written"), null;

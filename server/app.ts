@@ -11,7 +11,7 @@ import { addMine, calledByName, moreAfter, listMine, switchMine, toolsFolder } f
 import { playedNames } from "./webSites.ts";
 import { BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, readOwnTools, selectTools, useModel } from "./tools.ts";
 import { acronymHints } from "./acronyms.ts";
-import { current_time } from "./docTools.ts";
+import { current_time, wordLines } from "./docTools.ts";
 import { MUSIC_RE, SILENT_RE, TEMPLATE_NAMES, TALL_RE, askedTemplate, chooseTemplate, namedTemplate } from "./videoTemplates.ts";
 import { keepFiles } from "./codeRunner.ts";
 import { makesNew, sameIn } from "./fileAsk.ts";
@@ -42,7 +42,8 @@ import { allowWebPictures } from "./pictures.ts";
 import { ALOUD_RE, setScheduleConsent } from "./extras.ts";
 import { withPeriod } from "./news.ts";
 import { BIG_KIND, RETELLS, WHOLE, bigFile, knownBig } from "./bigFile.ts";
-import { alreadyRead, chapters, notesIn, forQuestion, forgotten, readTalk, talkBoard, wordsAt, type Item } from "./talk.ts";
+import { hearing, heardNote, alreadyRead, chapters, notesIn, forQuestion, forgotten, readTalk, talkBoard, wordsAt, type Item } from "./talk.ts";
+import { asksLanguage, proofread } from "./proof.ts";
 import { TONGUE, otherTongue, translateText } from "./translateDoc.ts";
 import { chooseCard, gpuState } from "./gpu.ts";
 import { findNames, keepNames, knownNames, onlyWriting } from "./speakers.ts";
@@ -882,7 +883,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             const last = m === msgs[msgs.length - 1], text = timed(t.said), room = upTo(6000, 120_000);
             let kept = "";
             if (text.length > room) kept = rel(await keepText(path.parse(a.name!).name, t.said));
-            a.transcript = `${voices}${text.slice(0, room)}${kept ? `\n… THE WHOLE RECORDING IS WRITTEN DOWN, to its end (${clockOf(t.seconds)}), in ${kept}; above is only its beginning. Never offer to go on with the transcription, never copy the text again: give the name of the file. Read all of it (read_document) before a summary or a translation.` : ""}`;
+            a.transcript = `${voices}${text.slice(0, room)}${kept ? `\n… THE WHOLE RECORDING IS WRITTEN DOWN, to its end (${clockOf(t.seconds)}), in ${kept}; above is only its beginning. Never offer to go on with the transcription, never copy the text again: give the name of the file. Read all of it (read_document) before a summary or a translation.` : "\n(A machine wrote this down by ear. In a document or a summary made from it, correct its spelling, its grammar and the words it misheard; say it when a name or a figure is doubtful.)"}`;
             if (last) recordings.push({ name: a.name!, t });
             heardIn.set(path.basename(String(a.name)), { t, long: text.length > 3000 });
             if (last && !t.cached) say(`${a.name} (${t.seconds} s, ${t.languages ?? t.language}): « ${(people ? text : t.text).slice(0, 600)}${t.text.length > 600 ? "…" : ""} »\n`);
@@ -1188,6 +1189,34 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           done(false, err instanceof Error ? err.message : String(err));
         }
       }
+      // "Fix the Arabic in it": all of the document, not the one sentence that the user quoted.
+      if (useTools && lastUser && !lastUser.attachments?.length && !off.has("edit_word") && asksLanguage(question) && !/\b(?:this|these|following|ces?|cette)\s+(?:text|sentences?|paragraph\w*|words?|lines?|texte|phrases?|paragraphe)\b|هذا النص|النص التالي|هذه الجملة/i.test(question)) {
+        const named = namedFiles(question).filter((f) => /\.docx$/i.test(f)), made = body.messages.length > 1 && (itIs(body.messages, question) || /\b(?:it|word|report|rapport|document|file|fichier|result)\b|الملف|الوثيقة|التقرير|النص/i.test(question) || question.trim().split(/\s+/).length < 9)
+          ? [...body.messages].reverse().filter((m) => m.role === "assistant").slice(0, 4).map((m) => madeIn(String(m.content ?? ""))).find(Boolean) : undefined;
+        const file = named.length === 1 ? named[0] : !namedFiles(question).length && made?.endsWith(".docx") ? made : undefined;
+        if (file) {
+          const id = "proof_1", startedAt = Date.now(), base = { id, name: "work_read", displayName: `Correcting ${path.basename(file)}`, kind: "function", arguments: { description: "its language, from beginning to end" }, startedAt };
+          writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } });
+          const done = (ok: boolean, text: string) => writeSse(res, { type: "tool_result", toolCall: { ...base, status: ok ? "completed" : "error", result: { output: text, files: [] }, durationMs: Date.now() - startedAt, error: ok ? undefined : text } });
+          try {
+            const p = await proofread(await wordLines(rel(file)), question, [...heardIn.values()].flatMap((h) => hearing(h.t).fixes), upTo(2400, 12_000), askJson, (text) => writeSse(res, { type: "tool_status", id, text }));
+            const n = Object.keys(p.lines).length;
+            const w = n ? await runTool("edit_word", { path: rel(file), set_paragraphs: p.lines }, 0) : null;
+            if (w && !w.ok) throw new Error(w.text);
+            done(true, `${p.fixed} corrected, ${p.out.length} taken out`);
+            const name = path.basename(w?.links[0]?.path ?? file), out = p.out.slice(0, 12).map((t) => `- ${t.length > 110 ? `${t.slice(0, 110)}…` : t}`).join("\n") + (p.out.length > 12 ? `\n- … (+${p.out.length - 12})` : "");
+            const words = p.words.slice(0, 20).map((f) => (lang === "ar" ? `«${f.heard}» = «${f.meant}»` : `“${f.heard}” = “${f.meant}”`)).join(lang === "ar" ? "؛ " : "; ") + (p.words.length > 20 ? ` … (+${p.words.length - 20})` : "");
+            const L = lang === "ar" ? { none: `قرأت **${name}** كله ولم يجد النموذج ما يصححه. إن كانت فيه أخطاء، فنموذج أكبر يراها أفضل.`, ok: `راجعت لغة **${name}** من أوله إلى آخره. عدد الفقرات المصححة: ${p.fixed}. الأرقام والشكل لم يتغيرا.`, out: "حذفت هذه السطور لأنها مكررة أو مقاطع مبتورة من الكلام", left: `${p.left} من التصحيحات لم آخذ بها لأنها تغير رقما أو معنى.` }
+              : lang === "fr" ? { none: `J'ai lu tout **${name}** et le modèle n'a rien trouvé à corriger. S'il reste des fautes, un modèle plus grand les voit mieux.`, ok: `J'ai relu tout **${name}** : ${p.fixed} paragraphe(s) corrigé(s). Les chiffres et la mise en page n'ont pas changé.`, out: "Lignes retirées, répétées ou coupées au milieu d'une phrase", left: `${p.left} correction(s) refusée(s) : elles changeaient un chiffre ou le sens.` }
+              : { none: `I read all of **${name}** and the model found nothing to correct. If mistakes are left, a bigger model sees them better.`, ok: `I went over all of **${name}**: ${p.fixed} paragraph(s) corrected. The figures and the layout did not change.`, out: "Lines taken out, repeated or cut in the middle of a sentence", left: `${p.left} correction(s) not taken: they changed a figure or the meaning.` };
+            writeSse(res, { type: "text_delta", text: n ? [L.ok, words && `**${lang === "ar" ? "كلمات غيّرتها، ألق عليها نظرة" : lang === "fr" ? "Mots changés, à regarder" : "Words changed, have a look"}:** ${words}`, out && `**${L.out}:**\n${out}`, p.left ? `⚠️ ${L.left}` : ""].filter(Boolean).join("\n\n") : L.none });
+            return finish();
+          } catch (err) {
+            if (abort.signal.aborted) return;
+            done(false, err instanceof Error ? err.message : String(err));
+          }
+        }
+      }
       /** The file just made, when the request is about it: not the recording or the document it was made from. */
       const itFile = useTools && lastUser && !lastUser.attachments?.length ? itIs(body.messages, question) : undefined;
       // "Read it for me", and nothing else: it is read at once.
@@ -1359,7 +1388,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             if ((kind === "docx" || kind === "pdf") && (heardOnly || RETELLS.test(question))) {
               const most = Math.max(4, Math.min(12, askedPages(question) || Math.ceil(all.length / 2))), c = await chapters(all, question, TONGUE[to ?? ""] ?? "the language of the request", most, askJson);
               title = c.title;
-              for (const x of c.list) pages.push({ title: x.title, says: x.items.map((i) => i.subject).join("; ").slice(0, 300), notes: `${notesIn(x.items, upTo(7000, 60_000))}\n\nTHE WORDS THEMSELVES (where they differ from the notes, the notes are right: the user corrected them):\n${read.map((k) => wordsAt(k.t, x.items.filter((i) => k.items.includes(i)), upTo(5000, 60_000))).filter(Boolean).join("\n")}` });
+              const twice = (some: Item[]) => { const d = read.flatMap((k) => hearing(k.t).doubts.filter((y) => some.some((i) => k.items.includes(i) && i.at === y.at))); return d.length ? `\n\nTWO FIGURES WERE HEARD FOR THE SAME THING, one may be misheard: give both, or none: ${d.map((y) => `${y.why}: ${y.heard}`).join("; ")}` : ""; };
+              for (const x of c.list) pages.push({ title: x.title, says: x.items.map((i) => i.subject).join("; ").slice(0, 300), notes: `${notesIn(x.items, upTo(7000, 60_000))}\n\nTHE WORDS THEMSELVES (where they differ from the notes, the notes are right: the user corrected them):\n${read.map((k) => wordsAt(k.t, x.items.filter((i) => k.items.includes(i)), upTo(5000, 60_000))).filter(Boolean).join("\n")}${twice(x.items)}` });
             }
             talk = { fit: (max) => notesIn(all, max), title, pages, passages: read.flatMap((k) => k.items.map((x) => ({ where: `${x.doc ?? ""} ${x.at}`.trim(), text: `${x.subject}\n${x.points.join("\n")}` }))) };
           }
@@ -1387,7 +1417,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         const r = kind ? await workMore(work) : await researchAnswer({ ...work, stream: (messages, more) => streamChat({ model, messages: messages as any, stream: true, ...(modelInfo.thinking === false ? {} : { think: noThink(modelInfo) }), ...more }, abort.signal, () => {}, () => {}) });
         if (abort.signal.aborted) return;
         if (r.ok) {
-          writeSse(res, { type: "text_delta", text: r.text });
+          // What was corrected in the recording, and what only its owner can settle.
+          const checked = talk ? [...heardIn.values()].filter((h) => h.long).map((h) => heardNote(h.t, detectLanguage(question) ?? "en")).filter(Boolean).join("\n\n") : "";
+          writeSse(res, { type: "text_delta", text: [r.text, checked].filter(Boolean).join("\n\n") });
           finish();
           return;
         }
