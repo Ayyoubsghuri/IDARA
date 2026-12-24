@@ -3,7 +3,7 @@
  * by llama.cpp's llama-server, which is shipped with the desktop app (bin/llama): fihrIA-ASR 1.7B (fihriaLab, Apache 2.0),
  * quick, for voice notes; Voxtral Mini 4B Realtime (Mistral AI, Apache 2.0), more exact
  * and slower, for recordings: its Arabic version for Arabic, the general one for French, English, Spanish and the others.
- * Each is downloaded once into the work folder; nothing leaves the computer.
+ * The same engine speaks Arabic, with VoxCPM2. Each is downloaded once into the work folder; nothing leaves the computer.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
@@ -45,6 +45,18 @@ const VOXTRAL: Model = {
     { name: "voxtral-mmproj-Q8_0.gguf", from: "mmproj-Voxtral-Mini-4B-Realtime-2602-Q8_0.gguf", size: 1063756032, sha256: "f28ae3e40f2b610c1c39b5c936ae854b73d0fc487518c6f69b76c22dbcea9ee3" },
   ],
 };
+/** Speaks Arabic: VoxCPM2 (OpenBMB, Apache 2.0; 3.6 GB), with the voice of a short clip. */
+const SPEAKER: Model = {
+  name: "the Arabic voice",
+  dir: process.env.ORDO_VOICE_DIR || path.join(STATE, "models", "voxcpm2"),
+  repo: "https://huggingface.co/ggml-org/VoxCPM2-GGUF/resolve/7ea3060b0878d56dc14325b24daadd18de7a943c",
+  files: [
+    { name: "VoxCPM2-Q8_0.gguf", size: 1565764064, sha256: "b09cd3afab454f23922632fd474aa0d5d667e128e8bf36e81e77ec7e71fac64b" },
+    { name: "mmproj-VoxCPM2-BF16.gguf", size: 2007741504, sha256: "2d0be367461d11e12a8544487491936a8f1d61d70d5313bb25dd50a4693be2ee" },
+  ],
+};
+/** Can Arabic be spoken here, and is the model there already? */
+export const arabicVoice = () => ({ possible: Boolean(llamaServer()) && os.totalmem() > 7e9, here: SPEAKER.files.every((f) => fs.existsSync(path.join(SPEAKER.dir, f.name)) && fs.statSync(path.join(SPEAKER.dir, f.name)).size === f.size) });
 const MODELS = { fihria: FIHRIA, arabic: VOXTRAL_ARABIC, voxtral: VOXTRAL };
 /** It needs about 5 GB of memory. */
 export const voxtralFits = () => os.totalmem() > 11e9;
@@ -231,21 +243,10 @@ function listenLive(e: Engine, audio: Float32Array): Promise<string> {
 
 /** What is said, piece by piece, with its time in seconds (16 kHz mono, -1 to 1). Null when this computer has no speech engine. */
 export async function listenTo(audio: Float32Array, onStatus: (s: string) => void, parts = pieces(audio), which: keyof typeof MODELS = "fihria"): Promise<Array<{ from: number; to: number; text: string }> | null> {
-  const bin = llamaServer();
-  if (!bin) return null;
   const m = MODELS[which];
-  await ensureModel(m, onStatus);
-  clearTimeout(idle);
-  busy++;
-  try {
-    if (loaded !== m && busy === 1) stop();
-    if (!engine) (engine = launch(bin, m)), (loaded = m);
-    const live = loaded !== FIHRIA;
-    const mine = engine;
-    const e = await mine.catch((err) => {
-      if (engine === mine) engine = null;
-      throw err;
-    });
+  if (!llamaServer()) return null;
+  return withEngine(m, onStatus, async (e) => {
+    const live = m !== FIHRIA;
     const began = Date.now();
     let done = 0;
     const total = parts.reduce((n, p) => n + p.length, 0);
@@ -258,6 +259,77 @@ export async function listenTo(audio: Float32Array, onStatus: (s: string) => voi
       if (text) said.push({ from, to: from + p.length / RATE, text });
     }
     return said;
+  });
+}
+
+/** An Arabic text in sound (48 kHz, mono, 16 bits), with the voice of a clip (WAV or MP3). Passage by passage. */
+export async function sayArabic(text: string, clip: string, onStatus: (s: string) => void, said: (seconds: number, share: number) => void): Promise<{ rate: number; pcm: Buffer }> {
+  const rate = 48000, ref = fs.readFileSync(clip).toString("base64"), parts = passages(text);
+  if (!parts.length) throw new Error("there is nothing to say");
+  return withEngine(SPEAKER, onStatus, async (e) => {
+    const out: Buffer[] = [];
+    let bytes = 0;
+    for (const [i, p] of parts.entries()) {
+      // About 13 letters in a second. A passage that comes out much too long repeats itself, or much too short lost words: once more, with another seed.
+      const normal = p.text.length / 13 + 0.6;
+      let best: Buffer | null = null, far = Infinity;
+      for (const seed of [7, 21, 42]) {
+        const r = await fetch(`${e.url}/tts`, {
+          method: "POST", signal: AbortSignal.timeout(Math.round(120_000 + normal * 60_000)), headers: { "Content-Type": "application/json", Authorization: `Bearer ${e.key}` },
+          body: JSON.stringify({ input: p.text, speaker_ref_b64: ref, seed, response_format: "pcm16" }),
+        });
+        if (!r.ok) throw new Error(`the Arabic voice could not speak: ${(await r.text()).slice(0, 200)}`);
+        if (!/rate=48000/.test(r.headers.get("content-type") ?? "")) throw new Error(`the Arabic voice answered ${r.headers.get("content-type")}`);
+        const pcm = Buffer.from(await r.arrayBuffer()), ratio = pcm.length / 2 / rate / normal, off = Math.abs(Math.log(Math.max(ratio, 0.01)));
+        if (off < far) (far = off), (best = pcm);
+        if (ratio > 0.45 && ratio < 2) break;
+      }
+      out.push(best!, Buffer.alloc(Math.round(rate * (p.end ? 0.5 : 0.2)) * 2));
+      bytes += out.at(-2)!.length + out.at(-1)!.length;
+      said(bytes / 2 / rate, (i + 1) / parts.length);
+    }
+    return { rate, pcm: Buffer.concat(out) };
+  });
+}
+/** Whole sentences, of at most about 220 letters; end: a paragraph ends there. */
+export function passages(text: string): Array<{ text: string; end: boolean }> {
+  const out: Array<{ text: string; end: boolean }> = [];
+  for (const line of text.split(/\n+/).map((l) => l.trim()).filter((l) => /[\p{L}\p{N}]/u.test(l))) {
+    const bits = line.split(/(?<=[.!?؟؛…])\s+/).flatMap((s) => (s.length <= 220 ? [s] : s.split(/(?<=[،,:])\s+/))).flatMap((s) => (s.length <= 260 ? [s] : s.match(/\S(?:.{0,218}\S)?(?=\s|$)/g) ?? [s]));
+    let now = "";
+    for (const b of bits) {
+      if (now && now.length + b.length > 220) out.push({ text: now, end: false }), (now = "");
+      now = now ? `${now} ${b}` : b;
+    }
+    if (now) out.push({ text: now, end: true });
+  }
+  // A short line alone (a title, a greeting) makes the voice add words of its own: it is read with its neighbour.
+  for (let i = 0; i < out.length && out.length > 1; ) {
+    if (out[i].text.length >= 80) { i++; continue; }
+    const first = i < out.length - 1 ? i : i - 1, [a, b] = [out[first], out[first + 1]];
+    out.splice(first, 2, { text: `${a.text}${/[.!?؟؛،,:…]$/.test(a.text) ? "" : "."} ${b.text}`, end: b.end });
+    i = first;
+  }
+  return out;
+}
+
+/** The engine with this model: started when it is not, kept for the next minutes. */
+async function withEngine<T>(m: Model, onStatus: (s: string) => void, work: (e: Engine) => Promise<T>): Promise<T> {
+  const bin = llamaServer();
+  if (!bin) throw new Error("the engine of the speech models is not here (it comes with the ORDO app)");
+  await ensureModel(m, onStatus);
+  // One model at a time: a sound that is being heard is finished before the voice speaks.
+  while (busy && loaded !== m) await new Promise((ok) => setTimeout(ok, 300));
+  clearTimeout(idle);
+  busy++;
+  try {
+    if (loaded !== m && busy === 1) stop();
+    if (!engine) (engine = launch(bin, m)), (loaded = m);
+    const mine = engine;
+    return await work(await mine.catch((err) => {
+      if (engine === mine) engine = null;
+      throw err;
+    }));
   } finally {
     if (--busy === 0) {
       idle = setTimeout(stop, IDLE_MS);

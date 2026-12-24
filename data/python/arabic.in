@@ -1,3 +1,0 @@
-# The Arabic voices of Supertonic 3 (Supertone: code MIT, model OpenRAIL-M), in their own Python. Compiled with:
-# uv pip compile --universal --python-version 3.12 --generate-hashes data/python/arabic.in -o data/python/arabic.txt
-supertonic==1.3.1

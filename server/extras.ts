@@ -95,7 +95,7 @@ export async function speak(a: Record<string, any>, say?: (s: string) => void): 
     if (a.play !== false && WIN) playing = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "(New-Object Media.SoundPlayer $env:ORDO_WAV).PlaySync()"], { windowsHide: true, stdio: "ignore", env: { ...process.env, ORDO_WAV: file } }).on("error", () => {});
   };
   let why = "";
-  const maker = lang === "ar" ? "Supertonic" : "Pocket TTS";
+  const maker = lang === "ar" ? "VoxCPM2" : "Pocket TTS";
   const voice = String(a.voice ?? "").toLowerCase();
   if (POCKET[lang] && voice !== "windows") try {
     fs.mkdirSync(OUT, { recursive: true });
