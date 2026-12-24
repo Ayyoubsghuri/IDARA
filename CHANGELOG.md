@@ -1,5 +1,9 @@
 # What changed in each version of ORDO
 
+## 1.31.4 (2026-12-24)
+
+- **Auto-yes in cmd (`/yes`)**: ORDO runs the safe steps by itself — seeing which windows are open, opening a program, typing, searching — and only stops to ask before something that deletes, sends, pays, or runs a risky command. Turn it on with `/yes` (remembered), or start with `ordo --auto`; `/yes` again to stop.
+
 ## 1.31.3 (2026-12-24)
 
 - **Word reports look cleaner**: the title and headings now keep their own style, so Word no longer swaps in its pale blue headings; a modern body font (Calibri; Arial for Arabic), steadier sizes and spacing. Arabic stays right-to-left.

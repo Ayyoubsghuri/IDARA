@@ -59,7 +59,7 @@ const cut = (s, n) => (width(s) > n ? `${[...s].slice(0, Math.max(1, n - 1)).joi
 const top = { folder: "", model: "" };
 /** The name, the model and the folder: they stay at the top of the window. */
 const screen = new Screen(out, width, (n) => [
-  cut2(`  ${LOGO[0]}  ${bold(burning("ORDO", 0, 0.6))} ${dim(VERSION)}`, top.model ? `${dim("   ")}${top.model} ${dim(`· ${state.fast ? "fast" : "normal"} mode${state.more ? " · work more" : ""}${state.readonly ? " · read-only" : ""}`)}` : "", n),
+  cut2(`  ${LOGO[0]}  ${bold(burning("ORDO", 0, 0.6))} ${dim(VERSION)}`, top.model ? `${dim("   ")}${top.model} ${dim(`· ${state.fast ? "fast" : "normal"} mode${state.more ? " · work more" : ""}${state.readonly ? " · read-only" : ""}${state.yes ? " · auto-yes" : ""}`)}` : "", n),
   cut2(`  ${LOGO[1]}  `, sand(cut(top.folder, n - 9)), n),
   embers(n),
 ]);
@@ -157,6 +157,7 @@ const COMMANDS = {
   "/undo": "put the folder back as it was before the last request",
   "/history": "what was changed, request by request",
   "/readonly": "look only: nothing can be changed (again to allow changes)",
+  "/yes": "say yes by itself to safe steps; still asks before delete, send, pay or a risky command (again to stop)",
   "/model": "choose the model with the arrow keys (/models is the same)",
   "/key": "use Claude, ChatGPT or Grok with your API key (/key claude, /key claude remove); /key notion: the key of a service",
   "/apps": "the programs and services ORDO can use: /apps edit video looks for one, /apps remove notion",
@@ -381,13 +382,13 @@ newSession();
 const CONFIG = path.join(os.homedir(), ".ordo-terminal.json");
 try {
   const c = JSON.parse(fs.readFileSync(CONFIG, "utf-8"));
-  Object.assign(state, { model: String(c.model ?? ""), fast: c.fast === true, think: c.think !== false, more: c.more === true, ...(typeof c.arabic === "boolean" ? { arabic: c.arabic } : {}) });
+  Object.assign(state, { model: String(c.model ?? ""), fast: c.fast === true, think: c.think !== false, more: c.more === true, yes: c.yes === true, ...(typeof c.arabic === "boolean" ? { arabic: c.arabic } : {}) });
 } catch {
   /* first time */
 }
 const saveConfig = () => {
   try {
-    fs.writeFileSync(CONFIG, JSON.stringify({ model: state.model, fast: state.fast, think: state.think, more: state.more, arabic: state.arabic }));
+    fs.writeFileSync(CONFIG, JSON.stringify({ model: state.model, fast: state.fast, think: state.think, more: state.more, yes: state.yes, arabic: state.arabic }));
   } catch {
     /* kept for this time only */
   }
@@ -401,7 +402,7 @@ async function confirm(q) {
   const c = q.danger ? red : yellow;
   print(`\n${c("▌")} ${bold(clean(q.title))}`);
   for (const l of clean(q.detail).split("\n")) print(`${c("▌")}   ${l}`);
-  if (state.yes && !q.danger) return print(`${c("▌")} ${dim("yes (--yes)")}`), { ok: true };
+  if (state.yes && !q.danger) return print(`${c("▌")} ${dim("yes · auto")}`), { ok: true };
   if (state.task) return print(`${c("▌")} ${dim("not done: a scheduled request cannot be given a yes")}`), { ok: false };
   if (!TTY) return print(`${c("▌")} ${dim("not done: nobody can answer here (run ordo without a pipe)")}`), { ok: false };
   const all = q.always && !q.danger ? clean(q.always) : "";
@@ -803,6 +804,13 @@ async function command(line) {
       }
       return true;
     }
+    case "/yes":
+    case "/auto":
+      state.yes = !state.yes;
+      saveConfig();
+      screen.top3();
+      print(state.yes ? "  Auto-yes: safe steps run by themselves; delete, send, pay or a risky command still ask. /yes to stop." : "  Auto-yes off: ORDO asks before each step again.");
+      return true;
     case "/readonly":
       if (state.system) return print("  This is a folder of Windows: it stays read-only."), true;
       state.readonly = !state.readonly;
@@ -955,6 +963,7 @@ async function main() {
       if (a === "--folder") where = path.resolve(v);
       else state.model = v;
     } else if (a === "--fast") state.fast = true;
+    else if (a === "--auto") state.yes = true;
     else if (a === "--yes" || a === "-y") state.yes = true;
     else if (a === "--readonly") state.readonly = true;
     else if (a === "-c" || a === "--continue") resume = true;
