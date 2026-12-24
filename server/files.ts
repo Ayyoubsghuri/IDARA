@@ -7,7 +7,8 @@ import { isLong, wordMarkdown, wordPlain, wordText } from "./docxText.ts";
 import { lamAlef } from "./pdfText.ts";
 import { type Block, readTable, readable, unitsOf } from "./tableShape.ts";
 import path from "path";
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
+import { pipeline } from "stream/promises";
 import JSZip from "jszip";
 import * as XLSX from "xlsx";
 import {
@@ -926,6 +927,42 @@ export function saveUpload(name: string, base64: string): string {
   const buf = Buffer.from(base64, "base64");
   if (!fs.existsSync(out) || !fs.readFileSync(out).equals(buf)) fs.writeFileSync(out, buf);
   return out;
+}
+
+/** A big recording, written as it comes (not in the messages: those are sent again each time). Gives its name in the folder of the uploads. */
+export async function receiveUpload(name: string, body: NodeJS.ReadableStream, max: number): Promise<string> {
+  fs.mkdirSync(UPLOADS, { recursive: true });
+  const { name: stem, ext } = path.parse(safeName(path.basename(name))), part = path.join(UPLOADS, `.${randomUUID()}.part`);
+  const hash = createHash("sha1");
+  let size = 0;
+  try {
+    await pipeline(body, async function* (chunks: any) {
+      for await (const c of chunks) {
+        if ((size += c.length) > max) throw new Error(`the file is larger than ${Math.round(max / 1048576)} MB`);
+        hash.update(c);
+        yield c;
+      }
+    }, fs.createWriteStream(part));
+    if (!size) throw new Error("the file is empty");
+    const mine = hash.digest("hex");
+    for (let n = 1; ; n++) {
+      const out = path.join(UPLOADS, `${stem}${n > 1 ? `_${n}` : ""}${ext}`);
+      if (fs.existsSync(out)) {
+        if (fs.statSync(out).size !== size) continue;
+        const h = createHash("sha1");
+        for await (const c of fs.createReadStream(out)) h.update(c as Buffer);
+        if (h.digest("hex") !== mine) continue;
+      } else fs.renameSync(part, out);
+      return path.basename(out);
+    }
+  } finally {
+    fs.rmSync(part, { force: true });
+  }
+}
+/** A file of the uploads by its name; null when it is not there. */
+export function uploaded(name: unknown): string | null {
+  const p = path.join(UPLOADS, path.basename(String(name ?? "").replace(/\\/g, "/")));
+  return name && fs.existsSync(p) && fs.statSync(p).isFile() ? p : null;
 }
 
 /** What an uploaded file says, for a model that takes whole documents: a long one in parts. null for a file without text. */

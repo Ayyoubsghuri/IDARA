@@ -483,6 +483,7 @@ export default function App() {
                 mimeType: att.mimeType,
                 data: att.data,
                 ...(att.pcm ? { pcm: att.pcm } : {}),
+                ...(att.saved ? { saved: att.saved } : {}),
               })),
             })),
             settings: {

@@ -56,7 +56,9 @@ interface ComposerProps {
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 /** Recordings of meetings, lessons, interviews. */
-const MAX_SOUND_BYTES = 100 * 1024 * 1024;
+const MAX_SOUND_BYTES = 200 * 1024 * 1024;
+/** A bigger sound is sent once, by itself: the messages only name it. */
+const IN_MESSAGE_BYTES = 25e6;
 
 const THINKING_LEVELS: Array<{
   value: ThinkingLevel;
@@ -175,16 +177,24 @@ export function Composer({
     for (const file of files) {
       const sound = ["audio", "video"].includes(detectAttachmentKind(file.type || "application/octet-stream", file.name));
       if (file.size > (sound ? MAX_SOUND_BYTES : MAX_FILE_BYTES)) {
-        showNotice(`${file.name} exceeds the ${sound ? 100 : 20} MB upload limit.`);
+        showNotice(`${file.name} exceeds the ${sound ? 200 : 20} MB upload limit.`);
         continue;
       }
       try {
         const mimeType = file.type || "application/octet-stream";
+        if (sound && file.size >= IN_MESSAGE_BYTES) {
+          showNotice(`Adding ${file.name}…`);
+          const r = await fetch(`/api/upload?name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+          const { saved, error } = await r.json();
+          if (!saved) throw new Error(error);
+          results.push({ id: uid("att"), name: saved, kind: detectAttachmentKind(mimeType, file.name), mimeType, size: file.size, data: "", saved, previewUrl: URL.createObjectURL(file) });
+          continue;
+        }
         const { data, dataUrl } = await fileToBase64(file);
         const kind = detectAttachmentKind(mimeType, file.name);
         // Voice notes and audio / video files are decoded here for the speech-to-text.
         // A big file, a long one or an unusual format goes without it: the server reads the sound itself.
-        const pcm = sound && file.size < 25e6 ? await fileToPcm16k(file) : null;
+        const pcm = sound ? await fileToPcm16k(file) : null;
         results.push({
           id: uid("att"),
           name: file.name,

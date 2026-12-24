@@ -10,6 +10,8 @@ export interface ChatAttachment {
   size: number;
   /** Raw base64 data without the data: URI prefix */
   data: string;
+  /** A big recording: its name in ORDO's folder of uploads (data is then empty) */
+  saved?: string;
   /** Data URL or object URL for inline rendering */
   previewUrl?: string;
   /** Audio / video only: the sound as 16 kHz mono 16-bit PCM (base64), for speech to text */

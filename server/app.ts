@@ -23,7 +23,7 @@ import { PLAN_SCHEMA, Plan, decisionReply, parsePlan, planForDisplay, planHint, 
 import { buildSystemPrompt } from "./prompt.ts";
 import { LANGUAGE_RULE, LeadFilter, detectLanguage } from "./answerFilter.ts";
 import { coordinatesIn, describeGis, placesNamed } from "./gis.ts";
-import { describeUpload, keepPreview, loadFrame, saveUpload, studioFileFor, writeDocx } from "./files.ts";
+import { describeUpload, keepPreview, loadFrame, receiveUpload, saveUpload, uploaded, studioFileFor, writeDocx } from "./files.ts";
 import { apiLook, askedLook } from "./slides.ts";
 import { changeSlide, deckState } from "./slideBox.ts";
 import { undoSlides } from "./slideEdit.ts";
@@ -59,6 +59,8 @@ interface ClientAttachment {
   kind?: "image" | "video" | "audio" | "document";
   mimeType?: string;
   data?: string;
+  /** A big recording: its name in the folder of the uploads, in place of data. */
+  saved?: string;
   /** Audio / video decoded by the page: 16 kHz mono 16-bit PCM, base64. */
   pcm?: string;
   transcript?: string;
@@ -125,17 +127,18 @@ async function buildMessages(messages: ClientMessage[], system: string): Promise
     const notes: string[] = [];
     const images: string[] = [];
     for (const att of msg.attachments ?? []) {
-      if (!att?.data || !att.name) continue;
-      if (att.kind === "image" && IMAGE_MIME.test(att.mimeType ?? "")) {
+      const big = uploaded(att?.saved);
+      if ((!att?.data && !big) || !att.name) continue;
+      if (att.data && att.kind === "image" && IMAGE_MIME.test(att.mimeType ?? "")) {
         // Saved too, so the agent can reference it; only vision models can actually see it.
         saveUpload(att.name, att.data);
         images.push(att.data);
         notes.push(`[صورة مرفقة / attached image: "uploads/${att.name}"]`);
-      } else if (att.kind === "document") {
+      } else if (att.data && att.kind === "document") {
         const saved = saveUpload(att.name, att.data);
         notes.push((await describeGis(saved)) ?? `${await describeUpload(saved)}${/\.(csv|tsv|xlsx?|xlsm|ods|json|txt)$/i.test(saved) ? await coordinatesIn(saved) : ""}`);
       } else {
-        const saved = rel(saveUpload(att.name, att.data));
+        const saved = rel(big ?? saveUpload(att.name, att.data!));
         const what = att.kind === "video" ? "فيديو / video" : "ملف صوتي / audio";
         if (att.transcript && msg.content?.includes(att.transcript)) notes.push(`[${what}: "${saved}" — transcribed: its text is in the message below]`);
         else if (att.transcript) notes.push(`[${what}: "${saved}" — النص المفرغ / transcript: « ${att.transcript} »]`);
@@ -396,6 +399,15 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     watchFolder();
   }
   app.use(express.json({ limit: "400mb" }));
+  // This type is asked for: a page of another site cannot send it here.
+  app.post("/api/upload", async (req, res) => {
+    if (!req.is("application/octet-stream")) return void res.status(415).json({ error: "send the bytes of the file" });
+    try {
+      res.json({ saved: await receiveUpload(String(req.query.name ?? "sound"), req, 200 * 1024 * 1024) });
+    } catch (e: any) {
+      if (!res.headersSent) res.status(400).json({ error: String(e?.message ?? e) });
+    }
+  });
   let turnEnd: Promise<void> = Promise.resolve();
   /** Questions waiting for the user of the terminal. */
   const asked = new Map<string, (r: Reply) => void>();
@@ -671,7 +683,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
 
     /** Transcribe the audio of the messages (cached), shown as a step in the thinking panel. */
     const transcribeAttachments = async (msgs: ClientMessage[]) => {
-      const todo = msgs.flatMap((m) => (m.role === "user" ? (m.attachments ?? []).filter((a) => (a.kind === "audio" || a.kind === "video") && (a.pcm || a.data)).map((a) => ({ m, a })) : []));
+      const todo = msgs.flatMap((m) => (m.role === "user" ? (m.attachments ?? []).filter((a) => (a.kind === "audio" || a.kind === "video") && (a.pcm || a.data || uploaded(a.saved))).map((a) => ({ m, a })) : []));
       if (!todo.length) return;
       const stepId = "thought_audio";
       const started = Date.now();
@@ -692,7 +704,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           let t: Transcript;
           // The page sends the sound of short files; a long one, or a format it cannot read, is read here.
           if (a.pcm) t = await transcribePcm(a.pcm, status, note);
-          else t = await transcribeSamples(await samplesOf(saveUpload(a.name!, a.data!), status), { note, onStatus: status });
+          else t = await transcribeSamples(await samplesOf(uploaded(a.saved) ?? saveUpload(a.name!, a.data!), status), { note, onStatus: status });
           if (!note) {
             const last = m === msgs[msgs.length - 1], text = timed(t.said), room = upTo(6000, 120_000);
             let kept = "";
