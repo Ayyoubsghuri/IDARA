@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { ROOT, STATE } from "./config.ts";
 import { fetchFiles } from "./downloads.ts";
-import { type Card, cardLoad, findCard, isReal, judge, nextAtOnce, setLast, tryCard, verdict, wantsCard } from "./gpu.ts";
+import { type Card, cardLoad, findCard, isReal, judge, pace, setLast, tryCard, verdict, wantsCard } from "./gpu.ts";
 
 interface Model { name: string; dir: string; repo: string; files: Array<{ name: string; from?: string; size: number; sha256: string }> }
 /** Voice notes: small and quick (1.6 GB), about four times faster than the speech. */
@@ -272,24 +272,27 @@ export async function listenTo(audio: Float32Array, onStatus: (s: string) => voi
     const began = Date.now(), before = done, todo = parts.map((_, i) => i).filter((i) => texts[i] === undefined), all = new AbortController();
     const tell = (i: number) => {
       const left = done > before ? ((Date.now() - began) / (done - before)) * (total - done) / 60_000 : 0;
-      onStatus(parts.length > 1 ? `listening: part ${texts.filter((t) => t !== undefined).length + 1} of ${parts.length}${left > 1 ? `, about ${Math.round(left)} min left` : ""}…` : `listening to ${Math.round(parts[i].length / RATE)} s of speech…`);
+      onStatus(parts.length > 1 ? `listening: part ${texts.filter((t) => t !== undefined).length + 1} of ${parts.length}${left > 1 ? `, about ${Math.round(left)} min left` : ""}${done > before ? ` · ${Math.max(1, Math.round((done - before) / RATE / ((Date.now() - began) / 1000)))}× · ${speed.want} at once` : ""}…` : `listening to ${Math.round(parts[i].length / RATE)} s of speech…`);
     };
-    // One piece at a time leaves a card waiting between two pieces: it hears several, as many as it takes to be well used and no more.
-    let want = e.slots > 1 ? 2 : 1, now = 0, error: unknown = null;
+    // Several pieces at once only when that is really quicker on this card: it is measured on the first ones.
+    const speed = pace(e.slots);
+    let now = 0, error: unknown = null;
     const watch = e.slots > 1 && setInterval(async () => {
+      if (speed.settled) return;
       const load = await cardLoad(e.card!);
-      if (load !== null && !error) (want = nextAtOnce(want, load, e.slots)), fill();
-    }, 4000);
+      if (load !== null) speed.load(load);
+    }, 3000);
     let finish = () => {};
     const over = new Promise<void>((ok) => (finish = ok));
     const fill = () => {
-      while (!error && now < want && todo.length) {
+      while (!error && now < speed.want && todo.length) {
         const i = todo.shift()!;
         now++;
         tell(i);
         (live ? listenLive(e, parts[i]) : listen(e, parts[i], all.signal)).then((text) => {
           texts[i] = text;
           done += parts[i].length;
+          speed.done(parts[i].length / RATE, Date.now() / 1000);
         }).catch((err) => {
           // The first failure stops the others: they are heard again on the processor.
           if (!error) (error = err), all.abort();

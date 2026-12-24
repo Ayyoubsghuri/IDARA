@@ -1,5 +1,7 @@
 ## New in {{VERSION}}
 
+- **Transcribing on the graphics card keeps what is really quicker.** ORDO hears one piece at a time, then tries two, three, four, and measures: one more is kept only when the recording goes at least 15 % quicker and the card stays near 80 %. Before, it filled the card without looking whether that helped.
+- While it transcribes, the chat shows the speed ("14×" = 14 minutes of recording in one minute) and how many pieces it hears at once.
 - **Each conversation has its own board**: open another conversation and its board comes with it. A new conversation starts with an empty one, and what you put there before the first message stays with it.
 - **The model works on the board of its conversation only**, unless you name another board.
 - **A recording used in two conversations has its cards in both**: changes in one stay in that one. A new conversation starts from your last corrections and removals.
@@ -14,7 +16,6 @@
 - **"In Arabic" after a Word document translates that document, all of it** (or in French, in English), with its tables and pictures. Each part is compared with the original: missing lines or figures are done again. Before, a new and shorter document was written.
 - **A recording is listened to once.** Every later request uses what was written, whatever it asks for. It is heard again only when you ask who speaks for the first time, or when you want it.
 - **"Transcribe this and make a report in Arabic"** takes the same way in every wording: the report is made from the whole recording (« قاد تقرير », "rapport", "PV" too).
-- **The graphics card works fuller when it transcribes**: it hears up to 4 pieces of the recording at the same time, by the memory it has free, and not one after the other. On an NVIDIA card, ORDO looks at its load every few seconds and stays around 80%. If that is too much for the card, it goes back to one piece at a time.
 - The card of a recording with a long name stays inside the chat.
 - **"Transcribe this and add who talks" gives the whole recording.** ORDO used to show a model of this computer the beginning only; it copied it, changed words and offered to "continue", although everything was already written. Now ORDO gives the text itself, word for word, says until which minute it goes, and puts all of it in a file (Word when you ask for Word).
 - **The names of the persons, in the whole text.** They come from what is said in the recording ("the floor is for …", "thank you, Mr …"), looked for through all of it. A name that nobody says is never written: that voice keeps its number. Say "voice 3 is …" and it is written everywhere.
