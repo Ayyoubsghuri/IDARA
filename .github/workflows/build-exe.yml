@@ -87,8 +87,11 @@ jobs:
         run: Remove-Item -Recurse -Force speech-model
 
       - name: Speak, change and transcribe a sound as the app does
-        timeout-minutes: 12
+        timeout-minutes: 25
         run: npx tsx scripts/test-audio.ts
+
+      - name: The shortcuts take the icon of the theme
+        run: npx electron scripts/test-shortcuts.mjs
 
       - name: Install Docling as the app does and read a PDF and a scan
         run: npx tsx scripts/test-docling.ts

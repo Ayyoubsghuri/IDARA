@@ -21,7 +21,10 @@ expect(await go("speak", { text: "Bonjour, le budget est validé et les travaux 
 await go("speak", { text: "Good morning. The report is ready.", language: "en", play: false, filename: "en" });
 await go("edit_audio", { action: "join", paths: ["resultats/réunion.mp3", "resultats/en.wav"], filename: "both.m4a" });
 expect(await go("transcribe_audio", { paths: ["resultats/réunion.mp3"], save_as: "srt" }), /budget est valid/i);
-expect(await go("transcribe_audio", { paths: ["resultats/en.wav"] }), /report is ready/i);
+// Darija mixed with French, the sample of fihrIA: the Arabic Voxtral.
+fs.mkdirSync(path.join(dir, "uploads"), { recursive: true });
+fs.writeFileSync(path.join(dir, "uploads", "darija.wav"), Buffer.from(await (await fetch("https://huggingface.co/fihriaLab/fihrIA-ASR-1.7B-GGUF/resolve/main/sample.wav")).arrayBuffer()));
+expect(await go("transcribe_audio", { paths: ["uploads/darija.wav"] }), /ديالي طاح/);
 if (!fs.existsSync(path.join(dir, "resultats", "réunion.srt"))) throw new Error("no subtitles");
 console.log("sound: all right");
 process.exit(0);

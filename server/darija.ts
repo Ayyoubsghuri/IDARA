@@ -1,7 +1,9 @@
 /**
- * Speech to text for Moroccan Darija mixed with French and English (also Arabic, French, English): fihrIA-ASR 1.7B
- * (fihriaLab, Apache 2.0), run on the processor by llama.cpp's llama-server, which is shipped with the desktop app
- * (bin/llama). The model (1.6 GB) is downloaded once into the work folder; nothing leaves the computer.
+ * Speech to text for Arabic, Moroccan Darija mixed with French, French, English, Spanish… The models run on the processor
+ * by llama.cpp's llama-server, which is shipped with the desktop app (bin/llama): fihrIA-ASR 1.7B (fihriaLab, Apache 2.0),
+ * quick, for voice notes; Voxtral Mini 4B Realtime (Mistral AI, Apache 2.0), more exact
+ * and slower, for recordings: its Arabic version for Arabic, the general one for French, English, Spanish and the others.
+ * Each is downloaded once into the work folder; nothing leaves the computer.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
@@ -12,13 +14,40 @@ import path from "node:path";
 import { ROOT, STATE } from "./config.ts";
 import { fetchFiles } from "./downloads.ts";
 
-const REPO = "https://huggingface.co/fihriaLab/fihrIA-ASR-1.7B-GGUF/resolve/954aa95cfc17651e02970357950528c01bfc7fb6";
-const FILES = [
-  { name: "fihria-asr-1.7b-Q4_K_M.gguf", size: 999944608, sha256: "f7cd488acee8dc3379bf51dedae0e698a7388b44d94e3b327ed22fd839b3850e" },
-  { name: "mmproj-fihria-asr-1.7b-BF16.gguf", size: 641773952, sha256: "63be5803069b43c290e03b78833e81c2343c75cde5969c6370b826a3341fd65a" },
-];
-const TOTAL = FILES.reduce((s, f) => s + f.size, 0);
-const DIR = process.env.ORDO_SPEECH_DIR || path.join(STATE, "models", "fihria-asr-1.7b");
+interface Model { name: string; dir: string; repo: string; files: Array<{ name: string; from?: string; size: number; sha256: string }> }
+/** Voice notes: small and quick (1.6 GB), about four times faster than the speech. */
+const FIHRIA: Model = {
+  name: "the Darija speech model",
+  dir: process.env.ORDO_SPEECH_DIR || path.join(STATE, "models", "fihria-asr-1.7b"),
+  repo: "https://huggingface.co/fihriaLab/fihrIA-ASR-1.7B-GGUF/resolve/954aa95cfc17651e02970357950528c01bfc7fb6",
+  files: [
+    { name: "fihria-asr-1.7b-Q4_K_M.gguf", size: 999944608, sha256: "f7cd488acee8dc3379bf51dedae0e698a7388b44d94e3b327ed22fd839b3850e" },
+    { name: "mmproj-fihria-asr-1.7b-BF16.gguf", size: 641773952, sha256: "63be5803069b43c290e03b78833e81c2343c75cde5969c6370b826a3341fd65a" },
+  ],
+};
+/** Recordings in Arabic and its dialects, also mixed with French: Voxtral Mini 4B Realtime Arabic (3.2 GB). */
+const VOXTRAL_ARABIC: Model = {
+  name: "the Arabic speech model (Voxtral)",
+  dir: process.env.ORDO_VOXTRAL_DIR || path.join(STATE, "models", "voxtral-mini-4b-realtime-arabic"),
+  repo: "https://huggingface.co/mradermacher/Voxtral-Mini-4B-Realtime-Arabic-GGUF/resolve/694b18c018d7e103f9019e03c56fd6b6c259e61c",
+  files: [
+    { name: "voxtral-arabic-Q4_K_M.gguf", from: "Voxtral-Mini-4B-Realtime-Arabic.Q4_K_M.gguf", size: 2150213504, sha256: "8c8277e5fb87bba86c63f8563a3d3d45f093d53b5cd6be507221bb9a7c08b529" },
+    { name: "voxtral-arabic-mmproj-Q8_0.gguf", from: "Voxtral-Mini-4B-Realtime-Arabic.mmproj-Q8_0.gguf", size: 1063756192, sha256: "b22cf8ef38d6be603ecffb8f4b8b2d125af8bb6cd4f9142c0f1fc0bb30b7eca9" },
+  ],
+};
+/** Recordings in French, English, Spanish and the other languages: Voxtral Mini 4B Realtime (3.6 GB). */
+const VOXTRAL: Model = {
+  name: "the speech model (Voxtral)",
+  dir: process.env.ORDO_VOXTRAL_ALL_DIR || path.join(STATE, "models", "voxtral-mini-4b-realtime"),
+  repo: "https://huggingface.co/ggml-org/Voxtral-Mini-4B-Realtime-2602-GGUF/resolve/0b0f7ac97a2bc290053ec2339b70227c59ae6386",
+  files: [
+    { name: "voxtral-Q4_K_M.gguf", from: "Voxtral-Mini-4B-Realtime-2602-Q4_K_M.gguf", size: 2551244000, sha256: "aa7a91fd78a896562642c61950887ec18c999425ab064bfc5ca9e64f8f5b29be" },
+    { name: "voxtral-mmproj-Q8_0.gguf", from: "mmproj-Voxtral-Mini-4B-Realtime-2602-Q8_0.gguf", size: 1063756032, sha256: "f28ae3e40f2b610c1c39b5c936ae854b73d0fc487518c6f69b76c22dbcea9ee3" },
+  ],
+};
+const MODELS = { fihria: FIHRIA, arabic: VOXTRAL_ARABIC, voxtral: VOXTRAL };
+/** It needs about 5 GB of memory. */
+export const voxtralFits = () => os.totalmem() > 11e9;
 const RATE = 16000;
 const IDLE_MS = 5 * 60_000; // the memory (about 2.5 GB) is given back when nobody speaks
 
@@ -28,25 +57,24 @@ export function llamaServer(): string | null {
 }
 
 // ---------------------------------------------------------------- model files
-async function fetchModel(onStatus: (s: string) => void) {
-  let shown = -1;
-  await fetchFiles(FILES.map((f) => ({ ...f, url: `${REPO}/${f.name}` })), DIR, "the Darija speech model", (pct) => {
-    if (pct < shown + 5 && shown >= 0) return;
-    shown = pct;
-    onStatus(`downloading the Darija speech model (${(TOTAL / 1e9).toFixed(1)} GB, first time only): ${pct}%`);
-  }, () => onStatus("checking the speech model…"));
-}
-
-let ready: Promise<void> | null = null;
+const ready = new Map<Model, Promise<void>>();
 /** One download at a time, whoever asks. */
-function ensureModel(onStatus: (s: string) => void) {
-  ready ??= fetchModel(onStatus).finally(() => (ready = null));
-  return ready;
+function ensureModel(m: Model, onStatus: (s: string) => void) {
+  let p = ready.get(m), shown = -5;
+  const gb = (m.files.reduce((n, f) => n + f.size, 0) / 1e9).toFixed(1);
+  if (!p) ready.set(m, (p = fetchFiles(m.files.map((f) => ({ name: f.name, size: f.size, sha256: f.sha256, url: `${m.repo}/${f.from ?? f.name}` })), m.dir, m.name, (pct) => {
+    if (pct < shown + 5) return;
+    shown = pct;
+    onStatus(`downloading ${m.name} (${gb} GB, first time only): ${pct}%`);
+  }, () => onStatus("checking the speech model…")).then(() => {}).finally(() => ready.delete(m))));
+  return p;
 }
 
 // ---------------------------------------------------------------- engine
 interface Engine { proc: ChildProcess; url: string; key: string }
 let engine: Promise<Engine> | null = null;
+/** The model it runs: one at a time, for the memory. */
+let loaded: Model | null = null;
 let idle: NodeJS.Timeout | undefined;
 let busy = 0;
 
@@ -64,12 +92,12 @@ const freePort = () =>
     });
   });
 
-async function launch(bin: string): Promise<Engine> {
+async function launch(bin: string, m: Model): Promise<Engine> {
   const port = await freePort();
   const key = crypto.randomBytes(16).toString("hex");
   const threads = Math.max(2, Math.min(8, Math.floor(os.cpus().length / (os.cpus().length > 4 ? 2 : 1))));
   const proc = spawn(bin, [
-    "-m", path.join(DIR, FILES[0].name), "--mmproj", path.join(DIR, FILES[1].name),
+    "-m", path.join(m.dir, m.files[0].name), "--mmproj", path.join(m.dir, m.files[1].name),
     // On the processor: the graphics memory is for the chat model.
     "--jinja", "-c", "4096", "-np", "1", "-ngl", "0", "--no-mmproj-offload", "-t", String(threads), "--host", "127.0.0.1", "--port", String(port),
   ], { cwd: path.dirname(bin), windowsHide: true, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, LLAMA_API_KEY: key } });
@@ -113,9 +141,9 @@ function wav(samples: Float32Array): Buffer {
   return b;
 }
 
-/** Pieces of at most 28 s, cut where the speaker is the quietest; the silent ones are left out (a model invents words there). */
-export function pieces(audio: Float32Array): Float32Array[] {
-  const MAX = 28 * RATE;
+/** Pieces of at most 28 s (or less), cut where the speaker is the quietest; the silent ones are left out (a model invents words there). */
+export function pieces(audio: Float32Array, longest = 28): Float32Array[] {
+  const MAX = longest * RATE;
   const FRAME = RATE / 20;
   const level = (at: number) => {
     let s = 0;
@@ -127,7 +155,7 @@ export function pieces(audio: Float32Array): Float32Array[] {
     let end = audio.length;
     if (end - start > MAX) {
       let best = Infinity;
-      for (let t = start + 15 * RATE; t + FRAME * 4 <= start + MAX; t += FRAME) {
+      for (let t = start + (longest / 2) * RATE; t + FRAME * 4 <= start + MAX; t += FRAME) {
         const l = level(t) + level(t + FRAME) + level(t + 2 * FRAME);
         if (l <= best) (best = l), (end = Math.round(t + 1.5 * FRAME));
       }
@@ -168,24 +196,64 @@ async function listen(e: Engine, audio: Float32Array): Promise<string> {
     .replace(/\s+/g, " ").trim();
 }
 
+/** Voxtral listens on the live channel of the engine: the sound goes in, the words come back. */
+function listenLive(e: Engine, audio: Float32Array): Promise<string> {
+  // A silence around it: without it the first word is lost, and the last one, that the model writes half a second later.
+  const padded = new Float32Array(audio.length + 1.4 * RATE);
+  padded.set(audio, 0.6 * RATE);
+  const pcm = wav(padded).subarray(44);
+  return new Promise((ok, no) => {
+    // Node's WebSocket takes headers; the types only know the browser's.
+    const ws = new WebSocket(`${e.url.replace("http", "ws")}/v1/realtime?intent=transcription`, { headers: { Authorization: `Bearer ${e.key}` } } as any);
+    const send = (o: unknown) => ws.send(JSON.stringify(o));
+    const end = (error: string | null, text = "") => {
+      clearTimeout(limit);
+      ws.onclose = ws.onerror = ws.onmessage = null;
+      ws.close();
+      if (error) no(new Error(`the speech engine stopped: ${error}`));
+      else ok(text.replace(/<\|?[a-z_]+\|?>/g, "").replace(/(\S+(?:\s+\S+){0,5}?)(?:\s+\1){4,}/gu, "$1").replace(/(\p{L}) (['’]) (?=\p{L})/gu, "$1$2").replace(/\s+/g, " ").trim());
+    };
+    const limit = setTimeout(() => end("no answer in time"), 60_000 + (audio.length / RATE) * 15_000);
+    ws.onerror = () => end("no connection");
+    ws.onclose = (x) => end(`closed (${x.code})`);
+    ws.onmessage = (x) => {
+      const m = JSON.parse(String(x.data));
+      if (m.type === "session.created") {
+        send({ type: "session.update", session: { type: "transcription", audio: { input: { format: { type: "audio/pcm", rate: RATE }, turn_detection: null } } } });
+        for (let i = 0; i < pcm.length; i += 64000) send({ type: "input_audio_buffer.append", audio: pcm.subarray(i, i + 64000).toString("base64") });
+        send({ type: "input_audio_buffer.commit" });
+      } else if (m.type === "error") end(String(m.error?.message ?? "error").slice(0, 200));
+      else if (m.type === "conversation.item.input_audio_transcription.completed") end(null, String(m.transcript ?? ""));
+    };
+  });
+}
+
 /** What is said, piece by piece, with its time in seconds (16 kHz mono, -1 to 1). Null when this computer has no speech engine. */
-export async function transcribeDarija(audio: Float32Array, onStatus: (s: string) => void, parts = pieces(audio)): Promise<Array<{ from: number; to: number; text: string }> | null> {
+export async function listenTo(audio: Float32Array, onStatus: (s: string) => void, parts = pieces(audio), which: keyof typeof MODELS = "fihria"): Promise<Array<{ from: number; to: number; text: string }> | null> {
   const bin = llamaServer();
   if (!bin) return null;
-  await ensureModel(onStatus);
+  const m = MODELS[which];
+  await ensureModel(m, onStatus);
   clearTimeout(idle);
   busy++;
   try {
-    engine ??= launch(bin);
+    if (loaded !== m && busy === 1) stop();
+    if (!engine) (engine = launch(bin, m)), (loaded = m);
+    const live = loaded !== FIHRIA;
     const mine = engine;
     const e = await mine.catch((err) => {
       if (engine === mine) engine = null;
       throw err;
     });
+    const began = Date.now();
+    let done = 0;
+    const total = parts.reduce((n, p) => n + p.length, 0);
     const said: Array<{ from: number; to: number; text: string }> = [];
     for (const [i, p] of parts.entries()) {
-      onStatus(parts.length > 1 ? `listening: part ${i + 1} of ${parts.length}…` : `listening to ${Math.round(audio.length / RATE)} s of speech…`);
-      const from = (p.byteOffset - audio.byteOffset) / 4 / RATE, text = await listen(e, p);
+      const left = done ? ((Date.now() - began) / done) * (total - done) / 60_000 : 0;
+      onStatus(parts.length > 1 ? `listening: part ${i + 1} of ${parts.length}${left > 1 ? `, about ${Math.round(left)} min left` : ""}…` : `listening to ${Math.round(audio.length / RATE)} s of speech…`);
+      const from = (p.byteOffset - audio.byteOffset) / 4 / RATE, text = await (live ? listenLive : listen)(e, p);
+      done += p.length;
       if (text) said.push({ from, to: from + p.length / RATE, text });
     }
     return said;
