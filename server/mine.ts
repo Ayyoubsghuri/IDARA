@@ -6,9 +6,9 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { CLI, DATA_DIR, OUT, STATE, WORK, workPath } from "./config.ts";
+import { CLI, DATA_DIR, OUT, STATE, WORK, rel, workPath } from "./config.ts";
 import { CONTROL_DECLARATIONS, skills } from "./control.ts";
-import type { ToolOutput } from "./files.ts";
+import { studioFileFor, type ToolOutput } from "./files.ts";
 import { REFUSED, agreed, isReadOnly, watchedRun } from "./folder.ts";
 import { upTo } from "./room.ts";
 import { savedServers } from "./services.ts";
@@ -28,7 +28,7 @@ function choose(file: string, c: Choices[string]) {
 
 // ------------------------------------------------------------------ what a script says of itself
 interface Param { name: string; type: any; needed: boolean; about: string }
-export interface Mine { name: string; title: string; about: string; file: string; path: string; params: Param[]; run: boolean; needs: string[]; on: boolean; allowed: boolean }
+export interface Mine { name: string; title: string; about: string; file: string; path: string; params: Param[]; run: boolean; needs: string[]; /** Other names the user gives it: "names: price list, liste des prix". */ names: string[]; on: boolean; allowed: boolean }
 const STRING = /^[rRuUbBfF]{0,2}("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')/;
 const inner = (s: string) => s.replace(/^[rRuUbBfF]{0,2}/, "").replace(/^("""|''')([\s\S]*)\1$/, "$2").replace(/^(["'])([\s\S]*)\1$/, "$2");
 /** The text cut at this sign, outside of strings, brackets and comments. Stops at the bracket that closes. */
@@ -59,7 +59,7 @@ function typeOf(hint: string, value: string | undefined): any {
   if (h || value === undefined) return { type: "string" };
   return /^(True|False)$/.test(value) ? { type: "boolean" } : /^-?\d+$/.test(value) ? { type: "integer" } : /^-?\d*\.\d+$/.test(value) ? { type: "number" } : value.startsWith("[") ? { type: "array", items: { type: "string" } } : value.startsWith("{") ? { type: "object" } : { type: "string" };
 }
-export function readScript(code: string): Pick<Mine, "about" | "params" | "run" | "needs"> {
+export function readScript(code: string): Pick<Mine, "about" | "params" | "run" | "needs" | "names"> {
   const text = code.replace(/^\ufeff/, "").replace(/\r\n/g, "\n");
   const head = /^(?:[ \t]*(?:#.*)?\n)*/.exec(text)![0];
   const doc = STRING.exec(text.slice(head.length));
@@ -73,7 +73,7 @@ export function readScript(code: string): Pick<Mine, "about" | "params" | "run" 
       return { name, type: typeOf(m?.[2] ?? "", value), needed: value === undefined, about: value === undefined || value === "None" ? "" : `default ${value.slice(0, 60)}` };
     });
   }
-  const comments = head.split("\n").map((l) => l.replace(/^\s*#+!?\s?/, "")).filter((l) => l.trim() && !/^(\/usr|\/bin|-\*-|\s*(coding|vim|needs|dependencies|requires-python)\b|\/\/\/|["'\]])/.test(l)).join("\n");
+  const comments = head.split("\n").map((l) => l.replace(/^\s*#+!?\s?/, "")).filter((l) => l.trim() && !/^(\/usr|\/bin|-\*-|\s*(coding|vim|needs|names|dependencies|requires-python)\b|\/\/\/|["'\]])/.test(l)).join("\n");
   const said = [inner(doc?.[0] ?? ""), own, comments].map((x) => x.trim());
   for (const p of params) {
     const line = new RegExp(`^\\s*(?:[-*]\\s*|:param\\s+(?:\\w+\\s+)?)?${p.name}\\s*(?:\\([^)\\n]*\\))?\\s*:\\s*(.+)$`, "m").exec(said.join("\n"))?.[1];
@@ -81,8 +81,9 @@ export function readScript(code: string): Pick<Mine, "about" | "params" | "run" 
   }
   const lines = `${head}\n${said[0]}\n${own}`;
   const needs = [...(/^[ \t#]*needs[ \t]*:[ \t]*(.+)$/im.exec(lines)?.[1] ?? "").split(/[,\s]+/), ...[.../^#\s*dependencies\s*=\s*\[([\s\S]*?)\]/m.exec(head)?.[1].matchAll(/["']([^"']+)["']/g) ?? []].map((m) => m[1].replace(/\s+/g, ""))].filter(Boolean);
-  const about = (said.find(Boolean) ?? "").split("\n").map((l) => l.trim()).filter((l) => !/^needs\s*:/i.test(l)).join("\n").split(/\n\s*\n|\n(?=\s*(?:args|parameters|returns|:param)\b)/i)[0].replace(/\s+/g, " ").trim().slice(0, 500);
-  return { about, params, run: Boolean(def), needs: [...new Set(needs)] };
+  const names = (/^[ \t#]*names[ \t]*:[ \t]*(.+)$/im.exec(lines)?.[1] ?? "").split(/[,،;]/).map((x) => x.trim()).filter(Boolean).slice(0, 30);
+  const about = (said.find(Boolean) ?? "").split("\n").map((l) => l.trim()).filter((l) => !/^(needs|names)\s*:/i.test(l)).join("\n").split(/\n\s*\n|\n(?=\s*(?:args|parameters|returns|:param)\b)/i)[0].replace(/\s+/g, " ").trim().slice(0, 500);
+  return { about, params, run: Boolean(def), needs: [...new Set(needs)], names };
 }
 const slug = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 48);
 
@@ -146,11 +147,20 @@ export function myDeclarations(): any[] {
 }
 const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f\u064b-\u0652]/g, "").replace(/[أإآ]/g, "ا");
 const words = (s: string) => new Set(plain(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2));
-/** Those the user calls by name: "with my tool price list". */
-export const calledByName = (question: string) => {
-  const q = ` ${plain(question).replace(/[^\p{L}\p{N}]+/gu, " ")} `;
-  return mine().filter((t) => t.on && plain(t.title).replace(/[^\p{L}\p{N}]+/gu, " ").trim().length > 2 && q.includes(` ${plain(t.title).replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `)).map((t) => t.name);
-};
+/** The words of a name, without the small letters that Arabic joins to them (بالخريطة, للخريطة = خريطة). */
+const bare = (w: string) => (/^[\u0600-\u06ff]/.test(w) ? w.replace(/^[وف]?(?:ال|لل|بال|كال|[بلك](?=.{4}))/, "") : w);
+const bareWords = (s: string) => new Set(plain(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1).map(bare));
+/** Those the user calls by their name, its words in any order: "a video of the shops map" = Shops map video. The one that says most wins. */
+export function calledByName(question: string): string[] {
+  const q = bareWords(question), hits: Array<{ name: string; words: Set<string> }> = [];
+  for (const t of mine()) if (t.on) for (const n of [t.title, ...t.names]) {
+    const words = bareWords(n);
+    if (words.size && [...words].join("").length > 2 && [...words].every((w) => q.has(w))) hits.push({ name: t.name, words });
+  }
+  return [...new Set(hits.filter((h) => !hits.some((o) => o.name !== h.name && o.words.size > h.words.size && [...h.words].every((w) => o.words.has(w)))).map((h) => h.name))];
+}
+/** Is there more to do with what the tool gives: "… then send it", "… and put it in a Word report"? */
+export const moreAfter = (question: string) => /\b(then|after that|puis|ensuite|apr[èe]s)\b|(?<!\p{L})(?:و?ثم|(?:و?من )?بعد ذلك|و?من بعد)(?!\p{L})|\b(in|into|to|dans|en|as|and|et|avec|with)\s+(?:(?:a|an|the|un|une|le|la|make|write|fais|cr[ée]e)\s+)*(?:word|pdf|power\s?point|pptx?|docx?|report|rapport|presentation|pr[ée]sentation|slides?)(?![\p{L}])|(?<!\p{L})(?:في|ف|ودير|واكتب|وأنشئ)\s*(?:ملف|تقرير|وورد|عرض|باوربوينت)/iu.test(question);
 /** The ones to give from the start: all of a short list, else those whose words are in the request. */
 export function mineFor(question: string, declared: string[]): string[] {
   const list = declared.filter((n) => /^my_/.test(n));
@@ -193,8 +203,11 @@ export async function runMine(name: string, a: Record<string, any>, signal?: Abo
   }));
   const x = r.result, most = upTo(7000, 390_000), cut = (s: string) => (s.length > most ? `${s.slice(0, most)}\n… (${s.length - most} characters left out)` : s);
   const files = [...r.made, ...r.changed].filter((p) => !p.startsWith(MY_TOOLS + path.sep) && !p.startsWith(STATE + path.sep));
+  // Like the files of ORDO's own tools, the first one to look at opens in the side panel.
+  const show = CLI || x.code !== 0 ? undefined : files.find((f) => /\.(html?|svg|png|jpe?g|webp|pdf|mp4|webm|xlsx|csv|docx|pptx)$/i.test(f));
+  const studio = show ? await studioFileFor(rel(show)).catch(() => undefined) : undefined;
   const said = [x.out, x.code === 0 ? "" : x.err.replaceAll(t.path, t.file)].filter(Boolean).join("\n");
-  return { text: `${x.code === 0 ? "" : `ERROR: the user's tool "${t.title}" failed (${x.why || `exit code ${x.code}`}). Tell the user what it says.\n`}${cut(said) || "(done, it said nothing)"}${files.length ? `\nFiles: ${files.slice(0, 40).map((f) => path.relative(WORK, f).replaceAll("\\", "/")).join(", ")}` : ""}`, links: files.slice(0, 20) };
+  return { text: `${x.code === 0 ? "" : `ERROR: the user's tool "${t.title}" failed (${x.why || `exit code ${x.code}`}). Tell the user what it says.\n`}${cut(said) || "(done, it said nothing)"}${files.length ? `\nFiles: ${files.slice(0, 40).map((f) => path.relative(WORK, f).replaceAll("\\", "/")).join(", ")}` : ""}`, links: files.slice(0, 20), ...(studio ? { studio } : {}) };
 }
 
 // ------------------------------------------------------------------ for the settings and /tools
@@ -204,6 +217,7 @@ needs:
 """
 # The first line above tells ORDO when to use this tool: say it in your own words, in any language.
 # After "needs:" write the libraries to download, if there are some:  needs: qrcode, pillow
+# After "names:" write other names you give it, so that ORDO knows it is asked for:  names: price with tax, prix TTC
 # Give this file another name without the _ at the beginning, and ORDO can use it.
 
 

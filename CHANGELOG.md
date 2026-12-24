@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.37.1 (2026-12-24)
+
+- **ORDO finds your own tools more easily.** Say the words of the name in any order, in Arabic too. In the script, `names: price with tax, prix TTC` gives other names to it. When you ask for your tool, ORDO no longer takes one of its own that does something close.
+- **What your tool makes opens by itself** in the side panel: page, picture, video, PDF, Excel, Word or PowerPoint.
+
 ## 1.37.0 (2026-12-24)
 
 - **My tools.** Your own tools in your ORDO, on your computer only. Settings → *My tools*: add a Python script (or put it in `Documents\ORDO\my-tools`), and ORDO uses it like its own tools, in the window and in cmd (`/tools`). The first line of the script says what it does. Each tool has its switch. ORDO shows you the script and asks before its first run, and again when it changes.

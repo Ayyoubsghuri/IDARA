@@ -7,7 +7,7 @@ import path from "path";
 import { safeName, API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
 import { openPage, setBrowserConsent } from "./browser.ts";
 import { clearAll, whatThereIs } from "./clear.ts";
-import { addMine, calledByName, listMine, switchMine, toolsFolder } from "./mine.ts";
+import { addMine, calledByName, moreAfter, listMine, switchMine, toolsFolder } from "./mine.ts";
 import { playedNames } from "./webSites.ts";
 import { BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, readOwnTools, selectTools, useModel } from "./tools.ts";
 import { acronymHints } from "./acronyms.ts";
@@ -1248,7 +1248,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // The work on the files of the folder is clear by itself: no planning round.
       if (folder) plan = { tools: [...folder.tools, ...(plan?.tools ?? [])], hint: `(${[...folder.steps, folder.tools.includes("control_windows") && usesProgram(question) ? "" : plan?.hint.replace(/^\(|\)$/g, "")].filter(Boolean).join("; ")}.)` };
       const named = useTools && !api ? calledByName(question) : [];
-      if (named.length) plan = { tools: [...named, ...(plan?.tools ?? [])], hint: `(The user names a tool of their own: call ${named.join(", ")}${plan ? `; ${plan.hint.replace(/^\(|\)$/g, "")}` : ""})` };
+      // The tool of the user takes the place of the one ORDO would choose, unless there is more to do after it.
+      if (named.length) {
+        const then = moreAfter(question) ? plan : null;
+        plan = { tools: [...named, ...(then?.tools ?? [])], hint: `(The user has a tool of their own for this: call ${named.join(" or ")}, not another tool that does the same${then ? `; then: ${then.hint.replace(/^\(|\)$/g, "")}` : ""}.)` };
+      }
       const page = useTools && !off.has("browser_open") ? await openPage() : "";
       const direct = useTools && !off.has("browser_open") && !lastHasFiles && folder?.tools[0] !== "open_file" ? directWeb(question, page) : null;
       if (direct?.only) plan = null;
