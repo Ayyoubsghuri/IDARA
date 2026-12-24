@@ -490,9 +490,11 @@ export const TOOL_DECLARATIONS = [
     {
       action: str("search = list videos; play = open and start it; details = facts + comments; transcript = what is said", { enum: ["search", "play", "details", "transcript"] }),
       query: str("name of the video, song or channel (when you have no address)"),
+      title_has: str('only the videos whose TITLE contains this, even inside a word ("less" finds Timeless): reads all the pages of the results. The query is then the artist or the subject alone'),
+      other: { type: "boolean", description: "play: another one, never a song already played" },
       url: str("address of the video (empty = the video now open)"),
       comments: num("details: how many comments (default 10)"),
-      count: num("search: how many videos (default 10)"),
+      count: num("search: how many videos (default 20)"),
       which: num("play: number of the result (default 1)"),
       to_excel: { type: "boolean", description: "make an Excel file of it" },
       filename: str('e.g. "video.xlsx"'),

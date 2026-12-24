@@ -2,6 +2,9 @@
 
 ## 1.33.3 (2026-12-24)
 
+- **YouTube is searched to the end, by what you ask**: "a song by The Weeknd with *less* in it" reads all the pages of the results (about 140 videos, not the first ten) and finds Timeless, Heartless and Less Than Zero. "Another song" is never one already played, and other versions of the same song count as the same one.
+- **ORDO goes inside before it answers**: a page is seen whole, down to the part that loads while one scrolls, and what speaks of your request further down is read too; a web search opens more pages, follows their links about your question, and keeps the ones that answer best.
+- **No more "I am now playing it" when nothing was done**: ORDO checks that a tool really ran, and does it if not.
 - **Audio and video files up to 200 MB** (100 before). A big one is copied once into ORDO's folder, no longer sent again with each message.
 - **Transcripts no longer stall** on a computer with 4 cores or less while the window is open: one core stays free.
 - **Arabic is read by an Arabic voice**: an Arabic letter could be given to a French or English voice, which said nonsense. Now the text itself decides, and ORDO has its own natural Arabic voice (VoxCPM2), a man or a woman ("with a woman's voice"): 3.6 GB downloaded the first time, 8 GB of memory. Numbers, amounts and dates are read in words. It takes its time: without a graphics card, about four minutes for one minute of speech. Arabic videos have this voice too.

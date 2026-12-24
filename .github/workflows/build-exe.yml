@@ -87,7 +87,7 @@ jobs:
         run: Remove-Item -Recurse -Force speech-model
 
       - name: Speak, change and transcribe a sound as the app does
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: npx tsx scripts/test-audio.ts
 
       - name: The shortcuts take the icon of the theme

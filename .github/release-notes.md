@@ -1,5 +1,8 @@
 ## New in {{VERSION}}
 
+- **YouTube is searched to the end, by what you ask**: "a song by The Weeknd with *less* in it" reads all the pages of the results (about 140 videos, not the first ten) and finds Timeless, Heartless and Less Than Zero. "Another song" is never one already played, and other versions of the same song count as the same one.
+- **ORDO goes inside before it answers**: a page is seen whole, down to the part that loads while one scrolls, and what speaks of your request further down is read too; a web search opens more pages, follows their links about your question, and keeps the ones that answer best.
+- **No more "I am now playing it" when nothing was done**: ORDO checks that a tool really ran, and does it if not.
 - **Audio and video files up to 200 MB** (100 before). A big one is copied once into ORDO's folder, no longer sent again with each message.
 - **Transcripts no longer stall** on a computer with 4 cores or less while the window is open: one core stays free.
 - **Arabic is read by an Arabic voice**: an Arabic letter could be given to a French or English voice, which said nonsense. Now the text itself decides, and ORDO has its own natural Arabic voice (VoxCPM2), a man or a woman ("with a woman's voice"): 3.6 GB downloaded the first time, 8 GB of memory. Numbers, amounts and dates are read in words. It takes its time: without a graphics card, about four minutes for one minute of speech. Arabic videos have this voice too.
@@ -11,7 +14,7 @@
 - **Who says what**: "transcribe this meeting and tell me who speaks" writes the name of the speaker (Speaker 1, Speaker 2…) before each line. A tool of about 140 MB, installed the first time.
 - **Transcribe your recordings: Arabic, French, English** (Spanish too): attach an audio or a video file, or type `ordo "transcribe meeting.mp3"` in cmd. They are written on your computer, offline after the first download; Darija still goes to the model made for it. You get the text with its times, and on request a Word file or subtitles (`srt`, `vtt`). Recordings up to 100 MB in the window, and up to six hours long. The **+** button now shows sound and video files.
 - **Change a sound**: cut, remove a part, split, join, put music under a voice, convert, louder, faster, less noise, without silences, or take the sound out of a video. The first file is never changed.
-- **Natural voices (Pocket TTS)**: "read this aloud", "make an MP3 of this text", in French, English, Spanish, German, Italian, Portuguese and Dutch, on your computer. Installed the first time you ask (about 250 MB, plus the voice). Arabic stays with the voice of Windows: Pocket TTS does not speak it.
+- **Natural voices (Pocket TTS)**: "read this aloud", "make an MP3 of this text", in French, English, Spanish, German, Italian, Portuguese and Dutch, on your computer. Installed the first time you ask (about 250 MB, plus the voice).
 - **Installs also under an Arabic user name**: what ORDO downloads by itself (Python, Docling, ffmpeg) can be unpacked in a folder with Arabic letters.
 - **The theme changes the opening screen and the icon too**: all six colours, in the window and the taskbar.
 - **Auto-yes in cmd (`/yes`)**: ORDO runs the safe steps by itself — seeing which windows are open, opening a program, typing, searching — and only stops to ask before something that deletes, sends, pays, or runs a risky command. Turn it on with `/yes` (remembered), or start with `ordo --auto`; `/yes` again to stop.

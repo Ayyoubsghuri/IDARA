@@ -1,6 +1,7 @@
 /** Tools for what people ask most of the web: YouTube, and live figures (weather, exchange rates, prayer times, places, encyclopedia). */
 import { BrowserResult, FENCE, FENCE_END, evaluate, goTo, openPage, picture, report, sleep, withDriver } from "./browser.ts";
 import { upTo } from "./room.ts";
+import { flat } from "./webRead.ts";
 
 const num = (v: unknown, d: number, max: number) => Math.min(max, Math.max(0, v === undefined || v === null || v === "" ? d : Math.trunc(Number(v)) || 0));
 
@@ -9,13 +10,45 @@ const YT = String.raw`
   const find = (o, key, out = [], max = 500) => { const go = (x) => { if (!x || typeof x !== 'object' || out.length >= max) return; if (Array.isArray(x)) { x.forEach(go); return; } for (const k in x) { if (k === key) out.push(x[k]); else go(x[k]); } }; go(o); return out; };
   const txt = (t) => !t ? '' : typeof t === 'string' ? t : t.simpleText || t.content || (t.runs || []).map((r) => r.text).join('') || '';
   const data = () => window.ytInitialData || {};
-  const videos = () => { const a = [...find(data(), 'videoRenderer'), ...find(data(), 'gridVideoRenderer'), ...find(data(), 'compactVideoRenderer')].map((v) => ({ id: v.videoId, title: txt(v.title), channel: txt(v.ownerText || v.longBylineText || v.shortBylineText), views: txt(v.viewCountText || v.shortViewCountText), date: txt(v.publishedTimeText), length: txt(v.lengthText) }));
+  const videosOf = (o) => [...find(o, 'videoRenderer'), ...find(o, 'gridVideoRenderer'), ...find(o, 'compactVideoRenderer')].map((v) => ({ id: v.videoId, title: txt(v.title), channel: txt(v.ownerText || v.longBylineText || v.shortBylineText), views: txt(v.viewCountText || v.shortViewCountText), date: txt(v.publishedTimeText), length: txt(v.lengthText) }));
+  const videos = () => { const a = videosOf(data());
     if (!a.length) for (const l of find(data(), 'lockupViewModel')) { const m = l.metadata && l.metadata.lockupMetadataViewModel; if (l.contentId && m && /VIDEO/.test(l.contentType || 'VIDEO')) { const p = find(m, 'text').map(txt).filter(Boolean); a.push({ id: l.contentId, title: txt(m.title), channel: '', views: p.find((x) => /\d/.test(x) && /view|vue|مشاهد/i.test(x)) || '', date: p.find((x) => /ago|il y a|منذ|قبل/i.test(x)) || '', length: '' }); } }
     if (!a.length) for (const l of document.querySelectorAll('a#video-title, a#video-title-link, h3 a[href*="/watch?v="]')) a.push({ id: new URL(l.href).searchParams.get('v'), title: (l.title || l.innerText).trim(), channel: '', views: '', date: '', length: '' });
     const s = new Set(); return a.filter((v) => v.id && v.title && !s.has(v.id) && s.add(v.id)); };
 `;
 
 interface Video { id: string; title: string; channel: string; views: string; date: string; length: string }
+
+/** The next pages of a search, asked from YouTube as its own page does when one scrolls. */
+const MORE = (want: number, pages: number) => `(async () => { ${YT}
+  const out = videos(), seen = new Set(out.map((v) => v.id));
+  try {
+    const cfg = window.ytcfg, get = (k) => cfg && (cfg.get ? cfg.get(k) : (cfg.data_ || {})[k]);
+    const next = (o) => (find(find(o, 'continuationItemRenderer'), 'continuationCommand')[0] || {}).token;
+    let token = next((data().contents || {}).twoColumnSearchResultsRenderer || {});
+    for (let i = 0; token && out.length < ${want} && i < ${pages}; i++) {
+      const r = await fetch('/youtubei/v1/search?prettyPrint=false', { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ context: get('INNERTUBE_CONTEXT'), continuation: token }), signal: AbortSignal.timeout(8000) });
+      const j = await r.json(), before = out.length;
+      for (const v of videosOf(j)) if (v.id && v.title && !seen.has(v.id)) { seen.add(v.id); out.push(v); }
+      if (out.length === before) break;
+      token = next(j);
+    }
+  } catch {}
+  return out; })()`;
+
+/** The videos played since ORDO started: "another one" is never one of them. */
+const played = new Set<string>(), playedSongs = new Set<string>();
+/** The song of a video, whatever the version: "The Weeknd - Less Than Zero (Official Lyric Video)" and "Less Than Zero - The Weeknd (Lyrics)" → "less than zero". */
+export function songOf(title: string, artist = ""): string {
+  const bare = title.replace(/[([{【].*?[)\]}】]/g, " ").replace(/\b(official|officiel|lyrics?|audio|video|clip|hd|hq|4k|visuali[sz]er)\b/gi, " ").replace(/\s(ft|feat)\.?\s.*$/i, " ");
+  const clean = (x: string) => flat(x).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const who = clean(artist).split(" ").filter((w) => w.length > 2 && !/^(vevo|topic|the|music|songs?)$/.test(w)).map((w) => w.replace(/vevo$/, ""));
+  const parts = bare.split(/\s[-–—|:]\s|\s*\|\s*/).map(clean).filter(Boolean);
+  const names = parts.filter((p) => !who.some((w) => p.split(" ").includes(w)));
+  return (names.length && names.length < parts.length ? names[0] : parts[1] ?? parts[0]) || clean(title);
+}
+/** The songs already played, for the model. */
+export const playedNames = () => [...playedSongs].slice(-15);
 
 const idOf = (u: string) => /(?:[?&]v=|youtu\.be\/|\/shorts\/|\/live\/|\/embed\/)([\w-]{11})/.exec(u)?.[1] ?? "";
 
@@ -56,29 +89,48 @@ export async function youtube(a: Record<string, any>): Promise<BrowserResult> {
   const action = /^(search|play|details|transcript)$/.test(asked) ? asked : asked === "comments" || asked === "info" || url ? "details" : query ? "search" : "details";
   const now = await openPage();
   return withDriver(async (d) => {
-    const list = async (): Promise<Video[]> => {
+    // The video on screen counts as played, also when it was started by a click on the page.
+    if (idOf(now) && !played.has(idOf(now))) {
+      const t = await evaluate<string>(d, "document.title").catch(() => "");
+      played.add(idOf(now));
+      if (/ - YouTube$/.test(t)) playedSongs.add(songOf(t.replace(/^\(\d+\)\s*/, "").replace(/ - YouTube$/, ""), query));
+    }
+    const has = flat(String(a.title_has ?? "").trim());
+    const fits = (v: Video) => !has || has.split(/\s+/).every((w) => flat(v.title).includes(w));
+    const song = (v: Video) => songOf(v.title, `${v.channel} ${query}`);
+    const list = async (want: number): Promise<Video[]> => {
       await goTo(d, `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`);
       for (let i = 0; i < 12; i++) {
         const v = await evaluate<Video[]>(d, `(() => { ${YT} return videos(); })()`);
-        if (v.length) return v;
+        // The first screen is not all: the next pages of the results are read too.
+        if (v.length) return has || v.length < want ? await evaluate<Video[]>(d, MORE(has ? 150 : want, has ? 6 : 3)).catch(() => v) : v;
         await sleep(400);
       }
       return [];
     };
     if (action === "search" || (query && !idOf(url))) {
       if (!query) return { text: "ERROR: give query: what to search on YouTube." };
-      const found = await list();
+      const all = await list(Math.max(20, num(a.count, 20, 100)));
+      const found = all.filter(fits);
+      if (all.length && !found.length) return { text: `No title with "${a.title_has}" among the ${all.length} videos YouTube gives for "${query}". Search other words (the name of the artist alone, "songs", "album"…), or tell the user what was looked at. The first ones: ${all.slice(0, 12).map((v) => v.title).join(" | ")}`, picture: await picture(d) };
       if (!found.length) return report(d, `YouTube was opened for "${query}" but no video was recognised; here is the page.`);
       const link = (v: Video) => `https://www.youtube.com/watch?v=${v.id}`;
       if (action === "search") {
-        const n = Math.max(1, num(a.count, 10, 50));
-        const rows = found.slice(0, n).map((v) => [v.title, v.channel, v.views, v.date, v.length, link(v)]);
+        const n = Math.max(1, num(a.count, 20, 100));
+        // Five versions of one song are one answer: the first of each comes before the others.
+        const once = new Set<string>(), firsts = found.filter((v) => !once.has(song(v)) && once.add(song(v)));
+        const shown = (has ? [...firsts, ...found.filter((v) => !firsts.includes(v))] : found).slice(0, n);
+        const rows = shown.map((v) => [v.title, v.channel, v.views, v.date, v.length, link(v)]);
+        const songs = has ? [...once].slice(0, 15) : [];
         return {
-          text: `${rows.length} videos on YouTube for "${query}". To play one: youtube action play with its url. Its details and comments: action details.\n${FENCE}\n${rows.slice(0, upTo(20, 50)).map((r, i) => `${i + 1}. ${r.filter(Boolean).join(" | ")}`).join("\n")}\n${FENCE_END}`,
+          text: `${rows.length} videos on YouTube for "${query}"${has ? ` with "${a.title_has}" in the title, out of ${all.length} read; ${once.size} different one(s): ${songs.join(" | ")}` : ` (${all.length} read)`}. To play one: youtube action play with its url. Its details and comments: action details.\n${FENCE}\n${rows.slice(0, upTo(20, 100)).map((r, i) => `${i + 1}. ${r.filter(Boolean).join(" | ")}${played.has(shown[i].id) || playedSongs.has(song(shown[i])) ? " (ALREADY PLAYED)" : ""}`).join("\n")}\n${FENCE_END}`,
           ...(a.to_excel === true || a.to_excel === "true" ? { table: { name: String(a.filename || `youtube ${query}`), columns: ["title", "channel", "views", "date", "length", "link"], rows } } : { picture: await picture(d) }),
         };
       }
-      url = link(found[Math.min(found.length, Math.max(1, num(a.which, 1, 50))) - 1]);
+      const other = a.other === true || a.other === "true";
+      const left = other ? found.filter((v) => !played.has(v.id) && !playedSongs.has(song(v))) : found;
+      if (!left.length) return { text: `Nothing else: every video found for "${query}"${has ? ` with "${a.title_has}" in the title` : ""} is a song already played (${[...playedSongs].slice(-8).join(" | ")}). Search other words, or tell the user so.`, picture: await picture(d) };
+      url = link(left[Math.min(left.length, Math.max(1, num(a.which, 1, 50))) - 1]);
     }
     const id = idOf(url) || (url ? "" : idOf(now));
     if (!id) return { text: "ERROR: which video? Give url (its YouTube address) or query (its name)." };
@@ -94,6 +146,8 @@ export async function youtube(a: Record<string, any>): Promise<BrowserResult> {
     }
     const page = `https://www.youtube.com/watch?v=${id}`;
     if (action === "play") {
+      played.add(id);
+      if (v.title) playedSongs.add(songOf(v.title, `${v.channel} ${query}`));
       const state = await evaluate<string>(d, `(async () => { const m = document.querySelector('video'); if (!m) return ''; if (m.paused) await Promise.race([m.play().catch(() => {}), new Promise((r) => setTimeout(r, 4000))]); return m.paused ? 'paused' : 'playing'; })()`);
       const full = wide && (await evaluate<boolean>(d, `(async () => { const m = document.querySelector('video'); if (!document.fullscreenElement) await m?.requestFullscreen().catch(() => {}); return Boolean(document.fullscreenElement); })()`).catch(() => false));
       return { text: state === "playing" ? `Playing in the side panel: "${v.title}" — ${v.channel} (${clock(v.seconds)})${wide ? (full ? ", in full screen as before" : ", no longer in full screen") : ""}. ${page}\n(For you, not for the user: when they later say pause, louder, forward or full screen, do it yourself with browser_do. Tell them only what is playing, in one sentence, without any tool or command.)` : `The video "${v.title}" is open in the side panel, but it did not start by itself${state ? "" : " (no player on the page)"}. The user can press play. ${page}`, picture: await picture(d) };

@@ -193,7 +193,7 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
     videos. Several actions in one step, by the words on the page (« click Subscribe »)
   - *Web data to Excel*: tables, lists, comments, contacts, pictures, the details of a page or only the fields you name, through several
     pages, and the page of each row if asked
-  - *YouTube*: search, play, details with comments, transcript, to Excel
+  - *YouTube*: search (all the result pages, by a word of the title), play, another one, details with comments, transcript, to Excel
   - *Live information*: weather, exchange rates, prayer times, places, Wikipedia
   - *Download* and *Save page* (PDF, picture, text)
 
