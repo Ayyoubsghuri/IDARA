@@ -742,9 +742,12 @@ export async function slidePage(raw: SlideSpec, notes: Notes, kept?: Picture | n
   const bullets = s.bullets as string[];
   const compare = (Array.isArray((raw as any)?.compare) ? (raw as any).compare : []).map((c: any) => ({ title: String(c?.title ?? c?.label ?? ""), points: (Array.isArray(c?.points ?? c?.bullets) ? c.points ?? c.bullets : [c?.points ?? c?.text ?? ""]).map(String).filter(Boolean) })).filter((c: any) => c.title || c.points.length);
   if (!bullets.length && !compare.length && !table && !img && !data.length && !s.subtitle && !/section|title|closing/i.test(String(s.layout ?? ""))) notes.push(`slide "${s.title ?? ""}" is EMPTY: give bullets, table, chart or image`);
+  // A line joins moments: things side by side (cars, phosphates, planes) are bars.
+  const TIME = /\d|^(?:jan|f[ée]v|feb|mar|avr|apr|mai|may|jui|jun|jul|ao[uû]|aug|sep|oct|nov|d[ée]c|lun|mon|tue|wed|thu|fri|sat|sun|week|day|month|semaine|jour|mois|يناير|فبراير|مارس|أبريل|ماي|يونيو|يوليوز|غشت|شتنبر|أكتوبر|نونبر|دجنبر)/i;
+  const joined = (t: string) => (t === "line" && data.filter((d: any) => TIME.test(String(d.label).trim())).length * 2 < data.length ? "bar" : t);
   return {
     title: String(s.title ?? ""), subtitle: s.subtitle ? String(s.subtitle) : undefined, label: (raw as any)?.label ? String((raw as any).label).slice(0, 40) : undefined, bullets, layout: s.layout, table, img,
-    ...(compare.length > 1 ? { compare } : {}), notes: s.notes ? String(s.notes) : undefined, ...(s.source ? { source: String(s.source).slice(0, 220) } : {}), chart: data.length ? { type: String(given.type ?? given.kind ?? (raw as any).chart_type ?? "bar"), data } : undefined,
+    ...(compare.length > 1 ? { compare } : {}), notes: s.notes ? String(s.notes) : undefined, ...(s.source ? { source: String(s.source).slice(0, 220) } : {}), chart: data.length ? { type: joined(String(given.type ?? given.kind ?? (raw as any).chart_type ?? "bar")), data } : undefined,
   };
 }
 

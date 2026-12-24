@@ -192,7 +192,7 @@ export function tidyData(data: any[], digest: string, type: string): any[] {
   const from = groupsOf(digest).map((g) => ({ g, hit: bars.filter((d) => named(g, d)?.value === d.value).length, known: bars.filter((d) => named(g, d)).length })).filter((x) => x.known === bars.length && x.hit >= 1 && x.hit * 2 >= bars.length).sort((x, y) => y.hit - x.hit)[0];
   if (from) for (const d of bars) d.value = named(from.g, d)!.value;
   const inOrder = out.some((d) => /\d|^(?:jan|f[ée]v|feb|mar|avr|apr|mai|may|jui|jun|jul|ao[uû]|aug|sep|oct|nov|d[ée]c|lun|mon|tue|wed|thu|fri|sat|sun|يناير|فبراير|مارس|أبريل|ماي|يونيو|يوليوز|غشت|شتنبر|أكتوبر|نونبر|دجنبر)/i.test(d.label));
-  return type === "line" || inOrder || bars.length < 3 ? bars : bars.sort((a, b) => b.value - a.value);
+  return (type === "line" && inOrder) || inOrder || bars.length < 3 ? bars : bars.sort((a, b) => b.value - a.value);
 }
 
 const TABLES = /\.(xlsx?|xlsm|ods|csv|tsv)$/i;
@@ -539,6 +539,9 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
       // Four equal shares that nobody measured are no chart.
       const bars = Array.isArray(s.chart?.data) ? s.chart.data.map((d: any) => Number(d?.value)) : [];
       if (bars.length > 1 && new Set(bars).size === 1) delete s.chart;
+      // Two bars with one name ("Solar", "Solar"): nobody can tell which year each one is.
+      const names = (s.chart?.data ?? []).map((d: any) => normValue(String(d.label)));
+      if (new Set(names).size < names.length) delete s.chart;
       if (!/^(chart|figures)$/.test(p.form) && w.kind === "pptx") delete s.chart;
       if (/^(steps|figures|compare)$/.test(p.form) && (s.compare || (s.bullets?.length ?? 0) > 1)) delete s.chart;
       if (p.form === "steps" && !s.table && s.bullets?.length > 1 && s.bullets.length < 6) s.layout = "steps";
