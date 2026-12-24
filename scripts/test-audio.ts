@@ -28,7 +28,10 @@ expect(await go("transcribe_audio", { paths: ["uploads/darija.wav"] }), /ديا�
 // An Arabic text sent as French: an Arabic voice reads it all the same, with its amount.
 expect(await go("speak", { text: "أتقدم إليكم بهذا الطلب قصد الزيادة في الأجر. المبلغ هو 3500 درهم.", language: "fr", voice: "estelle", play: false, filename: "طلب" }), /VoxCPM2/);
 const letter = await go("transcribe_audio", { paths: ["resultats/طلب.wav"] });
-for (const re of [/الزيادة/, /3500|آلاف/]) expect(letter, re);
+// Every word of it is heard. "قصد الزيادة" and "قصد زيادة" sound the same but for the length of one z: "ال" is not counted.
+const plain = (t: string) => t.replace(/[أإآ]/g, "ا").replace(/(^|[^\p{L}])(ال|بال|لل)(?=\p{L}{3})/gu, "$1");
+for (const w of ["أتقدم", "إليكم", "بهذا", "الطلب", "قصد", "الزيادة", "الأجر", "المبلغ", "درهم"]) expect(plain(letter), new RegExp(plain(w)));
+expect(letter, /3500|آلاف/);
 // Both languages in one recording: none is lost.
 await go("edit_audio", { action: "join", paths: ["resultats/réunion.mp3", "uploads/darija.wav", "resultats/en.wav", "resultats/réunion.mp3"], filename: "mixed.wav" });
 const mixed = await go("transcribe_audio", { paths: ["resultats/mixed.wav"] });

@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.35.1 (2026-12-24)
+
+- **"Transcribe this and add who talks" gives the whole recording.** ORDO used to show a model of this computer the beginning only; it copied it, changed words and offered to "continue", although everything was already written. Now ORDO gives the text itself, word for word, says until which minute it goes, and puts all of it in a file (Word when you ask for Word).
+- **The names of the persons, in the whole text.** They come from what is said in the recording ("the floor is for …", "thank you, Mr …"), looked for through all of it. A name that nobody says is never written: that voice keeps its number. Say "voice 3 is …" and it is written everywhere.
+
 ## 1.35.0 (2026-12-24)
 
 - **Transcriptions and the Arabic voice use the graphics card** (NVIDIA, AMD or Intel) when it can, instead of the processor. The first time, ORDO tries the card on a clip whose words it knows: it is used only when the words are right and it is quicker. When its memory is taken by the chat model, or when it stops in the middle, the processor goes on from there and nothing is lost. The memory is given back to the chat model as soon as the work is done. Recordings under a minute stay on the processor.
