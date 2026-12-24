@@ -120,6 +120,8 @@ export interface Transcript {
   language: string;
   /** Both languages, when French and Arabic are in one recording. */
   languages?: string;
+  /** A document, not a recording: from and to are its pages ("p."), slides or pieces ("§"). */
+  doc?: "p." | "slide" | "§";
 }
 
 /** Words of Darija that standard Arabic does not have. */

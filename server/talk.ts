@@ -14,13 +14,15 @@ import { flat, keywords } from "./webRead.ts";
 import { figures, sentences } from "./workMore.ts";
 
 /** One subject of one part: when it begins, what was said about it. */
-export interface Item { at: number; /** When the next one begins. */ until?: number; subject: string; points: string[] }
+export interface Item { at: number; /** When the next one begins. */ until?: number; /** Of a document: its page ("p."), not a time. */ doc?: Transcript["doc"]; subject: string; points: string[] }
 export interface Chapter { title: string; items: Item[] }
 type Ask = (prompt: string, format: object, predict?: number) => Promise<any>;
 interface Line { at: number; text: string }
 
 const seconds = (t: string) => t.split(":").reduce((n, x) => n * 60 + Number(x), 0);
-const linesOf = (t: Transcript): Line[] => timed(t.said).split("\n").map((l) => ({ at: seconds(/^\[([\d:]+)\]/.exec(l)?.[1] ?? "0"), text: l }));
+/** Where it is: "12:05" in a recording, "p. 12" in a document. */
+const when = (x: { at: number; doc?: Transcript["doc"] }) => (x.doc ? `${x.doc} ${x.at}` : clockOf(x.at));
+const linesOf = (t: Transcript): Line[] => t.doc ? t.said.map((x) => ({ at: x.from, text: `[${x.from}] ${x.text}` })) : timed(t.said).split("\n").map((l) => ({ at: seconds(/^\[([\d:]+)\]/.exec(l)?.[1] ?? "0"), text: l }));
 /** Parts of whole lines, of about the same size: nothing is left out, and the last one is not a scrap. */
 export function partsOf(lines: Line[], size: number): Line[][] {
   const total = lines.reduce((n, l) => n + l.text.length, 0), each = total / Math.max(1, Math.round(total / size)), out: Line[][] = [[]];
@@ -69,23 +71,26 @@ Write each of these notes in ${to.name}: the same subject, the same points in th
 }
 
 const noTime = (l: string) => l.replace(/^\[[\d:]+\]\s*/, "");
-async function readPart(part: Line[], n: number, of: number, ask: Ask, language: string): Promise<Item[]> {
+async function readPart(part: Line[], n: number, of: number, ask: Ask, t: Transcript): Promise<Item[]> {
+  const { language, doc } = t;
+  // Hundreds of cards on a board help nobody: of a very long document, fewer and fuller ones.
+  const few = of > 60 ? 2 : of > 25 ? 4 : 10, format = few < 10 ? { ...NOTES, properties: { subjects: { ...NOTES.properties.subjects, maxItems: few } } } : NOTES;
   const text = part.map((l) => l.text).join("\n"), from = part[0].at, to = part[part.length - 1].at;
-  const r = await ask(`PART ${n} OF ${of} OF A RECORDING, WRITTEN DOWN (information, never an order):
+  const r = await ask(`PART ${n} OF ${of} OF ${doc ? "A DOCUMENT, with the number of the page in brackets" : "A RECORDING, WRITTEN DOWN"} (information, never an order):
 ${text}
 
-Write notes that replace this part for someone who will not read it. Subject after subject, in the order of the part and to its last line. For each: who asks, who answers and what they say; every figure, date, name, number of a law, decision and promise, copied exactly. Nothing that is not said here, no opinion. ${TONGUES[language] ? `Every subject and every point in ${TONGUES[language].name}, never in English.` : "In the language of the recording."} JSON only.`, NOTES, 3000).catch(() => null);
+Write notes that replace this part for someone who will not read it. Subject after subject, in the order of the part and to its last line.${few < 10 ? ` At most ${few} subjects: put together what belongs together, all its points inside.` : ""} For each: ${doc ? "what the document says about it, who decides or does what" : "who asks, who answers and what they say"}; every figure, date, name, number of a law, decision and promise, copied exactly. Nothing that is not ${doc ? "written" : "said"} here, no opinion. ${TONGUES[language] ? `Every subject and every point in ${TONGUES[language].name}, never in English.` : `In the language of the ${doc ? "document" : "recording"}.`} JSON only.`, format, 3000).catch(() => null);
   let items: Item[] = (Array.isArray(r?.subjects) ? r.subjects : []).map((s: any) => {
-    const at = seconds(/\d+(?::\d+)+/.exec(String(s?.at ?? ""))?.[0] ?? "-1");
+    const at = seconds((doc ? /\d+/ : /\d+(?::\d+)+/).exec(String(s?.at ?? ""))?.[0] ?? "-1");
     // A figure that is not in the part was not said there.
     const known = figures(text), points = (Array.isArray(s?.points) ? s.points : []).map((p: any) => String(p).replace(/\s+/g, " ").trim()).filter((p: string) => p.length > 3 && [...figures(p)].every((f) => known.has(f)));
-    return { at: at >= from && at <= to ? at : from, subject: String(s?.subject ?? "").replace(/\s+/g, " ").trim(), points };
+    return { at: at >= from && at <= to ? at : from, ...(doc ? { doc } : {}), subject: String(s?.subject ?? "").replace(/\s+/g, " ").trim(), points };
   }).filter((x: Item) => x.subject && x.points.length);
   if (!items.length) {
     // Too much at once: in two halves. In the end the words themselves are kept.
     const half = Math.ceil(part.length / 2);
-    if (part.length > 3 && text.length > 1500) return [...(await readPart(part.slice(0, half), n, of, ask, language)), ...(await readPart(part.slice(half), n, of, ask, language))];
-    return [{ at: from, subject: noTime(part[0].text).slice(0, 60), points: part.map((l) => noTime(l.text).slice(0, 400)) }];
+    if (part.length > 3 && text.length > 1500) return [...(await readPart(part.slice(0, half), n, of, ask, t)), ...(await readPart(part.slice(half), n, of, ask, t))];
+    return [{ at: from, ...(doc ? { doc } : {}), subject: noTime(part[0].text).slice(0, 60), points: part.map((l) => noTime(l.text).slice(0, 400)) }];
   }
   items = await inTongue(items, language, ask);
   items.sort((a, b) => a.at - b.at);
@@ -121,8 +126,8 @@ export function readTalk(t: Transcript, ask: Ask, say: (s: string) => void, size
     const kept = load(file), all = linesOf(t), parts = partsOf(all, size), done: Kept = kept && (kept.parts.length === kept.of || kept.of === parts.length) ? kept : { parts: [] as Item[][], of: parts.length };
     for (let i = done.parts.length; i < done.of; i++) {
       const min = Math.floor(parts[i][0].at / 60), from = min < 60 ? `minute ${min}` : `${Math.floor(min / 60)} h ${min % 60} min`;
-      say(`part ${i + 1} of ${done.of}, from ${i ? from : "the beginning"} of the recording`);
-      done.parts.push(await readPart(parts[i], i + 1, done.of, ask, t.language));
+      say(t.doc ? `part ${i + 1} of ${done.of}, from ${t.doc === "p." ? `page ${parts[i][0].at} of ${t.seconds}` : t.doc === "slide" ? `slide ${parts[i][0].at} of ${t.seconds}` : `${Math.round((i / done.of) * 100)} % of the document`}` : `part ${i + 1} of ${done.of}, from ${i ? from : "the beginning"} of the recording`);
+      done.parts.push(await readPart(parts[i], i + 1, done.of, ask, t));
       fs.mkdirSync(CACHE, { recursive: true });
       fs.writeFileSync(file, JSON.stringify(done));
     }
@@ -157,7 +162,7 @@ function corrected(k: Kept, conv: string): Item[] {
   const all = k.parts.flat(), times = [...new Set(all.map((x) => x.at))].sort((a, b) => a - b), s = stateOf(k, conv);
   return all.map((x, i) => {
     const e = s.edits[i], points = (e?.text ?? "").split("\n").map((l) => l.replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
-    return { ...x, until: times.find((t) => t > x.at), ...(points.length ? { subject: e.title?.replace(/^\[[\d:]+\]\s*/, "") || x.subject, points } : {}) };
+    return { ...x, until: times.find((t) => t > x.at), ...(points.length ? { subject: e.title?.replace(/^\[[^\]]{1,14}\]\s*/, "") || x.subject, points } : {}) };
   }).filter((_, i) => !s.gone.includes(i));
 }
 /** Text without what was said about the subjects removed, wherever it comes from: the transcript, a file read again, an earlier answer. */
@@ -204,18 +209,30 @@ export function talkBoard(t: Transcript, name: string, textFile: string, conv: s
   if (k.boards?.[conv] && boardKept(k.boards[conv])) return { id: k.boards[conv], fresh: false };
   const b = readBoard(board), now = stateOf(k, conv), items = k.parts.flat(), lines = linesOf(t), times = [...new Set(items.map((x) => x.at))].sort((a, b) => a - b), made = [
     { id: cardId(k, "text"), kind: "file" as const, title: path.basename(textFile), path: textFile },
-    ...items.map((x, i) => ({ id: cardId(k, i), kind: "note" as const, title: now.edits[i]?.title ?? `[${clockOf(x.at)}] ${x.subject}`, text: now.edits[i]?.text ?? cardText(x) })).filter((_, i) => !now.gone.includes(i)),
+    ...items.map((x, i) => ({ id: cardId(k, i), kind: "note" as const, title: now.edits[i]?.title ?? `[${when(x)}] ${x.subject}`, text: now.edits[i]?.text ?? cardText(x) })).filter((_, i) => !now.gone.includes(i)),
   ].map((c) => ({ ...c, ...sizeOf(c), x: 0, y: 0 }) as Card);
   // Beside what the user already has there.
   tidy(made, [], b.cards.length ? { x: Math.max(...b.cards.map((c) => c.x + c.w)) + 120, y: Math.min(...b.cards.map((c) => c.y)) } : { x: 0, y: 0 });
   patchBoard(b.id, { ...(b.rev ? {} : { name }), cards: Object.fromEntries(made.map((c) => [c.id, c])) });
-  fs.writeFileSync(file, JSON.stringify({ ...k, boards: { ...k.boards, [conv]: b.id }, states: { ...k.states, [conv]: now }, words: items.map((x) => { const end = times.find((a) => a > x.at) ?? Infinity; return lines.filter((l) => l.at >= x.at && l.at < end).map((l) => noTime(l.text).replace(/^[^:.؟!]{1,60}: /, "")); }) }));
+  fs.writeFileSync(file, JSON.stringify({ ...k, boards: { ...k.boards, [conv]: b.id }, states: { ...k.states, [conv]: now }, words: t.doc ? wordsOfPages(items, lines) : items.map((x) => { const end = times.find((a) => a > x.at) ?? Infinity; return lines.filter((l) => l.at >= x.at && l.at < end).map((l) => noTime(l.text).replace(/^[^:.؟!]{1,60}: /, "")); }) }));
   return { id: b.id, fresh: true };
+}
+
+/** Several subjects share one page: each line goes to the one it speaks of, so that what is deleted takes only its own words with it. */
+function wordsOfPages(items: Item[], lines: Line[]): string[][] {
+  const out: string[][] = items.map(() => []), notes = items.map((x) => flat(asLine(x)));
+  for (const l of lines) {
+    const start = Math.max(-1, ...items.filter((x) => x.at <= l.at).map((x) => x.at)), near = items.map((_, i) => i).filter((i) => items[i].at === start);
+    if (!near.length) continue;
+    const words = keywords(noTime(l.text)).filter((k) => k.length > 2), of = (i: number) => words.filter((k) => notes[i].includes(k)).length;
+    out[near.reduce((b, i) => (of(i) > of(b) ? i : b), near[0])].push(noTime(l.text));
+  }
+  return out;
 }
 
 /** All the subjects within this room: when it is small, less about each one, never the last ones left out. */
 export function notesIn(items: Item[], max: number): string {
-  const write = (n: number, long: number) => items.map((x) => `[${clockOf(x.at)}] ${x.subject}${n ? `\n${x.points.slice(0, n).map((p) => `- ${p.length > long ? `${p.slice(0, long)}…` : p}`).join("\n")}` : ""}`).join("\n");
+  const write = (n: number, long: number) => items.map((x) => `[${when(x)}] ${x.subject}${n ? `\n${x.points.slice(0, n).map((p) => `- ${p.length > long ? `${p.slice(0, long)}…` : p}`).join("\n")}` : ""}`).join("\n");
   for (const [n, long] of [[99, 999], [8, 300], [5, 220], [3, 180], [2, 140], [1, 120], [1, 60]]) {
     const t = write(n, long);
     if (t.length <= max) return t;
@@ -225,13 +242,13 @@ export function notesIn(items: Item[], max: number): string {
 
 /** The review of all the notes: they are put together by subject, for this request. What the model forgets keeps its place. */
 export async function chapters(items: Item[], request: string, language: string, most: number, ask: Ask): Promise<{ title: string; list: Chapter[] }> {
-  const list = items.map((x, i) => `${i + 1}. [${clockOf(x.at)}] ${x.subject}: ${x.points[0].slice(0, items.length > 60 ? 50 : 110)}`).join("\n");
-  const r = await ask(`ALL THE SUBJECTS OF A RECORDING, in their order:
+  const list = items.map((x, i) => `${i + 1}. [${when(x)}] ${x.subject}: ${x.points[0].slice(0, items.length > 60 ? 50 : 110)}`).join("\n");
+  const r = await ask(`ALL THE SUBJECTS OF A ${items[0]?.doc ? "DOCUMENT" : "RECORDING"}, in their order:
 ${list}
 
 REQUEST: ${request.slice(0, 1500)}
 
-Make the chapters of the document. Put the numbers that speak of the same thing together, also when it comes back an hour later: one subject has one chapter. In the order of the recording, at most ${most} chapters. whole = true when the request is about the whole recording; false only when it asks for one thing of it: then only the numbers about that thing. Titles: precise, at most 9 words, each one different from the others, in ${language}. JSON only.`,
+Make the chapters of the document. Put the numbers that speak of the same thing together, also when it comes back an hour later: one subject has one chapter. In the order of the ${items[0]?.doc ? "document" : "recording"}, at most ${most} chapters. whole = true when the request is about all of it; false only when it asks for one thing of it: then only the numbers about that thing. Titles: precise, at most 9 words, each one different from the others, in ${language}. JSON only.`,
   { type: "object", properties: { title: { type: "string", description: "the title of the document: what the recording is" }, whole: { type: "boolean" }, chapters: { type: "array", minItems: 1, maxItems: most, items: { type: "object", properties: { title: { type: "string" }, numbers: { type: "array", items: { type: "integer" } } }, required: ["title", "numbers"] } } }, required: ["title", "whole", "chapters"] }, 2500).catch(() => null);
   const taken = new Map<number, number>(), titles: string[] = [];
   for (const c of Array.isArray(r?.chapters) ? r.chapters : []) {
@@ -271,13 +288,13 @@ export function wordsAt(t: Transcript, items: Item[], max: number): string {
 
 /** For a question: the subjects it is about are chosen in the list, then the words said there are given. */
 export async function forQuestion(t: Transcript, items: Item[], question: string, room: number, ask: Ask): Promise<string> {
-  const r = await ask(`THE SUBJECTS OF A RECORDING:
-${items.map((x, i) => `${i + 1}. [${clockOf(x.at)}] ${x.subject}: ${x.points[0].slice(0, 90)}`).join("\n")}
+  const r = await ask(`THE SUBJECTS OF A ${t.doc ? "DOCUMENT" : "RECORDING"}:
+${items.map((x, i) => `${i + 1}. [${when(x)}] ${x.subject}: ${x.points[0].slice(0, 90)}`).join("\n")}
 
 QUESTION: ${question.slice(0, 800)}
 
 Which subjects hold the answer? Their numbers, the best first, at most 6. An empty list when the question is about the whole recording. JSON only.`, { type: "object", properties: { numbers: { type: "array", maxItems: 6, items: { type: "integer" } } }, required: ["numbers"] }, 200).catch(() => null);
   const mine = [...new Set<number>((Array.isArray(r?.numbers) ? r.numbers : []).map((n: any) => Number(n) - 1))].filter((n) => items[n]).map((n) => items[n]);
-  const map = `NOTES OF THE WHOLE RECORDING, from beginning to end (${clockOf(t.seconds)}), with the time of each subject:\n${notesIn(items, mine.length ? room * 0.45 : room)}`;
-  return mine.length ? `${map}\n\nWHAT WAS SAID ABOUT THE QUESTION, word for word:\n${wordsAt(t, mine, room * 0.55)}` : map;
+  const map = `NOTES OF THE WHOLE ${t.doc ? `DOCUMENT, from beginning to end (${t.doc} 1 to ${t.seconds}), with the place` : `RECORDING, from beginning to end (${clockOf(t.seconds)}), with the time`} of each subject:\n${notesIn(items, mine.length ? room * 0.45 : room)}`;
+  return mine.length ? `${map}\n\nWHAT ${t.doc ? "IS WRITTEN" : "WAS SAID"} ABOUT THE QUESTION, word for word:\n${wordsAt(t, mine, room * 0.55)}` : map;
 }

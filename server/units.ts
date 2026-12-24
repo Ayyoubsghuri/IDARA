@@ -23,7 +23,7 @@ function kind(after: string): string {
 /** True when two bars cannot be of the same unit, by the words that follow their figures in the material. */
 export function mixedUnits(data: unknown, material: string): boolean {
   if (!Array.isArray(data)) return false;
-  material = material.replace(/\[[\d:]+\]/g, " "); // the time of a sentence is no figure
+  material = material.replace(/\[(?:p\.|§|slide)? ?[\d:]+\]/g, " "); // the time of a sentence is no figure
   const found = new Map<number, Set<string>>();
   const wanted = new Set(data.map((d: any) => Number(d?.value)).filter(Number.isFinite));
   for (const m of material.matchAll(NUM)) {

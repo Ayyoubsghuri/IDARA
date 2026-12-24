@@ -386,7 +386,7 @@ export async function askBoard(o: Ask): Promise<{ text: string; sources: Source[
 }
 
 /** A file in pieces, each with its place: page, slide, rows. */
-export const filePassages = async (file: string, say?: (s: string) => void, signal?: AbortSignal): Promise<Array<{ where: string; text: string; key: string; whole?: boolean }>> => (await exactPdf(file, say, signal), passagesOf)({ id: "", kind: "file", x: 0, y: 0, w: 0, h: 0, path: file });
+export const filePassages = async (file: string, say?: (s: string) => void, signal?: AbortSignal): Promise<Array<{ where: string; text: string; key: string; whole?: boolean; page?: number }>> => (await exactPdf(file, say, signal), passagesOf)({ id: "", kind: "file", x: 0, y: 0, w: 0, h: 0, path: file });
 
 /** Only real sources, in the order they are met. A sentence that the model left without its number gets the one that says it. */
 export function cited(text: string, chosen: Passage[], question = ""): { text: string; sources: Source[] } {
