@@ -302,42 +302,52 @@ export async function edit_audio(a: Record<string, any>, say?: Say): Promise<Too
   }
 }
 
-// ------------------------------------------------------------------ Pocket TTS, and Supertonic 3 for Arabic
+// ------------------------------------------------------------------ Pocket TTS, and VoxCPM2 for Arabic
 /** The languages, with a voice for each. Pocket TTS has no Arabic: given an Arabic text, it says two minutes of nonsense. */
 export const POCKET: Record<string, { model: string; voice: string }> = {
-  ar: { model: "supertonic-3", voice: "F1" }, en: { model: "english", voice: "alba" }, fr: { model: "french", voice: "estelle" }, es: { model: "spanish", voice: "lola" }, de: { model: "german", voice: "juergen" }, it: { model: "italian", voice: "giovanni" }, pt: { model: "portuguese", voice: "rafael" }, nl: { model: "dutch", voice: "daan" },
+  ar: { model: "voxcpm2", voice: "man" }, en: { model: "english", voice: "alba" }, fr: { model: "french", voice: "estelle" }, es: { model: "spanish", voice: "lola" }, de: { model: "german", voice: "juergen" }, it: { model: "italian", voice: "giovanni" }, pt: { model: "portuguese", voice: "rafael" }, nl: { model: "dutch", voice: "daan" },
 };
 export const VOICES = ["alba", "anna", "azelma", "bill_boerst", "caro_davy", "charles", "cosette", "daan", "eponine", "estelle", "eve", "fantine", "george", "giovanni", "jane", "javert", "jean", "juergen", "lola", "marius", "mary", "michael", "paul", "peter_yearsley", "rafael", "stuart_bell", "vera"];
-/** The voices of Supertonic 3: women, then men. */
-export const ARABIC_VOICES = ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"];
+/** Arabic: the clips in data/voices, made with VoxCPM2 itself (no real person). */
+export const ARABIC_VOICES = ["man", "woman"];
 /** The voice asked for, or the usual one of the language. */
 export function voiceOf(language: string, voice: string): string {
   if (language !== "ar") return VOICES.includes(voice) ? voice : POCKET[language].voice;
-  const v = voice.toUpperCase();
-  return ARABIC_VOICES.includes(v) ? v : /^(m|man|male|homme|masculin|george|michael|paul|charles|jean|marius)$/i.test(voice) || /رجل|ذكر|راجل/.test(voice) ? "M1" : POCKET.ar.voice;
+  return /^(woman|female|femme|f[ée]minin\w*|girl|lady|f\d?|estelle|alba|anna|eve|mary|lola|jane|cosette|azelma|eponine|fantine|vera)$/i.test(voice) || /امرأة|مرأة|مرا|بنت|أنثى|سيدة|نساء/.test(voice) ? "woman" : "man";
+}
+async function arabicSays(items: Array<{ text: string; out: string }>, voice: string, say?: Say): Promise<string> {
+  const { arabicVoice, sayArabic } = await import("./darija.ts"), name = voiceOf("ar", voice), can = arabicVoice();
+  if (!can.possible) throw new Error("the Arabic voice needs the ORDO app and 8 GB of memory");
+  if (!can.here && !(await mayInstall("DOWNLOAD the Arabic voice, one time (3.6 GB)", "It reads Arabic texts aloud on this computer, without the internet afterwards."))) throw new Error("not done: the user does not want to download the Arabic voice. Ask what they want instead.");
+  for (const [i, x] of items.entries()) {
+    const { rate, pcm } = await sayArabic(numbersInArabic(x.text), path.join(DATA_DIR, "voices", `arabic-${name}.mp3`), (t) => say?.(t), (seconds, share) => say?.(`the voice is speaking${items.length > 1 ? ` (${i + 1}/${items.length})` : ""}: ${clock(seconds)}, ${Math.round(share * 100)}% of the text`));
+    const head = Buffer.alloc(44);
+    head.write("RIFF", 0), head.writeUInt32LE(36 + pcm.length, 4), head.write("WAVEfmt ", 8), head.writeUInt32LE(16, 16), head.writeUInt16LE(1, 20), head.writeUInt16LE(1, 22);
+    head.writeUInt32LE(rate, 24), head.writeUInt32LE(rate * 2, 28), head.writeUInt16LE(2, 32), head.writeUInt16LE(16, 34), head.write("data", 36), head.writeUInt32LE(pcm.length, 40);
+    fs.writeFileSync(x.out, Buffer.concat([head, pcm]));
+  }
+  return name;
 }
 /** Each text in its WAV, with one voice. Gives the name of the voice. */
 async function pocketSays(items: Array<{ text: string; out: string }>, language: string, voice: string, say?: Say): Promise<string> {
   const own = POCKET[language];
   if (!own) throw new Error("Pocket TTS does not speak this language");
-  const arabic = language === "ar", script = arabic ? "arabic" : "voice", maker = arabic ? "Supertonic" : "Pocket TTS";
-  const py = arabic
-    ? await ownPython("arabic", path.join(DATA_DIR, "python", "arabic.txt"), 1.2e9, say, () => mayInstall("INSTALL the Arabic voices of Supertonic, one time (about 450 MB to download)", `They read Arabic texts aloud on this computer.\nIn ORDO's own folder: ${HOME}`))
-    : await ownPython("voice", path.join(DATA_DIR, "python", "voice.txt"), 2.5e9, say, () => mayInstall("INSTALL the voices of Pocket TTS, one time (about 250 MB to download, 1 GB on the disk)", `They read texts aloud on this computer.\nIn ORDO's own folder: ${HOME}`));
+  if (language === "ar") return arabicSays(items, voice, say);
+  const py = await ownPython("voice", path.join(DATA_DIR, "python", "voice.txt"), 2.5e9, say, () => mayInstall("INSTALL the voices of Pocket TTS, one time (about 250 MB to download, 1 GB on the disk)", `They read texts aloud on this computer.\nIn ORDO's own folder: ${HOME}`));
   const name = voiceOf(language, voice);
   // Plain downloads: the other way of Hugging Face is closed on many office networks.
-  const env = cleanEnv({ HF_HOME: path.join(HOME, "voice-models"), SUPERTONIC_CACHE_DIR: path.join(HOME, "voice-models", "supertonic-3"), HF_HUB_DISABLE_XET: "1", HF_HUB_DISABLE_TELEMETRY: "1", HF_HUB_DISABLE_SYMLINKS_WARNING: "1", PYTHONUTF8: "1" });
+  const env = cleanEnv({ HF_HOME: path.join(HOME, "voice-models"), HF_HUB_DISABLE_XET: "1", HF_HUB_DISABLE_TELEMETRY: "1", HF_HUB_DISABLE_SYMLINKS_WARNING: "1", PYTHONUTF8: "1" });
   const missing = () => items.filter((x) => !fs.existsSync(x.out));
   let r = { err: "", why: "" };
   // What is there already is used without the internet.
   for (const offline of [true, false]) {
     if (!missing().length) break;
-    r = await runProgram(py, [path.join(DATA_DIR, "python", `${script}.py`)], {
-      cwd: HOME, env: { ...env, ...(offline ? { HF_HUB_OFFLINE: "1" } : {}) }, seconds: 3600, input: JSON.stringify({ language: own.model, voice: name, items: missing().map((x) => (arabic ? { ...x, text: numbersInArabic(x.text) } : x)) }),
-      onText: (t) => { const s = /SAID ([\d.]+)\s*$/.exec(t); say?.(s ? `${name} is speaking: ${clock(+s[1])}` : `${maker}: preparing the voice (downloaded the first time)…`); },
+    r = await runProgram(py, [path.join(DATA_DIR, "python", "voice.py")], {
+      cwd: HOME, env: { ...env, ...(offline ? { HF_HUB_OFFLINE: "1" } : {}) }, seconds: 3600, input: JSON.stringify({ language: own.model, voice: name, items: missing() }),
+      onText: (t) => { const s = /SAID ([\d.]+)\s*$/.exec(t); say?.(s ? `${name} is speaking: ${clock(+s[1])}` : `Pocket TTS: preparing the voice (downloaded the first time)…`); },
     });
   }
-  if (missing().length) throw new Error(`${maker} could not speak: ${r.err.split("\n").filter((l) => l.trim()).slice(-1)[0]?.slice(0, 300) ?? r.why}`);
+  if (missing().length) throw new Error(`Pocket TTS could not speak: ${r.err.split("\n").filter((l) => l.trim()).slice(-1)[0]?.slice(0, 300) ?? r.why}`);
   return name;
 }
 export async function pocket(text: string, language: string, voice: string, speed: number, out: string, say?: Say): Promise<string> {
@@ -376,7 +386,7 @@ export async function narrate(texts: string[], voice: string, say?: Say): Promis
   fs.mkdirSync(SPOKEN, { recursive: true });
   for (const f of fs.readdirSync(SPOKEN)) if (Date.now() - fs.statSync(path.join(SPOKEN, f)).mtimeMs > 60 * 86400_000) fs.rmSync(path.join(SPOKEN, f), { force: true });
   const lang = tongueOf(texts.join(" ")), own = POCKET[lang] && voice !== "windows";
-  const items = texts.map((t) => ({ text: plainSpeech(t), out: path.join(SPOKEN, `${crypto.createHash("sha1").update(`${own ? "pocket" : "windows"} ${lang} ${own ? voiceOf(lang, voice) : ""} ${plainSpeech(t)}`).digest("hex").slice(0, 24)}.wav`) }));
+  const items = texts.map((t) => ({ text: plainSpeech(t), out: path.join(SPOKEN, `${crypto.createHash("sha1").update(`${lang === "ar" && own ? "voxcpm2" : own ? "pocket" : "windows"} ${lang} ${own ? voiceOf(lang, voice) : ""} ${plainSpeech(t)}`).digest("hex").slice(0, 24)}.wav`) }));
   const files = items.map((x) => x.out), wanted = [...new Map(items.map((x) => [x.out, x])).values()].filter((x) => !fs.existsSync(x.out));
   let who = own ? voiceOf(lang, voice) : "Windows";
   if (wanted.length) {
