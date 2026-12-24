@@ -7,6 +7,7 @@
 - **"In Arabic" after a Word document translates that document, all of it** (or in French, in English), with its tables and pictures. Each part is compared with the original: missing lines or figures are done again. Before, a new and shorter document was written.
 - **A recording is listened to once.** Every later request uses what was written, whatever it asks for. It is heard again only when you ask who speaks for the first time, or when you want it.
 - **"Transcribe this and make a report in Arabic"** takes the same way in every wording: the report is made from the whole recording (« قاد تقرير », "rapport", "PV" too).
+- **The graphics card works fuller when it transcribes**: it hears up to 4 pieces of the recording at the same time, by the memory it has free, and not one after the other. On an NVIDIA card, ORDO looks at its load every few seconds and stays around 80%. If that is too much for the card, it goes back to one piece at a time.
 - The card of a recording with a long name stays inside the chat.
 
 ## 1.35.1 (2026-12-24)

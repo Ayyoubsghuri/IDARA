@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { ROOT, STATE } from "./config.ts";
 import { fetchFiles } from "./downloads.ts";
-import { type Card, findCard, isReal, judge, setLast, tryCard, verdict, wantsCard } from "./gpu.ts";
+import { type Card, cardLoad, findCard, isReal, judge, nextAtOnce, setLast, tryCard, verdict, wantsCard } from "./gpu.ts";
 
 interface Model { name: string; dir: string; repo: string; files: Array<{ name: string; from?: string; size: number; sha256: string }> }
 /** Voice notes: small and quick (1.6 GB), about four times faster than the speech. */
@@ -84,7 +84,7 @@ function ensureModel(m: Model, onStatus: (s: string) => void) {
 }
 
 // ---------------------------------------------------------------- engine
-interface Engine { proc: ChildProcess; url: string; key: string; card: Card | null }
+interface Engine { proc: ChildProcess; url: string; key: string; card: Card | null; slots: number }
 let engine: Promise<Engine> | null = null;
 /** The model it runs: one at a time, for the memory. */
 let loaded: Model | null = null;
@@ -121,7 +121,9 @@ const freePort = () =>
     });
   });
 
-async function launch(bin: string, m: Model, card: Card | null): Promise<Engine> {
+/** Pieces of a recording that a card can hear at the same time: up to 4, by the memory it has free. One place more takes about 250 MiB. */
+const slotsOn = (m: Model, card: Card | null) => (card && m === FIHRIA ? Math.max(1, Math.min(4, 1 + Math.floor((card.free - needs(m)) / 250))) : 1);
+async function launch(bin: string, m: Model, card: Card | null, slots = slotsOn(m, card)): Promise<Engine> {
   const port = await freePort();
   const key = crypto.randomBytes(16).toString("hex");
   // One core stays free: with all of them, each thread waits for the one that the window or another program took (six times slower).
@@ -129,7 +131,7 @@ async function launch(bin: string, m: Model, card: Card | null): Promise<Engine>
   const proc = spawn(bin, [
     "-m", path.join(m.dir, m.files[0].name), "--mmproj", path.join(m.dir, m.files[1].name),
     // "--device none": without it, the engine still sends a part of the work to the card.
-    "--jinja", "-c", "4096", "-np", "1", ...(card ? ["--device", card.id, "-ngl", "999"] : ["--device", "none", "-ngl", "0", "--no-mmproj-offload"]), "-t", String(threads), "--host", "127.0.0.1", "--port", String(port),
+    "--jinja", "-c", String(slots > 1 ? 2048 * slots : 4096), "-np", String(slots), ...(card ? ["--device", card.id, "-ngl", "999"] : ["--device", "none", "-ngl", "0", "--no-mmproj-offload"]), "-t", String(threads), "--host", "127.0.0.1", "--port", String(port),
   ], { cwd: path.dirname(bin), windowsHide: true, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, LLAMA_API_KEY: key } });
   let log = "";
   proc.stderr?.on("data", (d) => (log = (log + d).slice(-3000)));
@@ -145,7 +147,7 @@ async function launch(bin: string, m: Model, card: Card | null): Promise<Engine>
   const url = `http://127.0.0.1:${port}`;
   for (const end = Date.now() + 90_000; Date.now() < end; ) {
     if (dead) throw new Error(`the speech engine did not start: ${dead} ${log.trim().split("\n").slice(-2).join(" ").slice(0, 300)}`);
-    if (await fetch(`${url}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false)) return { proc, url, key, card };
+    if (await fetch(`${url}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false)) return { proc, url, key, card, slots };
     await new Promise((ok) => setTimeout(ok, 150));
   }
   proc.kill();
@@ -201,11 +203,11 @@ export function pieces(audio: Float32Array, longest = 28): Float32Array[] {
 /** "language Darija" is stuck to the first word, which can be a French one ("language DarijaDessine la carte"). */
 const LABEL = /^\s*language\s+(?:None|Darija|Arabic|French|English|Spanish|German|Italian|Portuguese|Dutch|Turkish|Persian|Chinese|Cantonese|Japanese|Korean|Russian|Hindi|[A-Z][a-z]+)\s*(?:<asr_text>)?/;
 
-const listen = (e: Engine, audio: Float32Array) => hear(e, wav(audio), "wav", audio.length / RATE);
-async function hear(e: Engine, sound: Buffer, format: "wav" | "mp3", seconds: number): Promise<string> {
+const listen = (e: Engine, audio: Float32Array, stop?: AbortSignal) => hear(e, wav(audio), "wav", audio.length / RATE, stop);
+async function hear(e: Engine, sound: Buffer, format: "wav" | "mp3", seconds: number, stop?: AbortSignal): Promise<string> {
   const r = await fetch(`${e.url}/v1/chat/completions`, {
     method: "POST",
-    signal: AbortSignal.timeout(Math.round(60_000 + seconds * 15_000)),
+    signal: AbortSignal.any([AbortSignal.timeout(Math.round(60_000 + seconds * 15_000)), ...(stop ? [stop] : [])]),
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${e.key}` },
     body: JSON.stringify({
       temperature: 0,
@@ -263,19 +265,46 @@ export async function listenTo(audio: Float32Array, onStatus: (s: string) => voi
   const m = MODELS[which];
   if (!llamaServer()) return null;
   const live = m !== FIHRIA, total = parts.reduce((n, p) => n + p.length, 0);
-  const said: Array<{ from: number; to: number; text: string }> = [];
   // What is done stays done when the work goes on elsewhere.
-  let at = 0, done = 0;
+  const texts: Array<string | undefined> = parts.map(() => undefined);
+  let done = 0;
   return withEngine(m, onStatus, total / RATE > 60, async (e) => {
-    const began = Date.now(), before = done;
-    for (; at < parts.length; at++) {
-      const p = parts[at], left = done > before ? ((Date.now() - began) / (done - before)) * (total - done) / 60_000 : 0;
-      onStatus(parts.length > 1 ? `listening: part ${at + 1} of ${parts.length}${left > 1 ? `, about ${Math.round(left)} min left` : ""}…` : `listening to ${Math.round(p.length / RATE)} s of speech…`);
-      const from = (p.byteOffset - audio.byteOffset) / 4 / RATE, text = await (live ? listenLive : listen)(e, p);
-      done += p.length;
-      if (text) said.push({ from, to: from + p.length / RATE, text });
-    }
-    return said;
+    const began = Date.now(), before = done, todo = parts.map((_, i) => i).filter((i) => texts[i] === undefined), all = new AbortController();
+    const tell = (i: number) => {
+      const left = done > before ? ((Date.now() - began) / (done - before)) * (total - done) / 60_000 : 0;
+      onStatus(parts.length > 1 ? `listening: part ${texts.filter((t) => t !== undefined).length + 1} of ${parts.length}${left > 1 ? `, about ${Math.round(left)} min left` : ""}…` : `listening to ${Math.round(parts[i].length / RATE)} s of speech…`);
+    };
+    // One piece at a time leaves a card waiting between two pieces: it hears several, as many as it takes to be well used and no more.
+    let want = e.slots > 1 ? 2 : 1, now = 0, error: unknown = null;
+    const watch = e.slots > 1 && setInterval(async () => {
+      const load = await cardLoad(e.card!);
+      if (load !== null && !error) (want = nextAtOnce(want, load, e.slots)), fill();
+    }, 4000);
+    let finish = () => {};
+    const over = new Promise<void>((ok) => (finish = ok));
+    const fill = () => {
+      while (!error && now < want && todo.length) {
+        const i = todo.shift()!;
+        now++;
+        tell(i);
+        (live ? listenLive(e, parts[i]) : listen(e, parts[i], all.signal)).then((text) => {
+          texts[i] = text;
+          done += parts[i].length;
+        }).catch((err) => {
+          // The first failure stops the others: they are heard again on the processor.
+          if (!error) (error = err), all.abort();
+        }).finally(() => (now--, fill()));
+      }
+      if (!now && (error || !todo.length)) finish();
+    };
+    fill();
+    await over;
+    if (watch) clearInterval(watch);
+    if (error) throw error;
+    return parts.flatMap((p, i) => {
+      const from = (p.byteOffset - audio.byteOffset) / 4 / RATE;
+      return texts[i] ? [{ from, to: from + p.length / RATE, text: texts[i]! }] : [];
+    });
   });
 }
 
@@ -347,7 +376,7 @@ async function cardFor(bin: string, m: Model, onStatus: (s: string) => void): Pr
   if (m !== FIHRIA) return { card: isReal(card) ? card : null, why: isReal(card) ? "" : `${card.name}: not tried yet` };
   onStatus(`trying the graphics card (${card.name}), one time…`);
   let bad: string;
-  const e = await launch(bin, m, card).catch((err) => String(err?.message ?? err).slice(0, 200));
+  const e = await launch(bin, m, card, 1).catch((err) => String(err?.message ?? err).slice(0, 200));
   // It did not take the model (its memory, its driver): tried again the next time ORDO is opened.
   if (typeof e === "string") return failed.add(card.name), { card: null, why: `${card.name}: ${e}` };
   try {
@@ -385,14 +414,16 @@ async function withEngine<T>(m: Model, onStatus: (s: string) => void, long: bool
         if (old && !card) return old;
         if (old) await end(old.proc);
         if (!card) return launch(bin, m, null);
-        return launch(bin, m, card).catch((err) => {
+        // Too much for its memory with several places: with one.
+        return launch(bin, m, card).catch((err) => { if (slotsOn(m, card) < 2) throw err; return launch(bin, m, card, 1); }).catch((err) => {
           failed.add(card.name);
           onStatus(setLast(`on the processor: ${card.name} did not take the model (${String(err?.message ?? err).slice(0, 120)})`));
           return launch(bin, m, null);
         });
       })();
     }
-    const mine = engine!, e = await mine.catch((err) => {
+    let mine = engine!;
+    let e = await mine.catch((err) => {
       if (engine === mine) engine = null;
       throw err;
     });
@@ -400,9 +431,21 @@ async function withEngine<T>(m: Model, onStatus: (s: string) => void, long: bool
       return await work(e);
     } catch (err: any) {
       if (!e.card) throw err;
+      // It may be only too much at the same time: the same card, one piece after the other.
+      if (e.slots > 1) {
+        const card = e.card;
+        await end(e.proc);
+        const one = await launch(bin, m, card, 1).catch(() => null);
+        if (one) {
+          engine = mine = Promise.resolve(one);
+          e = one;
+          const got = await work(one).then((x) => ({ x }), (again) => ((err = again), null));
+          if (got) return got.x;
+        }
+      }
       // The card gave up (its memory was taken, its driver stopped): the processor goes on from there.
-      failed.add(e.card.name);
-      onStatus(setLast(`on the processor: ${e.card.name} stopped (${String(err?.message ?? err).slice(0, 120)})`));
+      failed.add(e.card!.name);
+      onStatus(setLast(`on the processor: ${e.card!.name} stopped (${String(err?.message ?? err).slice(0, 120)})`));
       await end(e.proc);
       if (engine === mine || !engine) engine = launch(bin, m, null);
       return await work(await engine!);
