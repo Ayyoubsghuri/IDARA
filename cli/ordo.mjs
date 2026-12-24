@@ -170,6 +170,7 @@ const COMMANDS = {
   "/think": "show or hide the thinking",
   "/arabic": "when Arabic is written backwards: turn it the other way",
   "/docling": "the exact reader of PDF files: install it, or /docling remove",
+  "/gpu": "the graphics card for transcriptions and the Arabic voice: /gpu, /gpu on, /gpu off",
   "/open": "open the folder, or a file: /open report.docx",
   "/browser": "show ORDO's browser window",
   "/resume": "continue the last conversation of this folder",
@@ -900,6 +901,14 @@ async function command(line) {
       if (s.status !== "installing") s = await (await call("/api/docling", { action: "install" })).json();
       print(`  Installing Docling, the exact reader of PDF files (about 0.8 GB, one time). ${dim("You can go on working: it continues in the background.")}`);
       if (s.step) print(dim(`  ${s.step}  (/docling again shows how far it is)`));
+      return true;
+    }
+    case "/gpu": {
+      if (arg && !/^(on|off)$/i.test(arg)) return print("  /gpu shows the graphics card, /gpu on uses it, /gpu off leaves it to the chat model."), true;
+      const s = await (await call("/api/speech", arg ? { use: /off/i.test(arg) ? "cpu" : "auto" } : undefined)).json();
+      const free = `${(s.free / 1024).toFixed(1)} of ${(s.total / 1024).toFixed(1)} GB free`;
+      print(`  ${!s.engine ? "The speech engine is not here: it comes with the installed app." : !s.card ? "No graphics card found: transcriptions use the processor." : s.use === "cpu" ? `Off: transcriptions use the processor. ${dim("/gpu on uses " + s.card)}` : s.good === false ? `${s.card} is not used: ${s.why}. ${dim("/gpu on tries it again")}` : `${s.card} (${free})${s.good === null ? ": tried once with the next recording" : ": used for transcriptions and the Arabic voice"}. ${dim("/gpu off leaves it to the chat model")}`}`);
+      if (s.last) print(dim(`  Last time: ${s.last}`));
       return true;
     }
     case "/browser":

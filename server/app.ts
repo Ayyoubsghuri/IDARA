@@ -37,6 +37,8 @@ import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFi
 import { allowWebPictures } from "./pictures.ts";
 import { setScheduleConsent } from "./extras.ts";
 import { withPeriod } from "./news.ts";
+import { chooseCard, gpuState } from "./gpu.ts";
+import { forgetFailed, llamaServer } from "./darija.ts";
 import { doclingState, installDocling, removeDocling } from "./docling.ts";
 import { AUDIO_TOOLS, nameVoices, samplesOf, saveText, speakersAsked, timed, whoSpeaks } from "./audio.ts";
 import { type Transcript, pcmToFloat as samplesOfPcm, transcribePcm, transcribeSamples } from "./transcribe.ts";
@@ -497,6 +499,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     } catch (err) {
       res.json({ ...doclingState(), error: err instanceof Error ? err.message : String(err) });
     }
+  });
+
+  // The graphics card for the speech models: what it is, on or off.
+  app.get("/api/speech", async (_req, res) => res.json(await gpuState(llamaServer())));
+  app.post("/api/speech", async (req, res) => {
+    chooseCard(req.body?.use === "cpu" ? "cpu" : "auto");
+    forgetFailed();
+    res.json(await gpuState(llamaServer()));
   });
 
   app.get("/api/health", async (req, res) => {

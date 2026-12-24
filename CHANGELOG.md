@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.35.0 (2026-12-24)
+
+- **Transcriptions and the Arabic voice use the graphics card** (NVIDIA, AMD or Intel) when it can, instead of the processor. The first time, ORDO tries the card on a clip whose words it knows: it is used only when the words are right and it is quicker. When its memory is taken by the chat model, or when it stops in the middle, the processor goes on from there and nothing is lost. The memory is given back to the chat model as soon as the work is done. Recordings under a minute stay on the processor.
+- ORDO says which one it uses, and why. To turn the card off or on: Customize workspace → *Documents and sound*, or `/gpu off` and `/gpu on` in cmd.
+
 ## 1.34.1 (2026-12-24)
 
 - **"Transcribe this and add who talks" works on an attached recording**: the voices are told apart while it is transcribed, in one go. Before, it was written without them, and hearing them meant doing the whole recording again. Each voice has a number; it gets a name only when the recording says it, never a guess. A name is then written in the whole text at once, in Word too.
