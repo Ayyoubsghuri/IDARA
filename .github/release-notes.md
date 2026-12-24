@@ -1,10 +1,7 @@
 ## New in {{VERSION}}
 
-- **Reading aloud starts after the first sentences**, and the rest is made while you listen; before, a long document was silent until all its sound was ready. Stop now really stops the voice, and keeps what was said so far.
-- **"Read it for me" reads the file ORDO just made**, not the recording it came from. "It", "the report" or "the Word" mean that file for the other requests too, unless you name the recording. Technical notes of ORDO are no longer read aloud, and it says so when a very long file is read only in part.
-- **PDFs look like the preview**: the same fonts, sizes, colours and tables as the document you see in ORDO, instead of the green style and, before 1.35.6, Tahoma.
-- **Big files use the board too.** Ask for a summary, the points or a report of a long PDF, Word, PowerPoint or text file: ORDO reads it once, part by part to its last page, and puts its notes on the board, one card for each subject with its page. Correct or delete a card, and later answers and reports follow. A precise question about a file is still answered at once by a search in it.
-- **Arabic PDFs are read with normal letters** when a big file is read: some hold the printed shapes of the letters, which a model reads badly.
+- **Prices from websites: ORDO goes into the sites.** "Scrape the prices of laptops and save them in Excel" stayed on the list of search results, and a small model then typed a few rows by itself. Now ORDO opens each shop of the results, goes through its next pages, and takes the name, price, old price, site and link of every product. It says which sites it could not read.
+- **No Excel typed from a list of search results**, and no more question about which fields you want.
 
 The changes of the versions before: [CHANGELOG](https://github.com/Ayyoubsghuri/Ordo/blob/main/CHANGELOG.md).
 
