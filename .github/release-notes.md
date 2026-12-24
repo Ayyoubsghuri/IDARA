@@ -1,5 +1,6 @@
 ## New in {{VERSION}}
 
+- **"Read it for me" reads the file ORDO just made**, not the recording it came from. "It", "the report" or "the Word" mean that file for the other requests too, unless you name the recording. Technical notes of ORDO are no longer read aloud, and it says so when a very long file is read only in part.
 - **PDFs look like the preview**: the same fonts, sizes, colours and tables as the document you see in ORDO, instead of the green style and, before 1.35.6, Tahoma.
 - **Big files use the board too.** Ask for a summary, the points or a report of a long PDF, Word, PowerPoint or text file: ORDO reads it once, part by part to its last page, and puts its notes on the board, one card for each subject with its page. Correct or delete a card, and later answers and reports follow. A precise question about a file is still answered at once by a search in it.
 - **Arabic PDFs are read with normal letters** when a big file is read: some hold the printed shapes of the letters, which a model reads badly.

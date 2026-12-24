@@ -37,7 +37,7 @@ import { usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepCon
 import { FOLDER_PROMPT, type Reply, beginTurn, endTurn, folderPlan, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
 import { allowWebPictures } from "./pictures.ts";
-import { setScheduleConsent } from "./extras.ts";
+import { ALOUD_RE, setScheduleConsent } from "./extras.ts";
 import { withPeriod } from "./news.ts";
 import { BIG_KIND, RETELLS, WHOLE, bigFile, knownBig } from "./bigFile.ts";
 import { alreadyRead, chapters, notesIn, forQuestion, forgotten, readTalk, talkBoard, wordsAt, type Item } from "./talk.ts";
@@ -240,6 +240,21 @@ const REPORT = /\b(reports?|rapports?|minutes of|compte[- ]rendu|proc[èe]s[- ]v
 function madeIn(answer: string): string | undefined {
   const names = [...answer.matchAll(/([^\s*\[\]()«»"'`/\\،,:]+\.(?:docx|pdf|pptx|xlsx))/giu)].map((m) => path.join(OUT, m[1]));
   return names.filter((f) => fs.existsSync(f)).pop();
+}
+/** "Read it for me", "make it shorter", « résume le rapport »: said of the file that was just made. */
+const OF_IT = /\b(?:read|open|make|shorten|translate|change|edit|fix|improve|correct|rewrite|summari[sz]e|convert|explain|say)\s+(?:it|this|that)\b|\b(?:the|this|that|my|le|la|ce|cette|mon)\s+(?:word|report|rapport|document|docx|pdf|file|fichier|result|r[ée]sultat|letter|lettre)\b|\b(?:lis|ouvre|traduis|corrige|r[ée]sume|raccourcis|am[ée]liore|change|modifie|explique)[- ](?:le|la|moi)\b|(?:اقرأ|اقرا|إقرأ|قرا|لخص|ترجم|صحح|اختصر|عدل|حسن|افتح|اشرح)(?:ه|ها|و)(?=\s|$)|(?:اقرأ|اقرا|إقرأ|قرا)\s+(?:لي|ليا|علي)|(?:هذا |هاد )?(?:التقرير|الملف|المستند|الوثيقة|النتيجة|الوورد)/i;
+/** … and not of the recording it comes from. */
+const OF_SOUND = /\b(recording|audio|transcri\w*|enregistrement|session|meeting|s[ée]ance|r[ée]union)\b|التسجيل|الصوتي|الجلسة|الاجتماع|التفريغ/i;
+function itIs(messages: ClientMessage[], question: string): string | undefined {
+  if (OF_SOUND.test(question) || !(OF_IT.test(question) || ALOUD_RE.test(question)) || namedFiles(question).length) return;
+  for (let i = messages.length - 2, n = 0; i >= 0 && n < 3; i--) {
+    const m = messages[i], said = String(m.content ?? "");
+    if (m.role === "assistant") {
+      n++;
+      const f = madeIn(said);
+      if (f) return f;
+    } else if (!OF_IT.test(said) && !ALOUD_RE.test(said)) return; // Something else was spoken of since.
+  }
 }
 function recentWork(kind: "videos"): boolean {
   try {
@@ -1122,6 +1137,19 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           done(false, err instanceof Error ? err.message : String(err));
         }
       }
+      /** The file just made, when the request is about it: not the recording or the document it was made from. */
+      const itFile = useTools && lastUser && !lastUser.attachments?.length ? itIs(body.messages, question) : undefined;
+      // "Read it for me", and nothing else: it is read at once.
+      if (itFile && !/\.xlsx$/i.test(itFile) && !off.has("speak") && ALOUD_RE.test(question) && question.trim().split(/\s+/).length <= 7 && !/\b(and|then|et|puis|stop\w*|arr[êe]te\w*|voices?|voix|mp3|wav|slow\w*|fast\w*|lente\w*|vite|in|en)\b|\?|؟|توقف|وقف|ثم|بصوت|\d/i.test(question)) {
+        const w = await runTool("speak", { path: rel(itFile) }, 0);
+        if (abort.signal.aborted) return;
+        const long = /document is longer/.test(w.text), name = path.basename(itFile), wav = w.links[0] ? path.basename(w.links[0].path) : "", loud = /^Reading aloud/.test(w.text);
+        writeSse(res, { type: "text_delta", text: !w.ok ? (lang === "ar" ? `لم أستطع قراءة **${name}**: ${w.text.replace(/^ERROR: /, "")}` : lang === "fr" ? `Je n'ai pas pu lire **${name}** : ${w.text.replace(/^ERROR: /, "")}` : `I could not read **${name}** aloud: ${w.text.replace(/^ERROR: /, "")}`)
+          : lang === "ar" ? `${loud ? "أقرأ الآن" : "سجلت قراءة"} **${name}**. الصوت محفوظ في ${wav}.${long ? " الملف طويل: قرأت بدايته فقط (30000 حرف)." : ""}${loud ? " للتوقف قل: توقف عن القراءة." : ""}`
+          : lang === "fr" ? `${loud ? "Je lis" : "J'ai enregistré la lecture de"} **${name}**. Le son est dans ${wav}.${long ? " Le fichier est long : seul le début est lu (30 000 lettres)." : ""}${loud ? " Pour arrêter : « arrête de lire »." : ""}`
+          : `${loud ? "Reading" : "I recorded the reading of"} **${name}**. The sound is in ${wav}.${long ? " The file is long: only its beginning is read (30,000 letters)." : ""}${loud ? " To stop it, say \"stop reading\"." : ""}` });
+        return finish();
+      }
       const attached = (lastUser?.attachments ?? []).length;
       if (recordings.length && recordings.length === attached && onlyWriting(question)) {
         await giveWritten(question);
@@ -1145,6 +1173,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (past) lighten(messages, messages.length - 1, hides && cached?.warm ? 60_000 : 12_000, 5_000);
       const lastMsg = messages[messages.length - 1];
       const latestRequest = lastMsg?.role === "user" ? lastMsg.content : question;
+      if (itFile && lastMsg?.role === "user") lastMsg.content += `\n\n(This is about "${rel(itFile)}", the file you just made, not about what it was made from.)`;
       // Verified meaning of the acronyms in the request.
       const hints = acronymHints(question);
       if (hints.length && lastMsg?.role === "user") {
@@ -1183,11 +1212,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (deck && (!wanted || wanted.ext === "pptx")) wanted = { ext: "pptx", tool: ONE_SLIDE.test(question) && !PICTURE_RE.test(question) ? "edit_slide" : "edit_powerpoint" };
       if (api) {
         // It opens itself what it needs: ORDO only guards the files named, and shows what there is at the start of a conversation.
-        if (useTools && !direct && !splitAsk) sources = namedFiles(question);
+        if (useTools && !direct && !splitAsk) sources = itFile ? [itFile] : namedFiles(question);
         if (useTools && CLI && !past && lastMsg?.role === "user") lastMsg.content += `\n\n(${folderList()})`;
       } else if (useTools && !folder && !direct && !splitAsk && !lastHasFiles && plan?.tools[0] !== "schedule_task") {
         const asks = body.messages.filter((m) => m.role === "user").map((m) => m.content ?? "");
-        sources = namedFiles(question);
+        sources = itFile ? [itFile] : namedFiles(question);
         if (deck && !sources.includes(deck)) sources = [deck, ...sources].slice(0, upTo(3, 20));
         // "Make it shorter", "now in Word": the file of the request before.
         if (!sources.length && asks.length > 1 && /\b(it|this|that|them|same|le|la|ça)\b|هاد|هذا|نفس|ديالو/i.test(question)) sources = namedFiles(asks[asks.length - 2]);
@@ -1308,7 +1337,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         // It could not be done this way: the usual way takes over.
       }
       // A question about a long recording: the notes of all of it, and the words said where the answer is. Not its first minutes.
-      if (!api && heardIn.size) {
+      if (!api && heardIn.size && !itFile) {
         const about = recordings.length > 0 || ABOUT_TALK.test(question);
         for (const m of body.messages) for (const a of m.attachments ?? []) {
           const h = heardIn.get(path.basename(String(a.name)));
