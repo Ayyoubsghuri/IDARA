@@ -1,5 +1,14 @@
 # What changed in each version of ORDO
 
+## 1.35.2 (2026-12-24)
+
+- **A document made from a recording holds the whole recording.** "Make a point list in Word from the transcript" used only its first minutes; now the whole text is read, part by part.
+- **"A point list" gives points**: each thing with what it is, in simple words, and no chapters around it.
+- **"In Arabic" after a Word document translates that document, all of it** (or in French, in English), with its tables and pictures. Each part is compared with the original: missing lines or figures are done again. Before, a new and shorter document was written.
+- **A recording is listened to once.** Every later request uses what was written, whatever it asks for. It is heard again only when you ask who speaks for the first time, or when you want it.
+- **"Transcribe this and make a report in Arabic"** takes the same way in every wording: the report is made from the whole recording (« قاد تقرير », "rapport", "PV" too).
+- The card of a recording with a long name stays inside the chat.
+
 ## 1.35.1 (2026-12-24)
 
 - **"Transcribe this and add who talks" gives the whole recording.** ORDO used to show a model of this computer the beginning only; it copied it, changed words and offered to "continue", although everything was already written. Now ORDO gives the text itself, word for word, says until which minute it goes, and puts all of it in a file (Word when you ask for Word).

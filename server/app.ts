@@ -37,11 +37,12 @@ import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFi
 import { allowWebPictures } from "./pictures.ts";
 import { setScheduleConsent } from "./extras.ts";
 import { withPeriod } from "./news.ts";
+import { TONGUE, otherTongue, translateText } from "./translateDoc.ts";
 import { chooseCard, gpuState } from "./gpu.ts";
 import { findNames, keepNames, knownNames, onlyWriting } from "./speakers.ts";
 import { forgetFailed, llamaServer } from "./darija.ts";
 import { doclingState, installDocling, removeDocling } from "./docling.ts";
-import { AUDIO_TOOLS, clockOf, keepText, nameVoices, samplesOf, saveText, speakersAsked, timed, whoSpeaks } from "./audio.ts";
+import { AUDIO_TOOLS, clockOf, hearFile, keepText, nameVoices, samplesOf, saveText, speakersAsked, timed } from "./audio.ts";
 import { type Transcript, pcmToFloat as samplesOfPcm, transcribePcm, transcribeSamples } from "./transcribe.ts";
 import { fit, lessRoom, tooLong } from "./context.ts";
 import { given, modelIsApi, spend, spent, upTo, whole } from "./room.ts";
@@ -227,6 +228,13 @@ function friendlyError(raw: string): string {
   return raw || "Unexpected error of the model.";
 }
 
+/** A document about a recording, in the words people use. */
+const REPORT = /\b(reports?|rapports?|minutes of|compte[- ]rendu|proc[èe]s[- ]verbal|pv)\b|تقرير|محضر/i;
+/** The last file that an answer speaks of, if it is still there. */
+function madeIn(answer: string): string | undefined {
+  const names = [...answer.matchAll(/([^\s*\[\]()«»"'`/\\،,:]+\.(?:docx|pdf|pptx|xlsx))/giu)].map((m) => path.join(OUT, m[1]));
+  return names.filter((f) => fs.existsSync(f)).pop();
+}
 function recentWork(kind: "videos"): boolean {
   try {
     const dir = path.join(FOLDER_STATE, kind);
@@ -708,6 +716,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         }
       }
     };
+    /** All the recordings of the conversation: a document about them is made from the whole text. */
+    const heardIn = new Map<string, { t: Transcript; long: boolean }>();
     /** The recordings of the last message, written down. */
     const recordings: Array<{ name: string; t: Transcript }> = [];
     /** Only what is said was asked for: it is given as it was heard, all of it, without a model that copies it (and shortens it, or changes words). */
@@ -768,12 +778,12 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         try {
           let t: Transcript;
           // The page sends the sound of short files; a long one, or a format it cannot read, is read here.
-          const file = people ? uploaded(a.saved) ?? (a.data ? saveUpload(a.name!, a.data) : null) : null;
+          const file = note ? null : uploaded(a.saved) ?? (a.data ? saveUpload(a.name!, a.data) : null);
           let voices = "";
-          if (people && (file || a.pcm)) {
-            const sound = file ? await samplesOf(file, status) : samplesOfPcm(a.pcm!);
-            const turns = await whoSpeaks(sound, people, status).catch((e) => ((voices = `(Who speaks could not be told: ${String(e?.message ?? e).slice(0, 200)}. Say so; never guess who speaks.)\n`), undefined));
-            t = await transcribeSamples(sound, { onStatus: status, turns });
+          if (file) {
+            const h = await hearFile(file, { people, say: status, ...(a.pcm ? { sound: () => samplesOfPcm(a.pcm!) } : {}) });
+            t = h.t;
+            if (h.note) voices = `(Who speaks could not be told: ${h.note.slice(0, 200)}. Say so; never guess who speaks.)\n`;
             const numbers = [...new Set(t.said.map((x) => x.who).filter(Boolean))] as string[], many = numbers.length;
             // Their names, from what is said in the whole recording; found once.
             let names = knownNames(t.said);
@@ -791,6 +801,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             if (text.length > room) kept = rel(await keepText(path.parse(a.name!).name, t.said));
             a.transcript = `${voices}${text.slice(0, room)}${kept ? `\n… THE WHOLE RECORDING IS WRITTEN DOWN, to its end (${clockOf(t.seconds)}), in ${kept}; above is only its beginning. Never offer to go on with the transcription, never copy the text again: give the name of the file. Read all of it (read_document) before a summary or a translation.` : ""}`;
             if (last) recordings.push({ name: a.name!, t });
+            heardIn.set(path.basename(String(a.name)), { t, long: text.length > 3000 });
             if (last && !t.cached) say(`${a.name} (${t.seconds} s, ${t.languages ?? t.language}): « ${(people ? text : t.text).slice(0, 600)}${t.text.length > 600 ? "…" : ""} »\n`);
             if (!m.content?.trim() || /^Analyze the attached media\.?$/i.test(m.content.trim())) m.content = { arabic: "اكتب ما قيل في هذا التسجيل، ثم لخصه في بضعة أسطر.", darija: "اكتب ما قيل في هذا التسجيل، ثم لخصه في بضعة أسطر.", french: "Écris ce qui est dit dans cet enregistrement, puis résume-le en quelques lignes." }[t.language] ?? "Write what is said in this recording, then sum it up in a few lines.";
             continue;
@@ -1041,6 +1052,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const asksBefore = body.messages.filter((m) => m.role === "user" && m !== lastUser).map((m) => m.content ?? "");
       const again = !api && lastUser && !lastUser.attachments?.length && asksBefore.length ? sameIn(lastUser.content ?? "", asksBefore[asksBefore.length - 1]) : null;
       if (again && lastUser) lastUser.content = again;
+      // "In Arabic" after a presentation or a PDF: the request before, in this language.
+      const other = !again && lastUser && !lastUser.attachments?.length && asksBefore.length ? otherTongue(lastUser.content ?? "") : null;
+      if (other && wantedFile(asksBefore[asksBefore.length - 1]) && !body.messages.slice(-4).some((m) => m.role === "assistant" && madeIn(String(m.content ?? ""))?.endsWith(".docx"))) lastUser!.content = `${asksBefore[asksBefore.length - 1]} in ${TONGUE[other]}`;
       const question = lastUser?.content ?? "";
       const lang = detectLanguage(question);
       // Data files (a voice note is not one: its transcript is the request).
@@ -1057,6 +1071,34 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         writeSse(res, { type: "done", durationMs: Date.now() - startTime, model, used: spent() });
       };
 
+      // "In Arabic" after a document: that document, all of it, in Arabic. Written anew, it would tell less, or something else.
+      const tongue = lastUser && !lastUser.attachments?.length && body.messages.length > 2 ? otherTongue(question) : null;
+      const lastMade = tongue ? [...body.messages].reverse().filter((m) => m.role === "assistant").slice(0, 3).map((m) => madeIn(String(m.content ?? ""))).find(Boolean) : undefined;
+      if (tongue && lastMade?.endsWith(".docx")) {
+        const id = "translate_1", startedAt = Date.now(), base = { id, name: "work_read", displayName: `Translating ${path.basename(lastMade)}`, kind: "function", arguments: { description: `all of it, into ${TONGUE[tongue]}` }, startedAt };
+        writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } });
+        const done = (ok: boolean, text: string) => writeSse(res, { type: "tool_result", toolCall: { ...base, status: ok ? "completed" : "error", result: { output: text, files: [] }, durationMs: Date.now() - startedAt, error: ok ? undefined : text } });
+        try {
+          const source = String(((await studioFileFor(rel(lastMade))) as any).document?.body ?? "").replace(/\]\(\/preview\/([^)]+)\)/g, (_, f: string) => `](${rel(path.join(PREVIEW_DIR, f))})`);
+          if (!source.trim()) throw new Error("no text could be read in it");
+          const quiet = noThink(modelInfo);
+          const r = await translateText(source, tongue, upTo(1800, 12_000), async (rules, part) => {
+            if (abort.signal.aborted) throw new Error("stopped");
+            return (await streamChat({ model, messages: [{ role: "system", content: rules }, { role: "user", content: part }], stream: true, options: { num_ctx: NUM_CTX, temperature: 0.2, num_predict: upTo(5000, 16_000) }, ...(quiet !== undefined && modelInfo.thinking !== false ? { think: quiet } : {}) }, abort.signal, () => {}, () => {})).content;
+          }, (text) => writeSse(res, { type: "tool_status", id, text }), [...heardIn.values()].map((h) => timed(h.t.said)).join("\n"));
+          done(true, `${source.length} letters read, ${r.text.length} written${r.doubts ? `, ${r.doubts} part(s) to check` : ""}`);
+          const w = await runTool("write_report", { filename: `${path.parse(lastMade).name.slice(0, 60)}_${tongue}`, title: "", content: r.text }, 0);
+          if (!w.ok) throw new Error(w.text);
+          const name = path.basename(w.links[0]?.path ?? ""), old = path.basename(lastMade), n = r.doubts;
+          writeSse(res, { type: "text_delta", text: tongue === "ar" ? `**${name}** جاهز: ترجمة كاملة للملف ${old}، جزءا جزءا، بنفس المعلومات.${n ? `\n\n⚠️ راجع ${n} من الأجزاء: قد ينقص فيها رقم أو سطر.` : ""}`
+            : tongue === "fr" ? `**${name}** est prêt : tout le fichier ${old} est traduit, partie par partie, avec les mêmes informations.${n ? `\n\n⚠️ ${n} partie(s) à vérifier : un chiffre ou une ligne peut y manquer.` : ""}`
+            : `**${name}** is ready: all of ${old} is translated, part by part, with the same information.${n ? `\n\n⚠️ ${n} part(s) to check: a figure or a line may be missing there.` : ""}` });
+          return finish();
+        } catch (err) {
+          if (abort.signal.aborted) return;
+          done(false, err instanceof Error ? err.message : String(err));
+        }
+      }
       const attached = (lastUser?.attachments ?? []).length;
       if (recordings.length && recordings.length === attached && onlyWriting(question)) {
         await giveWritten(question);
@@ -1150,14 +1192,22 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // Without the switch too, for a model of this computer: a presentation, or a report on a subject of the world. In one go it writes three words for each slide.
       /** A long video, or one that explains: planned scene by scene, whatever the model. */
       const filmSeconds = askedLength(question), longFilm = filmSeconds >= 60 || (DETAILED.test(question) && !filmSeconds);
-      const asKind = canWork && (settings.workMore || !api || longFilm) ? workKind(question, target, plan?.tools ?? (api && longFilm ? toolPlan(question, { hasFiles, lastHasFiles, hasVideo: recentWork("videos"), off })?.tools : null) ?? []) : null;
+      const longTalk = !api && [...heardIn.values()].some((h) => h.long);
+      const asKind = (canWork && (settings.workMore || !api || longFilm) ? workKind(question, target, plan?.tools ?? (api && longFilm ? toolPlan(question, { hasFiles, lastHasFiles, hasVideo: recentWork("videos"), off })?.tools : null) ?? []) : null) ?? (longTalk && REPORT.test(question) ? "docx" as const : null);
       const asPages = askedPages(question);
-      const kind = asKind && (settings.workMore || (asKind === "video" ? longFilm || (!api && !filmSeconds && !QUICK.test(question) && !askedTemplate(question) && !TALL_RE.test(question) && needsWeb(question, hasOwn, off)) : !api && !QUICK.test(question) && !THERE.test(question) && !(asPages && asPages < 4) && (asKind === "pptx" || needsWeb(question, hasOwn, off)))) ? asKind : null;
+      // A long recording does not fit in one request: it is read part by part, whatever the switch.
+      const kind = asKind && (settings.workMore || (longTalk && asKind !== "video") || (asKind === "video" ? longFilm || (!api && !filmSeconds && !QUICK.test(question) && !askedTemplate(question) && !TALL_RE.test(question) && needsWeb(question, hasOwn, off)) : !api && !QUICK.test(question) && !THERE.test(question) && !(asPages && asPages < 4) && (asKind === "pptx" || needsWeb(question, hasOwn, off)))) ? asKind : null;
       const studies = !kind && !api && canWork && !target && !hasOwn && !trivial && RESEARCH.test(question) && needsWeb(question, false, off);
       if (kind || studies) {
         const uploads = (list: ClientMessage[]) => list.flatMap((m) => m.attachments ?? []).map((a) => `uploads/${path.basename(String(a.name ?? ""))}`).filter((p) => fs.existsSync(path.resolve(WORK, p)));
         const attached = uploads(lastUser ? [lastUser] : []), named = sources.map(rel);
-        const files = [...new Set([...attached, ...named, ...(attached.length || named.length ? [] : uploads(body.messages))])];
+        const files: string[] = [];
+        // A recording is read as its text, from its beginning to its end.
+        for (const f of new Set([...attached, ...named, ...(attached.length || named.length ? [] : uploads(body.messages))])) {
+          const h = heardIn.get(path.basename(f));
+          files.push(h ? rel(await keepText(path.parse(f).name, h.t.said)) : f);
+        }
+        const heardOnly = files.length > 0 && files.length === heardIn.size;
         const to = writeIn(question, lang) ?? detectLanguage(question);
         let n = 0;
         const step = (name: string, { description, ...args }: Record<string, unknown>) => {
@@ -1173,7 +1223,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         let thoughts = 0;
         const chatted = body.messages.length > 1;
         const work = {
-          kind: kind ?? "docx" as const, brisk: !settings.workMore, request: question, files, facts: [...hints, ...(!files.length && / found: \d/.test(found) ? [`In the user's files (only if it is about the subject): ${found.slice(0, upTo(3000, 40_000))}`] : [])], web: needsWeb(question, Boolean(files.length || (chatted && question.trim().split(/\s+/).length < 7)), off), before: body.messages.length > 1 ? history.slice(0, -1).slice(-upTo(4, 1e6)).map((m) => `${m.role === "user" ? "User" : "ORDO"}: ${String(m.content ?? "").slice(0, upTo(2500))}`).join("\n") : "",
+          kind: kind ?? "docx" as const, brisk: !settings.workMore, request: question, files, facts: [...hints, ...(!files.length && / found: \d/.test(found) ? [`In the user's files (only if it is about the subject): ${found.slice(0, upTo(3000, 40_000))}`] : [])], web: !heardOnly && needsWeb(question, Boolean(files.length || (chatted && question.trim().split(/\s+/).length < 7)), off), before: body.messages.length > 1 ? history.slice(0, -1).slice(-upTo(4, 1e6)).map((m) => `${m.role === "user" ? "User" : "ORDO"}: ${String(m.content ?? "").slice(0, upTo(2500))}`).join("\n") : "",
           lang: to, native, off, signal: abort.signal, step, run: (name: string, args: Record<string, unknown>) => runTool(name, args, 0), write: (text: string) => writeSse(res, { type: "text_delta", text }),
           chat: async (messages: any[], more: Record<string, unknown>) => {
             // It thinks when it writes a page, not when it fills in a form. Without the switch it writes from the facts at once: ten long thoughts would take half an hour.

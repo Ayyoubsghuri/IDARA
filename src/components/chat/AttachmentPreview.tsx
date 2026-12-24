@@ -26,7 +26,7 @@ export function AttachmentPreview({
 
   return (
     <>
-      <div className="flex flex-wrap gap-2.5">
+      <div className="flex min-w-0 max-w-full flex-wrap gap-2.5">
         {attachments.map((att) => {
           const mediaSrc =
             att.previewUrl || `data:${att.mimeType};base64,${att.data}`;
@@ -116,19 +116,19 @@ export function AttachmentPreview({
             return (
               <div
                 key={att.id}
-                className="relative flex min-w-[220px] flex-col gap-1.5 rounded-lg border border-border bg-surface px-3 py-2"
+                className="relative flex w-[320px] min-w-0 max-w-full flex-col gap-1.5 rounded-lg border border-border bg-surface px-3 py-2"
               >
-                <div className="flex items-center gap-2 pr-5">
+                <div className={`flex min-w-0 items-center gap-2 ${editable ? "pr-5" : ""}`}>
                   <Music className="h-4 w-4 shrink-0 text-accent-text" />
-                  <span className="truncate text-xs font-medium text-foreground">
+                  <span dir="auto" title={att.name} className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
                     {att.name}
                   </span>
                   <span className="font-mono text-[11px] text-subtle-foreground tabular-nums whitespace-nowrap">
                     {formatBytes(att.size)}
                   </span>
                 </div>
-                {!editable && (
-                  <audio src={mediaSrc} controls className="h-8 w-full max-w-[280px]" />
+                {!editable && (att.previewUrl || att.data) && (
+                  <audio src={mediaSrc} controls className="h-8 w-full min-w-0" />
                 )}
                 {editable && onRemove && (
                   <button

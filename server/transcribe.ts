@@ -172,7 +172,7 @@ function spread(from: number, to: number, text: string): Said[] {
 }
 
 /** What is said in this sound (16 kHz mono, -1 to 1). note: a voice note, for the model of Darija first. */
-export async function transcribeSamples(audio: Float32Array, o: { language?: unknown; note?: boolean; voxtral?: boolean; turns?: Turn[]; onStatus?: (s: string) => void } = {}): Promise<Transcript> {
+export async function transcribeSamples(audio: Float32Array, o: { language?: unknown; note?: boolean; voxtral?: boolean; again?: boolean; turns?: Turn[]; onStatus?: (s: string) => void } = {}): Promise<Transcript> {
   const onStatus = o.onStatus ?? (() => {});
   const seconds = Math.round(audio.length / RATE);
   if (audio.length < RATE / 2) throw new Error("the audio is empty or too short");
@@ -181,7 +181,7 @@ export async function transcribeSamples(audio: Float32Array, o: { language?: unk
   const asked = said === "darija" ? "darija" : (Object.entries(LANGUAGES).find(([k, v]) => said === k || said === v)?.[1] as string | undefined);
   const hash = crypto.createHash("sha1").update(`v11 ${asked ?? ""} ${Boolean(o.note)} ${Boolean(o.voxtral)} ${o.turns ? JSON.stringify(o.turns) : ""} ${OTHER ?? ""}`).update(new Uint8Array(audio.buffer, audio.byteOffset, audio.byteLength)).digest("hex");
   const cacheFile = path.join(CACHE, `${hash}.json`);
-  try {
+  if (!o.again) try {
     return { ...(JSON.parse(fs.readFileSync(cacheFile, "utf-8")) as Transcript), cached: true };
   } catch {
     /* not heard before */

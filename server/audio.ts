@@ -13,7 +13,7 @@ import { agreed, chosen } from "./folder.ts";
 import { upTo } from "./room.ts";
 import { HOME, WIN, cleanEnv, ownPython, runProgram, unzip } from "./toolkit.ts";
 import { keepNames, knownNames } from "./speakers.ts";
-import { CACHE, type Said, type Turn, transcribeSamples } from "./transcribe.ts";
+import { CACHE, type Said, type Transcript, type Turn, transcribeSamples } from "./transcribe.ts";
 
 type Say = ((s: string) => void) | undefined;
 const SOUND = /\.(mp3|wav|m4a|ogg|oga|opus|flac|aac|wma|amr|aiff?|webm|mp4|m4v|mov|mkv|avi|3gp)$/i;
@@ -182,6 +182,46 @@ async function tellApart(sound: Float32Array, people: number, say?: Say): Promis
   }
 }
 
+const prints = new Map<string, string>();
+/** What a file is, whatever its name: by its bytes. */
+async function printOf(file: string): Promise<string> {
+  const st = fs.statSync(file), at = `${file} ${st.size} ${st.mtimeMs}`;
+  let p = prints.get(at);
+  if (!p) {
+    const h = crypto.createHash("sha1");
+    for await (const b of fs.createReadStream(file, { highWaterMark: 4 << 20 })) h.update(b as Buffer);
+    prints.set(at, (p = h.digest("hex")));
+  }
+  return p;
+}
+interface Heard { t: Transcript; people: number; voxtral: boolean }
+/**
+ * A recording is listened to once. Every later request takes what was written then, whatever it asks for: with or without the persons, a summary, a
+ * document. It is heard again only when the persons are asked for and were not told apart (or not that many), for Voxtral, or when the user wants it.
+ */
+export async function hearFile(file: string, o: { people?: number; language?: unknown; voxtral?: boolean; again?: boolean; sound?: () => Float32Array; say?: Say }): Promise<{ t: Transcript; note: string }> {
+  const people = o.people ?? 0, keep = path.join(CACHE, `file_${await printOf(file)}.json`);
+  let old: Heard | null = null;
+  try {
+    old = JSON.parse(fs.readFileSync(keep, "utf-8"));
+  } catch {
+    /* not heard before */
+  }
+  const voices = new Set(old?.t.said.map((x) => x.who).filter(Boolean)).size;
+  if (old && !o.again && (!o.voxtral || old.voxtral) && (!people || (voices && (people < 0 || people === old.people || people === voices)))) return { t: { ...old.t, cached: true }, note: "" };
+  const sound = o.sound?.() ?? (await samplesOf(file, o.say));
+  let turns: Turn[] | undefined, note = "";
+  if (people) turns = await whoSpeaks(sound, people, o.say).catch((e) => ((note = String(e?.message ?? e)), undefined));
+  if (old && !turns && !o.again && (!o.voxtral || old.voxtral)) return { t: { ...old.t, cached: true }, note };
+  const t = await transcribeSamples(sound, { language: o.language, voxtral: o.voxtral, again: o.again, turns, onStatus: o.say });
+  // Without the persons this time: what is kept with them is worth more.
+  if (turns || !voices || o.again) {
+    fs.mkdirSync(CACHE, { recursive: true });
+    fs.writeFileSync(keep, JSON.stringify({ t, people, voxtral: Boolean(o.voxtral) } satisfies Heard));
+  }
+  return { t, note };
+}
+
 export async function transcribe_audio(a: Record<string, any>, say?: Say): Promise<ToolOutput> {
   const files = chosen(a).filter((p) => SOUND.test(p)).slice(0, upTo(20, 200));
   if (!files.length) return { text: "ERROR: give paths (or pattern) of audio or video files: mp3, wav, m4a, ogg, opus, mp4, webm…" };
@@ -191,12 +231,11 @@ export async function transcribe_audio(a: Record<string, any>, say?: Say): Promi
   const room = Math.floor(upTo(8000, 190_000) / files.length);
   for (const p of files) {
     try {
-      const sound = await samplesOf(p, say), tell = (s: string) => say?.(`${path.basename(p)}: ${s}`);
-      const people = a.speakers === true || a.speakers === "true" ? -1 : Math.max(0, Math.min(20, Math.round(Number(a.speakers) || 0)));
-      let turns: Turn[] | undefined, note = "";
-      if (people) turns = await whoSpeaks(sound, people, tell).catch((e) => ((note = `\nNOTE: who speaks could not be told: ${e?.message ?? e}`), undefined));
-      const t = await transcribeSamples(sound, { language: a.language, voxtral: a.voxtral === true || a.voxtral === "true", turns, onStatus: tell });
-      if (turns) {
+      const tell = (x: string) => say?.(`${path.basename(p)}: ${x}`), yes = (x: unknown) => x === true || x === "true";
+      const people = yes(a.speakers) ? -1 : Math.max(0, Math.min(20, Math.round(Number(a.speakers) || 0)));
+      const { t, note: why } = await hearFile(p, { people, language: a.language, voxtral: yes(a.voxtral), again: yes(a.again), say: tell });
+      const note = why ? `\nNOTE: who speaks could not be told: ${why}` : "";
+      if (t.said.some((x) => x.who)) {
         // The names given now join the ones found before, for the next times.
         const more = a.names && typeof a.names === "object" ? Object.fromEntries(Object.entries(a.names).map(([k, v]) => [k.replace(/\D+/g, ""), String(v ?? "").trim()]).filter(([k, v]) => k && v)) : {};
         const names = { ...knownNames(t.said), ...more };
@@ -474,7 +513,7 @@ const PATHS = { type: "array", items: { type: "string" }, description: "the soun
 const fn = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
 export const AUDIO_DECLARATIONS: any[] = [
   fn("transcribe_audio", "Write what is said in audio or video files, with the times (Arabic, Darija, French, English, Spanish). Can save it as text, Word or subtitles.",
-    { paths: PATHS, pattern: str("or a pattern: *.mp3"), speakers: str("only if the user wants to know who speaks: true, or how many persons there are"), names: { type: "object", description: 'the names of the voices, once you know them from what is SAID in the recording, e.g. {"1": "…", "3": "…"}; the others keep their number (the recording is not heard again)' }, language: str("only if the user says that ALL of it is in one language; never when there are two (default: heard by itself, passage by passage)", { enum: ["arabic", "darija", "french", "english", "spanish"] }), voxtral: str("true only if the user asks for Voxtral (much slower)"), save_as: str("also save: txt, docx (Word), srt or vtt (subtitles)", { enum: ["txt", "docx", "srt", "vtt"] }) }),
+    { paths: PATHS, pattern: str("or a pattern: *.mp3"), speakers: str("only if the user wants to know who speaks: true, or how many persons there are"), names: { type: "object", description: 'the names of the voices, once you know them from what is SAID in the recording, e.g. {"1": "…", "3": "…"}; the others keep their number (the recording is not heard again)' }, language: str("only if the user says that ALL of it is in one language; never when there are two (default: heard by itself, passage by passage)", { enum: ["arabic", "darija", "french", "english", "spanish"] }), voxtral: str("true only if the user asks for Voxtral (much slower)"), again: str("true only if the user says that the transcript is wrong and wants the recording heard again; without it a recording already heard is given at once"), save_as: str("also save: txt, docx (Word), srt or vtt (subtitles)", { enum: ["txt", "docx", "srt", "vtt"] }) }),
   fn("edit_audio", "Change sound files, or take the sound of a video: cut = keep a part, remove = take a part out, split, join, mix = music under a voice, convert, volume, speed, clean = less noise, remove_silence, info. Makes a new file.",
     { action: str("what to do", { enum: ["info", "cut", "remove", "split", "join", "mix", "convert", "volume", "speed", "clean", "remove_silence"] }), paths: PATHS, start: str('cut, remove: from, e.g. "1:30"'), end: str("cut, remove: to"), minutes: num("split: length of each part"), format: str("mp3, wav, m4a, ogg, opus, flac"), volume: num("percent: 150 = louder; mix: that of the music (20)"), speed: num("1.5 = faster"), filename: str("name of the new file") }, ["action", "paths"]),
 ];

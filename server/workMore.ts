@@ -236,6 +236,7 @@ export function askedLength(request: string): number {
   return Math.round(of("minutes?|mins?|mn|دقائق|دقيقة|دقايق|دقيقه") * 60 + of("seconds?|secs?|secondes?|s|ثانية|ثواني|ثوان"));
 }
 /** "long, detailed": as many scenes as the subject needs. */
+export const POINTS = /\b(points?|bullets?|bullet[- ]?points?|key ?points|list of|point ?list|puces|tirets|liste des|les points)\b|نقاط|النقط|نقط|لائحة|قائمة|رؤوس أقلام/i;
 export const DETAILED = /\b(long(er|ue)?|detailed?|d[ée]taill[ée]e?s?|in depth|en d[ée]tail|complete|compl[eè]te?|documentar(y|ies)|documentaires?|explain\w*|expli(que|cati)\w*)\b|مفصل|مفصّل|طويل|وثائقي|بالتفصيل|يشرح|شرح/i;
 /** "without a voice". */
 export const VOICELESS = /\b(no|without( an?y?)?|sans)\s+(voice|voice[- ]?over|narrat\w+|speech|voix|voix[- ]off|commentaire)\b|(بدون|بلا|من غير)\s*(ال)?(صوت|تعليق|راوي)/i, VOICED = /\b(voice|voice[- ]?over|narrat\w+|voix|speak\w*|parl[ée]\w*)\b|صوت|تعليق صوتي|راوي/i;
@@ -351,7 +352,10 @@ The forms, chosen for what each slide has to show; never more than two "points" 
 - picture = a real photo beside 3 or 4 lines.
 Every part of the subject that has facts gets its slide (each sector, each big project): none is forgotten, none comes twice.
 The story: why it matters, the situation today in figures, the main parts one by one with their figures and projects, the money, what goes wrong or is late, what to watch or to do. A title says the news of the slide with its figure: "Renewables reach 45% of capacity, 7 points below the target", never "Sustainability".`;
-  const rules = {
+  // "A point list", "les points", "نقاط": points were asked for, not chapters of prose.
+  const points = /^(docx|pdf)$/.test(w.kind) && POINTS.test(w.request);
+  const LISTED = `The user wants a LIST OF POINTS, not an essay. Each part is one group of points about the same thing, in the order of the document, and together they hold everything that is in it: every subject, question, answer, decision, text of law, person and figure. No introduction, no conclusion, no recommendations, nothing about "the aim of this document".`;
+  const rules = points ? LISTED : {
     pptx: "The cover is made by itself: do not plan it. First what must be understood, then the proof, at the end what to do or the conclusion. One message for each slide, its title is one short sentence with that message (at most 10 words), true for the figures of the material, never one bare word. Vary the forms; use a chart wherever figures are compared." + (read ? VARIED : ""),
     docx: "Each part is one chapter of the document: introduction with the context and the aim, the analysis part by part, conclusion and recommendations. No part repeats another.",
     pdf: "Each part is one chapter of the document: introduction with the context and the aim, the analysis part by part, conclusion and recommendations. No part repeats another.",
@@ -477,7 +481,7 @@ A voice tells the story while the scenes show it. The scenes follow each other l
     return [rank.length ? `FACTS FOR THIS ${N.one.toUpperCase()}:\n${rank.map((x) => `- ${x.f.text}`).join("\n")}` : "", out.length ? `PASSAGES FOR THIS ${N.one.toUpperCase()}:\n${out.join("\n\n")}` : ""].filter(Boolean).join("\n\n");
   };
   // The same first words for every page: the model reads them once, not once for each page.
-  const common = material(perPage), rulesOfAll = `You write the ${N.many} of a ${w.kind === "video" ? "video" : w.kind === "pptx" ? "PowerPoint" : "report"} for professional use in Morocco, ONE at a time: "${plan.title}". Give all your care to the one you are asked for: it must be excellent, precise and useful, never basic or general.
+  const common = material(perPage), rulesOfAll = `${points ? "WRITE ONLY POINTS: each line begins with \"- **the thing**: \" and then says in one or two simple sentences what it is, who said it and what it means, for someone who was not there. As many points as there are things to say. No paragraphs.\n" : ""}You write the ${N.many} of a ${w.kind === "video" ? "video" : w.kind === "pptx" ? "PowerPoint" : "report"} for professional use in Morocco, ONE at a time: "${plan.title}". Give all your care to the one you are asked for: it must be excellent, precise and useful, never basic or general.
 THE WHOLE PLAN:
 ${outline}
 
