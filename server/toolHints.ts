@@ -129,6 +129,8 @@ export function directWeb(question: string, page: string): Direct | null {
     if (url && url.index <= 1 && !/\.(pdf|xlsx?|docx?|csv|zip)$/i.test(url[0])) return { name: "browser_open", args: { url: url[0].replace(/[.,،)]+$/, "") }, only: !rest.slice(url.index + url[0].length).trim() };
     const w = rest.split(/\s+(?:and|et|then|puis|و|ومن بعد)(?=\s|[\u0600-\u06FF])/)[0].trim();
     const known = NAMED.find(([re]) => re.test(w));
+    // "open YouTube and play…": the youtube tool does the whole of it, better than its home page.
+    if (known && known[1] === "youtube.com" && w !== rest.trim()) return null;
     if (known) return { name: "browser_open", args: { url: known[1] }, only: w === rest.trim() };
   }
   const ask = /^(?:search(?: on| in)?(?: the)? (?:web|internet|google|net|online)(?: for)?|google|search online for|(?:re)?cherche[zr]? (?:sur|dans) (?:le web|internet|google|le net)|(?:ابحث|بحث|قلب|قلّب)(?: ليا| لي)? (?:في|ف|على|فال|عبر)\s?(?:الانترنت|الإنترنت|انترنت|إنترنت|أنترنت|الأنترنت|نترنت|جوجل|كوكل|غوغل|الويب)(?: عن| على)?)[ :]+(.{3,})$/i.exec(t);

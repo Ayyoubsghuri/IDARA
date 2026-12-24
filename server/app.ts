@@ -4,6 +4,7 @@ import fs from "fs";
 import path from "path";
 import { safeName, API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
 import { openPage, setBrowserConsent } from "./browser.ts";
+import { playedNames } from "./webSites.ts";
 import { BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, selectTools, useModel } from "./tools.ts";
 import { acronymHints } from "./acronyms.ts";
 import { current_time } from "./docTools.ts";
@@ -201,6 +202,9 @@ function claimedWithoutTool(text: string): string | null {
   const m = text.match(/[\p{L}\p{N}_().-]+\.(docx|xlsx|csv|pdf)\b/iu);
   return m && !/^uploads\//.test(m[0]) ? m[0].replace(/^.*[/\\]/, "") : null;
 }
+
+/** "I am now playing…", "I have searched…" when no tool ran: nothing of it happened. */
+const DID = /\b(now playing|is playing|(i am|i'm|i have|i've|have) (now |just )?(play|search|open|click|start|launch|look)(ing|ed)|(has been|is now|was) (opened|started|playing|open)|here are the (top )?(results|videos)|j'ai (lanc|ouver|cherch|recherch|cliqu)\S*|je (lance|joue)|est en (cours de )?lecture|voici les (premiers )?r[ée]sultats)|(قمت ب(تشغيل|فتح|البحث|النقر)|تم (تشغيل|فتح|البحث)|يتم (الآن )?تشغيل|شغلت|خدمت|فتحت|قلبت على|بحثت عن)/i;
 
 function writeSse(res: express.Response, payload: Record<string, unknown>) {
   res.write(`data: ${JSON.stringify(payload)}\n\n`);
@@ -1142,11 +1146,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (agentPlan && steps.length) plan = { tools: steps.map((s) => s.action), hint: planHint(agentPlan) };
       if (plan && lastMsg?.role === "user") lastMsg.content += `\n\n${plan.hint}`;
       if (onPc && light && lastMsg?.role === "user") lastMsg.content += "\n\n(Call the tools at once, in the order asked, without long thinking, and do ONLY what is asked. When all is done, say it in ONE or two short sentences, only what the window shows.)";
-      else if (light && lastMsg?.role === "user") lastMsg.content += "\n\n(A small thing to do on the page: call the tools at once, in the order asked, without long thinking. Do ONLY what is asked: no change of the volume, nothing extra. The step wait of browser_do really waits; youtube with action play finds and plays another song. When all is done, say it in ONE short sentence, only what the tools confirm.)";
+      else if (light && lastMsg?.role === "user") lastMsg.content += "\n\n(A small thing to do on the page: call the tools at once, in the order asked, without long thinking. Do ONLY what is asked: no change of the volume, nothing extra. The step wait of browser_do really waits; youtube with action play finds and plays a song; when the user says what must be in the title, youtube search with title_has first, and choose from the list. When all is done, say it in ONE short sentence, only what the tools confirm.)";
       if (lang && lastMsg?.role === "user") lastMsg.content += LANGUAGE_HINT[lang];
       // "play the first one", "run starboy": about the page on screen, without a word about the web.
       if (page && !direct && !plan?.tools.some((n) => BROWSER_TOOLS.includes(n)) && lastMsg?.role === "user") {
-        lastMsg.content += `\n\n(The user has this web page ${CLI ? "open in ORDO's browser" : "open in the side panel"}: ${page} . If the request is about it, use browser_do (target = the words on the element) or browser_look to see it first; do not only describe it. To play a song or a video, click its title. If the request is about something else, ignore the page.)`;
+        lastMsg.content += `\n\n(The user has this web page ${CLI ? "open in ORDO's browser" : "open in the side panel"}: ${page} . If the request is about it, use browser_do (target = the words on the element) or browser_look to see it first; do not only describe it. ${/youtu\.?be/.test(page) ? `For a song or a video use the tool youtube, not clicks: action search reads all the result pages (title_has = a word or a part of a word that must be in the title), then play with the url of the one that fits; other = true for one not played yet.${playedNames().length ? ` Already played: ${playedNames().join(" | ")}.` : ""} When the user says no, another, \"I mean…\", what you gave was wrong: put their earlier words and the new ones together and search differently, never the same thing again.` : "To play a song or a video, click its title."} If the request is about something else, ignore the page.)`;
       }
       /** The tools that the plan and the words of the request speak of. */
       const likely = selectTools(hasFiles, question, [...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(page || direct ? BROWSER_TOOLS : []), ...(sounds ? AUDIO_TOOLS : [])], off);
@@ -1434,6 +1438,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
               content: `(Check: your answer names the file "${claimed}", but no tool created it, and it is not in the folder. This is an automatic check, not a message of the user. If the work is already done in other files, only correct the name in your answer. Otherwise make the file now with the right tool: write_report for Word, create_spreadsheet or run_code for Excel. Then reply in one short sentence.)`,
             });
             if (!holdBack) writeSse(res, { type: "text_delta", text: "\n\n" });
+            continue;
+          }
+          // "I have searched and am now playing it", and no tool ran: it is told so, and does it.
+          if (useTools && page && !toolLog.length && !nudged && step < maxSteps - 2 && DID.test(shown)) {
+            nudged = true;
+            if (held) (held = ""), (wrote = wroteBefore);
+            else if (!holdBack) writeSse(res, { type: "text_delta", text: "\n\n" });
+            messages.push({ role: "user", content: "(Automatic check, not a message of the user: NO tool ran in this answer, so nothing was searched, opened or played now, and your answer says it was. Do it now with your tools, on what the user means, then say in one sentence what the tools confirm. If the user only asked a question about something done before, look at the page with browser_look and answer it.)" + (lang ? LANGUAGE_HINT[lang] : "") });
             continue;
           }
           // No reviewer looks at a small thing: when its last step failed, the model is told, or it says that it worked.

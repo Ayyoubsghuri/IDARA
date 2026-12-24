@@ -43,7 +43,9 @@ const meta = (html: string, name: string) => {
   return decodeHtml(tag.match(/\bcontent\s*=\s*"([^"]*)"/i)?.[1] ?? tag.match(/\bcontent\s*=\s*'([^']*)'/i)?.[1] ?? "").trim();
 };
 
-export function readHtml(html: string): Read {
+export function readHtml(source: string): Read {
+  // The hidden data of the tags can hold a ">": it is not text.
+  const html = source.replace(/\sdata-[\w-]+\s*=\s*(?:"[^"]*"|'[^']*')/g, "");
   const title = meta(html, "og:title") || decodeHtml(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
   const date = (meta(html, "article:published_time") || meta(html, "datePublished") || (html.match(/"datePublished"\s*:\s*"([^"]+)/)?.[1] ?? "") || (html.match(/<time\b[^>]*datetime=["']([^"']+)/i)?.[1] ?? "")).slice(0, 10);
   const clean = drop(html.replace(/^[\s\S]*?<body\b[^>]*>/i, ""), "script|style|noscript|svg|template|iframe|select|button");
@@ -74,9 +76,12 @@ export function passages(text: string, question: string, max: number): string {
     if (last !== undefined && last.length + line.length < 320 && !line.startsWith("## ")) blocks[blocks.length - 1] = `${last}\n${line}`;
     else for (let i = 0; i < line.length || i === 0; i += 700) blocks.push(line.slice(i, i + 700));
   }
+  // A word found everywhere on the page ("release") says less than one found in three places ("timeless").
+  const flats = blocks.map(flat);
+  const weight = words.map((w) => { const c = flats.filter((f) => f.includes(w)).length; return c ? 1 / (1 + Math.log2(c) / 3) : 0; });
   const score = blocks.map((b, i) => {
-    const f = flat(b);
-    const n = words.filter((w) => f.includes(w)).length;
+    const f = flats[i];
+    const n = words.reduce((s, w, k) => s + (f.includes(w) ? weight[k] : 0), 0);
     return n * n + (n && /\d/.test(b) ? 0.6 : 0) + (i < 2 ? 0.5 : 0);
   });
   const keep = new Set<number>();
@@ -94,6 +99,39 @@ export function passages(text: string, question: string, max: number): string {
 export const emailsIn = (t: string) => [...new Set((t.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) ?? []).filter((e) => !/\.(png|jpe?g|gif|webp|svg|css|js)$/i.test(e)))];
 /** Moroccan numbers (05…, 06…, +212…) and other international ones. */
 export const phonesIn = (t: string) => [...new Set((t.match(/(?<![\d.,/-])(?:(?:\+|00)\d{1,3}[ .-]?(?:\(0\)[ .-]?)?\d(?:[ .-]?\d){6,11}|0[5-8](?:[ .-]?\d{2}){4})(?![\d/-])/g) ?? []).map((p) => p.trim()))];
+
+/** The links of a page that speak of the question, the best first: what one would click to go further in. */
+export function linksAbout(html: string, base: string, question: string, max: number): Array<{ url: string; text: string }> {
+  const words = keywords(question);
+  if (!words.length) return [];
+  const out = new Map<string, { url: string; text: string; n: number }>();
+  const body = drop(html, "script|style|noscript|svg|template");
+  for (const m of body.matchAll(/<a\b[^>]*?\bhref\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a\s*>/gi)) {
+    let u: URL;
+    try {
+      u = new URL(decodeHtml(m[1]), base);
+    } catch {
+      continue;
+    }
+    u.hash = "";
+    // The same site only, and never what acts (sign out, delete…).
+    if (!/^https?:$/.test(u.protocol) || u.hostname.replace(/^www\./, "") !== new URL(base).hostname.replace(/^www\./, "") || u.href === base) continue;
+    if (/log-?(in|out)|sign-?(in|out|up)|delete|remove|unsubscribe|cart|checkout|share|print|action=/i.test(u.pathname + u.search) || /\.(jpe?g|png|gif|webp|svg|zip|mp4|mp3|exe)$/i.test(u.pathname)) continue;
+    const text = toText(m[2]).replace(/\s+/g, " ").slice(0, 160), f = flat(text);
+    const n = words.filter((w) => f.includes(w)).length;
+    if (n && n >= Math.min(2, words.length) && (out.get(u.href)?.n ?? 0) < n) out.set(u.href, { url: u.href, text, n });
+  }
+  return [...out.values()].sort((a, b) => b.n - a.n).slice(0, max).map(({ url, text }) => ({ url, text }));
+}
+
+/** How much of the question a text speaks of, in one place (0 to 1). */
+export function answers(text: string, question: string): number {
+  const words = keywords(question), f = flat(text);
+  if (!words.length) return 0;
+  let best = 0;
+  for (let i = 0; i < f.length; i += 400) best = Math.max(best, words.filter((w) => f.slice(i, i + 900).includes(w)).length);
+  return best / words.length;
+}
 
 /** The real address behind the links of the search engines. */
 export function realLink(href: string): string {
