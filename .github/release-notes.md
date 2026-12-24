@@ -1,5 +1,7 @@
 ## New in {{VERSION}}
 
+- **Slides: no word cut in two in a table**, a line chart only for years and dates (cars, phosphates and planes side by side are bars), no chart where two bars have the same name, and full stops between the sentences of a conclusion.
+- **Programs of Windows**: when the model clicks before it has read the window, it now gets the window to go on with, not an error.
 - **"Open calculator and compute 125 * 48" opens Calculator** (terminal, Windows): a model of your computer now gets the tool for the windows of programs as soon as you name one (Calculator, Notepad, Paint, Word, Excel, a browser…) or ask which windows are open. Before, it only gave the answer. Keys such as `125*48=` work on every keyboard.
 - **The 27 designs of presentations are now for the models of your computer too**: name one ("in bauhaus style") or let ORDO choose it from a clear subject (medicine, artificial intelligence, children, food, architecture…). All other subjects keep the green design.
 - **"Make a PowerPoint about …" is now researched first**: ORDO reads the web from several sides (the plan and its dates, each main part with its figures, the same figures year by year, the money, what is late or criticised), writes each fact down with its source, searches again for what is missing, and only then plans the slides. Before, it did one search and wrote three words on each slide.

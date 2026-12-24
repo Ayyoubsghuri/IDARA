@@ -457,11 +457,21 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
     const isNum = t.columns.map((_, c) => t.rows.length > 0 && t.rows.every((r) => /^[\s\d.,%+\-٪–]*$/.test(cell(r[c]))) && t.rows.some((r) => /\d/.test(cell(r[c]))));
     const need = t.columns.map((c, i) => Math.min(38, Math.max(4, c.length, ...t.rows.map((r) => cell(r[i]).length))));
     const sum = need.reduce((a, b) => a + b, 0);
-    const colW = need.map((q) => (q / sum) * w);
+    // A column is at least as wide as its longest word: no word is cut in two.
+    const word = t.columns.map((c, i) => Math.max(...[[c, 1.08], ...t.rows.map((r) => [cell(r[i]), 1])].flatMap(([v, k]) => String(v).split(/[\s\-–/]+/).map((x) => x.length * Number(k)))));
+    const least = (q: number) => word.map((n) => (n * q * 0.6) / 72 + 0.24);
+    const share = (q: number) => {
+      const min = least(q), all = need.map((n) => (n / sum) * w), short = all.map((v, i) => Math.max(0, min[i] - v)), spare = all.map((v, i) => Math.max(0, v - min[i]));
+      const miss = short.reduce((a, b) => a + b, 0), free = spare.reduce((a, b) => a + b, 0);
+      return !miss || miss > free ? all : all.map((v, i) => v + short[i] - (spare[i] / free) * miss);
+    };
+    let colW = need.map((q) => (q / sum) * w);
     const rows = t.rows.length + 1;
     let z = L.green && rows <= 7 ? 18 : 15;
     const tall = (q: number) => [t.columns, ...t.rows].reduce((a, r) => a + Math.max(...t.columns.map((_, i) => lines(cell((r as unknown[])[i]), q, colW[i] - 0.22))) * q * 1.3 / 72 + 0.14, 0);
-    while (z > 7 && tall(z) > h) z -= 0.5;
+    const fits = (q: number) => ((colW = share(q)), tall(q) <= h);
+    while (z > 7 && (!fits(z) || (z > 10 && least(z).reduce((a, b) => a + b, 0) > w))) z -= 0.5;
+    colW = share(z);
     const rh = Math.min(0.62, Math.max(0.2, h / rows));
     const none = { type: "none" }, rule = { type: "solid", pt: 0.75, color: L.line };
     const make = (r: unknown[], head: boolean, i: number) => {
@@ -616,7 +626,7 @@ export function drawSlides(pres: any, o: { title: string; subtitle: string; slid
   };
   /** Two or three things face to face; the last one is the strong one. Under them, what to conclude. */
   const versus = (d: Slide, y: number) => {
-    const all = d.compare!.slice(0, 3), n = all.length, gap = 0.3, w = (X1 - X0 - gap * (n - 1)) / n, end = d.bullets.map(bare).join(" "), h = bottomG - y - (end ? 0.95 : 0);
+    const all = d.compare!.slice(0, 3), n = all.length, gap = 0.3, w = (X1 - X0 - gap * (n - 1)) / n, end = d.bullets.map(bare).filter(Boolean).map((b, i, all) => (i < all.length - 1 && !/[.!?؟:;…]$/.test(b) ? `${b}.` : b)).join(" "), h = bottomG - y - (end ? 0.95 : 0);
     const words = (c: { points: string[] }) => c.points.map(bare);
     const zt = Math.min(...all.map((c) => sized(c.title, w - 0.6, 0.6, 22, 12)));
     const tall = (c: { points: string[] }, z: number) => words(c).reduce((k, p) => k + lines(p, z, w - 0.95) * z * 1.34 / 72, 0);
