@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.35.5 (2026-12-24)
+
+- **Transcribing on the graphics card keeps what is really quicker.** ORDO hears one piece at a time, then tries two, three, four, and measures: one more is kept only when the recording goes at least 15 % quicker and the card stays near 80 %. Before, it filled the card without looking whether that helped.
+- While it transcribes, the chat shows the speed ("14×" = 14 minutes of recording in one minute) and how many pieces it hears at once.
+
 ## 1.35.4 (2026-12-24)
 
 - **Each conversation has its own board**: open another conversation and its board comes with it. A new conversation starts with an empty one, and what you put there before the first message stays with it.

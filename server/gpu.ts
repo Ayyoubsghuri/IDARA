@@ -82,8 +82,31 @@ export async function cardLoad(c: Card): Promise<number | null> {
 }
 /** The work wanted on the card, in percent: the computer stays usable. */
 const MOST = 80;
-/** How many pieces to hear at the same time from now on: one more while the card has room, one less when it is too full. */
-export const nextAtOnce = (now: number, load: number, most: number) => (load > MOST + 5 ? Math.max(1, now - 1) : load < MOST - 15 ? Math.min(most, now + 1) : now);
+/**
+ * How many pieces to hear at the same time. A full card is not a quick card: one more is kept only when the recording really goes
+ * quicker with it (15 %) and the card stays near the work wanted. Else back to what was best, and it stays there.
+ */
+export function pace(most: number) {
+  let want = 1, best = 0, settled = most < 2, skip = 1, heard = 0, seconds = 0, from = 0, loads: number[] = [];
+  const next = (n: number, now: number) => { want = n, skip = n, heard = 0, seconds = 0, from = now, loads = []; };
+  return {
+    get want() { return want; },
+    get settled() { return settled; },
+    load(l: number) { loads.push(l); },
+    /** A piece is heard: its length, and the time now (seconds). */
+    done(length: number, now: number) {
+      if (settled) return;
+      // Those begun before the change say nothing about it.
+      if (skip > 0) { if (!--skip) from = now; return; }
+      heard++, seconds += length;
+      if (heard < Math.max(6, want * 3)) return;
+      const speed = seconds / Math.max(0.001, now - from), load = loads.length ? loads.reduce((x, y) => x + y, 0) / loads.length : 0;
+      if (want > 1 && (speed < best * 1.15 || load > MOST + 5)) return (settled = true), next(want - 1, now);
+      best = speed;
+      if (want >= most || load > MOST) settled = true; else next(want + 1, now);
+    },
+  };
+}
 
 /** Two clips whose words are known: the first one also prepares the card, the second one is timed. */
 export async function tryCard(listen: (clip: Buffer) => Promise<string>): Promise<string> {
