@@ -657,10 +657,11 @@ export async function read_document({ path: file, max_chars = upTo(6000), find =
 // ------------------------------------------------------------------ Word reports
 /** The green of the headings, the rules and the tables. */
 const GREEN = "2F5D50";
+let docFont = "Calibri";
 type Look = { bold?: boolean; italics?: boolean; size?: number; color?: string };
 /** A line of Markdown: **bold**, *italic*, [text](address). */
 function runs(text: string, rtl: boolean, look: Look = {}): Array<TextRun | ExternalHyperlink> {
-  const say = (t: string, more: Look & { link?: boolean } = {}) => new TextRun({ text: t, bold: more.bold ?? look.bold, italics: more.italics ?? look.italics, rightToLeft: rtl, font: "Arial", size: look.size ?? 24, ...(more.link ? { color: "1F6FB2", underline: {} } : look.color ? { color: look.color } : {}) });
+  const say = (t: string, more: Look & { link?: boolean } = {}) => new TextRun({ text: t, bold: more.bold ?? look.bold, italics: more.italics ?? look.italics, rightToLeft: rtl, font: docFont, size: look.size ?? 22, ...(more.link ? { color: "1F6FB2", underline: {} } : look.color ? { color: look.color } : {}) });
   return text.split(/(\*\*[^*]+\*\*|(?<![\w*])\*[^*\s](?:[^*]*[^*\s])?\*(?![\w*])|(?<!!)\[[^\]\n]+\]\(https?:\/\/(?:[^\s()]|\([^\s()]*\))+\))/g).filter(Boolean).flatMap((part) => {
     const link = /^\[([^\]\n]+)\]\((https?:\/\/.+)\)$/.exec(part);
     if (link) return [new ExternalHyperlink({ link: link[2], children: [say(link[1], { link: true })] })];
@@ -672,7 +673,7 @@ function runs(text: string, rtl: boolean, look: Look = {}): Array<TextRun | Exte
 }
 
 /** Size (half points) and space above each heading; the title of a report has a rule under it. */
-const HEADS: Record<string, { size: number; before: number; after: number }> = { [HeadingLevel.TITLE]: { size: 44, before: 0, after: 280 }, [HeadingLevel.HEADING_1]: { size: 32, before: 360, after: 140 }, [HeadingLevel.HEADING_2]: { size: 27, before: 260, after: 100 }, [HeadingLevel.HEADING_3]: { size: 24, before: 200, after: 80 } };
+const HEADS: Record<string, { size: number; before: number; after: number }> = { [HeadingLevel.TITLE]: { size: 40, before: 0, after: 260 }, [HeadingLevel.HEADING_1]: { size: 30, before: 360, after: 140 }, [HeadingLevel.HEADING_2]: { size: 26, before: 260, after: 100 }, [HeadingLevel.HEADING_3]: { size: 23, before: 200, after: 80 } };
 function para(text: string, opts: { heading?: (typeof HeadingLevel)[keyof typeof HeadingLevel]; bullet?: boolean } = {}) {
   const rtl = AR.test(text), head = opts.heading ? HEADS[opts.heading] : undefined, small = !head && /^\*[^*].*\*$/.test(text), nth = !head && !opts.bullet && /^\d{1,3}[.)]\s/.test(text);
   return new Paragraph({
@@ -814,12 +815,13 @@ export async function imageParagraphs(src: string, caption = "", maxW = 600): Pr
   const out = [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 80 }, children: [run] })];
   if (caption.trim()) {
     const rtl = AR.test(caption);
-    out.push(new Paragraph({ alignment: AlignmentType.CENTER, bidirectional: rtl, spacing: { after: 200 }, children: [new TextRun({ text: caption, italics: true, rightToLeft: rtl, font: "Arial", size: 20 })] }));
+    out.push(new Paragraph({ alignment: AlignmentType.CENTER, bidirectional: rtl, spacing: { after: 200 }, children: [new TextRun({ text: caption, italics: true, rightToLeft: rtl, font: docFont, size: 20 })] }));
   }
   return out;
 }
 
 export async function writeDocx(filename: string, title: string, content: string, tableFrom?: { columns: string[]; rows: Record<string, Cell>[] }): Promise<string> {
+  docFont = AR.test(content) || AR.test(title) ? "Arial" : "Calibri";
   const children: Array<Paragraph | Table> = title.trim() ? [para(title, { heading: HeadingLevel.TITLE })] : [];
   const lines = content.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
@@ -849,7 +851,15 @@ export async function writeDocx(filename: string, title: string, content: string
   const doc = new Document({
     creator: "ORDO",
     title,
-    styles: { default: { document: { run: { font: "Arial" } } } },
+    styles: {
+      default: {
+        document: { run: { font: docFont, size: 22 }, paragraph: { spacing: { line: 276, after: 120 } } },
+        title: { run: { font: docFont, size: 40, bold: true, color: GREEN } },
+        heading1: { run: { font: docFont, size: 30, bold: true, color: GREEN } },
+        heading2: { run: { font: docFont, size: 26, bold: true, color: GREEN } },
+        heading3: { run: { font: docFont, size: 23, bold: true, color: GREEN } },
+      },
+    },
     // A long document gets the number of its page, at the bottom; a letter or a note stays bare.
     sections: [{ children, ...(lines.filter((l) => /^#{1,2} /.test(l.trim())).length > 2 && content.length > 3500 ? { footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], font: "Arial", size: 18, color: "5F6B66" })] })] }) } } : {}) }],
   });

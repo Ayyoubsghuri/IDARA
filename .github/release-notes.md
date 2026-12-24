@@ -1,5 +1,6 @@
 ## New in {{VERSION}}
 
+- **Word reports look cleaner**: the title and headings now keep their own style, so Word no longer swaps in its pale blue headings; a modern body font (Calibri; Arial for Arabic), steadier sizes and spacing. Arabic stays right-to-left.
 - **Slides: no word cut in two in a table**, a line chart only for years and dates (cars, phosphates and planes side by side are bars), no chart where two bars have the same name, and full stops between the sentences of a conclusion.
 - **Programs of Windows**: when the model clicks before it has read the window, it now gets the window to go on with, not an error.
 - **"Open calculator and compute 125 * 48" opens Calculator** (terminal, Windows): a model of your computer now gets the tool for the windows of programs as soon as you name one (Calculator, Notepad, Paint, Word, Excel, a browser…) or ask which windows are open. Before, it only gave the answer. Keys such as `125*48=` work on every keyboard.
