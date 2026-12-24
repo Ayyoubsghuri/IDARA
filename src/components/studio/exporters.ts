@@ -1,3 +1,4 @@
+import { pictureLinks, pictureUrl } from "@/src/lib/picture";
 import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -18,7 +19,7 @@ const ARABIC = /[\u0600-\u06FF]/;
 const escapeHtml = (v: unknown) =>
   String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const inline = (t: string) => escapeHtml(t)
-    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, src: string) => `<img alt="${alt}" src="${window.location.origin}${src.replace(/^\/?(resultats|uploads)\//, "/files/$1/")}">`)
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, src: string) => `<img alt="${alt}" src="${/^(?:https?:|data:)/.test(src) ? src : window.location.origin + pictureUrl(src)}" onerror="this.remove()">`)
     .replace(/&lt;br\s*\/?&gt;/g, "<br>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
 
@@ -30,7 +31,7 @@ function tableHtml(columns: Array<string | number>, rows: Array<Array<string | n
 
 /** Small Markdown -> HTML converter (headings, bullets, tables, bold) for print exports. */
 function markdownToHtml(md: string): string {
-  const lines = md.split(/\r?\n/);
+  const lines = pictureLinks(md).split(/\r?\n/);
   const html: string[] = [];
   let list = false;
   for (let i = 0; i < lines.length; i++) {
@@ -65,19 +66,18 @@ function markdownToHtml(md: string): string {
  * jsPDF's built-in fonts cannot draw Arabic, so Arabic content is exported with the browser's
  * print dialog ("Save as PDF"), which shapes Arabic and lays it out right-to-left.
  */
-function printAsPdf(title: string, bodyHtml: string) {
+async function printAsPdf(title: string, bodyHtml: string) {
   const rtl = ARABIC.test(title + bodyHtml);
   const w = window.open("", "_blank");
   if (!w) {
     alert("Allow pop-ups to export the PDF.");
     return;
   }
+  // The window is opened first (a click may do that), then the look comes from ORDO's server.
+  const css = await fetch(`/api/paper.css?rtl=${rtl ? 1 : 0}`).then((r) => (r.ok ? r.text() : ""), () => "") || "body{font-family:Arial,sans-serif;line-height:1.7}";
   w.document.write(`<!doctype html><html lang="${rtl ? "ar" : "fr"}" dir="${rtl ? "rtl" : "ltr"}"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
-<style>body{font-family:Tahoma,Arial,"Noto Naskh Arabic",sans-serif;margin:32px;color:#111;line-height:1.6}
-h1{font-size:22px}h2{font-size:18px;margin-top:22px}h3{font-size:15px}p,li{font-size:13px;unicode-bidi:plaintext;text-align:start}
-table{border-collapse:collapse;width:100%;margin:12px 0;font-size:12px}th,td{border:1px solid #bbb;padding:5px 7px;text-align:start;unicode-bidi:plaintext}
-th{background:#18181b;color:#fff}tr:nth-child(even) td{background:#f5f5f7}.sub{color:#666;font-size:12px}
-img{max-width:100%;max-height:230mm}@page{margin:16mm}</style></head><body>${bodyHtml}<script>window.onload=()=>{window.print()}<\/script></body></html>`);
+<style>${css}
+p,li,td,th{unicode-bidi:plaintext;text-align:start}@page{size:A4;margin:16mm 12mm 18mm}@page{@bottom-center{content:counter(page);font:9pt Arial;color:#5F6B66}}</style></head><body>${bodyHtml.replace(/^<h1>/, '<h1 class="title">')}<script>window.onload=()=>document.fonts.ready.then(()=>window.print())<\/script></body></html>`);
   w.document.close();
 }
 

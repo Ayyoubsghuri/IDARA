@@ -154,11 +154,44 @@ export function wrongOwners(text: string, digest: string): string[] {
 }
 const isFile = (p: string) => { try { return fs.statSync(workPath(p)).isFile(); } catch { return false; } };
 /** The text of a part, without what a model says to the user around it, and without its own title again. */
+/** A call of a tool written in the text by the model: `write_page: { "type": "text", "text": "…" }`. Never seen by the reader. */
+const CALL = /(?:^|\n)[ \t]*(?:[`*_#]*)(?:write_page|write_slide|write_report|create_\w+|edit_\w+)[`*_]*\s*[:(]?[`*_\s]*[({][\s\S]*$/;
+export function noCalls(content: string): string {
+  const inner = (t: string): string => { const j = parseAny(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)) as any; const x = j?.content ?? j?.text ?? j?.arguments?.content; return typeof x === "string" ? x : ""; };
+  const call = CALL.exec(content), before = call ? content.slice(0, call.index).trim() : content.trim();
+  if (call) return before.length > 200 ? before : inner(call[0]) || before;
+  return /^\{\s*"(?:type|text|content|title)"/.test(before) ? inner(before) || content : content;
+}
+/** How much two lines are the same (0 to 1), by their pairs of letters: a title written twice with one wrong letter. */
+const alike = (a: string, b: string) => {
+  const pairs = (x: string) => { const f = flat(x).replace(/[^\p{L}\p{N}]+/gu, " ").trim(); return new Set(Array.from({ length: Math.max(0, f.length - 1) }, (_, i) => f.slice(i, i + 2))); }, x = pairs(a), y = pairs(b);
+  return x.size + y.size ? (2 * [...x].filter((k) => y.has(k)).length) / (x.size + y.size) : 0;
+};
+/** Points and parts run together in one block: each on its line. */
+export const opened = (content: string) => content.split("\n").map((l) => {
+  if (l.length < 350 || /^\s*\|/.test(l)) return l;
+  const t = l.replace(/(?<=[:.؟!])\s+[*•]\s+(?=\S)/g, "\n- ").replace(/(?<=[.؟!:])\s+(?=\*\*[^*\n]{3,90}\*\*\s*:?)/g, "\n\n");
+  return t;
+}).join("\n");
+
+const stem = (w: string) => w.replace(/^(?:وال|بال|فال|كال|لل|ال|و|ف|ب|ل)(?=\p{L}{3})/u, "").slice(0, 5);
+const stems = (t: string) => new Set(keywords(t.replace(/\*\*/g, "")).map(stem).filter((w) => w.length > 1));
+const share = (t: string, inside: Set<string>) => { const x = [...stems(t)]; return x.length ? x.filter((w) => inside.has(w)).length / x.length : 1; };
+/** The points of the notes that a page does not tell. */
+export function leftOut(notes: string[], page: string): string[] {
+  const has = stems(page), known = figures(page);
+  return notes.filter((n) => { const f = [...figures(n)].filter((x) => x > 9); return share(n, has) < 0.5 || f.some((x) => !known.has(x)); });
+}
+/** Sentences with almost nothing of what was said: general talk of the model. */
+export function general(page: string, said: string): string[] {
+  const has = stems(said);
+  return page.split("\n").filter((l) => !/^\s*[#|]/.test(l)).flatMap(sentences).filter((x) => stems(x).size > 5 && share(x, has) < 0.4);
+}
 export function onlyText(content: string, title: string): string {
   const TALK = /^(?:voici|ci-dessous|bien s[ûu]r|d'accord|parfait|here is|here's|here are|sure|certainly|of course|okay|ok[,. ]|below is|إليك|إليكم|بالطبع|بالتأكيد|حسنا|تفضل)/i;
   const ASKS = /merci de (?:m'|me |nous )|n['’]h[ée]sitez pas|souhaitez-vous|voulez-vous|dites-moi|indiquez-moi|pour la suite de (?:l'analyse|ce rapport)|let me know|would you like|do you want|feel free|if you (?:want|need|wish)|tell me|هل تريد|هل ترغب|أخبرني|لا تتردد|إذا أردت/i;
-  let p = content.replace(/\r/g, "").replace(/^\s*```\w*\s*$/gm, "").replace(/!\[[^\]]*\]\(\s*(?:none|null|n\/a|image|path)?\s*\)/gi, "").split(/\n{2,}|\n(?=#{1,6} )|(?<=^#{1,6} .*)\n/m).map((x) => x.trim()).filter((x) => x && !/^(?:[-*_]\s*){3,}$/.test(x));
-  const words = (x: string) => x.split(/\s+/).length, same = (x: string) => { const a = normValue(x.replace(/^[#*\s\d.:)-]+|[*:\s]+$/g, "")), b = normValue(title); return a === b || (words(x) < 16 && b.length > 8 && a.endsWith(b)); };
+  let p = opened(noCalls(content.replace(/\r/g, ""))).replace(/^\s*```\w*\s*$/gm, "").replace(/!\[[^\]]*\]\(\s*(?:none|null|n\/a|image|path)?\s*\)/gi, "").split(/\n{2,}|\n(?=#{1,6} )|(?<=^#{1,6} .*)\n/m).map((x) => x.trim()).filter((x) => x && !/^(?:[-*_]\s*){3,}$/.test(x));
+  const words = (x: string) => x.split(/\s+/).length, same = (x: string) => { const a = normValue(x.replace(/^[#*\s\d.:)-]+|[*:\s]+$/g, "")), b = normValue(title); return a === b || (/^#|^\*\*/.test(x) && alike(x, title) > 0.8) || (words(x) < 16 && b.length > 8 && a.endsWith(b)); };
   while (p.length > 1 && ((TALK.test(p[0].replace(/^[*_]+/, "")) && words(p[0]) < 40) || same(p[0]))) p = p.slice(1);
   while (p.length > 1 && ASKS.test(p[p.length - 1]) && words(p[p.length - 1]) < 60) p = p.slice(0, -1);
   return p.filter((x, i) => !(i && same(x) && /^#|^\*\*/.test(x))).join("\n\n");
@@ -545,6 +578,12 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
       : [`In front: ${a.label} (${say(a.value)}), ahead of ${b.label} (${say(b.value)})`, t && `The first three: ${a.label}, ${b.label} and ${c.label} together make ${t}% of the total`, `The gap: ${say(a.value - z.value)} between ${a.label} and ${z.label}`];
     return T.filter(Boolean) as string[];
   };
+  /** What was noted for a page of a recording; null when the page is in another language: the words cannot be compared. */
+  const pointsOf = (p: PagePlan, text: string): { points: string[]; said: string } | null => {
+    const said = own1?.[list.indexOf(p)]?.notes, ar = (t: string) => (t.match(/[\u0600-\u06ff]/g)?.length ?? 0) > (t.match(/[a-z]/gi)?.length ?? 0);
+    if (!said || ar(said) !== ar(text) || (!ar(said) && detectLanguage(said) !== detectLanguage(text))) return null;
+    return { points: said.split("\n\nTHE WORDS THEMSELVES")[0].split("\n").filter((l) => /^- /.test(l)).map((l) => l.slice(2).trim()), said };
+  };
   const wrong = (s: Record<string, any>, p: PagePlan, seen: string, i: number): string[] => {
     const faced = Array.isArray(s.compare) && s.compare.length > 1, big = p.form === "figures" && Array.isArray(s.bullets) && s.bullets.filter((b: string) => figureOf(String(b))).length > 1;
     const out: string[] = [], text = flatText(s), un = unknownFigures([text, s.notes, s.say].filter(Boolean).join("\n"), seen);
@@ -590,12 +629,18 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
       const n = String(s.content ?? "").split(/\s+/).filter(Boolean).length;
       if (n < 110 && !/^\s*\|/m.test(String(s.content ?? ""))) out.push(`only ${n} words: develop it, 200 to 500 words with the facts and what they mean`);
     }
+    const mine = pointsOf(p, text);
+    if (mine) {
+      const lost = leftOut(mine.points, text), talk = general(text, mine.said);
+      if (lost.length > mine.points.length * 0.25) out.push(`these notes are left out, tell them: ${lost.slice(0, 6).map((x) => `"${clip(x, 160)}"`).join("; ")}`);
+      if (talk.length) out.push(`nobody said this in the recording, take it out: ${talk.slice(0, 3).map((x) => `"${clip(x, 120)}"`).join("; ")}`);
+    }
     const before = done.filter((_, k) => k !== i).flatMap((d) => flatText(d.spec).split("\n")).map((x) => x.trim()).filter((x) => x.length > 40);
     if (text.split("\n").some((x) => before.includes(x.trim()))) out.push("a sentence of another page is repeated: say something new");
     return out;
   };
   const clean = (v: Record<string, any>, p: PagePlan): Record<string, any> => {
-    const s: Record<string, any> = { ...v, title: bare(String(v.title || p.title)) };
+    const s: Record<string, any> = { ...v, title: bare(String((own1 ? p.title : v.title) || p.title)) };
     if (film && told) (s.type = p.form), typeof s.say === "string" && (s.say = s.say.replace(/\s*\[(?:source\s*)?\d{1,3}(?:\s*,\s*\d{1,3})*\]/gi, "").replace(/[*#_]+/g, "").trim());
     // Small models give a list or an object as text: "[first. second.]", "{...}".
     for (const k of ["bullets", "items", "chart", "table", "data", "compare"]) if (typeof s[k] === "string") {
@@ -609,7 +654,7 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
     if (Array.isArray(s.data) && s.type === "chart") s.data = tidyData(s.data, totals, String(s.chart ?? "bar"));
     // "none", or a file that does not exist: no picture.
     if (typeof s.image === "string" && !/^https?:/i.test(s.image) && !isFile(s.image)) delete s.image;
-    if (typeof s.content === "string") s.content = onlyText(s.content, String(s.title));
+    if (typeof s.content === "string") s.content = onlyText(s.content, String(s.title)).replace(/!\[[^\]\n]*\]\(([^\n]*?)\)(?=\s|$)/g, (m: string, f: string) => (isFile(f) ? m : "")).replace(/\n{3,}/g, "\n\n").trim();
     if (Array.isArray(s.bullets)) s.bullets = s.bullets.flatMap((b: any) => (b && typeof b === "object" ? [[b.title ?? b.label, b.text ?? b.content ?? b.description ?? b.value].filter((x) => x !== undefined && x !== "").join(": ")] : [b]));
     for (const k of Object.keys(s)) if (s[k] === "" || s[k] === null || (Array.isArray(s[k]) && !s[k].length)) delete s[k];
     if (s.chart && !(s.chart.data ?? []).length) delete s.chart;
@@ -726,6 +771,14 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
     }
     if (!spec && best) (spec = best.spec), (problems = best.problems);
     if (spec) purge(spec, seen);
+    // A page of a recording holds what was said, whatever the model made of it: general talk goes out, what it forgot is put back as it was noted.
+    const noted = spec && typeof spec.content === "string" ? pointsOf(p, spec.content) : null;
+    if (spec && noted) {
+      for (const x of general(spec.content, noted.said)) spec.content = spec.content.replace(x, "");
+      spec.content = spec.content.replace(/^\s*(?:[-*]\s*)?(?:\*\*[^*\n]*\*\*\s*:?)?\s*$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+      const lost = leftOut(noted.points, spec.content);
+      if (lost.length) spec.content = `${spec.content}\n\n${lost.map((x) => `- ${x}`).join("\n")}`.trim();
+    }
     if (!spec) return card.end(false, "this page could not be written"), null;
     card.end(true, clip([spec.title, flatText({ ...spec, title: undefined })].join("\n"), 3500));
     return { plan: p, spec, seen, doubts: unknownFigures(`${flatText(spec)}\n${spec.say ?? ""}`, seen) };
