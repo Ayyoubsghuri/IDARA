@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.35.8 (2026-12-24)
+
+- **Big files use the board too.** Ask for a summary, the points or a report of a long PDF, Word, PowerPoint or text file: ORDO reads it once, part by part to its last page, and puts its notes on the board, one card for each subject with its page. Correct or delete a card, and later answers and reports follow. A precise question about a file is still answered at once by a search in it.
+- **Arabic PDFs are read with normal letters** when a big file is read: some hold the printed shapes of the letters, which a model reads badly.
+
 ## 1.35.7 (2026-12-24)
 
 - **No more charts that mean nothing.** A chart is drawn only when its figures measure the same thing: 40 %, 12 companies and 1 refinery side by side are refused. Its title says the unit. A report on a recording has charts only when you ask for them.

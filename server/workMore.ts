@@ -29,7 +29,7 @@ type Message = { role: string; content: string; tool_calls?: any[]; tool_name?: 
 export interface Step { say: (text: string) => void; end: (ok: boolean, text: string) => void }
 export interface Work {
   /** Recordings already read from beginning to end: their notes within a given room, and for a document its chapters. */
-  talk?: { fit: (max: number) => string; title: string; pages: Array<{ title: string; says: string; notes: string }> };
+  talk?: { fit: (max: number) => string; title: string; passages?: Array<{ where: string; text: string }>; pages: Array<{ title: string; says: string; notes: string }> };
   /** The files are recordings written down: what was said, and nothing around it. */ spoken?: boolean;
   /** Without the switch "Work more": what can be checked without the model is, a second reader is not asked for each page. */ brisk?: boolean;
   kind: WorkKind; request: string; /** Paths of the work folder. */ files: string[]; /** What ORDO already knows for sure about the request. */ facts: string[];
@@ -304,6 +304,8 @@ export async function workMore(w: Work): Promise<{ ok: boolean; text: string }> 
   // ---------------------------------------------------------------- 1. everything is read
   const tables: string[] = [], notes: Array<{ file: string; text: string }> = [], all: Array<{ file: string; where: string; text: string; key: string; whole?: boolean }> = [], unread: string[] = [];
   if (w.talk?.fit(1e6)) notes.push({ file: w.files[0], text: w.talk.fit(1e6) });
+  // Planned from the notes of a long document: each page finds the notes that speak of it.
+  if (w.talk && !w.talk.pages.length) all.push(...(w.talk.passages ?? []).map((p) => ({ ...p, file: w.files[0], key: flat(p.text) })));
   for (const file of w.talk ? [] : w.files.slice(0, upTo(12, 60))) {
     halt();
     if (/\.(png|jpe?g|webp|gif|svg|bmp|mp4|webm|mp3|wav|m4a)$/i.test(file)) continue;
@@ -702,7 +704,7 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
       const whole = (left.match(/\*\*/g)?.length ?? 0) % 2 ? left.replace(/\*\*(?!.*\*\*)/, "") : left;
       return /\p{L}{3}/u.test(whole.replace(/\*\*[^*]*\*\*/g, "")) || !/^\s*(?:[-*]|\d+[.)])\s/.test(t) ? whole : "";
     };
-    if (Array.isArray(s.chart?.data)) { const said = own1 ? figures(seen.replace(/\[[\d:]+\]/g, " ")) : null, d = s.chart.data.filter((x: any) => sound(`${x.label} ${x.value}`) && (!said || said.has(Number(x.value)))); if (d.length > 1 && !mixedUnits(d, seen)) s.chart.data = d; else delete s.chart; }
+    if (Array.isArray(s.chart?.data)) { const said = own1 ? figures(seen.replace(/\[(?:p\.|§|slide)? ?[\d:]+\]/g, " ")) : null, d = s.chart.data.filter((x: any) => sound(`${x.label} ${x.value}`) && (!said || said.has(Number(x.value)))); if (d.length > 1 && !mixedUnits(d, seen)) s.chart.data = d; else delete s.chart; }
     if (Array.isArray(s.compare)) { s.compare = s.compare.map((c: any) => ({ ...c, points: c.points.filter((x: string) => sound(String(x))) })).filter((c: any) => c.points.length); if (s.compare.length < 2) delete s.compare; }
     if (Array.isArray(s.bullets)) { const b = s.bullets.map((x: string) => (sound(x) ? x : right(x))).filter((x: string) => x.length > 3 && !/:$/.test(x)); if (b.length) s.bullets = b; else if (s.chart || s.table) delete s.bullets; }
     if (typeof s.content === "string") for (const t of falseTables(s.content, totals)) s.content = s.content.replace(t, "");
