@@ -62,7 +62,7 @@ export async function translateText(md: string, lang: string, size: number, ask:
   for (const [i, p] of parts.entries()) {
     say(`${i + 1} / ${parts.length}`);
     // A picture alone has nothing to translate.
-    if (!/\p{L}/u.test(p.replace(/!\[[^\]]*\]\([^)]*\)/g, ""))) { out.push(p); continue; }
+    if (!/\p{L}/u.test(p.replace(/!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)/g, ""))) { out.push(p); continue; }
     let best = "", why = "", score = -1;
     for (let n = 0; n < 3; n++) {
       const same = sameWords(p, lines, size * 0.8);

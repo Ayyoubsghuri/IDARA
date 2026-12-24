@@ -506,8 +506,8 @@ function mdToHtml(md: string, title = ""): string {
       // The first line of a report is its title.
       out.push(`<h${n}${n === 1 && !out.length ? ' class="title"' : ""}>${inline(s.slice(n + 1))}</h${n}>`);
     } else if (/^[-*•] /.test(s)) out.push(`<ul><li>${inline(s.slice(2))}</li></ul>`);
-    else if (/^!\[[^\]]*\]\(([^)]+)\)$/.test(s)) {
-      const src = s.match(/\(([^)]+)\)/)![1];
+    else if (/^!\[[^\]]*\]\(((?:[^()]|\([^()]*\))+)\)$/.test(s)) {
+      const src = s.match(/\]\(((?:[^()]|\([^()]*\))+)\)$/)![1];
       try {
         const p = workPath(decodeURIComponent(src));
         if (fs.existsSync(p)) out.push(`<p class="img"><img src="data:${p.endsWith(".svg") ? "image/svg+xml" : p.endsWith(".png") ? "image/png" : "image/jpeg"};base64,${fs.readFileSync(p).toString("base64")}"></p>`);
