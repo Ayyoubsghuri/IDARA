@@ -1,5 +1,13 @@
 # What changed in each version of ORDO
 
+## 1.42.1 (2026-12-25)
+
+- **Undo in the window**: say "undo", "annule" or "تراجع". The file made by your last request leaves the results, a result that was changed is put back as it was. The files you attach are never changed.
+- **"Fix the rotation" of a PDF in one go**: the model no longer guesses the degrees; ORDO looks at each page, unless you give the degrees or the side.
+- ORDO remembers the files it made even when it wrote nothing with them, and always says when a file is ready.
+- The progress of a scan stays still on the main page: only the percentage and the page change.
+- A result is no longer named resultats_resultats_….
+
 ## 1.42.0 (2026-12-25)
 
 - **Archives, in the window and in cmd** (*Archive*): ORDO opens .zip, .rar, .7z, .tar, .gz, .iso, .cab…, also with a password or cut in parts, and makes .zip, .7z and .tar. You do not need WinRAR to open a .rar. To make a .rar, WinRAR must be installed: its format belongs to it.
