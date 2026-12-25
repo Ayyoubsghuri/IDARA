@@ -1,5 +1,11 @@
 ## New in {{VERSION}}
 
+- **Each conversation reads its files itself.** A PDF or a scan given in a new conversation is read anew: what an older conversation read, or what you corrected there, no longer appears. In the same conversation it is still read only once.
+- **"Scan it again"** (also in French and Arabic) reads the file again in the same conversation.
+- The Excel file of extracted tables no longer replaces the one another conversation made: the new one is called "NAME 2".
+
+New in 1.40.0:
+
 - **Spelling of Arabic tables: ORDO suggests, you decide.** In a table read from a scan, or opened in the Excel panel, the words that look wrong are yellow: "بحتفظ" → "يحتفظ", "النسبلفراوي" → "النسب لفراوي". Click one to correct it, in this cell or in all of them, or keep it as it is; then *Correct all* does the others. Nothing is changed without you.
 - **The same in the Excel file.** The doubtful cells are yellow with a note, and a last sheet lists them with the suggestions and a link to each cell. What you corrected or kept on the board is followed when you ask for the Excel file again.
 - **Arabic tables begin at the right.** On the board and in the Excel panel, the first column of the paper is now the first at the right.

@@ -4,6 +4,7 @@
  * It is installed once in ORDO's own folder (its own Python, about 0.8 GB to download); the PDF files stay on the computer.
  * What was read is kept, page by page: a page that was not read by Docling is read by pdfText.ts.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { withoutKeys } from "./keys.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
@@ -250,6 +251,11 @@ function reader() {
 
 /** The same content is the same file, wherever it is. */
 const keys = new Map<string, string>();
+/** Each conversation reads its files itself (the id of its board): a new one never gets what an older one has read. */
+export const readFor = new AsyncLocalStorage<string>();
+export const reads = () => readFor.getStore() ?? "";
+/** "Scan it again": what this conversation has read of the file is forgotten. */
+export const forgetReading = (p: string) => fs.rmSync(folderOf(p), { recursive: true, force: true });
 function folderOf(p: string) {
   const s = fs.statSync(p);
   const id = `${p}|${s.mtimeMs}|${s.size}`;
@@ -259,7 +265,7 @@ function folderOf(p: string) {
     if (keys.size > 500) keys.clear();
     keys.set(id, k);
   }
-  return path.join(CACHE, k);
+  return path.join(CACHE, reads() ? `${k}-${crypto.createHash("sha256").update(reads()).digest("hex").slice(0, 12)}` : k);
 }
 
 /** The pages of this PDF that Docling has already read. */
@@ -459,13 +465,14 @@ export async function preparePdf(p: string, o: { pages?: unknown; all?: boolean;
       await Promise.race([work, new Promise((_, no) => o.signal?.addEventListener("abort", () => no(new Error("stopped")), { once: true }))]);
     }
     // Already being read (put on the board a moment ago): its pages are waited for, not read twice.
-    if (busy.has(p)) {
+    if (busy.has(folderOf(p))) {
       o.onStatus?.(`Docling is reading ${path.basename(p)}…`);
-      await Promise.race([busy.get(p)!.catch(() => {}), new Promise((_, no) => o.signal?.addEventListener("abort", () => no(new Error("stopped")), { once: true }))]);
+      await Promise.race([busy.get(folderOf(p))!.catch(() => {}), new Promise((_, no) => o.signal?.addEventListener("abort", () => no(new Error("stopped")), { once: true }))]);
     }
     const work = readWithDocling(p, { pages, onStatus: o.onStatus, signal: o.signal });
-    busy.set(p, work);
-    await work.finally(() => busy.get(p) === work && busy.delete(p));
+    const mine = folderOf(p);
+    busy.set(mine, work);
+    await work.finally(() => busy.get(mine) === work && busy.delete(mine));
     return pages.length < chars.length && !asked.length ? `(${chars.length} pages: Docling read pages 1-${pages.length} exactly; for the others give pages, e.g. "${pages.length + 1}-${Math.min(chars.length, pages.length + 20)}")` : "";
   } catch (e) {
     if (o.signal?.aborted) throw e;

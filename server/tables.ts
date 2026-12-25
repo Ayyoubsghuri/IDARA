@@ -5,9 +5,10 @@
  */
 import fs from "fs";
 import path from "path";
-import { CLI, OUT, TABLES_DIR, rel, safeName, workPath } from "./config.ts";
+import { CLI, OUT, STATE, TABLES_DIR, rel, safeName, workPath } from "./config.ts";
 import { wordText } from "./docxText.ts";
-import { doclingPages } from "./docling.ts";
+import { createHash } from "node:crypto";
+import { doclingPages, reads } from "./docling.ts";
 import { pdfBlocks } from "./pdfText.ts";
 import { type Block, asGrid, isLabel, tableReader } from "./tableShape.ts";
 import { Cell, saveExcel } from "./files.ts";
@@ -211,7 +212,7 @@ export async function asTable(file: string, table = 0): Promise<string> {
   if (!fs.existsSync(p)) return file;
   const dir = TABLES_DIR;
   // "v3": the copies made by older versions could hold mixed columns.
-  const cached = path.join(dir, `${safeName(path.parse(p).name)}${/\.pdf$/i.test(p) && doclingPages(p).size ? `_d${doclingPages(p).size}${[...doclingPages(p).values()].some((g) => g.by) ? "p" : ""}` : ""}_v3_t${table}.xlsx`);
+  const cached = path.join(dir, `${safeName(path.parse(p).name)}${/\.pdf$/i.test(p) && doclingPages(p).size ? `_d${doclingPages(p).size}${[...doclingPages(p).values()].some((g) => g.by) ? "p" : ""}${reads() ? `_${createHash("sha256").update(reads()).digest("hex").slice(0, 8)}` : ""}` : ""}_v3_t${table}.xlsx`);
   const changed = /\.pdf$/i.test(p) && (await (await import("./scanBoard.ts")).boardTables(p));
   if (!changed && !fs.existsSync(`${cached}.board`) && fs.existsSync(cached) && fs.statSync(cached).mtimeMs >= fs.statSync(p).mtimeMs) return rel(cached);
   // A copy made from a corrected board is of this conversation only: the next one makes its own.
@@ -247,6 +248,20 @@ async function toCheck(file: string): Promise<string> {
   return d.length ? `\nTell the user:\n- ${d.length} figure(s) of this scan are not sure, compare them with the paper: ${d.slice(0, 15).map((x) => `p. ${x.page}, ${x.row}: ${x.now} (or ${x.other})`).join("; ")}` : "";
 }
 
+/** The file another conversation made is not written over: this one gets "NAME 2". */
+function ownFile(file: string): string {
+  const list = path.join(STATE, "extracted.json");
+  let by: Record<string, string> = {};
+  try { by = JSON.parse(fs.readFileSync(list, "utf-8")); } catch { /* the first one */ }
+  const { dir, name, ext } = path.parse(file);
+  let out = file;
+  for (let i = 2; fs.existsSync(out) && reads() && by[rel(out)] !== undefined && by[rel(out)] !== reads(); i++) out = path.join(dir, `${name} ${i}${ext}`);
+  by[rel(out)] = reads();
+  fs.mkdirSync(STATE, { recursive: true });
+  fs.writeFileSync(list, JSON.stringify(Object.fromEntries(Object.entries(by).slice(-2000))));
+  return out;
+}
+
 /** extract_tables tool: every table of a Word/PDF file saved to one Excel file (one sheet each). */
 export async function extract_tables(args: { path: string; output?: string; to?: string }) {
   if (!args.path) return { text: 'ERROR: path is missing: the PDF or Word file that has the tables.' };
@@ -278,7 +293,7 @@ export async function extract_tables(args: { path: string; output?: string; to?:
   });
   wb.Workbook = { Views: [{ RTL: tables.some((t) => t.some((r) => r.some((c) => /[\u0600-\u06FF]/.test(c)))) }] };
   const name = safeName(args.output ? (/\.xlsx$/i.test(args.output) ? args.output : `${args.output}.xlsx`) : `${path.parse(String(args.path)).name}_tableaux.xlsx`);
-  const out = path.join(OUT, name);
+  const out = ownFile(path.join(OUT, name));
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(out, XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
   const { dressExcel } = await import("./excelLook.ts");

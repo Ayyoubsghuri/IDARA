@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { type Card, hereNow, kept, patchBoard, preparedPdf, readBoard, sizeOf, tidy } from "./board.ts";
 import { FOLDER_STATE, TABLES_DIR, rel, safeName, workPath } from "./config.ts";
-import { type PdfPage, doclingPages, doclingState, installDocling, pictureAsPdf, scansIn } from "./docling.ts";
+import { type PdfPage, forgetReading, reads, doclingPages, doclingState, installDocling, pictureAsPdf, scansIn } from "./docling.ts";
 import { readApart } from "./reader.ts";
 import { type Grid, pdfTables, placeOf } from "./tables.ts";
 
@@ -47,6 +47,12 @@ export async function scanPdf(file: string): Promise<string> {
   }
 }
 
+/** "Scan it again": the file is read anew, not taken from what this conversation has read. */
+export const AGAIN = /\b(re-?(scan|read|extract)\w*|(scan|read|extract|do|try)\b[^.\n]{0,40}\bagain|once more|re-?lis|relire|re-?scanne\w*|r[ée]-?extrai\w*|(scanne|lis|extrai\w*|refais)\b[^.\n]{0,40}\b(encore|[àa] nouveau|de nouveau|une autre fois)|refais (le|la|les) (scan|lecture|extraction)\w*)|([أا]عد|عاود|كرر|[إا]عادة)\s*(ال)?(مسح|قراءة|استخراج|سكان)|(امسح|اقر[أا]|استخرج|سكاني|قرا)[^.\n]{0,40}(مرة [أا]خرى|من جديد|مجددا|عاود)/i;
+export async function readAnew(file: string): Promise<void> {
+  const p = await scanPdf(file);
+  if (fs.existsSync(p)) forgetReading(p);
+}
 /** Has this file scanned pages? Their texts and tables are read (once), and its PDF is given; else null. */
 export async function readScanned(file: string, say: (s: string) => void, signal?: AbortSignal): Promise<string | null> {
   const st = doclingState().status;
@@ -130,8 +136,8 @@ function changes(p: string, board: string): { now: Map<string, string | null>; m
   for (const m of made) if (cards.get(m.id) !== m.text) now.set(m.id, cards.get(m.id) ?? null);
   return now.size ? { now, made } : null;
 }
-/** Has the user changed or deleted a card of this scan, on any board? Then it is not read again by itself. */
-export const corrected = (p: string) => fs.existsSync(p) && Object.keys(load(p).boards).some((b) => changes(p, b));
+/** Has the user changed or deleted a card of this scan, in this conversation? Then it is not read again by itself. */
+export const corrected = (p: string) => fs.existsSync(p) && Object.keys(load(p).boards).some((b) => (!reads() || b === reads()) && changes(p, b));
 /** The tables of a scan as they are on the board of this conversation; null: as they were read. */
 export async function boardTables(p: string, board = hereNow.getStore()?.id ?? ""): Promise<Grid[] | null> {
   const ch = board ? changes(p, board) : null;
