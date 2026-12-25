@@ -16,7 +16,8 @@ import { AUTOMATE_DECLARATION, automate_browser } from "./automate.ts";
 import { FFMPEG_DECLARATION, ffmpegTool } from "./ffmpegTool.ts";
 import { HTML_VIDEO_DECLARATION, html_video } from "./hyperframes.ts";
 import { CONTROL_ALIAS, CONTROL_DECLARATIONS, CONTROL_DISPLAY, controlTool } from "./control.ts";
-import { isReadOnly, FOLDER_DECLARATIONS, FOLDER_DISPLAY, FOLDER_TOOLS, FolderOutput, chartFile, folderTool } from "./folder.ts";
+import { ARCHIVE_RE, SMALLER_RE } from "./archiveWords.ts";
+import { ARCHIVE_DECLARATIONS, isReadOnly, FOLDER_DECLARATIONS, FOLDER_DISPLAY, FOLDER_TOOLS, FolderOutput, chartFile, folderTool } from "./folder.ts";
 import { stylesOf } from "./slides.ts";
 import { safeEvaluateMath } from "./math.ts";
 import { CODE_HELP, run_code } from "./codeRunner.ts";
@@ -141,6 +142,8 @@ export const SLIDE_FIELDS = {
   notes: str("notes of the presenter"),
 };
 
+/** Tools of the folder that the window has as well. */
+const WINDOW_TOO = ["images", "convert_files", "look_at_image"];
 export const TOOL_DECLARATIONS = [
   // ---------------- Administration
   fn("acronym",
@@ -357,7 +360,7 @@ export const TOOL_DECLARATIONS = [
     }, ["action"]),
   fn("convert_file",
     "Convert a file. PDF → docx understands the PDF (scans too): charts become real Word charts with their data, tables are clean and their totals checked; a PDF without charts keeps its layout. Use it for \"make this PDF a Word\", never retype the PDF. Formats: Excel/CSV → csv, json, xlsx, md, pdf, docx, html; Word → pdf, txt, md, html, xlsx (its tables); PowerPoint → pdf, txt, md; PDF → txt, md, docx, xlsx (its tables); markdown/txt → docx, pdf, html; SVG picture or chart → png, pdf; HTML → pdf, png; images → pdf.",
-    { path: FILE, to: str("target format", { enum: ["pdf", "docx", "xlsx", "csv", "json", "md", "txt", "html", "png"] }), output: str("output file name"), sheet: SHEET, landscape: { type: "boolean", description: "landscape pages for PDF" }, layout: str('PDF → docx only. "same" when the user wants a copy with the same layout, "better" when he wants it improved or better organised; otherwise leave it out', { enum: ["", "same", "better"] }) },
+    { path: FILE, to: str("target format", { enum: ["pdf", "docx", "xlsx", "csv", "json", "md", "txt", "html", "png", "jpg"] }), output: str("output file name"), sheet: SHEET, landscape: { type: "boolean", description: "landscape pages for PDF" }, layout: str('PDF → docx only. "same" when the user wants a copy with the same layout, "better" when he wants it improved or better organised; otherwise leave it out', { enum: ["", "same", "better"] }) },
     ["path", "to"]),
   fn("create_presentation",
     "Create a PowerPoint (.pptx) in the green design of the house (cream pages, green cover, white and mint cards, large green figures), right-to-left for Arabic; the slides open beside the chat. Each slide is laid out by what it holds: bullets written \"Title: text\" become cards or steps, figures become large numbers, a percentage gets its bar, a chart is a real PowerPoint chart.",
@@ -604,7 +607,7 @@ export const TOOL_DECLARATIONS = [
     { expression: str("e.g. '(1250 * 0.18) + sqrt(144)'"), label: str("what is calculated") }, ["expression"]),
   fn("analyze_dataset", "Descriptive statistics (count, sum, mean, median, min, max, std dev, trend) for a list of numbers.",
     { name: str("dataset name"), values: { type: "array", items: { type: "number" }, description: "numbers" }, unit: str("unit") }, ["values"]),
-  ...(CLI ? [...FOLDER_DECLARATIONS, ...CONTROL_DECLARATIONS] : []),
+  ...(CLI ? [...FOLDER_DECLARATIONS, ...CONTROL_DECLARATIONS] : [...ARCHIVE_DECLARATIONS, ...FOLDER_DECLARATIONS.filter((t) => WINDOW_TOO.includes(t.function.name))]),
 ];
 
 /** What a terminal always offers: the work on the files of the folder. The rest comes when the request mentions it. */
@@ -657,6 +660,11 @@ const OPTIONAL_TOOLS: Array<[string[], RegExp]> = [
   [["create_dashboard"], DASH_RE],
   [["fill_word_template", "mail_merge", "merge_word"], /\b(docx|word|template|mod[eè]le|publipostage|mail ?merge|lettres?|letters?|rempli[rs]?|fill|edit|modif\w*|replace|remplace\w*|fusionn\w*|merge)\b|وورد|نموذج|قالب|مراسلات|رسائل|عدل|عدّل|غير|غيّر|استبدل|املأ|عمر|دمج/i],
   [["pdf_tools"], /\bpdf\b/i],
+  [["zip_files"], ARCHIVE_RE],
+  [["compress_files"], SMALLER_RE],
+  [["images"], /\b(resize|redimensionn\w*|convert\w*|compress\w*|smaller|rotat\w*)\b.*\b(images?|photos?|pictures?|png|jpe?g|webp)\b|\b(images?|photos?|pictures?|png|jpe?g|webp)\b.*\b(resize|convert\w*|compress\w*|smaller|rotat\w*|size|pdf)\b|(?:صور|تصاور).{0,30}(?:حجم|حول|pdf)/i],
+  [["convert_files"], /\b(convert\w*)\b.*\b(all|every|files|tous|toutes|fichiers)\b|حول.{0,20}(كل|جميع)/i],
+  [["look_at_image"], /\b(look|see|check|rotat\w*|sideways|layout|scan\w*|photos?|pictures?|images?|screenshots?|vois|regarde\w*)\b|شوف|انظر|صور|تصويرة|مقلوب/i],
   [["create_presentation", "edit_powerpoint", "edit_slide"], /power ?point|pptx|pr[ée]sentation|slides?|diapo|عرض تقديمي|شرائح|بوربوينت/i],
   [["find_pictures"], PICTURE_RE],
   [["edit_picture"], PHOTO_RE],
@@ -679,8 +687,6 @@ const SIDE_PANEL = new Set(["open_in_studio", ...(CLI ? ["board"] : []), ...(CLI
 const OPTIONAL = new Set(OPTIONAL_TOOLS.flatMap(([n]) => n));
 
 /** What Claude, ChatGPT and Grok read instead: these tools give them everything by default (see room.ts). */
-/** In the window too, a model of an API sees files. (In the terminal it is one of the tools of the folder.) */
-const SEE = fn("look_at_image", "See files.", { paths: { type: "array", items: { type: "string" }, description: "files to look at" } }, ["paths"]) as (typeof TOOL_DECLARATIONS)[number];
 let deckTool: (typeof TOOL_DECLARATIONS)[number] | null = null;
 const LOOK = {
   is: "SEE files as they are: pictures, photos, scans, SVG drawings, HTML pages, the slides of a PowerPoint, the pages of a PDF. Use it to understand a drawing, and to check what you made. Zoom with part when something is too small to read.",
@@ -727,7 +733,7 @@ const forApi = (t: (typeof TOOL_DECLARATIONS)[number]) => {
 };
 /** Every tool, for the models of an API: they choose well in a long list. It is always the same one, so the provider keeps it in its cache. */
 export function allTools(off: Set<string> = new Set()) {
-  return [...TOOL_DECLARATIONS, ...(CLI ? [] : [SEE])].filter((t) => !(CLI && SIDE_PANEL.has(t.function.name)) && !off.has(t.function.name)).map(forApi);
+  return [...TOOL_DECLARATIONS].filter((t) => !(CLI && SIDE_PANEL.has(t.function.name)) && !off.has(t.function.name)).map(forApi);
 }
 /** The user's own tools are read again at each request, and stand in the list like the others. */
 const OWN = new Set<string>();
@@ -964,12 +970,12 @@ async function run(name: string, a: Record<string, any>): Promise<ToolOutput> {
 async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput> {
   await tableArgs(name, a);
   if (CLI) {
-    const done = (await controlTool(name, a, toolSignal, toolStatus)) ?? (await folderTool(name, a, toolSignal));
+    const done = (await controlTool(name, a, toolSignal, toolStatus)) ?? (await folderTool(name, a, toolSignal, toolStatus));
     if (done) return done;
   }
   if (/^my_/.test(name)) return runMine(name, a, toolSignal, toolStatus);
   if (!CLI && (name === "use_service" || name === "skill")) return (await controlTool(name, a, toolSignal, toolStatus)) as ToolOutput;
-  if (name === "look_at_image") return (await import("./folder.ts")).look_at_image(a) as Promise<ToolOutput>;
+  if (WINDOW_TOO.includes(name) || name === "zip_files" || name === "compress_files") return withStudio((await folderTool(name, a, toolSignal, toolStatus)) as ToolOutput);
   switch (name) {
     case "acronym": return { text: acronym({ query: String(a.query ?? a.acronym ?? "") }) };
     case "official_letter": {
@@ -1231,6 +1237,7 @@ const TOOL_ALIAS: Record<string, string> = {
   remove_background: "edit_picture", upscale: "edit_picture", upscale_image: "edit_picture", edit_image: "edit_picture", crop_image: "edit_picture", resize_image: "edit_picture", mind_map: "board", mindmap: "board", create_mind_map: "board", create_board: "board", add_to_board: "board", canvas: "board", edit_presentation: "edit_powerpoint", change_slide: "edit_slide", update_slide: "edit_slide", modify_slide: "edit_slide", add_slide: "edit_slide", add_image: "edit_powerpoint", add_images: "edit_powerpoint", insert_image: "edit_powerpoint", search_images: "find_pictures", image_search: "find_pictures", edit_pptx: "edit_powerpoint", create_powerpoint: "create_presentation", create_pptx: "create_presentation",
   edit_document: "edit_word", edit_docx: "edit_word", write_word: "write_report", create_word: "write_report", read_word: "read_document",
   read_pdf: "read_document", read_powerpoint: "read_document", write_excel: "create_spreadsheet", create_excel: "create_spreadsheet",
+  unrar: "zip_files", extract_archive: "zip_files", create_archive: "zip_files", archive: "zip_files", create_zip: "zip_files", zip: "zip_files", unzip: "zip_files", extract_zip: "zip_files", compress: "compress_files", compress_pdf: "compress_files", shrink_pdf: "compress_files", compress_file: "compress_files", reduce_size: "compress_files", resize_images: "images", convert_images: "images", compress_images: "compress_files", view_image: "look_at_image", view_pdf: "look_at_image", see_image: "look_at_image",
   run_javascript: "run_code", make_video: "create_video", import_gis: "gis_import", add_layer: "gis_import", import_layer: "gis_import", list_layers: "gis_layers", export_layer: "gis_layers", query_layer: "gis_query", search_gis: "gis_query", edit_layer: "gis_edit", add_points: "gis_edit", generate_video: "create_video", update_video: "edit_video", get_news: "search_news", search_in_file: "search_files", search_file: "search_files", find_in_file: "search_files", grep: "search_files", lookup: "search_files", search_document: "search_files", search_excel: "search_files", fetch_news: "search_news", news: "search_news", newspaper: "news_pdf", create_newspaper: "news_pdf", scrape: "web_scrape", extract_web: "web_scrape", scrape_page: "web_scrape", download_file: "web_download", download: "web_download", search_web: "web_search", google_search: "web_search", internet_search: "web_search", open_url: "browser_open", open_page: "browser_open", browse: "browser_open", open_browser: "browser_open", browser_navigate: "browser_open", read_url: "web_read", fetch_url: "web_read", read_page: "web_read", web_fetch: "web_read", browser_read: "browser_look", browser_action: "browser_do", browser_act: "browser_do", browser_screenshot: "browser_save", screenshot: "browser_save", youtube_search: "youtube", search_youtube: "youtube", youtube_comments: "youtube", get_youtube_comments: "youtube", play_video: "youtube", play_youtube: "youtube", youtube_play: "youtube", youtube_details: "youtube", get_weather: "live_info", weather: "live_info", wikipedia: "live_info", exchange_rate: "live_info", currency: "live_info", prayer_times: "live_info", make_dashboard: "create_dashboard", execute_code: "run_code", text_to_speech: "speak", tts: "speak", read_aloud: "speak", compare_word: "compare_documents", diff: "compare_documents", cron: "schedule_task", schedule: "schedule_task", create_task: "schedule_task", reminder: "schedule_task",
   ...(CLI ? { ...CONTROL_ALIAS, list_files: "folder_overview", list_directory: "folder_overview", ls: "folder_overview", dir: "folder_overview", get_files: "folder_overview", cat: "read_file", open_text_file: "read_file", create_file: "write_file", save_file: "write_file", str_replace: "edit_file", rename_file: "rename_files", move_files: "organize_files", organise_files: "organize_files", sort_files: "organize_files", delete_file: "delete_files", remove_file: "delete_files", remove_files: "delete_files", duplicates: "find_duplicates", create_zip: "zip_files", zip: "zip_files", unzip: "zip_files", extract_zip: "zip_files", resize_images: "images", convert_images: "images", compress_images: "images", image_tools: "images", shell: "run_command", bash: "run_command", cmd: "run_command", terminal: "run_command", execute_command: "run_command", run_shell: "run_command", run_terminal: "run_command", transcribe: "transcribe_audio", view_image: "look_at_image", read_image: "look_at_image", describe_image: "look_at_image", undo: "undo_changes", start_file: "open_file", open_folder: "open_file" } : {}),
 };
@@ -1325,7 +1332,7 @@ export async function executeTool(name: string, args: Record<string, unknown>, s
     // ffmpeg asked for as a command: the one of ORDO does it, it need not be installed on the computer.
     if (name === "run_command" && FF_LINE.test(String(args?.command ?? "").trim())) (name = "ffmpeg"), (args = { command: args.command });
     ({ name, args } = webCall(name, args ?? {}));
-    const said = TOOL_DECLARATIONS.find((t) => t.function.name === name) ?? (name === "look_at_image" ? SEE : undefined);
+    const said = TOOL_DECLARATIONS.find((t) => t.function.name === name) ;
     const params: any = (said && whole() ? forApi(said) : said)?.function.parameters;
     args = (fixArgs(params, spelling(params, args ?? {})) ?? {}) as Record<string, unknown>;
     const strange = params ? Object.keys(args).filter((k) => k !== "set_paragraphs" && !(k in (params.properties ?? {}))) : [];

@@ -657,6 +657,29 @@ export async function convert_file(args: { path: string; to: string; output?: st
     const { pptxText } = await import("./officeEdit.ts");
     return writeOut(`.${to}`, await pptxText(p));
   }
+  if (ext === ".pdf" && (to === "png" || to === "jpg")) {
+    const { PDFParse } = await import("pdf-parse"), { createCanvas, loadImage } = (await import("@napi-rs/canvas")) as any;
+    const parser = new PDFParse({ data: fs.readFileSync(p) });
+    try {
+      const total = (await parser.getInfo()).total, made: string[] = [], dir = total > 1 ? path.join(OUT, `${base}_images`) : OUT;
+      if (total > 200) return { text: `ERROR: ${total} pages: take out the ones needed first with pdf_tools extract.` };
+      for (let n = 1; n <= total && !o.signal?.aborted; n++) {
+        o.onStatus?.(`Page ${n}/${total} as a picture…`);
+        const [g] = (await parser.getScreenshot({ partial: [n], desiredWidth: 1800, imageDataUrl: false, imageBuffer: true } as any)).pages as any[];
+        let data = Buffer.from(g.data);
+        if (to === "jpg") {
+          const i = await loadImage(data), c = createCanvas(i.width, i.height), x = c.getContext("2d");
+          (x.fillStyle = "#fff"), x.fillRect(0, 0, c.width, c.height), x.drawImage(i, 0, 0);
+          data = await c.encode("jpeg", 88);
+        }
+        const out = total > 1 ? path.join(dir, `${base}_page_${n}.${to}`) : outFile(args.output || `${base}.${to}`, `${base}.${to}`, `.${to}`);
+        fs.mkdirSync(path.dirname(out), { recursive: true });
+        fs.writeFileSync(out, data);
+        made.push(out);
+      }
+      return { text: `${made.length} page(s) of ${args.path} saved as pictures: ${made.slice(0, 5).map(rel).join(", ")}${made.length > 5 ? "…" : ""}`, links: made.slice(0, 30) };
+    } finally { await parser.destroy(); }
+  }
   if (ext === ".pdf" && (to === "txt" || to === "md" || to === "docx")) {
     const { pdfMarkdown } = await import("./pdfText.ts");
     if (to === "docx") {
@@ -731,7 +754,7 @@ export async function convert_file(args: { path: string; to: string; output?: st
     return data ? writeOut(`.${to}`, data) : { text: noRenderer };
   }
   if ([".png", ".jpg", ".jpeg"].includes(ext) && to === "pdf") return pdf_tools({ action: "images_to_pdf", paths: [args.path], output: args.output || `${base}.pdf` });
-  return { text: `ERROR: cannot convert ${ext} to ${to}.${MAKER[`.${to}`] && !whole() ? "" : to === "pptx" ? " A presentation is made with create_presentation: read this file, then give it the slides." : ""} Supported: Excel/CSV ↔ csv, json, xlsx, md, pdf, docx, html; Word → pdf, txt, md, html, xlsx (tables); PowerPoint → pdf, txt, md; PDF → txt, md, docx, xlsx (tables); md/txt → docx, pdf, html; svg → png, pdf; html → pdf, png; images → pdf.` };
+  return { text: `ERROR: cannot convert ${ext} to ${to}.${MAKER[`.${to}`] && !whole() ? "" : to === "pptx" ? " A presentation is made with create_presentation: read this file, then give it the slides." : ""} Supported: Excel/CSV ↔ csv, json, xlsx, md, pdf, docx, html; Word → pdf, txt, md, html, xlsx (tables); PowerPoint → pdf, txt, md; PDF → txt, md, docx, xlsx (tables), png and jpg (each page); md/txt → docx, pdf, html; svg → png, pdf; html → pdf, png; images → pdf.` };
 }
 
 // ------------------------------------------------------------------ PowerPoint

@@ -178,13 +178,15 @@ export function Composer({
     const results: ChatAttachment[] = [];
     for (const file of files) {
       const sound = ["audio", "video"].includes(detectAttachmentKind(file.type || "application/octet-stream", file.name));
-      if (file.size > (sound ? MAX_SOUND_BYTES : MAX_FILE_BYTES)) {
-        showNotice(`${file.name} exceeds the ${sound ? 200 : 20} MB upload limit.`);
+      // Sent beside the message, as it is on the disk.
+      const big = /\.(zip|rar|7z|tar|t?gz|t?xz|iso|cab|pdf|docx|pptx|xlsx)$/i.test(file.name);
+      if (file.size > (sound || big ? MAX_SOUND_BYTES : MAX_FILE_BYTES)) {
+        showNotice(`${file.name} exceeds the ${sound || big ? 200 : 20} MB upload limit.`);
         continue;
       }
       try {
         const mimeType = file.type || "application/octet-stream";
-        if (sound && file.size >= IN_MESSAGE_BYTES) {
+        if ((sound && file.size >= IN_MESSAGE_BYTES) || (big && file.size > MAX_FILE_BYTES)) {
           showNotice(`Adding ${file.name}…`);
           const r = await fetch(`/api/upload?name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
           const { saved, error } = await r.json();
@@ -411,7 +413,7 @@ export function Composer({
               ref={fileInputRef}
               type="file"
               multiple
-              accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.opus,.flac,.aac,.wma,.amr,.mp4,.mov,.mkv,.webm,.gguf,.xlsx,.xls,.xlsm,.ods,.csv,.tsv,.docx,.pdf,.txt,.md,.json,.geojson,.topojson,.kml,.kmz,.gpx,.shp,.gpkg,.zip,image/png,image/jpeg,image/webp"
+              accept="audio/*,video/*,.mp3,.wav,.m4a,.ogg,.opus,.flac,.aac,.wma,.amr,.mp4,.mov,.mkv,.webm,.gguf,.xlsx,.xls,.xlsm,.ods,.csv,.tsv,.docx,.pdf,.txt,.md,.json,.geojson,.topojson,.kml,.kmz,.gpx,.shp,.gpkg,.zip,.rar,.7z,.tar,.gz,.tgz,.xz,.iso,.cab,.docm,.pptx,image/png,image/jpeg,image/webp"
               className="hidden"
               onChange={(e) => {
                 if (e.target.files) {
