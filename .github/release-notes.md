@@ -1,5 +1,6 @@
 ## New in {{VERSION}}
 
+- **PaddleOCR gives the graphics card more to do.** The cells of a table were sent one after the other, so the card mostly waited for the processor. With a graphics card, four cells are now read at the same time.
 - **PaddleOCR and the transcription work on the graphics card again when the chat model fills it.** The chat model (Ollama) stayed in the memory of the card, so there was no room and the processor did the work. Now ORDO asks Ollama to let it go first; it comes back by itself at the next answer.
 
 New in 1.41.2:
