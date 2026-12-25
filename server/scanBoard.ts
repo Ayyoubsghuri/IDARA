@@ -86,8 +86,12 @@ export function doubts(p: string): Array<{ page: number; row: string; now: strin
   return scanPages(p).flatMap((g) => g.blocks.flatMap((b) => (b.doubt ?? []).map(([r, c, other]) => ({ page: g.page, row: b.rows?.[r]?.find((x, k) => /\p{L}/u.test(x) && b.rows!.filter((o) => o[k] === x).length === 1) ?? `#${r + 1}`, now: b.rows?.[r]?.[c] ?? "", other }))));
 }
 
-async function cardsOf(p: string): Promise<Array<Made & { title: string; table?: Grid }>> {
-  const out: Array<Made & { title: string; table?: Grid }> = [], seen = new Map<string, number>(), of = path.basename(fileOf(p)).slice(0, 10);
+type Doubt = ReturnType<typeof doubts>[number];
+/** The figures read in two ways, for each table. */
+export const twiceIn = async (p: string): Promise<Doubt[][]> => (isRead(p) ? (await cardsOf(p)).flatMap((c) => (c.table ? [c.twice ?? []] : [])) : []);
+
+async function cardsOf(p: string): Promise<Array<Made & { title: string; table?: Grid; twice?: Doubt[] }>> {
+  const out: Array<Made & { title: string; table?: Grid; twice?: Doubt[] }> = [], seen = new Map<string, number>(), of = path.basename(fileOf(p)).slice(0, 10);
   const id = (kind: string, text: string) => { const k = `${kind}${sha(text).slice(0, 10)}`, n = (seen.get(k) ?? 0) + 1; seen.set(k, n); return `s${of}${k}${n > 1 ? `x${n}` : ""}`; };
   const pages = scanPages(p);
   if (pages.length <= MOST_PAGES) for (const g of pages) {
@@ -101,7 +105,7 @@ async function cardsOf(p: string): Promise<Array<Made & { title: string; table?:
     unsure = unsure.filter((d) => !mine.includes(d));
     // Beside the table, never in it: the Excel file has only the figures.
     const text = `${gridText(t)}${mine.length ? `\n\n⚠ ${ar ? "للتحقق على الورق" : "To check on the paper"}: ${mine.slice(0, 15).map((d) => `${d.row}: ${d.now} (${ar ? "أو" : "or"} ${d.other})`).join(ar ? "، " : "; ")}` : ""}`;
-    out.push({ id: id("t", text), text, page: at?.page, table: t, title: `${ar ? "جدول" : "Table"} ${i + 1}${at?.page ? ` · ${ar ? "ص" : "p."} ${at.page}` : ""}${at?.title ? ` · ${at.title.slice(0, 90)}` : ""}` });
+    out.push({ id: id("t", text), text, page: at?.page, table: t, twice: mine, title: `${ar ? "جدول" : "Table"} ${i + 1}${at?.page ? ` · ${ar ? "ص" : "p."} ${at.page}` : ""}${at?.title ? ` · ${at.title.slice(0, 90)}` : ""}` });
   }
   return out;
 }
@@ -117,7 +121,7 @@ export async function showScan(p: string, name: string, board: string): Promise<
     const made = [...first.map((c) => ({ ...c, ...sizeOf(c) })), ...todo.map((c) => {
       const x = { id: c.id, kind: "note" as Card["kind"], title: c.title, text: c.text }, cols = (c.table?.[0] ?? []).map((_, k) => Math.max(64, Math.min(190, Math.max(...c.table!.slice(0, 40).map((r) => (r[k] ?? "").length)) * 6 + 24))), wide = Math.max(320, Math.min(1200, cols.reduce((a, b) => a + b, 30)));
       const high = (c.table ?? []).slice(0, MOST_ROWS).reduce((n, r) => n + 14 + 17 * Math.max(1, ...r.map((v, k) => Math.ceil((v.length * 6.4) / (cols[k] - 16)))), 0);
-      return { ...x, ...sizeOf(x), ...(c.table ? { w: wide, h: Math.min(720, 130 + high) } : {}) };
+      return { ...x, ...sizeOf(x), ...(c.table ? { twice: (c.twice ?? []).map(({ row, now, other }) => ({ row, now, other })), w: wide, h: Math.min(720, 130 + high) } : {}) };
     })].map((c) => ({ ...c, x: 0, y: 0 }) as Card);
     tidy(made, [], b.cards.length ? { x: Math.max(...b.cards.map((c) => c.x + c.w)) + 120, y: Math.min(...b.cards.map((c) => c.y)) } : { x: 0, y: 0 });
     patchBoard(b.id, { ...(b.rev ? {} : { name: path.parse(name).name }), cards: Object.fromEntries([...old.map((c) => [c.id, null] as const), ...made.map((c) => [c.id, c] as const)]) });

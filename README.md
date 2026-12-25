@@ -337,6 +337,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/spelling.ts`, `data/spelling/`, `src/components/studio/Checked.tsx` | Arabic words that look wrong in a table, their suggestions, and the choice of the user |
 | `server/excelLook.ts` | The look of the Excel files, the notes on doubtful cells |
 | `server/shopAsk.ts`, `server/shops.ts` | Shopping and "search 10 websites": what is asked, then each site opened, its products and their pages |
+| `server/columns.ts` | The columns of a scanned table checked by what they hold: dates, card and telephone numbers, row numbers, totals |
 | `server/netSearch.ts` | The web search made for models (Parallel, free, no key; can be switched off), and the products with prices in its texts |
 | `server/webKnow.ts` | What a website really has (its addresses), and when ORDO must look further before it answers |
 | `server/undo.ts` | "Undo" in the window: the results of the last request |

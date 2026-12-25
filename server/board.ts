@@ -2,6 +2,7 @@
  * The boards of the side panel: cards (notes, ideas, questions, claims, files, web pages) joined by links that say how they go together.
  * A board is one JSON file. What is asked about it is answered from its own sources, each answer with the place it comes from.
  */
+import type { Twice } from "./columns.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "crypto";
 import fs from "fs";
@@ -18,7 +19,7 @@ const DIR = path.join(FOLDER_STATE, "boards"), PAGES = path.join(DIR, "pages");
 export const KINDS = ["note", "idea", "question", "claim", "evidence", "decision", "answer", "file", "web", "group"] as const;
 export const RELATIONS = ["supports", "contradicts", "answers", "depends on", "comes from", "leads to"];
 export interface Source { n: number; card: string; title: string; file?: string; url?: string; where: string; page?: number; text: string; stamp?: number }
-export interface Card { id: string; kind: (typeof KINDS)[number]; x: number; y: number; w: number; h: number; title?: string; text?: string; path?: string; url?: string; color?: string; sources?: Source[]; /** Words of its table that the user keeps as they are: "word", or "word@row:column". */ keep?: string[] }
+export interface Card { id: string; kind: (typeof KINDS)[number]; x: number; y: number; w: number; h: number; title?: string; text?: string; path?: string; url?: string; color?: string; sources?: Source[]; /** Its table was read from a scan: the figures read in two ways (columns.ts). */ twice?: Twice[]; /** Words of its table that the user keeps as they are: "word", or "word@row:column". */ keep?: string[] }
 export interface Link { id: string; from: string; to: string; label?: string }
 export interface Board { id: string; name: string; created: number; updated: number; rev: number; cards: Card[]; links: Link[] }
 export interface Patch { name?: string; cards?: Record<string, Card | null>; links?: Record<string, Link | null> }
@@ -88,6 +89,7 @@ function clean(c: any, id: string): Card {
     id, kind, x: num(c.x, 0), y: num(c.y, 0), w: num(c.w, 240, 80, 6000), h: num(c.h, 120, 40, 6000), title: str(c.title, 300), text: str(c.text, 40_000), path: str(c.path, 600),
     url: /^https?:\/\//i.test(String(c.url ?? "")) ? str(c.url, 2000) : undefined, color: /^[a-z]{3,8}$/.test(String(c.color ?? "")) ? c.color : undefined, sources: Array.isArray(c.sources) ? c.sources.slice(0, 40) : undefined,
     keep: Array.isArray(c.keep) ? c.keep.slice(0, 2000).map((x: unknown) => String(x).slice(0, 80)) : undefined,
+    twice: Array.isArray(c.twice) ? c.twice.slice(0, 300).map((t: any) => ({ row: String(t?.row ?? "").slice(0, 300), now: String(t?.now ?? "").slice(0, 300), other: String(t?.other ?? "").slice(0, 300) })) : undefined,
   };
 }
 /** Only what changed: the agent and the user can work on a board at the same time. */

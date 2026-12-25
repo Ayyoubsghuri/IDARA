@@ -69,8 +69,8 @@ export async function dressExcel(file: string, marks: Suspect[][] = []): Promise
     for (const m of marks[k] ?? []) for (const [r, c] of m.cells) {
       if (r >= rows || c >= cols) continue;
       const at = `${colName(c)}${r + 1}`;
-      notes.set(at, [...(notes.get(at) ?? []), `${m.word} ← ${m.to.join(rtl ? " أو " : " / ")}`]);
-      todo.push([ws.name, at, grid[r][c], m.word, m.to[0], m.to.slice(1).join(rtl ? "، " : ", ")]);
+      notes.set(at, [...(notes.get(at) ?? []), m.why ? `${m.why[rtl ? 1 : 0]}${m.to.length ? ` ← ${m.to.join(rtl ? " أو " : " / ")}` : ""}` : `${m.word} ← ${m.to.join(rtl ? " أو " : " / ")}`]);
+      todo.push([ws.name, at, grid[r][c], m.word, m.to[0] ?? "", [...(m.why ? [m.why[rtl ? 1 : 0]] : []), ...m.to.slice(1)].join(rtl ? "، " : ", ")]);
     }
     for (const [at, l] of notes) {
       const x = ws.getCell(at);
@@ -80,17 +80,17 @@ export async function dressExcel(file: string, marks: Suspect[][] = []): Promise
     }
   });
   if (todo.length) {
-    let name = arabic ? "كلمات للتحقق" : "Words to check";
+    let name = arabic ? "خلايا للتحقق" : "Cells to check";
     while (wb.getWorksheet(name)) name += " 2";
     const ws = wb.addWorksheet(name, { properties: { defaultRowHeight: 18, dyDescent: 0.25 }, views: [{ state: "frozen", ySplit: 1, rightToLeft: arabic, showGridLines: false }] });
     const several = new Set(todo.map((t) => t[0])).size > 1;
-    ws.addRow([...(several ? [arabic ? "الجدول" : "Table"] : []), ...(arabic ? ["الخلية", "الكلمة كما هي", "الاقتراح", "اقتراحات أخرى", "النص الكامل"] : ["Cell", "As it is", "Suggestion", "Others", "Whole text"])]);
+    ws.addRow([...(several ? [arabic ? "الجدول" : "Table"] : []), ...(arabic ? ["الخلية", "كما هي", "الاقتراح", "السبب أو اقتراحات أخرى", "النص الكامل"] : ["Cell", "As it is", "Suggestion", "Why, or others", "Whole text"])]);
     for (const [sheet, at, text, word, to, more] of todo.slice(0, 3000)) {
       const row = ws.addRow([...(several ? [sheet] : []), at, word, to, more, text]);
       // As a formula: a link written the other way may be refused by Excel.
       row.getCell(several ? 2 : 1).value = { formula: `HYPERLINK("#'${String(sheet).replace(/'/g, "''").replace(/"/g, '""')}'!${at}","${at}")`, result: at };
     }
-    const wide = [...(several ? [16] : []), 9, 20, 20, 26, 60];
+    const wide = [...(several ? [16] : []), 9, 20, 20, 34, 60];
     wide.forEach((w, i) => (ws.getColumn(i + 1).width = w));
     ws.eachRow((row: any, r: number) => (row.height = r === 1 ? 28 : 22 * Math.max(1, Math.ceil(shown(row.getCell(several ? 6 : 5).value).length / 58)), row.eachCell({ includeEmpty: true }, (x: any, c: number) => {
       const i = c - (several ? 1 : 0), line = { style: "thin", color: { argb: LINE } };

@@ -101,6 +101,8 @@ export interface SpreadsheetData {
   rows: Array<Array<string | number>>;
   /** Words the user keeps as they are: "word", or "word@row:column". */
   keep?: string[];
+  /** A table read from a scan: the figures read in two ways. Its columns are checked too. */
+  twice?: Array<{ row: string; now: string; other: string }>;
   /** All the sheets of the file, when it has several. The one that is shown (number `at`) is the data above. */
   sheets?: Array<Omit<SpreadsheetData, "sheets" | "at" | "file">>;
   at?: number;

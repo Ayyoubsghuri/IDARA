@@ -5,7 +5,14 @@ import { boardOf, hereNow, ownBoard, type Here } from "./board.ts";
 import express from "express";
 import { createHash } from "crypto";
 import { dressExcel } from "./excelLook.ts";
-import { suspects } from "./spelling.ts";
+import { type Suspect, suspects } from "./spelling.ts";
+import { columnSuspects } from "./columns.ts";
+
+/** What to check in a table; twice is there only for a table read from a scan. */
+const toCheck = (rows: unknown[][], keep: unknown, twice: unknown): Suspect[] => {
+  const left = Array.isArray(keep) ? keep.map(String) : [];
+  return [...(Array.isArray(twice) ? columnSuspects(rows, left, twice.filter((t) => t && typeof t === "object").map((t) => ({ row: String(t.row ?? ""), now: String(t.now ?? ""), other: String(t.other ?? "") }))) : []), ...suspects(rows, left)];
+};
 import os from "node:os";
 import fs from "fs";
 import path from "path";
@@ -745,8 +752,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   app.post("/api/export/xlsx", async (req, res) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ordo-xlsx-"));
     try {
-      const { name, sheet, columns, rows, keep, sheets } = req.body ?? {};
-      const list: Array<{ sheetName?: string; columns: unknown[]; rows: any[][]; keep?: string[] }> = Array.isArray(sheets) && sheets.length > 1 ? sheets.filter((s: any, i: number) => !i || !/^(كلمات للتحقق|Words to check)( 2)*$/.test(String(s?.sheetName))) : [{ sheetName: sheet, columns, rows, keep }];
+      const { name, sheet, columns, rows, keep, twice, sheets } = req.body ?? {};
+      const list: Array<{ sheetName?: string; columns: unknown[]; rows: any[][]; keep?: string[]; twice?: unknown }> = Array.isArray(sheets) && sheets.length > 1 ? sheets.filter((s: any, i: number) => !i || !/^(كلمات للتحقق|خلايا للتحقق|Words to check|Cells to check)( 2)*$/.test(String(s?.sheetName))) : [{ sheetName: sheet, columns, rows, keep, twice }];
       if (!list.every((s) => Array.isArray(s?.columns) && Array.isArray(s.rows))) throw new Error("no table");
       // The list of the words to check is made anew. Excel wants each sheet to have its own name.
       const names = new Set<string>(), named = list.map((s, i) => {
@@ -757,7 +764,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         return { name: n, columns: s.columns.map(String), rows: s.rows };
       });
       const file = saveExcel(path.join(dir, "table.xlsx"), named[0].columns, named[0].rows, named[0].name, named.slice(1));
-      await dressExcel(file, list.map((s) => suspects([s.columns as string[], ...s.rows], Array.isArray(s.keep) ? s.keep : [])));
+      await dressExcel(file, list.map((s) => toCheck([s.columns, ...s.rows], s.keep, s.twice)));
       // Read whole: a file still being sent is open, and Windows does not let its folder go.
       const data = fs.readFileSync(file);
       res.attachment(`${safeName(String(name || "table")).replace(/\.xlsx$/i, "")}.xlsx`).send(data);
@@ -773,7 +780,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   const tell = (res: any, work: () => Promise<unknown>) => inTurn(work).then((r) => res.json(r), (e) => res.status(409).json({ error: e instanceof Error ? e.message : String(e) }));
   app.post("/api/tables/save", (req, res) => void tell(res, () => saveTables(String(req.body?.file ?? ""), Array.isArray(req.body?.sheets) ? req.body.sheets : [])));
   app.post("/api/tables/board", (req, res) => void tell(res, async () => ({ items: await tablesOfBoard(String(req.body?.board ?? "")) })));
-  app.post("/api/spelling", (req, res) => void res.json({ items: Array.isArray(req.body?.rows) ? suspects(req.body.rows.filter(Array.isArray), Array.isArray(req.body.keep) ? req.body.keep.map(String) : []) : [] }));
+  app.post("/api/spelling", (req, res) => void res.json({ items: Array.isArray(req.body?.rows) ? toCheck(req.body.rows.filter(Array.isArray), req.body.keep, req.body.twice) : [] }));
 
   app.post("/api/chat", async (req, res) => {
     const body = req.body as { messages?: ClientMessage[]; settings?: ClientSettings; /** Asked from the board, from these cards. */ board?: { id: string; cards: string[] }; /** The conversation it belongs to. */ session?: string; /** The board the user chose for it, when it is not its own. */ shown?: string };
