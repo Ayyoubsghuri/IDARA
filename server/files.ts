@@ -297,6 +297,16 @@ export interface ToolOutput {
 
 const studioId = () => `file_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
+/** A file with all its sheets (the first 40), one tab each in the Excel panel; `sheet` is the one to show. */
+export function studioBook(file: string, name: string, sheet = "") {
+  const f = loadFrame(file, sheet), one = studioSheet(name, f.sheet, f.columns, f.rows);
+  if (f.sheets.length < 2) return one;
+  const all = f.sheets.slice(0, 40).flatMap((s) => { try { const x = s === f.sheet ? f : loadFrame(file, s); return x.columns.length ? [{ name: s, columns: x.columns, rows: x.rows }] : []; } catch { return []; } });
+  const at = all.findIndex((s) => s.name === f.sheet);
+  return at < 0 || all.length < 2 ? one : { ...one, spreadsheet: { ...one.spreadsheet, sheets: studioSheets(all), at } };
+}
+/** The other sheets of a file, for the tabs of the Excel panel. */
+export const studioSheets = (list: Array<{ name: string; columns: string[]; rows: Array<Record<string, Cell>> }>, limit = 3000) => list.map((s) => ({ ...studioSheet("", s.name, s.columns, s.rows, limit).spreadsheet }));
 export function studioSheet(name: string, sheetName: string, columns: string[], rows: Array<Record<string, Cell>>, limit = 3000) {
   return {
     id: studioId(),
@@ -383,7 +393,7 @@ export function open_in_studio({ path: file, sheet = "" }: { path: string; sheet
   const f = loadFrame(file, sheet);
   return {
     text: `Opened ${file} (${f.rows.length} rows, ${f.columns.length} columns) in the File Studio spreadsheet editor.`,
-    studio: studioSheet(path.basename(file).replace(/\.(csv|txt|xls)$/i, ".xlsx"), f.sheet, f.columns, f.rows),
+    studio: studioBook(file, path.basename(file).replace(/\.(csv|txt|xls)$/i, ".xlsx"), f.sheet),
   };
 }
 
@@ -419,7 +429,7 @@ export function split_excel({ path: file, column, sheet = "", into = "", filenam
     return {
       text: `Created ONE Excel file, ${rel(out)}, with ${tabs.length} sheets (one per ${column}), ${f.rows.length} rows in all; ${file} is not changed:\n` + tabs.map((t) => `${t.name} (${t.rows.length} rows)`).join("\n"),
       links: [out],
-      studio: studioSheet(path.basename(out), first.name, f.columns, groups.get([...groups.keys()].sort((a, b) => a.localeCompare(b, "ar", { numeric: true }))[0])!),
+      studio: studioBook(rel(out), path.basename(out)),
     };
   }
   const made: string[] = [];
@@ -1061,8 +1071,7 @@ export async function studioFileFor(file: string): Promise<Record<string, unknow
   if (!fs.existsSync(p)) throw new Error(`file not found: ${file}`);
   const ext = path.extname(p).toLowerCase();
   if ([".xlsx", ".xls", ".xlsm", ".csv", ".ods"].includes(ext)) {
-    const f = loadFrame(rel(p));
-    return studioSheet(path.basename(p).replace(/\.(csv|xls|xlsm|ods)$/i, ".xlsx"), f.sheet, f.columns, f.rows);
+    return studioBook(rel(p), path.basename(p).replace(/\.(csv|xls|xlsm|ods)$/i, ".xlsx"));
   }
   if (ext === ".docx") {
     const w = await wordText(p);

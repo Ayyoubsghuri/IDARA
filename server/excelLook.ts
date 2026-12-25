@@ -24,17 +24,32 @@ export async function dressExcel(file: string, marks: Suspect[][] = []): Promise
     const some = grid.slice(0, 200).flat().filter((x) => /\p{L}/u.test(x)), rtl = some.filter((x) => AR.test(x)).length * 2 > some.length;
     arabic ||= rtl;
     ws.views = [{ state: "frozen", ySplit: 1, xSplit: 0, rightToLeft: rtl, showGridLines: false }];
+    // Excel wants the height of a row said; a file without it is "repaired", and then loses its look and its side.
+    ws.properties = { ...ws.properties, defaultRowHeight: 18, dyDescent: 0.25 };
     const widths = Array.from({ length: cols }, (_, c) => {
       const long = grid.slice(1, 400).map((r) => Math.max(0, ...r[c].split("\n").map((x) => x.length))).sort((a, b) => a - b), most = long[Math.floor(long.length * 0.95)] ?? 0;
-      const word = Math.max(0, ...grid[0][c].split(/\s+/).map((x) => x.length));
-      return Math.round(Math.min(44, Math.max(9, word + 4, Math.min(grid[0][c].length + 4, 20), most * 1.1 + 3)));
+      const word = Math.max(0, ...grid[0][c].split(/\s+/).map((x) => x.length)), head = grid[0][c].length;
+      // The names in two lines at most, a short text in one, a long one in two or three.
+      return Math.round(Math.min(64, Math.max(10, word * 1.2 + 5, (head > 14 ? head / 2 + 4 : head) * 1.2 + 5, most <= 34 ? most * 1.05 + 4 : Math.max(38, most / 2 + 8))));
     });
     widths.forEach((w, c) => (ws.getColumn(c + 1).width = w));
     const line = { style: "thin", color: { argb: LINE } }, border = { top: line, left: line, bottom: line, right: line };
-    const lines = (r: string[]) => Math.max(1, ...r.map((x, c) => x.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil((l.length * 1.08) / (widths[c] - 1))), 0)));
+    // Word by word, as Excel cuts the lines. Arabic letters are narrower.
+    const folds = (l: string, room: number, bold: boolean) => {
+      const k = (AR.test(l) ? 0.88 : 1) * (bold ? 1.1 : 1);
+      let n = 1, at = 0;
+      for (const w of l.split(/\s+/)) {
+        const long = w.length * k;
+        if (at && at + k + long > room) n++, (at = 0);
+        at += (at ? k : 0) + long;
+        while (at > room) n++, (at -= room);
+      }
+      return n;
+    };
+    const lines = (r: string[], bold = false) => Math.max(1, ...r.map((x, c) => x.split("\n").reduce((n, l) => n + folds(l, widths[c] - 3, bold), 0)));
     for (let r = 1; r <= rows; r++) {
       const g = grid[r - 1], row = ws.getRow(r), first = g.find((x) => x.trim()) ?? "", total = r > 2 && /^\s*(total|totaux|somme|sum|(ال)?مجموع|(ال)?إجمالي|الاجمالي)/i.test(first);
-      row.height = Math.min(400, r === 1 ? Math.max(28, lines(g) * 16 + 10) : Math.max(20, lines(g) * 15.5 + 5));
+      row.height = Math.min(400, r === 1 ? Math.max(26, lines(g, true) * 15.75 + 8) : Math.max(19, lines(g) * 15 + 4));
       for (let c = 1; c <= cols; c++) {
         const x = ws.getCell(r, c), s = g[c - 1], number = typeof x.value === "number" || /^[\d\s.,/%:+-]+$/.test(s);
         // Cells of a file just read share their style: each one gets its own.
@@ -67,12 +82,13 @@ export async function dressExcel(file: string, marks: Suspect[][] = []): Promise
   if (todo.length) {
     let name = arabic ? "كلمات للتحقق" : "Words to check";
     while (wb.getWorksheet(name)) name += " 2";
-    const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1, rightToLeft: arabic, showGridLines: false }] });
+    const ws = wb.addWorksheet(name, { properties: { defaultRowHeight: 18, dyDescent: 0.25 }, views: [{ state: "frozen", ySplit: 1, rightToLeft: arabic, showGridLines: false }] });
     const several = new Set(todo.map((t) => t[0])).size > 1;
     ws.addRow([...(several ? [arabic ? "الجدول" : "Table"] : []), ...(arabic ? ["الخلية", "الكلمة كما هي", "الاقتراح", "اقتراحات أخرى", "النص الكامل"] : ["Cell", "As it is", "Suggestion", "Others", "Whole text"])]);
     for (const [sheet, at, text, word, to, more] of todo.slice(0, 3000)) {
       const row = ws.addRow([...(several ? [sheet] : []), at, word, to, more, text]);
-      row.getCell(several ? 2 : 1).value = { text: at, hyperlink: `#'${String(sheet).replace(/'/g, "''")}'!${at}` };
+      // As a formula: a link written the other way may be refused by Excel.
+      row.getCell(several ? 2 : 1).value = { formula: `HYPERLINK("#'${String(sheet).replace(/'/g, "''").replace(/"/g, '""')}'!${at}","${at}")`, result: at };
     }
     const wide = [...(several ? [16] : []), 9, 20, 20, 26, 60];
     wide.forEach((w, i) => (ws.getColumn(i + 1).width = w));

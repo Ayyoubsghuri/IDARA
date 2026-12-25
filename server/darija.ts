@@ -404,15 +404,37 @@ export async function readCrops(pick: (onCard: boolean) => Crop[], onStatus: (s:
       const late = AbortSignal.timeout(10 * 60_000);
       const r = await fetch(`${e.url}/v1/chat/completions`, {
         method: "POST", signal: signal ? AbortSignal.any([late, signal]) : late, headers: { "Content-Type": "application/json", Authorization: `Bearer ${e.key}` },
-        body: JSON.stringify({ temperature: 0, max_tokens: c.table ? 6000 : 1500, messages: [{ role: "user", content: [
+        body: JSON.stringify({ stream: true, temperature: 0, max_tokens: c.table ? 6000 : 1500, messages: [{ role: "user", content: [
           { type: "image_url", image_url: { url: `data:image/png;base64,${fs.readFileSync(c.file).toString("base64")}` } },
           { type: "text", text: c.table ? "Table Recognition:" : "OCR:" },
         ] }] }),
       }).catch((err) => { if (signal?.aborted) return null; throw err; });
       if (!r) return null;
       if (!r.ok) throw new Error(`the reader of scans answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
-      const got = ((await r.json()) as any).choices?.[0];
-      return { text: String(got?.message?.content ?? ""), whole: got?.finish_reason !== "length" };
+      let text = "", whole = true, rest = "", seen = 0;
+      const decode = new TextDecoder();
+      try {
+        for await (const part of r.body as any) {
+          const lines = (rest += decode.decode(part, { stream: true })).split("\n");
+          rest = lines.pop()!;
+          for (const l of lines) {
+            if (!l.startsWith("data: {")) continue;
+            const got = JSON.parse(l.slice(6));
+            if (got.error) throw new Error(`the reader of scans: ${String(got.error.message ?? got.error).slice(0, 200)}`);
+            text += got.choices?.[0]?.delta?.content ?? "";
+            if (got.choices?.[0]?.finish_reason === "length") whole = false;
+          }
+          // The same words again and again: it will not stop by itself, and nothing of it is true.
+          if (text.length - seen > 300) {
+            seen = text.length;
+            if (/([^\n]{20,220}?)\1{9,}$/su.test(text.slice(-2400).replace(/<(ecel|lcel|ucel|xcel|nl)>/g, "").replace(/[^>]*$/, ""))) return { text, whole: false };
+          }
+        }
+      } catch (e) {
+        if (signal?.aborted) return null;
+        throw e;
+      }
+      return { text, whole };
     };
     for (const c of list) {
       if (signal?.aborted) return;

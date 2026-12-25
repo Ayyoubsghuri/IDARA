@@ -182,7 +182,7 @@ export function FileStudioPane({
 
   const getFileMeta = (f: StudioFile) => {
     if (f.type === "spreadsheet" && f.spreadsheet) {
-      return `${f.spreadsheet.rows.length} rows × ${f.spreadsheet.columns.length} cols`;
+      return `${f.spreadsheet.sheets ? `${f.spreadsheet.sheets.length} sheets · ` : ""}${f.spreadsheet.rows.length} rows × ${f.spreadsheet.columns.length} cols`;
     }
     if (f.type === "chart" && f.chart) {
       return `${f.chart.chartType} chart · ${f.chart.data.length} points`;

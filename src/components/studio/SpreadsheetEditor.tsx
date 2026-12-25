@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { SpreadsheetData, StudioFile } from "@/src/types/chat";
 import {
+  allSheets,
   exportSpreadsheetToCsv,
   exportSpreadsheetToPdf,
   exportSpreadsheetToXlsx,
@@ -41,6 +42,19 @@ export function SpreadsheetEditor({
   const updateData = (next: SpreadsheetData) => {
     onUpdate({ spreadsheet: next, updatedAt: Date.now() });
   };
+
+  // The tabs: the sheet that is left keeps what was changed in it.
+  const sheets = allSheets(data), now = data.at ?? 0;
+  const showSheet = (i: number) => {
+    if (i === now || !sheets[i]) return;
+    setAt(null);
+    onUpdate({ spreadsheet: { ...sheets[i], sheets, at: i }, updatedAt: Date.now() });
+  };
+  /** Wide enough for its text. */
+  const wide = useMemo(() => data.columns.map((c, i) => {
+    const long = data.rows.slice(0, 300).map((r) => String(r[i] ?? "").length).sort((a, b) => a - b);
+    return Math.round(Math.min(380, Math.max(110, String(c).length * 7.5 + 44, (long[Math.floor(long.length * 0.95)] ?? 0) * 6.4 + 28)));
+  }), [data]);
 
   // Words to check: the columns are row 0, as in the Excel file.
   const grid = useMemo(() => [data.columns, ...data.rows].map((r) => r.map((v) => String(v ?? ""))), [data]);
@@ -220,7 +234,8 @@ export function SpreadsheetEditor({
               {data.columns.map((col, cIdx) => (
                 <th
                   key={cIdx}
-                  className="group min-w-[125px] border-b border-x border-border bg-surface-muted p-0 text-start"
+                  style={{ minWidth: wide[cIdx] }}
+                  className="group border-b border-x border-border bg-surface-muted p-0 text-start"
                 >
                   <div className="flex items-center justify-between gap-1 px-2.5 py-2">
                     <input
@@ -334,6 +349,24 @@ export function SpreadsheetEditor({
           </tfoot>
         </table>
       </div>
+
+      {sheets.length > 1 && (
+        <div role="tablist" aria-label="Sheets" dir={rtl ? "rtl" : "ltr"} className="relay-scroll flex shrink-0 gap-1 overflow-x-auto pb-1">
+          {sheets.map((s, i) => (
+            <button
+              key={i}
+              type="button"
+              role="tab"
+              aria-selected={i === now}
+              onClick={() => showSheet(i)}
+              title={`${s.sheetName}: ${s.rows.length} × ${s.columns.length}`}
+              className={`h-8 shrink-0 rounded-lg border px-3 text-xs font-medium transition-colors cursor-pointer ${i === now ? "border-accent bg-accent-soft text-foreground" : "border-border bg-surface text-muted-foreground hover:bg-surface-hover hover:text-foreground"}`}
+            >
+              {s.sheetName} <span className="text-subtle-foreground tabular-nums">· {s.rows.length}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Bottom add controls */}
       <div className="flex items-center justify-between text-xs">

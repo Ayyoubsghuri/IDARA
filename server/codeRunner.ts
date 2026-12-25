@@ -12,7 +12,7 @@ import { Worker } from "worker_threads";
 import * as XLSX from "xlsx";
 import { OUT, WORK, rel, safeName, workPath } from "./config.ts";
 import { upTo, whole } from "./room.ts";
-import { Cell, ToolOutput, loadFrame, rawExcel, read_document, studioSheet, titleFor, writeDocx } from "./files.ts";
+import { Cell, ToolOutput, loadFrame, rawExcel, read_document, studioBook, studioSheet, titleFor, writeDocx } from "./files.ts";
 import { acronyms } from "./acronyms.ts";
 import { asTable } from "./tables.ts";
 
@@ -337,8 +337,7 @@ export async function runBox({ code, timeout_s = 60 }: { code: string; timeout_s
   const lastXlsx = [...st.written].reverse().find((p) => /\.(xlsx|csv)$/i.test(p));
   if (!studio && lastXlsx) {
     try {
-      const f = loadFrame(rel(lastXlsx));
-      studio = studioSheet(path.basename(lastXlsx).replace(/\.csv$/i, ".xlsx"), f.sheet, f.columns, f.rows);
+      studio = studioBook(rel(lastXlsx), path.basename(lastXlsx).replace(/\.csv$/i, ".xlsx"));
     } catch {
       /* preview only */
     }

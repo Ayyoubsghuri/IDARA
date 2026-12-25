@@ -3,7 +3,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { joinVideo, narrate, subtitles, wavOf } from "./audio.ts";
-import { DATA_DIR, FOLDER_STATE, OUT, fileUrl, rel, safeName, workPath } from "./config.ts";
+import { dropDir, DATA_DIR, FOLDER_STATE, OUT, fileUrl, rel, safeName, workPath } from "./config.ts";
 import { cssColor } from "./colors.ts";
 import { runInPage, svgToPng } from "./render.ts";
 import { findImage } from "./files.ts";
@@ -357,7 +357,7 @@ export async function makeVideo(asked: VideoArgs, keep?: string, mapArgs?: objec
     } catch (e: any) {
       return { text: `ERROR: ${e?.message ?? e}` };
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      dropDir(dir);
     }
   }
   fs.mkdirSync(path.dirname(specFile(out)), { recursive: true });

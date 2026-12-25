@@ -105,9 +105,16 @@ export async function exportDocumentToDocx(name: string, docData: DocumentData) 
   URL.revokeObjectURL(url);
 }
 
+/** Every sheet as it is now: the one that is shown is the data itself. */
+export const allSheets = (d: SpreadsheetData): SpreadsheetData[] => {
+  const { sheets, at = 0, ...now } = d;
+  return sheets?.length ? sheets.map((s, i) => (i === at ? now : s)) : [now];
+};
+
 /** ORDO's server gives the file its look; without it, the plain one. */
 export async function exportSpreadsheetToXlsx(name: string, data: SpreadsheetData) {
-  const r = await fetch("/api/export/xlsx", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, sheet: data.sheetName, columns: data.columns, rows: data.rows, keep: data.keep }) }).catch(() => null);
+  const all = allSheets(data);
+  const r = await fetch("/api/export/xlsx", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, sheet: data.sheetName, columns: data.columns, rows: data.rows, keep: data.keep, sheets: all.length > 1 ? all : undefined }) }).catch(() => null);
   if (r?.ok) {
     const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
     a.href = url;
@@ -116,10 +123,8 @@ export async function exportSpreadsheetToXlsx(name: string, data: SpreadsheetDat
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
     return;
   }
-  const aoa: Array<Array<string | number>> = [data.columns, ...data.rows];
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, (data.sheetName || "Sheet1").slice(0, 31));
+  for (const s of all) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([s.columns, ...s.rows]), (s.sheetName || "Sheet1").replace(/[\\/?*:[\]]/g, " ").slice(0, 31), true);
   XLSX.writeFile(wb, sanitizeFileName(name, "xlsx"));
 }
 
@@ -181,8 +186,13 @@ export async function importSpreadsheetFile(file: File): Promise<{
 }> {
   const buffer = await file.arrayBuffer();
   const wb = XLSX.read(buffer, { type: "array" });
-  const sheetName = wb.SheetNames[0] ?? "Sheet1";
-  const ws = wb.Sheets[sheetName];
+  const normalizedName = file.name.toLowerCase().endsWith(".xlsx")
+    ? file.name
+    : `${file.name.replace(/\.(csv|xls|xlsx)$/i, "")}.xlsx`;
+  const sheets = wb.SheetNames.map((n) => readSheet(wb.Sheets[n], n)).filter((s, i) => i === 0 || s.rows.some((r) => r.some((v) => v !== "")));
+  return { name: normalizedName, spreadsheet: { ...(sheets[0] ?? readSheet({}, "Sheet1")), ...(sheets.length > 1 ? { sheets, at: 0 } : {}) } };
+}
+function readSheet(ws: XLSX.WorkSheet, sheetName: string): SpreadsheetData {
   const aoa = XLSX.utils.sheet_to_json<Array<string | number>>(ws, {
     header: 1,
     defval: "",
@@ -206,18 +216,7 @@ export async function importSpreadsheetFile(file: File): Promise<{
     })
   );
 
-  const normalizedName = file.name.toLowerCase().endsWith(".xlsx")
-    ? file.name
-    : `${file.name.replace(/\.(csv|xls|xlsx)$/i, "")}.xlsx`;
-
-  return {
-    name: normalizedName,
-    spreadsheet: {
-      sheetName,
-      columns,
-      rows: rows.length > 0 ? rows : [columns.map(() => "")],
-    },
-  };
+  return { sheetName, columns, rows: rows.length > 0 ? rows : [columns.map(() => "")] };
 }
 
 export function exportDocumentToPdf(name: string, docData: DocumentData) {

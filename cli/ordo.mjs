@@ -946,7 +946,7 @@ async function command(line) {
       if (arg && !/^(remove|off|install|on|best|normal)$/i.test(arg)) return print("  /scan installs it, /scan best reads more exactly (slower), /scan normal goes back, /scan remove takes it away."), true;
       if (/^(best|normal)$/i.test(arg)) {
         const s = await (await call("/api/scan", { action: arg.toLowerCase() })).json();
-        return print(s.best ? "  Best accuracy is on: every page is read fully and each table twice. Slower." : "  Best accuracy is off."), true;
+        return print(s.best ? "  Best accuracy is on: every page is read fully and each table cell by cell. Slower." : "  Best accuracy is off."), true;
       }
       const off = /^(remove|off)$/i.test(arg);
       let s = await (await call("/api/scan", off ? { action: "remove" } : undefined)).json();

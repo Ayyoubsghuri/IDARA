@@ -90,3 +90,10 @@ export function fileUrl(p: string): string {
 export function safeName(s: unknown): string {
   return String(s ?? "").replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_").trim() || "vide";
 }
+
+/** A folder of ours that is no longer needed. Windows may still hold a file of it (an antivirus, a program that is closing): then it stays, and nothing fails for that. */
+export function dropDir(dir: string): void {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  } catch { /* the system empties its temporary folder */ }
+}

@@ -52,7 +52,7 @@ function Reader({ open, of }: { open: boolean; of: typeof DOCLING }) {
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-medium text-foreground">Best accuracy for scans</p>
-          <p className="text-[11px] text-subtle-foreground">Reads every page fully and each table twice. Slower</p>
+          <p className="text-[11px] text-subtle-foreground">Reads every page fully and each table cell by cell. Slower without a graphics card</p>
         </div>
         <Button variant={state.best ? "default" : "outline"} size="sm" aria-pressed={state.best} onClick={() => void ask(state.best ? "normal" : "best")}>{state.best ? "On" : "Off"}</Button>
       </div>
