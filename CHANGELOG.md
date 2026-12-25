@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.41.7 (2026-12-25)
+
+- **Docling can read on your NVIDIA graphics card.** Settings → Documents and sound → "Docling on the graphics card" → Install (2.2 GB, one time; 7 GB free during the installation; driver 580 or newer). The layout, the tables and the letters of scans are then computed on the card. In cmd: `/docling card`. When the card has no room, or something fails on it, the processor reads the file as before, and the settings say why.
+- **PDF files open faster**: Docling gets ready as soon as you attach a PDF, while you write your question.
+
 ## 1.41.6 (2026-12-25)
 
 - **Select the yellow cells you want to keep.** "Select" above a table lets you click several yellow cells, then "Keep selected as is" or "Correct selected" for them all together. "Select all" takes them all, and you can take some out. It works in the Excel panel and on the board; the other yellow cells stay to check.

@@ -172,7 +172,7 @@ const COMMANDS = {
   "/think": "show or hide the thinking",
   "/arabic": "when Arabic is written backwards: turn it the other way",
   "/scan": "the reader of scanned pages and tables (PaddleOCR-VL 1.8): install it, or /scan remove",
-  "/docling": "the exact reader of PDF files: install it, or /docling remove",
+  "/docling": "the exact reader of PDF files: install it, /docling card (on the graphics card), or /docling remove",
   "/gpu": "the graphics card for transcriptions and the Arabic voice: /gpu, /gpu on, /gpu off",
   "/open": "open the folder, or a file: /open report.docx",
   "/browser": "show ORDO's browser window",
@@ -932,7 +932,17 @@ async function command(line) {
       return true;
     }
     case "/docling": {
-      if (arg && !/^(remove|off|install|on)$/i.test(arg)) return print("  /docling installs it, /docling remove takes it away."), true;
+      if (/^card( remove)?$/i.test(arg ?? "")) {
+        const gone = /remove/i.test(arg);
+        let c = await (await call("/api/docling/card", gone ? { action: "remove" } : undefined)).json();
+        if (gone) return print(c.status === "no" ? "  Docling reads on the processor again." : `  ${red(c.error)}`), true;
+        if (!c.card) return print("  No NVIDIA card was found: Docling reads on the processor."), true;
+        if (c.status === "ready") return print(`  Docling reads PDF files on ${c.card}. ${dim("/docling card remove takes it away.")}`), c.last && print(dim(`  Last time: ${c.last}`)), true;
+        if (c.error) print(`  ${red(c.error)}`);
+        if (c.status !== "installing") c = await (await call("/api/docling/card", { action: "install" })).json();
+        return print(`  Installing Docling for ${c.card} (2.2 GB, one time). ${dim(`It continues in the background; /docling card again shows how far it is. ${c.step}`)}`), true;
+      }
+      if (arg && !/^(remove|off|install|on)$/i.test(arg)) return print("  /docling installs it, /docling card puts it on the graphics card, /docling remove takes it away."), true;
       let s = await (await call("/api/docling", /^(remove|off)$/i.test(arg) ? { action: "remove" } : undefined)).json();
       if (s.status === "unsupported") return print("  Docling is not available for this computer: PDF files are read by the quick reader."), true;
       if (s.status === "ready") return print(`  Docling is installed: PDF files are read with their titles, tables and pictures, scans too. ${dim("/docling remove takes it away.")}`), true;

@@ -320,6 +320,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/search.ts` | Search inside files before reading them (Word, Excel, PDF, PowerPoint, text), and what a file holds |
 | `server/tableShape.ts` | What a table means (list, form, one person per column, cards): each value stays with its name and its person |
 | `server/docling.ts`, `data/docling/` | Docling (MIT): installed the first time a PDF is used, reads layout, tables, pictures and scans on the computer |
+| `server/doclingCard.ts` | Docling on an NVIDIA card: PyTorch (BSD) and ONNX Runtime (MIT) for CUDA 13, downloaded when asked, in a folder beside Docling |
 | `server/scan.ts`, `server/scanBoard.ts` | Scans: PaddleOCR-VL 1.8 reads the pieces found by Docling, with llama.cpp; the cards on the board, and the tables for Excel |
 | `server/pdfWord.ts` | PDF → Word with the same layout |
 | `server/pdfText.ts` | Text and tables of PDF files, by the place of the words |

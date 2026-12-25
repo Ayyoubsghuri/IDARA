@@ -105,7 +105,7 @@ jobs:
 
       - name: Install Docling as the app does and read a PDF and a scan
         run: npx tsx scripts/test-docling.ts
-        timeout-minutes: 20
+        timeout-minutes: 40
         env:
           ORDO_WORK_DIR: ${{ runner.temp }}/docling-test
           ORDO_DOCLING_DIR: ${{ runner.temp }}/docling

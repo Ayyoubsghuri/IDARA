@@ -164,6 +164,8 @@ export function Composer({
   };
 
   const processFiles = async (fileList: FileList | File[]) => {
+    // The PDF reader gets ready while the question is written.
+    if ([...fileList].some((f) => /\.pdf$/i.test(f.name))) void fetch("/api/docling", { method: "POST", headers: { "Content-Type": "application/json" }, body: '{"action":"warm"}' }).catch(() => {});
     let files = Array.from(fileList);
     // A model is not a document: it goes to the list of models.
     const model = files.find((f) => /\.gguf$/i.test(f.name) && !/mmproj/i.test(f.name)) ?? files.find((f) => /\.gguf$/i.test(f.name));

@@ -15,6 +15,10 @@ from pathlib import Path
 OUT = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
 os.dup2(2, 1)  # what the libraries print never mixes with the answers
 MODELS = Path(os.environ["ORDO_DOCLING_MODELS"])
+# PyTorch and ONNX Runtime for the graphics card, when they are installed: found before those for the processor.
+CARD = os.environ.get("ORDO_DOCLING_CARD")
+if CARD:
+    sys.path.insert(0, CARD)
 GROUP = 6
 AR = re.compile(r"[\u0600-\u06ff\ufb50-\ufdff\ufe70-\ufeff]")
 LATIN = re.compile(r"[A-Za-zÀ-ÿ0-9]")
@@ -249,16 +253,19 @@ KINDS = "docling-project--DocumentFigureClassifier-v2.5"
 CONVERTERS = {}
 
 
-def converter(kind):
-    if kind in CONVERTERS:
-        return CONVERTERS[kind]
+def converter(kind, device="cpu"):
+    if (kind, device) in CONVERTERS:
+        return CONVERTERS[kind, device]
+    if CARD:
+        # Before ONNX Runtime: it uses the libraries of NVIDIA that PyTorch brings.
+        import torch  # noqa: F401
     from docling.datamodel.accelerator_options import AcceleratorOptions
     from docling.datamodel.base_models import InputFormat
     from docling.datamodel.pipeline_options import PdfPipelineOptions, RapidOcrOptions
     from docling.document_converter import DocumentConverter, PdfFormatOption
 
     o = PdfPipelineOptions(artifacts_path=str(MODELS))
-    o.accelerator_options = AcceleratorOptions(num_threads=max(2, min(8, (os.cpu_count() or 4) - 1)), device=os.environ.get("ORDO_DOCLING_DEVICE", "auto"))
+    o.accelerator_options = AcceleratorOptions(num_threads=max(2, min(8, (os.cpu_count() or 4) - 1)), device=device)
     o.do_table_structure = True
     o.generate_picture_images = True
     o.generate_parsed_pages = True
@@ -279,9 +286,12 @@ def converter(kind):
             r.rec_keys_path = str(Path(__file__).parent / "arabic-letters.txt")
         else:
             r.rec_model_path = str(inside / "PP-OCRv6_rec_small.onnx")
+        if device != "cpu":
+            # Lines of all lengths: without this the memory taken on the card doubles each time.
+            r.rapidocr_params = {"EngineConfig.onnxruntime.cuda_ep_cfg.arena_extend_strategy": "kSameAsRequested", "EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search": "HEURISTIC"}
         o.ocr_options = r
     c = DocumentConverter(allowed_formats=[InputFormat.PDF], format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=o)})
-    CONVERTERS[kind] = c
+    CONVERTERS[kind, device] = c
     return c
 
 
@@ -683,7 +693,7 @@ def run(job):
     import pypdfium2 as pdfium
     from docling.datamodel.base_models import ConversionStatus, DocumentStream
 
-    t0, path = time.time(), job["path"]
+    t0, path, device = time.time(), job["path"], job.get("device") or "cpu"
     # Opened by Python and given as bytes: the libraries in C do not all accept a name with accents or in Arabic.
     data = Path(path).read_bytes()
     pdf = pdfium.PdfDocument(data)
@@ -709,7 +719,23 @@ def run(job):
             kinds = [ocr or "arabic"] if scan[at] else ["text"]
             while kinds:
                 kind = kinds.pop()
-                res = converter(kind).convert(DocumentStream(name="file.pdf", stream=io.BytesIO(data)), page_range=(at, end), raises_on_error=False)
+                def read():
+                    return converter(kind, device).convert(DocumentStream(name="file.pdf", stream=io.BytesIO(data)), page_range=(at, end), raises_on_error=False)
+
+                if device == "cpu":
+                    res = read()
+                else:
+                    try:
+                        res = read()
+                        why = "" if res.status == ConversionStatus.SUCCESS else "; ".join(e.error_message for e in res.errors) or str(res.status)
+                    except Exception as e:
+                        why = f"{type(e).__name__}: {e}"
+                    if why:
+                        # The memory of the card, or something it cannot do: the processor reads these pages and the next ones.
+                        device = "cpu"
+                        leave_card()
+                        say(id=job["id"], left=why[:200])
+                        res = read()
                 if res.status == ConversionStatus.FAILURE:
                     # Not kept as an empty page: the quick reader reads it.
                     raise RuntimeError("; ".join(e.error_message for e in res.errors)[:300] or "the pages could not be read")
@@ -729,7 +755,54 @@ def run(job):
         pdf.close()
 
 
+def leave_card():
+    """The memory of the card is for the others."""
+    import gc
+
+    for k in [k for k in CONVERTERS if k[1] != "cpu"]:
+        del CONVERTERS[k]
+    gc.collect()
+    if CARD and "torch" in sys.modules:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+
+def warm():
+    """What takes long to load, before the first file."""
+    if CARD:
+        import torch  # noqa: F401
+    import docling.document_converter  # noqa: F401
+    import docling.models.stages.layout.layout_object_detection_model  # noqa: F401
+    import rapidocr  # noqa: F401
+
+    if not CARD:
+        from docling.datamodel.base_models import InputFormat
+
+        converter("text").initialize_pipeline(InputFormat.PDF)
+
+
+def try_card():
+    """Do both libraries really compute on the card?"""
+    import torch
+
+    if not torch.cuda.is_available():
+        return {"good": False, "why": "PyTorch does not see the card: update the driver of NVIDIA"}
+    a = torch.rand(256, 256, device="cuda")
+    if not torch.allclose((a @ a).cpu(), a.cpu() @ a.cpu(), rtol=1e-2):
+        return {"good": False, "why": "the card computes wrongly"}
+    import onnxruntime
+    import rapidocr
+
+    s = onnxruntime.InferenceSession(str(Path(rapidocr.__file__).parent / "models" / "ch_ppocr_mobile_v2.0_cls_mobile.onnx"), providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+    words = "CUDAExecutionProvider" in s.get_providers()
+    return {"good": True, "why": "" if words else "the layout and the tables are on the card, the letters of scans on the processor", "name": torch.cuda.get_device_name(0)}
+
+
 def main():
+    if "--card" in sys.argv:
+        return say(**try_card())
     if "--check" in sys.argv:
         for kind in ("text", "arabic"):
             from docling.datamodel.base_models import InputFormat
@@ -746,6 +819,14 @@ def main():
         if not line.strip():
             continue
         job = json.loads(line.decode("utf-8"))
+        if job.get("warm") or job.get("free"):
+            try:
+                warm() if job.get("warm") else leave_card()
+            except Exception:  # said with the first file
+                pass
+            if job.get("free"):
+                say(id=job["id"], done=True)
+            continue
         try:
             (as_pdf if job.get("to") else run)(job)
         except BaseException as e:

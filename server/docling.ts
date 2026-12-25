@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import { dropDir, DATA_DIR, STATE } from "./config.ts";
+import { cardBroke, cardFolder, cardState, installCard, readOn, removeCard, setCardLast, type Place } from "./doclingCard.ts";
 import { fetchFiles, type Wanted } from "./downloads.ts";
 import { readScans, scanBest, scanOn, waits } from "./scan.ts";
 
@@ -206,6 +207,7 @@ export async function removeDocling() {
   if (installing) throw new Error("Docling is being installed: try again when it is finished");
   stop();
   await new Promise((r) => setTimeout(r, 500));
+  removeCard(HOME);
   for (const d of ["env", "python", "tools", "models", "download", "read", "ready.json"]) fs.rmSync(path.join(HOME, d), { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   fs.mkdirSync(HOME, { recursive: true });
   fs.writeFileSync(OFF, "");
@@ -213,25 +215,56 @@ export async function removeDocling() {
 
 // ------------------------------------------------------------------ the reader
 interface Job { onLine: (m: any) => void }
-let proc: { p: ChildProcess; ready: Promise<void>; jobs: Map<string, Job> } | null = null;
+let proc: { p: ChildProcess; ready: Promise<void>; jobs: Map<string, Job>; /** With the libraries of the card. */ card: boolean } | null = null;
 let idle: NodeJS.Timeout | undefined;
-const readerEnv = () => ({ ORDO_DOCLING_MODELS: MODELS, ORDO_DOCLING_DEVICE: "cpu", HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", HF_HOME: path.join(HOME, "hf"), OMP_NUM_THREADS: String(Math.max(2, Math.min(8, os.cpus().length - 1))) });
+const readerEnv = () => ({ ORDO_DOCLING_MODELS: MODELS, HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", HF_HOME: path.join(HOME, "hf"), OMP_NUM_THREADS: String(Math.max(2, Math.min(8, os.cpus().length - 1))) });
 
 function stop() {
   proc?.p.kill();
   proc = null;
 }
+const place = (): Place => ({ home: HOME, python: PY, uv: path.join(HOME, "tools", WIN ? "uv.exe" : "uv"), reader: path.join(DATA_DIR, "docling", "reader.py"), env: () => env(readerEnv()) as Record<string, string> });
+/** Docling on the graphics card: its state, its installation, its removal. */
+export const doclingCard = {
+  state: () => cardState(HOME),
+  install: (anyway = false) => (isReady() ? installCard(place(), anyway).then(stopIdle) : Promise.reject(new Error("install Docling first"))),
+  remove: async () => {
+    if (proc?.jobs.size) throw new Error("Docling is reading a file: try again when it is finished");
+    stop();
+    await new Promise((r) => setTimeout(r, 500));
+    removeCard(HOME);
+  },
+};
+/** A PDF was attached: Docling gets ready while the question is written. */
+export function warmDocling() {
+  if (proc || !isReady() || fs.existsSync(OFF) || os.freemem() < 2.5e9) return;
+  const r = reader();
+  r.ready.then(() => r.p.stdin!.write('{"warm":true}\n'), () => {});
+  clearTimeout(idle);
+  (idle = setTimeout(stop, 180_000)).unref();
+}
+/** What it holds on the card is given back before the chat model answers. */
+function leaveCard(r: NonNullable<typeof proc>) {
+  if (!r.card || r.jobs.size || proc !== r) return;
+  const id = "free";
+  return new Promise<void>((ok) => {
+    const end = () => (clearTimeout(t), r.jobs.delete(id), ok()), t = setTimeout(end, 4000);
+    r.jobs.set(id, { onLine: end });
+    r.p.stdin!.write('{"id":"free","free":true}\n');
+  });
+}
 process.on("exit", stop);
 
 function reader() {
   if (proc) return proc;
-  const p = spawn(PY, ["-I", path.join(DATA_DIR, "docling", "reader.py")], { env: env(readerEnv()), cwd: HOME, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  const card = cardFolder(HOME);
+  const p = spawn(PY, ["-I", path.join(DATA_DIR, "docling", "reader.py")], { env: env({ ...readerEnv(), ...(card ? { ORDO_DOCLING_CARD: card } : {}) }), cwd: HOME, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
   const jobs = new Map<string, Job>();
   let last = "";
   let up: () => void = () => {}, down: (e: Error) => void = () => {};
   const ready = new Promise<void>((ok, no) => ([up, down] = [ok, no]));
   ready.catch(() => {});
-  const me = (proc = { p, ready, jobs });
+  const me = (proc = { p, ready, jobs, card: Boolean(card) });
   p.stderr!.on("data", (d) => (last = (last + d).slice(-1500)));
   p.stdin!.on("error", () => {});
   readline.createInterface({ input: p.stdout! }).on("line", (l) => {
@@ -343,10 +376,16 @@ export async function readWithDocling(p: string, o: { pages?: number[]; onStatus
     o.onStatus?.("Docling: the model that recognises charts and maps (16 MB, one time)…");
     await fetchFiles(KIND_FILES, MODELS, "Docling", () => {}).then(stopIdle, () => {});
   }
+  // Started before the card was chosen, or refused, in the settings.
+  if (proc && proc.card !== Boolean(cardFolder(HOME))) stopIdle();
+  const device = await readOn(HOME, o.onStatus);
   const r = reader();
   const id = crypto.randomBytes(6).toString("hex");
   const name = path.basename(p);
-  o.onStatus?.(`Docling is opening ${name}…`);
+  const on = () => (r.card && device === "cuda" && !left ? " on the graphics card" : "");
+  let left = false, died = false;
+  const began = Date.now();
+  o.onStatus?.(`Docling is opening ${name}${on()}…`);
   let done = 0, todo = pages?.length ?? 0;
   try {
     await new Promise<void>((ok, no) => {
@@ -369,7 +408,8 @@ export async function readWithDocling(p: string, o: { pages?: number[]; onStatus
       r.jobs.set(id, {
         onLine: (m) => {
           wait();
-          if (m.error) return finish(new Error(m.error));
+          if (m.error) return (died = !proc), finish(new Error(m.error));
+          if (m.left) return (left = true), setCardLast(`on the processor: ${m.left}`);
           if (m.done) return finish();
           if (m.todo) todo = m.todo;
           for (const pg of (m.pages ?? []) as PdfPage[]) {
@@ -378,12 +418,19 @@ export async function readWithDocling(p: string, o: { pages?: number[]; onStatus
             fs.renameSync(`${file}.new`, file);
             done++;
           }
-          if (todo > 1 || done) o.onStatus?.(`Docling reads ${name}: ${done} of ${todo} pages`);
+          if (todo > 1 || done) o.onStatus?.(`Docling reads ${name}${on()}: ${done} of ${todo} pages`);
         },
       });
-      r.ready.then(() => r.p.stdin!.write(JSON.stringify({ id, path: p, pages, folder: path.join(dir, "pictures"), crops: scans }).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`) + "\n"), (e) => finish(e));
+      r.ready.then(() => r.p.stdin!.write(JSON.stringify({ id, path: p, pages, device: r.card ? device : "cpu", folder: path.join(dir, "pictures"), crops: scans }).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`) + "\n"), (e) => finish(e));
     });
+    if (on()) setCardLast(`on the graphics card, ${done} page${done > 1 ? "s" : ""} in ${((Date.now() - began) / 1000).toFixed(1)} s`);
+  } catch (e) {
+    // The libraries of the card made it stop: read again without them.
+    if (!died || !r.card || o.signal?.aborted) throw e;
+    cardBroke(e instanceof Error ? e.message.slice(0, 200) : String(e));
+    return readWithDocling(p, o);
   } finally {
+    await leaveCard(r);
     // Its memory (about 2 GB) is given back.
     if (!r.jobs.size) (idle = setTimeout(stop, 90_000)).unref();
     tidy();
