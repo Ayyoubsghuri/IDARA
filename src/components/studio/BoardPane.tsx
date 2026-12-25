@@ -168,6 +168,8 @@ export function BoardPane({ settings, conversation, onMake }: { settings: Worksp
   const pending = useRef<{ id: string; patch: Patch } | null>(null);
   const timer = useRef<number>(0);
   const asking = useRef<AbortController | null>(null);
+  /** A table was corrected: the Excel files made from it follow. */
+  const tables = useRef(false);
   const picker = useRef<HTMLInputElement>(null);
   const canvasFile = useRef<HTMLInputElement>(null);
 
@@ -178,7 +180,7 @@ export function BoardPane({ settings, conversation, onMake }: { settings: Worksp
     pending.current = null;
     if (!p) return;
     await fetch(`/api/boards/${p.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p.patch), keepalive: JSON.stringify(p.patch).length < 60_000 })
-      .then((r) => { if (!r.ok) throw new Error(); if (p.patch.name) void names().catch(() => {}); }).catch(() => setNote("The last change could not be saved: is ORDO still running?"));
+      .then((r) => { if (!r.ok) throw new Error(); if (p.patch.name) void names().catch(() => {}); if (tables.current) (tables.current = false), window.dispatchEvent(new CustomEvent("ordo-board-tables", { detail: { board: p.id } })); }).catch(() => setNote("The last change could not be saved: is ORDO still running?"));
   }, []);
   const write = useCallback((id: string, p: Patch) => {
     const now = pending.current?.id === id ? pending.current.patch : {};
@@ -268,13 +270,15 @@ export function BoardPane({ settings, conversation, onMake }: { settings: Worksp
       await names();
       await open(chosenBoard(conv) ?? "", true);
     })().catch((e) => setNote(e.message));
+    const saved = (e: Event) => { const b = live.current.board; if (b && b.id === (e as CustomEvent<{ board: string }>).detail.board) void open(b.id, true).catch(() => {}); };
+    window.addEventListener("ordo-tables", saved);
     const changed = (e: Event) => {
       const { id, conv: of } = (e as CustomEvent<{ id: string; conv: string }>).detail;
       if (of !== conv) return;
       void names().then(() => open(id, true)).catch(() => {});
     };
     window.addEventListener("ordo:board", changed);
-    return () => window.removeEventListener("ordo:board", changed);
+    return () => (window.removeEventListener("ordo:board", changed), window.removeEventListener("ordo-tables", saved));
   }, [conv, names, open]);
 
   // Begun before the first message: it takes the title of the conversation when there is one.
@@ -703,10 +707,10 @@ export function BoardPane({ settings, conversation, onMake }: { settings: Worksp
                   {c.kind === "file" || c.kind === "web" ? <span dir="auto" className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-foreground" title={c.path ?? c.url}>{nameOf(c)}</span> : <span className="flex-1">{K.name}</span>}
                   {doubt && <span title={doubt} className="flex items-center gap-1 text-warning"><TriangleAlert className="h-3 w-3" /><span className="hidden group-hover:inline">{doubt}</span></span>}
                 </div>
-                {writes ? <Editor card={c} onDone={(p) => (written(), p && change({ cards: { [c.id]: { ...c, ...p } } }))} /> : c.kind === "file" ? <div className="min-h-0 flex-1 overflow-hidden rounded-b-xl"><FileFace card={c} /></div> : (
+                {writes ? <Editor card={c} onDone={(p) => (written(), p && c.text?.includes("|") && (tables.current = true), p && change({ cards: { [c.id]: { ...c, ...p } } }))} /> : c.kind === "file" ? <div className="min-h-0 flex-1 overflow-hidden rounded-b-xl"><FileFace card={c} /></div> : (
                   <div data-scroll={on || undefined} className={cn("min-h-0 flex-1 px-3 pb-3 pt-0.5", on ? "overflow-y-auto" : "overflow-hidden")}>
                     {c.kind !== "web" && c.title && <p dir="auto" className="mb-1 text-[13.5px] font-semibold leading-snug text-foreground">{c.title}</p>}
-                    {c.kind === "answer" && c.sources ? <Cited text={c.text ?? ""} sources={c.sources} at={0} onPick={(n) => { const s = c.sources!.find((x) => x.n === n); if (s) openSource(s); }} /> : c.text ? (tableCard(c.text) ? <TableCard text={c.text} keep={c.keep} prose={(t) => <Prose text={t} />} onChange={(p) => change({ cards: { [c.id]: { ...c, ...p } } })} /> : <Prose text={c.text} />) : !c.title && c.kind !== "web" && <p className="text-[13px] text-subtle-foreground">Double-click to write</p>}
+                    {c.kind === "answer" && c.sources ? <Cited text={c.text ?? ""} sources={c.sources} at={0} onPick={(n) => { const s = c.sources!.find((x) => x.n === n); if (s) openSource(s); }} /> : c.text ? (tableCard(c.text) ? <TableCard text={c.text} keep={c.keep} prose={(t) => <Prose text={t} />} onChange={(p) => ((tables.current = true), change({ cards: { [c.id]: { ...c, ...p } } }))} /> : <Prose text={c.text} />) : !c.title && c.kind !== "web" && <p className="text-[13px] text-subtle-foreground">Double-click to write</p>}
                   </div>
                 )}
                 {/* a link begins here */}

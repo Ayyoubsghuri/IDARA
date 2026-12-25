@@ -1,5 +1,11 @@
 # What changed in each version of ORDO
 
+## 1.41.1 (2026-12-25)
+
+- **What you correct or keep is saved in the table.** In the Excel panel, every change goes into the Excel file in "resultats" and onto the board at once; a line under the title says so. What you correct on the board goes into the Excel file and the panel. If the file is open in Excel, or was changed there, ORDO says so and does not write over it.
+- **Every word to check can be seen.** A doubtful word in the names of the columns was counted but not yellow: now it is, and it can be clicked. "Show it" brings the next yellow word into view, with its choices.
+- **PaddleOCR reads table cells about twice as fast**: a small cell is no longer enlarged to the size of half a page. On a test table of 72 cells, without a graphics card: 176 seconds in all in place of 294, with 68 cells exactly right in place of 69. Nothing has to be downloaded again.
+
 ## 1.41.0 (2026-12-25)
 
 - **Scanned tables are read cell by cell.** PaddleOCR gets each cell alone, framed by the ruled lines of the table, so it no longer mixes up small letters or misses the numbers and dates of a crowded cell. With a graphics card this is done for every table that has clear rows; without one, for up to 120 cells (about 3 seconds each), or for all with "Best accuracy for scans".

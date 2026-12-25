@@ -24,6 +24,25 @@ interface SpreadsheetEditorProps {
   onImportNewSheet: (name: string, data: SpreadsheetData) => void;
 }
 
+const waiting = new Map<string, { timer: number; send: () => void }>();
+/** What was changed in the tables of a document is saved in their Excel file and on the board, once the user pauses. */
+function saveLater(data: SpreadsheetData, say: (s: string) => void) {
+  const file = data.file!, body = JSON.stringify({ file, sheets: allSheets(data) });
+  window.clearTimeout(waiting.get(file)?.timer);
+  const send = () => {
+    window.clearTimeout(waiting.get(file)?.timer);
+    waiting.delete(file);
+    fetch("/api/tables/save", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: body.length < 60_000 }).then(async (r) => {
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error);
+      say(`saved in ${file.split("/").pop()}`);
+      if (d.board) window.dispatchEvent(new CustomEvent("ordo-tables", { detail: { board: d.board } }));
+    }).catch((e) => say(`Not saved: ${e?.message || "ORDO did not answer"}`));
+  };
+  waiting.set(file, { timer: window.setTimeout(send, 700), send });
+}
+window.addEventListener("pagehide", () => waiting.forEach((w) => w.send()));
+
 export function SpreadsheetEditor({
   file,
   onUpdate,
@@ -39,8 +58,10 @@ export function SpreadsheetEditor({
     rows: [["", ""]],
   };
 
+  const [saved, setSaved] = useState("");
   const updateData = (next: SpreadsheetData) => {
     onUpdate({ spreadsheet: next, updatedAt: Date.now() });
+    if (next.file) (setSaved("saving…"), saveLater(next, (s) => setSaved(s)));
   };
 
   // The tabs: the sheet that is left keeps what was changed in it.
@@ -48,7 +69,7 @@ export function SpreadsheetEditor({
   const showSheet = (i: number) => {
     if (i === now || !sheets[i]) return;
     setAt(null);
-    onUpdate({ spreadsheet: { ...sheets[i], sheets, at: i }, updatedAt: Date.now() });
+    onUpdate({ spreadsheet: { ...sheets[i], sheets, at: i, file: data.file }, updatedAt: Date.now() });
   };
   /** Wide enough for its text. */
   const wide = useMemo(() => data.columns.map((c, i) => {
@@ -141,7 +162,7 @@ export function SpreadsheetEditor({
   }, [data]);
 
   return (
-    <div className="flex h-full flex-col gap-3">
+    <div data-checked="" className="flex h-full flex-col gap-3">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3.5 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
@@ -220,6 +241,7 @@ export function SpreadsheetEditor({
         </p>
       )}
 
+      {data.file && saved && <p role="status" className={`-mt-1 text-[11.5px] ${/^sav/.test(saved) ? "text-subtle-foreground" : "font-medium text-danger"}`}>{saved}</p>}
       <CheckBar list={suspects} fix={fix} />
       {at && <Choices {...at} fix={fix} onDone={() => setAt(null)} />}
 
@@ -231,11 +253,11 @@ export function SpreadsheetEditor({
               <th className="w-10 border-b border-r border-border px-2 py-2 text-center font-mono text-[10.5px] font-medium text-subtle-foreground">
                 #
               </th>
-              {data.columns.map((col, cIdx) => (
+              {data.columns.map((col, cIdx) => { const doubt = doubtful(0, cIdx); return (
                 <th
                   key={cIdx}
                   style={{ minWidth: wide[cIdx] }}
-                  className="group border-b border-x border-border bg-surface-muted p-0 text-start"
+                  className={`group border-b border-x border-border p-0 text-start ${doubt ? "bg-yellow-300/50" : "bg-surface-muted"}`}
                 >
                   <div className="flex items-center justify-between gap-1 px-2.5 py-2">
                     <input
@@ -246,6 +268,7 @@ export function SpreadsheetEditor({
                       className="min-w-0 flex-1 bg-transparent font-display text-xs font-semibold text-foreground focus:outline-none"
                       aria-label={`Column ${cIdx + 1} header`}
                     />
+                    {doubt && <button type="button" data-doubt="" title={`${doubt.word} → ${doubt.to.join(" / ")}`} onClick={(e) => setAt({ s: doubt, cell: [0, cIdx], box: e.currentTarget.getBoundingClientRect() })} className="shrink-0 cursor-pointer rounded bg-yellow-300/70 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-900 hover:bg-yellow-300"><bdi>{doubt.word}</bdi></button>}
                     {data.columns.length > 1 && (
                       <button
                         type="button"
@@ -258,7 +281,7 @@ export function SpreadsheetEditor({
                     )}
                   </div>
                 </th>
-              ))}
+              ); })}
               <th className="w-10 border-b border-border p-1 text-center">
                 <button
                   type="button"
@@ -300,7 +323,7 @@ export function SpreadsheetEditor({
                           isNumeric ? "text-center tabular-nums" : ""
                         }`}
                       />
-                      {doubt && <button type="button" title={`${doubt.word} → ${doubt.to.join(" / ")}`} onClick={(e) => setAt({ s: doubt, cell: [rIdx + 1, cIdx], box: e.currentTarget.getBoundingClientRect() })} className="absolute end-1 top-1/2 max-w-[60%] -translate-y-1/2 cursor-pointer truncate rounded border border-warning/50 bg-surface px-1 text-[10.5px] font-semibold text-foreground hover:bg-surface-hover"><bdi>{doubt.to[0]}?</bdi></button>}
+                      {doubt && <button type="button" data-doubt="" title={`${doubt.word} → ${doubt.to.join(" / ")}`} onClick={(e) => setAt({ s: doubt, cell: [rIdx + 1, cIdx], box: e.currentTarget.getBoundingClientRect() })} className="absolute end-1 top-1/2 max-w-[60%] -translate-y-1/2 cursor-pointer truncate rounded border border-warning/50 bg-surface px-1 text-[10.5px] font-semibold text-foreground hover:bg-surface-hover"><bdi>{doubt.to[0]}?</bdi></button>}
                     </td>
                   );
                 })}

@@ -8,10 +8,10 @@ import path from "path";
 import { CLI, OUT, STATE, TABLES_DIR, rel, safeName, workPath } from "./config.ts";
 import { wordText } from "./docxText.ts";
 import { createHash } from "node:crypto";
-import { doclingPages, reads } from "./docling.ts";
+import { doclingPages, readFor, reads } from "./docling.ts";
 import { pdfBlocks } from "./pdfText.ts";
 import { type Block, asGrid, isLabel, tableReader } from "./tableShape.ts";
-import { Cell, saveExcel } from "./files.ts";
+import { Cell, saveExcel, studioSheets } from "./files.ts";
 
 export type Grid = string[][];
 
@@ -248,24 +248,107 @@ async function toCheck(file: string): Promise<string> {
   return d.length ? `\nTell the user:\n- ${d.length} figure(s) of this scan are not sure, compare them with the paper: ${d.slice(0, 15).map((x) => `p. ${x.page}, ${x.row}: ${x.now} (or ${x.other})`).join("; ")}` : "";
 }
 
+/** The Excel files made from the tables of a document: from which one, for which conversation, and when they were written last. */
+interface Made { reads: string; board: string; source: string; at: number }
+const LIST = path.join(STATE, "extracted.json");
+const made = (): Record<string, Made> => {
+  try { return Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(LIST, "utf-8"))).map(([k, v]) => [k, typeof v === "string" ? { reads: v, board: "", source: "", at: 0 } : (v as Made)])); } catch { return {}; }
+};
+const setMade = (file: string, m: Made) => {
+  const { [file]: _, ...by } = made();
+  fs.mkdirSync(STATE, { recursive: true });
+  fs.writeFileSync(LIST, JSON.stringify(Object.fromEntries([...Object.entries(by).slice(-2000), [file, m]])));
+};
 /** The file another conversation made is not written over: this one gets "NAME 2". */
 function ownFile(file: string): string {
-  const list = path.join(STATE, "extracted.json");
-  let by: Record<string, string> = {};
-  try { by = JSON.parse(fs.readFileSync(list, "utf-8")); } catch { /* the first one */ }
-  const { dir, name, ext } = path.parse(file);
+  const by = made(), { dir, name, ext } = path.parse(file);
   let out = file;
-  for (let i = 2; fs.existsSync(out) && reads() && by[rel(out)] !== undefined && by[rel(out)] !== reads(); i++) out = path.join(dir, `${name} ${i}${ext}`);
-  by[rel(out)] = reads();
-  fs.mkdirSync(STATE, { recursive: true });
-  fs.writeFileSync(list, JSON.stringify(Object.fromEntries(Object.entries(by).slice(-2000))));
+  for (let i = 2; fs.existsSync(out) && reads() && by[rel(out)] && by[rel(out)].reads !== reads(); i++) out = path.join(dir, `${name} ${i}${ext}`);
+  return out;
+}
+
+const MOST_SHOWN = 3000;
+/** The tables of a document in one Excel file, a sheet each, with the words to check. */
+async function writeTables(out: string, tables: Grid[], keep: string[][]) {
+  const XLSX = await import("xlsx"), { suspects } = await import("./spelling.ts"), wb = XLSX.utils.book_new();
+  // Words that look wrong are shown to the user, never changed by themselves.
+  const doubt = tables.map((t, i) => suspects(t, keep[i] ?? [])), lines: string[] = [];
+  tables.forEach((t, i) => {
+    const f = gridToFrame(t), ws = XLSX.utils.aoa_to_sheet([f.columns, ...f.rows.map((r) => f.columns.map((c) => r[c] ?? null))]);
+    asNumbers(ws, XLSX.utils, t);
+    XLSX.utils.book_append_sheet(wb, ws, `Tableau ${i + 1}`);
+    lines.push(`Tableau ${i + 1}: ${f.rows.length} rows × ${f.columns.length} columns — ${f.columns.slice(0, 8).join(" | ")}`);
+  });
+  // Written beside first: a file that is open in Excel says so, and stays whole.
+  const part = `${out}.new.xlsx`;
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  try {
+    fs.writeFileSync(part, XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
+    await (await import("./excelLook.ts")).dressExcel(part, doubt);
+    fs.renameSync(part, out);
+  } finally {
+    fs.rmSync(part, { force: true });
+  }
+  return { doubt, lines };
+}
+const keptIn = async (source: string): Promise<string[][]> => (/\.pdf$/i.test(source) ? (await import("./scanBoard.ts")).keptWords(workPath(source)) : []);
+/** For the Excel panel: one tab for each table. `file`: what is changed there is saved in that file. */
+function tabs(out: string, tables: Grid[], keep: string[][]) {
+  const sheets = studioSheets(tables.map((t, i) => ({ name: `Tableau ${i + 1}`, ...gridToFrame(t) })), MOST_SHOWN).map((s, i) => ({ ...s, keep: keep[i] ?? [] }));
+  return { ...sheets[0], ...(sheets.length > 1 ? { sheets, at: 0 } : {}), ...(tables.every((t) => t.length <= MOST_SHOWN) ? { file: rel(out) } : {}) };
+}
+type Sheet = { columns: unknown[]; rows: unknown[][]; keep?: string[] };
+const inside = async <T>(m: Made, work: () => Promise<T>): Promise<T> => {
+  const { hereNow } = await import("./board.ts");
+  return readFor.run(m.reads, () => hereNow.run({ id: m.board, name: "", asked: "" }, work));
+};
+const written = async (file: string, m: Made, tables: Grid[], keep: string[][]) => {
+  const p = workPath(file);
+  // Changed in Excel since: that work is not lost.
+  if (fs.existsSync(p) && m.at && Math.abs(fs.statSync(p).mtimeMs - m.at) > 2) throw new Error(`${path.basename(file)} was changed outside ORDO: it is not written over`);
+  await writeTables(p, tables, keep).catch((e) => { throw /EBUSY|EPERM|EACCES/.test(String(e?.code)) ? new Error(`${path.basename(file)} is open in Excel: close it there, then change the word again`) : e; });
+  setMade(file, { ...m, at: fs.statSync(p).mtimeMs });
+};
+/** What the user changed in the Excel panel goes into the file, and on the cards of the board. */
+export async function saveTables(file: string, sheets: Sheet[]): Promise<{ board: string }> {
+  const m = made()[file];
+  if (!m?.source) throw new Error("this table is not one that ORDO took from a document");
+  return inside(m, async () => {
+    const base = await tablesOf(m.source);
+    if (base.length !== sheets.length) throw new Error("the tables of the board are no longer the same: extract them again");
+    const text = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+    const now = sheets.map((s, i) => {
+      const g = base[i], f = gridToFrame(g), same = s.columns.length === f.columns.length && s.rows.length === f.rows.length;
+      if (!same) return [s.columns.map(text), ...s.rows.map((r) => s.columns.map((_, c) => text(r[c])))];
+      // What was not touched stays as it was written: "87 %", "1.250.000,50".
+      return [f.columns.map((c, k) => (text(s.columns[k]) === c ? g[0][k] ?? "" : text(s.columns[k]))), ...f.rows.map((r, y) => f.columns.map((c, k) => (text(s.rows[y][k]) === text(r[c]) ? g[y + 1][k] ?? "" : text(s.rows[y][k]))))];
+    });
+    const keep = sheets.map((s) => (Array.isArray(s.keep) ? s.keep.map(String).slice(0, 2000) : []));
+    await written(file, m, now, keep);
+    const board = /\.pdf$/i.test(m.source) && m.board && (await (await import("./scanBoard.ts")).keepTables(workPath(m.source), m.board, now.map((rows, i) => ({ rows, keep: keep[i] }))));
+    return { board: board ? m.board : "" };
+  });
+}
+/** What the user changed on the board goes into the Excel files made from its tables. */
+export async function tablesOfBoard(board: string): Promise<Array<{ file: string; spreadsheet?: Record<string, unknown>; error?: string }>> {
+  const out: Array<{ file: string; spreadsheet?: Record<string, unknown>; error?: string }> = [];
+  for (const [file, m] of Object.entries(made())) {
+    if (!board || m.board !== board || !/\.pdf$/i.test(m.source) || !fs.existsSync(workPath(file)) || !fs.existsSync(workPath(m.source))) continue;
+    try {
+      out.push(await inside(m, async () => {
+        const tables = await tablesOf(m.source), keep = await keptIn(m.source);
+        if (!tables.length) throw new Error("no table is left on the board");
+        await written(file, m, tables, keep);
+        return { file, spreadsheet: tabs(workPath(file), tables, keep) };
+      }));
+    } catch (e) { out.push({ file, error: e instanceof Error ? e.message : String(e) }); }
+  }
   return out;
 }
 
 /** extract_tables tool: every table of a Word/PDF file saved to one Excel file (one sheet each). */
 export async function extract_tables(args: { path: string; output?: string; to?: string }) {
   if (!args.path) return { text: 'ERROR: path is missing: the PDF or Word file that has the tables.' };
-  const XLSX = await import("xlsx");
   const tables = await tablesOf(String(args.path));
   if (!tables.length) return { text: `No table found in ${args.path}. Use read_document to read its text.` };
   if (/docx?|word/i.test(`${args.to ?? ""} ${path.extname(args.output ?? "")}`)) {
@@ -278,33 +361,15 @@ export async function extract_tables(args: { path: string; output?: string; to?:
     fs.writeFileSync(out, await tablesToWord(tables, stem.replace(/_/g, " ")));
     return { text: `Extracted ${tables.length} table(s) from ${args.path} to ${rel(out)}, from all the pages, ${tables.reduce((n, t) => n + t.length - 1, 0)} rows in all (a table that goes on over several pages is one table):\n${tables.map((t, i) => `Table ${i + 1}: ${t.length - 1} rows × ${t[0].length} columns — ${t[0].slice(0, 8).join(" | ")}`).slice(0, 60).join("\n")}`, links: [out] };
   }
-  const wb = XLSX.utils.book_new();
-  // Words that look wrong are shown to the user, never changed by themselves.
-  const { suspects } = await import("./spelling.ts"), keep = /\.pdf$/i.test(String(args.path)) ? await import("./scanBoard.ts").then((m) => m.keptWords(workPath(String(args.path)))) : [];
-  const doubt = tables.map((t, i) => suspects(t, keep[i] ?? []));
-  const lines: string[] = [];
-  tables.forEach((t, i) => {
-    const f = gridToFrame(t);
-    const ws = XLSX.utils.aoa_to_sheet([f.columns, ...f.rows.map((r) => f.columns.map((c) => r[c] ?? null))]);
-    asNumbers(ws, XLSX.utils, t);
-    ws["!cols"] = f.columns.map((c) => ({ wch: Math.max(9, Math.min(48, ...[c.length + 2, ...f.rows.map((r) => String(r[c] ?? "").length + 2)].sort((a, b) => b - a).slice(0, 1))) }));
-    XLSX.utils.book_append_sheet(wb, ws, `Tableau ${i + 1}`);
-    lines.push(`Tableau ${i + 1}: ${f.rows.length} rows × ${f.columns.length} columns — ${f.columns.slice(0, 8).join(" | ")}`);
-  });
-  wb.Workbook = { Views: [{ RTL: tables.some((t) => t.some((r) => r.some((c) => /[\u0600-\u06FF]/.test(c)))) }] };
+  const keep = await keptIn(String(args.path));
   const name = safeName(args.output ? (/\.xlsx$/i.test(args.output) ? args.output : `${args.output}.xlsx`) : `${path.parse(String(args.path)).name}_tableaux.xlsx`);
-  const out = ownFile(path.join(OUT, name));
-  fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(out, XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
-  const { dressExcel } = await import("./excelLook.ts");
-  await dressExcel(out, doubt);
+  const out = ownFile(path.join(OUT, name)), { doubt, lines } = await writeTables(out, tables, keep);
+  setMade(rel(out), { reads: reads(), board: (await import("./board.ts")).hereNow.getStore()?.id ?? "", source: rel(workPath(String(args.path))), at: fs.statSync(out).mtimeMs });
   const odd = [...new Map(doubt.flat().map((d) => [d.word, d])).values()];
   const say = odd.length ? `\nTell the user (nothing was corrected, they decide): ${odd.length} word(s) may be misspelled, in yellow in the Excel file with a suggestion, listed in its last sheet; ${!CLI && /\.(pdf|png|jpe?g|webp|bmp|tiff?)$/i.test(String(args.path)) ? "on the board, a click on a yellow word corrects it or keeps it, then ask for the Excel file again" : "they can say which ones to correct"}: ${odd.slice(0, 12).map((d) => `${d.word} → ${d.to[0]}`).join("; ")}` : "";
-  const first = gridToFrame(tables[0]), all = tables.map((t, i) => ({ name: `Tableau ${i + 1}`, ...gridToFrame(t) }));
   return {
     text: `Extracted ${tables.length} table(s) from ${args.path} to ${rel(out)} (one sheet per table):\n${lines.join("\n")}${await toCheck(String(args.path))}${say}`,
     links: [out],
-    first,
-    all,
+    sheet: tabs(out, tables, keep),
   };
 }

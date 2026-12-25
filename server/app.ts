@@ -1,5 +1,6 @@
 import { paperCss } from "./paper.ts";
 import { readFor } from "./docling.ts";
+import { saveTables, tablesOfBoard } from "./tables.ts";
 import { boardOf, hereNow, ownBoard, type Here } from "./board.ts";
 import express from "express";
 import { createHash } from "crypto";
@@ -740,6 +741,12 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       dropDir(dir);
     }
   });
+  // What is changed in the Excel panel is saved in its file and on the board; what is changed on the board, in the files made from it.
+  let saving: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(work: () => Promise<T>): Promise<T> => { const r = saving.then(work, work); saving = r.catch(() => {}); return r; };
+  const tell = (res: any, work: () => Promise<unknown>) => inTurn(work).then((r) => res.json(r), (e) => res.status(409).json({ error: e instanceof Error ? e.message : String(e) }));
+  app.post("/api/tables/save", (req, res) => void tell(res, () => saveTables(String(req.body?.file ?? ""), Array.isArray(req.body?.sheets) ? req.body.sheets : [])));
+  app.post("/api/tables/board", (req, res) => void tell(res, async () => ({ items: await tablesOfBoard(String(req.body?.board ?? "")) })));
   app.post("/api/spelling", (req, res) => void res.json({ items: Array.isArray(req.body?.rows) ? suspects(req.body.rows.filter(Array.isArray), Array.isArray(req.body.keep) ? req.body.keep.map(String) : []) : [] }));
 
   app.post("/api/chat", async (req, res) => {

@@ -176,7 +176,7 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
 - **Change a sound** (*Edit audio*): cut, remove a part, split, join, music under a voice, convert, volume, speed, less noise, no silences,
   the sound of a video. The first file stays as it was. ffmpeg (about 40 MB) is downloaded the first time
 - **Scans and PDFs are read once for each conversation**; say "scan it again" to read one anew.
-- **Check the spelling of an Arabic table**: the doubtful words are yellow on the board, in the Excel panel and in the Excel file, each with a suggestion; you correct or keep each one.
+- **Check the spelling of an Arabic table**: the doubtful words are yellow on the board, in the Excel panel and in the Excel file, each with a suggestion; you correct or keep each one, and it is saved in the Excel file.
 - **Work on a video** (*ffmpeg*, window and cmd): cut, join, compress, convert, turn, burn subtitles, logo, GIF, pictures out of a video… in plain words, or an ffmpeg command. The result is a new file.
 - **A video with its own design** (*HyperFrames*, only with Claude, ChatGPT or Grok): the model writes a web page, HyperFrames films it on your computer with your Edge or Chrome. Ask then for changes in words. Downloaded with the first such video (about 220 MB on the disk).
 - **Automate a website** (*Playwright*): the same steps on many pages, or a form for each row of a file, in your Edge or Chrome with a profile of its own (sign-ins there are kept until you clear the data in Settings). Say "show me the browser" to watch or to sign in yourself.

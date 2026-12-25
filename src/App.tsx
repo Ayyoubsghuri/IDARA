@@ -324,6 +324,21 @@ export default function App() {
     openFileInStudio(newFile);
   };
 
+  // A table corrected on the board: its Excel file is written again, and the panel shows it.
+  useEffect(() => {
+    const follow = (e: Event) => {
+      void fetch("/api/tables/board", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify((e as CustomEvent).detail) }).then((r) => r.json()).then((r: { items?: Array<{ file: string; spreadsheet?: SpreadsheetData }> }) => {
+        const by = new Map((r.items ?? []).filter((x) => x.spreadsheet).map((x) => [x.file, x.spreadsheet!]));
+        if (by.size) setStudioFiles((prev) => prev.map((f) => {
+          const s = f.spreadsheet?.file ? by.get(f.spreadsheet.file) : undefined, at = f.spreadsheet?.at ?? 0;
+          return s ? { ...f, updatedAt: Date.now(), spreadsheet: s.sheets?.[at] ? { ...s, ...s.sheets[at], at } : s } : f;
+        }));
+      }).catch(() => {});
+    };
+    window.addEventListener("ordo-board-tables", follow);
+    return () => window.removeEventListener("ordo-board-tables", follow);
+  }, []);
+
   const handleUpdateStudioFile = (fileId: string, patch: Partial<StudioFile>) => {
     setStudioFiles((prev) =>
       prev.map((f) => (f.id === fileId ? { ...f, ...patch } : f))
