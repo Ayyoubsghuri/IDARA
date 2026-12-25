@@ -811,9 +811,22 @@ def run(job):
                         kinds.append("latin")
             pages = [{"page": n, "size": size[n], "scan": scan[n], "v": 2, "blocks": [{k: v for k, v in b.items() if k != "page"} for b in blocks if b["page"] == n]} for n in group]
             say(id=job["id"], pages=pages)
-        say(id=job["id"], done=True, seconds=round(time.time() - t0, 1))
+        say(id=job["id"], done=True, seconds=round(time.time() - t0, 1), held=held())
     finally:
         pdf.close()
+
+
+def held():
+    """What the models really took on the card (MiB): 0 when nothing was computed there."""
+    if not CARD or "torch" not in sys.modules:
+        return 0
+    import torch
+
+    if not torch.cuda.is_available():
+        return 0
+    most = torch.cuda.max_memory_allocated() // 1048576
+    torch.cuda.reset_peak_memory_stats()
+    return most
 
 
 def leave_card():

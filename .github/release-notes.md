@@ -4,6 +4,8 @@
 - Such a cell is read once more, larger. If the new reading fits the column, it is only suggested: ORDO never changes it by itself. Keep it, take the suggestion, or type what the paper says.
 - Figures that were read in two ways are yellow too, no longer only written under the table. This also works in French tables.
 - It is for scans read from now on; other tables are not checked this way.
+- **Docling says where it reads.** While a PDF is read, ORDO now shows "on the graphics card", or "on the processor" with the reason: the card is not set up yet, it has no room, or it failed. The settings tell how much memory of the card was really used.
+- Choosing the processor for transcriptions no longer takes the card away from Docling. When the card is full, ORDO waits longer for the chat model to leave it.
 
 New in 1.43.0:
 
