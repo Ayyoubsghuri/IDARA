@@ -26,6 +26,16 @@ export const NEWS_RE = /\b(news(paper)?s?|press|headlines?|actualit[ée]s?|press
 /** Asked without a verb: "a 3 minute video about…", « vidéo de 3 minutes sur… ». */
 const VIDEO_OF = /^\s*(?:(?:an?|une?)\s+)?(?:(?:\d+[\w-]*|short|long|detailed|minutes?|seconds?|min|sec|grande|courte|longue|petite)\s+){0,3}(?:video|vid[ée]o|فيديو)\s.{0,30}?(?<!\p{L})(?<!say )(?:about|sur|على|عن|حول)\s/iu;
 export const VIDEO_RE = /\b(video|vid[ée]o|clip|mp4|reel|motion)s?\b|فيديو|ڤيديو|فيديوهات|شريط مصور/i;
+/** A video of the user to work on: ffmpeg does it. */
+const FILM_DO = /\b(cut|trim|crop|split|join|merge|concat\w*|combine|compress\w*|smaller|shrink|convert\w*|rotate|flip|speed|slow\w*|faster|reverse|resize|extract|frames?|gif|subtitles?|captions?|burn|watermark|logo|mute|blur|loop|coup\w*|d[ée]coup\w*|fusionn\w*|r[ée]dui\w*|all[ée]g\w*|tourne\w*|pivote\w*|acc[ée]l[èée]r\w*|ralenti\w*|incrust\w*|sous[- ]titres?|filigrane)\b|قص|قطع|قسم|دمج|جمع|ضغط|صغر|صغّر|حول|حوّل|دور|سرع|سرّع|بطئ|ترجمة|شعار|لوغو/i;
+const FILM_FILE = /\.(mp4|m4v|mov|mkv|webm|avi|3gp|wmv|mpg)\b/i;
+export const FFMPEG_RE = /\bff(mpeg|probe)\b/i;
+/** `text` with the notes of the attachments, or not. */
+export const filmWork = (text: string) => FFMPEG_RE.test(text) || (FILM_DO.test(text.replace(/\[[^\]]*\]/g, " ")) && (FILM_FILE.test(text) || /\b(this|these|my|the|two|both|ce|cette|ces|ma|mes|la|les|deux) (vid[ée]os?|films?|clips?)\b|(هاد|هذا|هذه|هاذ) ?(ال)?(فيديو|فيديوهات)/i.test(text)));
+/** What is said in it is needed too. */
+export const SAID_RE = /transcri|subtitle|caption|sous[- ]titre|\b(said|says|speech|summar\w*|r[ée]sum\w*|translat\w*|tradui\w*|report|rapport|who|what)\b|فرغ|فرّغ|تفريغ|كتب|لخص|ترجم|تقرير|شنو|ماذا/i;
+/** The same steps many times on a website. */
+export const AUTOMATE_RE = /\b(automat\w*|playwright|selenium)\b|أتمت|اتمت|\b(each|every|all( the)?|chaque|toutes les|\d{2,}) (pages?|rows?|lines?|products?|links?|results?|lignes?|produits?|liens?)\b.{0,80}\b(site|website|web|form|formulaire|https?|www)|\b(site|website|web|form|formulaire|https?|www)\b.{0,120}\b(for each|each row|every row|pour chaque|all (the )?pages|toutes les pages)\b|(كل|جميع) (ال)?(صفحات|صفحة|سطر|الصفوف).{0,60}(موقع|سيت|استمارة)/i;
 /** Map data of the user: layers, coordinates, GIS files. */
 /** A video of this is a map. */
 export const MAP_RE = /\b(maps?|cartes?( g[ée]ographique)?|itin[ée]raires?|routes?|trip|journey|flights?|trajet|parcours|voyage de|travel(s|ing|ling)? from)\b|خريطة|خرائط|الخريطة|مسار|رحلة/i;
@@ -188,6 +198,12 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
     // A recording attached to the message is written out in it already: again only for a file.
     if (opts.heard ? /subtitle|sous[- ]titre|\b(srt|vtt|docx|word)\b|ترجمة الفيديو/i.test(t) : /transcri|subtitle|sous[- ]titre|text|texte|write|[ée]cri|said|says|summar|r[ée]sum|minutes|translat|tradui|فرغ|فرّغ|تفريغ|كتب|لخص|ترجم|نص|شنو (قال|كيقول)/i.test(t)) use(["transcribe_audio"], "write what is said with transcribe_audio (save_as srt for subtitles, docx for Word; speakers = true to know who speaks), then do the rest from that text");
   }
+  /** The user's own video: ffmpeg, not the tools that make one. "Cut the video" just made by ORDO is edit_video. */
+  const film = on("ffmpeg") && filmWork(question) && !(opts.hasVideo && !FFMPEG_RE.test(t) && !FILM_FILE.test(question));
+  if (film && !tools.has("transcribe_audio") && /\b(subtitles?|captions?|sous[- ]titres?)\b|ترجمة/i.test(t) && !/\.(srt|vtt|ass)\b/i.test(question)) use(["transcribe_audio"], "make its subtitles with transcribe_audio, save_as = srt, then burn them with ffmpeg (-vf subtitles=resultats/NAME.srt)");
+  if (film && !tools.has("edit_audio")) use(["ffmpeg"], "work on the video with ffmpeg: first ffmpeg -i FILE to know its length and size when it matters, then ONE command for all of it; the name of the new file last");
+  // Rows of a site into Excel: web_scrape goes through the pages itself.
+  if (on("automate_browser") && has(AUTOMATE_RE, t) && /\b(automat\w*|playwright|selenium|forms?|formulaires?)\b|[أا]تمت|استمارة/i.test(t)) use(["automate_browser", "browser_open", "browser_look"], "look at the page with browser_open first, then do the repeated steps with ONE script of automate_browser");
   const news = has(NEWS_RE, t) && !/\bpress (enter|the|on)\b/i.test(t);
   // The news as a video. "The news template" names a design, not the subject.
   const subject = t.replace(/\bnews (template|style|design|look|theme)\b|(template|style|design) (of )?(the )?news\b|(قالب|تصميم|ستايل) (ال)?[اأ]خبار/gi, " ");
@@ -226,10 +242,10 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
     else if (exp || (/\b(layers|couches)\b|طبقات/i.test(t))) { geoDone = true; use(["gis_layers"], "use gis_layers (list, show, rename, export with to = geojson / csv / xlsx / kml, delete, restore)"); }
     else if (ask) { geoDone = true; use(["gis_query", "gis_import", "gis_layers"], `answer from the data with gis_query${layer ? `, layer = "${layer}"` : files.length ? `, after gis_import of "${files[0]}"` : ""} (by = a column to count by it; near + radius_km; column + value)`); }
   }
-  const video = on("create_video") && !newsVideo && (music || has(VIDEO_RE, t)) && (music || has(MAKE, t) || VIDEO_OF.test(t) || (opts.hasVideo && has(EDITWORD, t)) || (opts.hasVideo && namedTemplate(t)));
+  const video = on("create_video") && !film && !newsVideo && (music || has(VIDEO_RE, t)) && (music || has(MAKE, t) || VIDEO_OF.test(t) || (opts.hasVideo && has(EDITWORD, t)) || (opts.hasVideo && namedTemplate(t)));
   /** An animated map: a trip, countries, figures by country. */
   const mapped = video && has(MAP_RE, t);
-  const fileTask = !geoDone && (opts.lastHasFiles || (opts.hasFiles && (has(FILE_OPS, t) || has(EXCEL, t) || /uploads\//.test(t))));
+  const fileTask = !geoDone && !film && (opts.lastHasFiles || (opts.hasFiles && (has(FILE_OPS, t) || has(EXCEL, t) || /uploads\//.test(t))));
   if (fileTask) {
     use(["read_excel", "read_document", "describe_excel", "list_files"], "first read the attached file with read_excel (Excel/CSV/Word/PDF tables) or read_document (Word/PDF text) to see its exact columns or text");
     const parts = splitInto(t);

@@ -1,11 +1,9 @@
 ## New in {{VERSION}}
 
-- **Scans are read more exactly.** A tilted page is straightened first, and each table is given to PaddleOCR-VL as sharp as it can use.
-- **Crowded tables with small text** (12 columns, 20 rows…) are read a few rows at a time, larger. Words of a cell written on several lines are no longer stuck together, and the empty column at the edge of a photo is gone.
-- **Scans with a hidden text are read again.** Many scanners put their own text, often wrong, behind the picture: ORDO used to believe it. Now it reads the picture itself.
-- **Figures are checked.** A figure or a word the two readers see differently is looked at again, alone and larger: two readings that agree are believed. When a table has a total, each column is added up. What is still not sure is written under the table on the board (⚠ To check on the paper), never put into the Excel file as a remark.
-- **Best accuracy** (Settings → *Best accuracy for scans*, or `/scan best` in cmd): every page is read fully by PaddleOCR-VL, also in long files, and each table twice. Slower; off at first.
-- A scan read by 1.38.0 is read again once, the next time you use it. If you had corrected it on the board, your version stays as it is.
+- **ffmpeg for your videos, in the window and in cmd.** Ask to cut, join, compress, convert, turn, subtitle, put a logo, make a GIF, take pictures out of a video… The AI writes the ffmpeg command, ORDO runs it. Your first file is never changed: the result is a new file. Nothing to install yourself (about 40 MB, downloaded the first time).
+- **"Cut this video" starts at once.** A video attached only to be cut or converted is no longer transcribed first.
+- **HyperFrames, with Claude, ChatGPT and Grok only.** For a video with its own design, the model writes a page (HTML) and HyperFrames films it on your computer; the model then looks at moments of the film and corrects it. Downloaded with the first such video (about 145 MB on the disk), its statistics and cloud are off. Local models keep the video templates.
+- **Playwright for harder work on websites.** The same steps on many pages, a long form for each row of an Excel file, waiting for something: the AI writes one script and it runs in your Edge or Chrome, with a profile of its own. ORDO asks you before it sends, pays, publishes, deletes, or gives a file to a site, and it never types a password.
 
 The changes of the versions before: [CHANGELOG](https://github.com/Ayyoubsghuri/Ordo/blob/main/CHANGELOG.md).
 

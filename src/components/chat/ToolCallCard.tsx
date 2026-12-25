@@ -100,6 +100,8 @@ function getToolIcon(name: string) {
     case "gis_edit":
       return Layers;
     case "create_video":
+    case "html_video":
+    case "ffmpeg":
     case "news_video":
     case "edit_video":
       return Clapperboard;
@@ -137,6 +139,7 @@ function getToolIcon(name: string) {
     case "browser_look":
       return Globe;
     case "browser_do":
+    case "automate_browser":
       return MousePointerClick;
     case "youtube":
       return CirclePlay;

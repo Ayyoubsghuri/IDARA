@@ -110,7 +110,7 @@ export async function unzip(file: string, dir: string) {
   if (r.code !== 0) throw new Error(`could not unpack ${path.basename(file)}: ${r.err.slice(-300) || r.why}`);
   fs.rmSync(file, { force: true });
 }
-async function unpack(file: string, dir: string, strip: boolean) {
+export async function unpack(file: string, dir: string, strip: boolean) {
   // The tar of Windows cannot open a path with Arabic letters: it works from the folder, with short names.
   const tar = WIN ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
   const r = await runProgram(tar, ["-xf", path.relative(dir, file), ...(strip ? ["--strip-components=1"] : [])], { cwd: dir, env: cleanEnv(), seconds: 300 });

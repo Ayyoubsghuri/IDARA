@@ -4,7 +4,7 @@
  *  - File tools: read / split / filter / transform / merge Excel, statistics, charts, read Word/PDF, write Word.
  *  - File Studio tools: create live spreadsheets, charts and documents beside the chat.
  */
-import { DASH_RE, NEWS_RE, GIS_RE, PICTURE_RE, PHOTO_RE, VIDEO_RE, WEB_RE } from "./toolHints.ts";
+import { AUTOMATE_RE, filmWork, DASH_RE, NEWS_RE, GIS_RE, PICTURE_RE, PHOTO_RE, VIDEO_RE, WEB_RE } from "./toolHints.ts";
 import fs from "fs";
 import path from "path";
 import { CLI, OUT, fileUrl, rel, safeName, workPath } from "./config.ts";
@@ -12,8 +12,11 @@ import { upTo, whole } from "./room.ts";
 import { AUDIO_DECLARATIONS, AUDIO_DISPLAY, AUDIO_RE, AUDIO_TOOLS, edit_audio, transcribe_audio } from "./audio.ts";
 import { ALOUD_RE, SCHEDULE_RE, compare_documents, schedule_task, speak } from "./extras.ts";
 import { mineFor, myDeclarations, runMine } from "./mine.ts";
+import { AUTOMATE_DECLARATION, automate_browser } from "./automate.ts";
+import { FFMPEG_DECLARATION, ffmpegTool } from "./ffmpegTool.ts";
+import { HTML_VIDEO_DECLARATION, html_video } from "./hyperframes.ts";
 import { CONTROL_ALIAS, CONTROL_DECLARATIONS, CONTROL_DISPLAY, controlTool } from "./control.ts";
-import { FOLDER_DECLARATIONS, FOLDER_DISPLAY, FOLDER_TOOLS, FolderOutput, chartFile, folderTool } from "./folder.ts";
+import { isReadOnly, FOLDER_DECLARATIONS, FOLDER_DISPLAY, FOLDER_TOOLS, FolderOutput, chartFile, folderTool } from "./folder.ts";
 import { stylesOf } from "./slides.ts";
 import { safeEvaluateMath } from "./math.ts";
 import { CODE_HELP, run_code } from "./codeRunner.ts";
@@ -589,6 +592,9 @@ export const TOOL_DECLARATIONS = [
   fn("speak", "Turn a text or a document into speech: read it aloud, and save it as a sound file (WAV or MP3). Natural voices of Pocket TTS; for Arabic, of VoxCPM2. When the user asks to hear it (\"read it aloud\", and also \"read this letter for me / to me\", \"lis-moi…\") or for a sound file.",
     { text: str("the text to say"), path: str("or: the document to read (Word, PDF, text)"), language: str("only to change it: ar, fr, en, es, de, it, pt, nl (default: that of the text)"), voice: str("a voice of Pocket TTS: estelle (French), alba, anna, eve, mary, george, michael, paul, charles…; for Arabic man or woman; or windows"), speed: num("1 = normal, 0.5 to 3"), play: { type: "boolean", description: "false = only make the file" }, filename: str("name of the sound file"), stop: { type: "boolean", description: "true = stop reading" } }),
   ...AUDIO_DECLARATIONS,
+  FFMPEG_DECLARATION as any,
+  HTML_VIDEO_DECLARATION as any,
+  AUTOMATE_DECLARATION as any,
   fn("compare_documents", "Compare two versions of a Word, PDF, PowerPoint or text document: paragraphs changed (word by word), added, removed; also a Word table of the differences. For Excel: compare_excel.",
     { old_file: str("the first / older document"), new_file: str("the second / newer document") }, ["old_file", "new_file"]),
   fn("schedule_task", "Do a request by itself at a given time: every day, some days, or once (e.g. the newspaper PDF every morning at 8). List or remove the scheduled requests.",
@@ -614,6 +620,8 @@ const ADMIN_HINT = /\b(lettres?|letters?|courrier|acronyms?|acronymes?|sigles?|a
  * Helpers made for the small models of a computer. Claude, ChatGPT and Grok do not get them: the meanings of the
  * acronyms and the time come with the request, run_code computes, write_report writes the documents.
  */
+/** Only for Claude, ChatGPT and Grok: a small model does not write such a page well. */
+export const API_ONLY_TOOLS = ["html_video"];
 export const SMALL_MODEL_TOOLS = ["acronym", "evaluate_expression", "analyze_dataset", "current_time", "create_document"];
 
 /** Tools always offered. The file tools are added only when the conversation works on files. */
@@ -637,7 +645,7 @@ const EXTRA_HINTS: Array<[string, RegExp]> = [
 
 /** Tools the user can switch off in the settings. */
 export const BROWSER_TOOLS = ["web_search", "search_site", "web_read", "browser_open", "browser_do", "browser_look", "web_scrape", "web_download", "browser_save", "youtube", "live_info", "find_pictures"];
-export const VIDEO_TOOLS = ["create_video", "edit_video", "news_video"];
+export const VIDEO_TOOLS = ["create_video", "edit_video", "news_video", "html_video"];
 export const GIS_TOOLS = ["gis_import", "gis_layers", "gis_query", "gis_edit"];
 
 /** Specialised tools, offered (even when working on files) only when the request mentions them. */
@@ -658,6 +666,8 @@ const OPTIONAL_TOOLS: Array<[string[], RegExp]> = [
   [["stack_sheets"], /\b(sheets|feuilles|onglets|tabs)\b|أوراق|الأوراق|الورقات/i],
   [["speak"], ALOUD_RE],
   [AUDIO_TOOLS, AUDIO_RE],
+  [["ffmpeg"], { test: filmWork } as RegExp],
+  [["automate_browser"], AUTOMATE_RE],
   [["schedule_task"], SCHEDULE_RE],
   [["schedule_task"], /\b(tasks?|t[âa]ches?|scheduled|programm[ée]e?s?)\b|مهام|المهام|مبرمج/i],
   [["compare_documents"], /\b(compar\w*|diff\w*|versions?|changes?|changements?)\b|قارن|مقارنة|الفرق|تغيير|تغييرات/i],
@@ -822,6 +832,9 @@ const DISPLAY: Record<string, string> = {
   news_video: "News video",
   news_sources: "News sites",
   create_video: "Make video",
+  html_video: "Make video (HyperFrames)",
+  ffmpeg: "ffmpeg",
+  automate_browser: "Automate website (Playwright)",
   gis_import: "Import map data",
   gis_layers: "GIS layers",
   gis_query: "Search the map data",
@@ -1127,6 +1140,16 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
       return speak(a, toolStatus, toolSignal);
     case "transcribe_audio":
       return transcribe_audio(a, toolStatus);
+    case "ffmpeg":
+      if (isReadOnly()) return { text: "ERROR: read-only mode is on: nothing is made (the user turns it off with /readonly)." };
+      return ffmpegTool(a, toolStatus, toolSignal);
+    case "automate_browser":
+      return automate_browser(a, toolStatus, toolSignal);
+    case "html_video": {
+      if (isReadOnly()) return { text: "ERROR: read-only mode is on: nothing is made (the user turns it off with /readonly)." };
+      const { web, ...r } = await html_video(a, toolStatus, toolSignal);
+      return { ...r, ...(web ? { studio: { id: newId(), name: path.basename(web.path), type: "web" as const, updatedAt: Date.now(), web } } : {}) } as ToolOutput;
+    }
     case "edit_audio":
       return edit_audio(a, toolStatus);
     case "compare_documents":
@@ -1203,6 +1226,7 @@ export interface ToolExecution {
 
 /** Names the models use for a tool that exists under another name. */
 const TOOL_ALIAS: Record<string, string> = {
+  playwright: "automate_browser", run_playwright: "automate_browser", browser_script: "automate_browser", run_ffmpeg: "ffmpeg", ffprobe: "ffmpeg", cut_video: "ffmpeg", convert_video: "ffmpeg", compress_video: "ffmpeg", hyperframes: "html_video",
   transcribe: "transcribe_audio", speech_to_text: "transcribe_audio", audio_to_text: "transcribe_audio", make_subtitles: "transcribe_audio", cut_audio: "edit_audio", trim_audio: "edit_audio", join_audio: "edit_audio", convert_audio: "edit_audio",
   remove_background: "edit_picture", upscale: "edit_picture", upscale_image: "edit_picture", edit_image: "edit_picture", crop_image: "edit_picture", resize_image: "edit_picture", mind_map: "board", mindmap: "board", create_mind_map: "board", create_board: "board", add_to_board: "board", canvas: "board", edit_presentation: "edit_powerpoint", change_slide: "edit_slide", update_slide: "edit_slide", modify_slide: "edit_slide", add_slide: "edit_slide", add_image: "edit_powerpoint", add_images: "edit_powerpoint", insert_image: "edit_powerpoint", search_images: "find_pictures", image_search: "find_pictures", edit_pptx: "edit_powerpoint", create_powerpoint: "create_presentation", create_pptx: "create_presentation",
   edit_document: "edit_word", edit_docx: "edit_word", write_word: "write_report", create_word: "write_report", read_word: "read_document",
@@ -1288,6 +1312,8 @@ function webCall(name: string, args: Record<string, any>): { name: string; args:
 const clearEmpty = (c: { name: string; args: Record<string, any> }) => ({ name: c.name, args: Object.fromEntries(Object.entries(c.args).filter(([, v]) => v !== undefined)) });
 
 let toolSignal: AbortSignal | undefined;
+/** One ffmpeg command and nothing else. */
+const FF_LINE = /^"?ff(mpeg|probe)(\.exe)?"?\s(?!.*(&&|\|\|?\s*\w|\s>{1,2}\s?\S))/i;
 let toolStatus: ((s: string) => void) | undefined;
 /** The model of the conversation: it may read a chart when it sees pictures. */
 export const useModel = (name: string) => { inUse.name = name; };
@@ -1296,6 +1322,8 @@ export async function executeTool(name: string, args: Record<string, unknown>, s
   toolStatus = onStatus;
   try {
     name = TOOL_ALIAS[name] ?? name;
+    // ffmpeg asked for as a command: the one of ORDO does it, it need not be installed on the computer.
+    if (name === "run_command" && FF_LINE.test(String(args?.command ?? "").trim())) (name = "ffmpeg"), (args = { command: args.command });
     ({ name, args } = webCall(name, args ?? {}));
     const said = TOOL_DECLARATIONS.find((t) => t.function.name === name) ?? (name === "look_at_image" ? SEE : undefined);
     const params: any = (said && whole() ? forApi(said) : said)?.function.parameters;

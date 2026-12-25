@@ -26,7 +26,7 @@ export interface Driver {
 const VIEW = { width: 1200, height: 800 };
 const HOME = "about:blank";
 /** Programs are not saved: a web page must not be able to put one in the user's folder. */
-const PROGRAM = /\.(exe|msi|msix|bat|cmd|com|scr|ps1|vbs|js|jse|jar|lnk|hta|reg|dll|apk|dmg|pkg|sh)$/i;
+export const PROGRAM = /\.(exe|msi|msix|bat|cmd|com|scr|ps1|vbs|js|jse|jar|lnk|hta|reg|dll|apk|dmg|pkg|sh)$/i;
 
 const MAX_FILE = 300 * 1024 * 1024;
 const maxFiles = () => upTo(40, 500);
@@ -38,6 +38,8 @@ const tabs: Driver[] = [];
 let driver: Driver | null = null;
 const downloads: string[] = [];
 let allowRisky = false;
+/** What the user agreed to in their own message. */
+export const mayRisk = () => allowRisky, mayUpload = () => allowUpload;
 let allowUpload = false;
 /** The words of the request: the parts of a long page that speak of them are given first. */
 let asked = "";
@@ -420,9 +422,9 @@ const NO_COOKIES = `(() => { ${LIB}
   const b = all('button,a,[role=button]').find((e) => seen(e) && RE.test(flat(e.innerText).replace(/[^\\p{L} ]/gu, '').trim())); if (b) b.click(); return Boolean(b); })()`;
 
 /** Buttons that commit the user to something: they are pressed only if the user agreed in their own message. */
-const RISKY = /\b(pay|buy|purchase|checkout|place (the |my )?order|order now|subscribe|donate|delete|remove account|send|submit|post|publish|sign (the|and)|payer|acheter|commander|supprimer|envoyer|publier|soumettre|valider)\b|اشتر|شراء|الأداء|ادفع|دفع|حذف|إرسال|ارسال|أرسل|نشر|تأكيد/i;
+export const RISKY = /\b(pay|buy|purchase|checkout|place (the |my )?order|order now|subscribe|donate|delete|remove account|send|submit|post|publish|sign (the|and)|payer|acheter|commander|supprimer|envoyer|publier|soumettre|valider)\b|اشتر|شراء|الأداء|ادفع|دفع|حذف|إرسال|ارسال|أرسل|نشر|تأكيد/i;
 /** …except searching and filtering. */
-const HARMLESS = /search|recherch|cherch|filter|filtr|بحث|تصفية/i;
+export const HARMLESS = /search|recherch|cherch|filter|filtr|بحث|تصفية/i;
 
 export interface BrowserResult {
   text: string;

@@ -1,5 +1,12 @@
 # What changed in each version of ORDO
 
+## 1.39.0 (2026-12-25)
+
+- **ffmpeg for your videos, in the window and in cmd.** Ask to cut, join, compress, convert, turn, subtitle, put a logo, make a GIF, take pictures out of a video… The AI writes the ffmpeg command, ORDO runs it. Your first file is never changed: the result is a new file. Nothing to install yourself (about 40 MB, downloaded the first time).
+- **"Cut this video" starts at once.** A video attached only to be cut or converted is no longer transcribed first.
+- **HyperFrames, with Claude, ChatGPT and Grok only.** For a video with its own design, the model writes a page (HTML) and HyperFrames films it on your computer; the model then looks at moments of the film and corrects it. Downloaded with the first such video (about 145 MB on the disk), its statistics and cloud are off. Local models keep the video templates.
+- **Playwright for harder work on websites.** The same steps on many pages, a long form for each row of an Excel file, waiting for something: the AI writes one script and it runs in your Edge or Chrome, with a profile of its own. ORDO asks you before it sends, pays, publishes, deletes, or gives a file to a site, and it never types a password.
+
 ## 1.38.1 (2026-12-25)
 
 - **Scans are read more exactly.** A tilted page is straightened first, and each table is given to PaddleOCR-VL as sharp as it can use.
