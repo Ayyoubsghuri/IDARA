@@ -1,5 +1,9 @@
 # What changed in each version of ORDO
 
+## 1.41.3 (2026-12-25)
+
+- **PaddleOCR and the transcription work on the graphics card again when the chat model fills it.** The chat model (Ollama) stayed in the memory of the card, so there was no room and the processor did the work. Now ORDO asks Ollama to let it go first; it comes back by itself at the next answer.
+
 ## 1.41.2 (2026-12-25)
 
 - **The same PDF given twice can be merged with itself.** Before, ORDO saw one file and said "merge needs at least two PDF files".
