@@ -9,7 +9,7 @@ import { openPage, setBrowserConsent } from "./browser.ts";
 import { clearAll, whatThereIs } from "./clear.ts";
 import { addMine, calledByName, moreAfter, listMine, switchMine, toolsFolder } from "./mine.ts";
 import { playedNames } from "./webSites.ts";
-import { BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, readOwnTools, selectTools, useModel } from "./tools.ts";
+import { API_ONLY_TOOLS, BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, readOwnTools, selectTools, useModel } from "./tools.ts";
 import { acronymHints } from "./acronyms.ts";
 import { current_time, wordLines } from "./docTools.ts";
 import { MUSIC_RE, SILENT_RE, TEMPLATE_NAMES, TALL_RE, askedTemplate, chooseTemplate, namedTemplate } from "./videoTemplates.ts";
@@ -17,7 +17,7 @@ import { keepFiles } from "./codeRunner.ts";
 import { makesNew, sameIn } from "./fileAsk.ts";
 import { convertSaid, directConvert } from "./convertAsk.ts";
 import { directSplit } from "./splitAsk.ts";
-import { EDITWORD, NEWS_RE, PICTURE_RE, directWeb, toolPlan, toolReminder } from "./toolHints.ts";
+import { SAID_RE, filmWork, EDITWORD, NEWS_RE, PICTURE_RE, directWeb, toolPlan, toolReminder } from "./toolHints.ts";
 import { NO_MODEL, isGptOss, listModels, resolveModel, thinkFor, type ModelInfo } from "./models.ts";
 import { appKey } from "./keys.ts";
 import { apiChat, apiModel, apiModels, apiRoom, hidesTools, isProvider, isSaid, removeKey, setKey } from "./providers.ts";
@@ -160,7 +160,7 @@ async function buildMessages(messages: ClientMessage[], system: string): Promise
         const what = att.kind === "video" ? "فيديو / video" : "ملف صوتي / audio";
         if (att.transcript && msg.content?.includes(att.transcript)) notes.push(`[${what}: "${saved}" — transcribed: its text is in the message below]`);
         else if (att.transcript) notes.push(`[${what}: "${saved}" — النص المفرغ / transcript: « ${att.transcript} »]`);
-        else notes.push(`[${what}: "${saved}" — ${att.transcriptError ? `could not be transcribed: ${att.transcriptError}` : "not transcribed"}. Tell the user plainly.]`);
+        else notes.push(`[${what}: "${saved}" — ${att.transcriptError === "not needed for this request" ? "what is said in it was not written out" : `${att.transcriptError ? `could not be transcribed: ${att.transcriptError}` : "not transcribed"}. Tell the user plainly.`}]`);
       }
     }
     const text = msg.content?.trim() || "حلل الملف المرفق ولخص محتواه.";
@@ -656,7 +656,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const modelInfo = await resolveModel(settings.model);
       useModel(modelInfo.name);
       modelIsApi(Boolean(modelInfo.provider));
-      const off = new Set([...(settings.browserTools === false ? BROWSER_TOOLS : []), ...(settings.browserTools === false ? ["web_search", "web_read"] : []), ...(modelInfo.provider ? SMALL_MODEL_TOOLS : [])]);
+      const off = new Set([...(settings.browserTools === false ? [...BROWSER_TOOLS, "automate_browser"] : []), ...(settings.browserTools === false ? ["web_search", "web_read"] : []), ...(modelInfo.provider ? SMALL_MODEL_TOOLS : API_ONLY_TOOLS)]);
       allowWebPictures(settings.browserTools !== false);
       const notes: string[] = [], images: string[] = [], given: string[] = [];
       if (modelInfo.provider) for (const h of acronymHints(String(prompt))) notes.push(`[verified: ${h}]`);
@@ -751,7 +751,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
 
     readOwnTools();
     /** Tools switched off in the settings, and those a model of an API does not need. */
-    const off = new Set([...(modelInfo.provider ? SMALL_MODEL_TOOLS : []), ...(settings.browserTools === false ? BROWSER_TOOLS : []), ...(settings.videoTools === false ? VIDEO_TOOLS : [])]);
+    const off = new Set([...(modelInfo.provider ? SMALL_MODEL_TOOLS : API_ONLY_TOOLS), ...(settings.browserTools === false ? [...BROWSER_TOOLS, "automate_browser"] : []), ...(settings.videoTools === false ? VIDEO_TOOLS : [])]);
     if (CLI) {
       // A model of this computer gets the tools for other programs only when the request names them: its list stays short.
       const asks = modelInfo.provider ? null : new Set(controlPlan(String([...(body.messages ?? [])].reverse().find((m) => m.role === "user")?.content ?? ""))?.tools);
@@ -906,7 +906,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
 
     /** Transcribe the audio of the messages (cached), shown as a step in the thinking panel. */
     const transcribeAttachments = async (msgs: ClientMessage[]) => {
-      const todo = msgs.flatMap((m) => (m.role === "user" ? (m.attachments ?? []).filter((a) => (a.kind === "audio" || a.kind === "video") && (a.pcm || a.data || uploaded(a.saved))).map((a) => ({ m, a })) : []));
+      const todo = msgs.flatMap((m) => (m.role === "user" ? (m.attachments ?? []).filter((a) => (a.kind === "audio" || a.kind === "video") && (a.pcm || a.data || uploaded(a.saved)))
+        // "Cut this video", "make it smaller": what is said in it is not needed, and writing it takes long.
+        .filter((a) => a.kind !== "video" || a.transcript || !filmWork(`${m.content} .mp4`) || SAID_RE.test(m.content ?? "") || !(a.transcriptError = "not needed for this request")).map((a) => ({ m, a })) : []));
       if (!todo.length) return;
       const stepId = "thought_audio";
       const started = Date.now();

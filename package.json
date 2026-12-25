@@ -1,7 +1,7 @@
 {
   "name": "ordo",
   "private": true,
-  "version": "1.38.1",
+  "version": "1.39.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist build release",
     "lint": "tsc --noEmit",
-    "build:server": "esbuild server/app.ts --bundle --platform=node --format=esm --target=node20 --external:electron --external:vite --external:playwright --external:pdf-parse --external:pdfjs-dist --external:@napi-rs/canvas --external:@huggingface/transformers --external:onnxruntime-node --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\" --outfile=build/server.mjs && esbuild server/reader.ts --bundle --platform=node --format=esm --target=node20 --external:electron --external:vite --external:playwright --external:pdf-parse --external:pdfjs-dist --external:@napi-rs/canvas --external:@huggingface/transformers --external:onnxruntime-node --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\" --outfile=build/reader.mjs",
+    "build:server": "esbuild server/app.ts --bundle --platform=node --format=esm --target=node20 --external:electron --external:vite --external:playwright --external:playwright-core --external:pdf-parse --external:pdfjs-dist --external:@napi-rs/canvas --external:@huggingface/transformers --external:onnxruntime-node --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\" --outfile=build/server.mjs && esbuild server/reader.ts --bundle --platform=node --format=esm --target=node20 --external:electron --external:vite --external:playwright --external:playwright-core --external:pdf-parse --external:pdfjs-dist --external:@napi-rs/canvas --external:@huggingface/transformers --external:onnxruntime-node --banner:js=\"import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);\" --outfile=build/reader.mjs",
     "build:app": "npm run build:viewer && vite build && npm run build:server",
     "terminal": "node cli/ordo.mjs",
     "desktop": "npm run build:app && electron .",
@@ -23,6 +23,7 @@
     "@xmldom/xmldom": "0.8.15",
     "bidi-js": "^1.1.0",
     "pdf-parse": "^2.4.5",
+    "playwright-core": "^1.66.1",
     "word-extractor": "^1.0.4"
   },
   "devDependencies": {

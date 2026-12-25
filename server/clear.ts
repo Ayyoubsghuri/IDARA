@@ -5,6 +5,7 @@
 import fs from "fs";
 import path from "path";
 import { CLI, OUT, STATE, UPLOADS, ensureWorkDirs } from "./config.ts";
+import { closeAutomation } from "./automate.ts";
 import { closeBrowser } from "./browser.ts";
 import { schedule_task } from "./extras.ts";
 import { forgetKept } from "./kept.ts";
@@ -14,6 +15,7 @@ import { MY_TOOLS, listMine } from "./mine.ts";
 import { forgetNews } from "./news.ts";
 import { removeKey } from "./providers.ts";
 import { electron } from "./render.ts";
+import { HOME } from "./toolkit.ts";
 
 /** In the state folder, what is not a memory: engines downloaded, the choice of graphics card, the connections to services. */
 const ENGINES = ["models", "docling", "apps"], KEEP = [...ENGINES, "speech-gpu.json", "scan-off", "scan-best", "mcp.json", "my-tools.json", "skills"];
@@ -62,6 +64,8 @@ export async function clearAll(o: { files?: boolean; keys?: boolean; engines?: b
     await s?.clearStorageData();
     await s?.clearCache();
   });
+  await attempt("the browser of the automations", closeAutomation);
+  await gone(path.join(HOME, "automation-profile"));
   for (const p of inside(STATE)) if (!KEEP.includes(path.basename(p)) && !(planned && path.basename(p) === "schedule")) await gone(p);
   forgetNews();
   forgetKept();

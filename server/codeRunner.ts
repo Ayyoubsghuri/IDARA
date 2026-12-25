@@ -248,7 +248,10 @@ const OPS = ["readExcel", "readCsv", "writeExcel", "writeCsv", "readText", "writ
 let keep = new Set<string>();
 export const keepFiles = (files: string[]) => (keep = new Set(files.map((p) => path.resolve(p).toLowerCase())));
 
-export async function run_code({ code, timeout_s = 60 }: { code: string; timeout_s?: number }): Promise<ToolOutput> {
+export const run_code = (a: { code: string; timeout_s?: number }) => runBox(a);
+/** More for a script than files: other calls (a web page), and what is written before the code, on its first line. */
+interface More { prelude: string; ops: string[]; call: (op: string, args: unknown[]) => Promise<unknown>; longest: number; signal?: AbortSignal }
+export async function runBox({ code, timeout_s = 60 }: { code: string; timeout_s?: number }, more?: More): Promise<ToolOutput> {
   let src = String(code ?? "").replace(/^```(?:js|javascript)?\s*\n?|```\s*$/g, "").trim();
   // Habits of Python that small models keep: comments with #, read_excel for readExcel.
   const parses = (t: string) => {
@@ -269,7 +272,7 @@ export async function run_code({ code, timeout_s = 60 }: { code: string; timeout
   if (/^\s*(from\s+[\w.]+\s+import\s|import\s+\w+(\s+as\s+\w+)?\s*$|def\s+\w+\(.*\):)/m.test(src))
     return { text: "ERROR: this is Python. run_code runs JavaScript only, with the helpers of its description (await writeWord(path, title, markdown), await writeExcel(path, rows)...). For a Word file with a map or image, write_report does it directly." };
   if (/\brequire\s*\(/.test(src)) return { text: "ERROR: no require / fs here. Use the helpers: " + OPS.join(", ") + ' (with await). For a Word file with a map or image, use write_report with ![caption](resultats/file.svg).' };
-  const limit = Math.min(Math.max(Number(timeout_s) || 60, 5), 300) * 1000;
+  const limit = Math.min(Math.max(Number(timeout_s) || 60, 5), more?.longest ?? 300) * 1000;
   const st: RunState = { written: [] };
   const maxLog = upTo(12_000, 190_000), maxValue = upTo(6000, 190_000);
   let logs = "";
@@ -278,16 +281,19 @@ export async function run_code({ code, timeout_s = 60 }: { code: string; timeout
   };
 
   const outcome = await new Promise<{ value?: unknown; error?: string }>((resolve) => {
-    const worker = new Worker(WORKER_SRC, { eval: true, workerData: { code: src, ops: OPS }, env: {}, resourceLimits: { maxOldGenerationSizeMb: 1024 }, stdout: true, stderr: true });
+    const worker = new Worker(WORKER_SRC, { eval: true, workerData: { code: (more?.prelude ?? "") + src, ops: [...OPS, ...(more?.ops ?? [])] }, env: {}, resourceLimits: { maxOldGenerationSizeMb: 1024 }, stdout: true, stderr: true });
     let finished = false;
     const finish = (r: { value?: unknown; error?: string }) => {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
+      more?.signal?.removeEventListener("abort", onAbort);
       void worker.terminate();
       resolve(r);
     };
     const timer = setTimeout(() => finish({ error: `timed out after ${limit / 1000} s (infinite loop or too much work?)` }), limit);
+    const onAbort = () => finish({ error: "stopped by the user" });
+    more?.signal?.addEventListener("abort", onAbort, { once: true });
     worker.on("message", async (m: { type: string; text?: string; id?: number; op?: string; args?: unknown[]; json?: string }) => {
       if (m.type === "log") addLog(String(m.text));
       else if (m.type === "done") {
@@ -300,10 +306,10 @@ export async function run_code({ code, timeout_s = 60 }: { code: string; timeout
       }
       else if (m.type === "call") {
         try {
-          const value = await helper(String(m.op), m.args ?? [], st);
+          const value = more?.ops.includes(String(m.op)) ? await more.call(String(m.op), m.args ?? []) : await helper(String(m.op), m.args ?? [], st);
           if (!finished) worker.postMessage({ id: m.id, json: value === undefined ? undefined : JSON.stringify(value) });
         } catch (err) {
-          if (!finished) worker.postMessage({ id: m.id, error: `${m.op}: ${err instanceof Error ? err.message : String(err)}` });
+          if (!finished) worker.postMessage({ id: m.id, error: `${more?.ops.includes(String(m.op)) ? "page" : m.op}: ${err instanceof Error ? err.message : String(err)}` });
         }
       }
     });

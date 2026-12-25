@@ -867,7 +867,7 @@ export const FOLDER_DECLARATIONS: any[] = [
   fn("replace_in_files", "Replace a text in many files at once: text and code files, Word and Excel files (keeps their formatting).", { find: str("exact text"), replace: str("new text"), paths: PATHS, pattern: str("only these files: *.docx"), recursive: bool("false = not the subfolders") }, ["find", "replace"]),
   fn("look_at_image", "See pictures of the folder (photo, scan, screenshot): describe them, read their text.", { paths: PATHS }, ["paths"]),
   fn("open_file", "Open a file with its Windows program, or a folder in the explorer, on the user's screen.", { path: str("file or folder (empty = this folder)") }),
-  fn("run_command", "Run a Windows command (cmd) in this folder: git, python, node, ffmpeg, ipconfig, dir… when no other tool does it. The user is asked first.", { command: str("the command line"), timeout_s: num("time limit (default 120)") }, ["command"]),
+  fn("run_command", "Run a Windows command (cmd) in this folder: git, python, node, ipconfig, dir… when no other tool does it. The user is asked first.", { command: str("the command line"), timeout_s: num("time limit (default 120)") }, ["command"]),
   fn("undo_changes", "Put the folder back as it was before the last request that changed it.", {}),
 ];
 export const FOLDER_TOOLS = FOLDER_DECLARATIONS.map((t) => t.function.name as string);
@@ -940,7 +940,7 @@ export function folderPlan(t: string): { tools: string[]; steps: string[] } | nu
   } else if (has(/\b(convert\w*)\b|حول/i, t) && has(/\b(all|every|tous|toutes|files|fichiers)\b|كل|جميع|\*\./i, t)) use(["convert_files"], "convert them all with ONE call of convert_files");
   if (has(/\b(replace|remplace\w*)\b|استبدل|بدل|عوض/i, t) && has(/\b(all|every|files|tous|partout|everywhere|fichiers)\b|كل|جميع|الملفات/i, t)) use(["replace_in_files"], "replace everywhere with ONE call of replace_in_files");
   if (!/aloud|out loud|بصوت|سمعني/i.test(t) && has(/\b(transcri\w*|audio|voice|mp3|wav|m4a|ogg|opus)\b|تسجيل|صوت|فرغ|فرّغ/i, t)) use(["transcribe_audio"], "write what is said with transcribe_audio");
-  if (has(/\b(run|execute|lance|ex[ée]cute|install|commande?|cmd|git|npm|pip|python|ffmpeg|ipconfig|ping)\b|كوموند|نفذ|شغل/i, t) && !/\b(video|song|youtube)\b/i.test(t)) use(["run_command", "read_file"], "run it with run_command (the user is asked by the tool: do not ask twice)");
+  if (has(/\b(run|execute|lance|ex[ée]cute|install|commande?|cmd|git|npm|pip|python|ipconfig|ping)\b|كوموند|نفذ|شغل/i, t) && !/\b(video|song|youtube)\b/i.test(t)) use(["run_command", "read_file"], "run it with run_command (the user is asked by the tool: do not ask twice)");
   if (!tools.length && has(/\b(what'?s? (is |are )?(in|inside)|list|show|contient|liste|quoi dans)\b|شنو كاين|شنو فهاد|لائحة|بين/i, t) && has(/\b(folder|files|here|dossier|fichiers|ici|directory)\b|المجلد|الدوسي|الملفات|هنا/i, t)) use(["folder_overview"], "look with folder_overview");
   if (!tools.length && has(/^(open|ouvre[zr]?|افتح|حل)\s/i, t) && (has(/\b(folder|explorer|dossier)\b|المجلد|الدوسي/i, t) || namesFile(t))) use(["open_file"], "open it with open_file");
   return tools.length ? { tools: [...new Set(tools)], steps } : null;

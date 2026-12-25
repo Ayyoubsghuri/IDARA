@@ -90,6 +90,16 @@ jobs:
         timeout-minutes: 40
         run: npx tsx scripts/test-audio.ts
 
+      # With the Node inside Electron, as in the app.
+      - name: ffmpeg, Playwright with Edge, and a HyperFrames film, as the app does
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          node node_modules/electron/install.js
+          $env:ELECTRON_RUN_AS_NODE = "1"
+          & node_modules/electron/dist/electron.exe --import tsx scripts/test-media.ts | Out-Host
+          exit $LASTEXITCODE
+
       - name: The shortcuts take the icon of the theme
         run: npx electron scripts/test-shortcuts.mjs
 
