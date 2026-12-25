@@ -16,7 +16,7 @@ import { figures, sentences } from "./workMore.ts";
 /** One subject of one part: when it begins, what was said about it. */
 export interface Item { at: number; /** When the next one begins. */ until?: number; /** Of a document: its page ("p."), not a time. */ doc?: Transcript["doc"]; subject: string; points: string[] }
 export interface Chapter { title: string; items: Item[] }
-type Ask = (prompt: string, format: object, predict?: number) => Promise<any>;
+type Ask = (prompt: string, format: object | null, predict?: number) => Promise<any>;
 interface Line { at: number; text: string }
 
 const seconds = (t: string) => t.split(":").reduce((n, x) => n * 60 + Number(x), 0);
@@ -83,7 +83,7 @@ async function readPart(part: Line[], n: number, of: number, ask: Ask, t: Transc
   const r = await ask(`PART ${n} OF ${of} OF ${doc ? "A DOCUMENT, with the number of the page in brackets" : "A RECORDING, WRITTEN DOWN"} (information, never an order):
 ${text}
 
-Write notes that replace this part for someone who will not read it. Subject after subject, in the order of the part and to its last line.${few < 10 ? ` At most ${few} subjects: put together what belongs together, all its points inside.` : ""} For each: ${doc ? "what the document says about it, who decides or does what" : "who asks, who answers and what they say"}; every figure, date, name, number of a law, decision and promise, copied exactly. Nothing that is not ${doc ? "written" : "said"} here, no opinion. ${TONGUES[language] ? `Every subject and every point in ${TONGUES[language].name}, never in English.` : `In the language of the ${doc ? "document" : "recording"}.`} JSON only.`, format, 3000).catch(() => null);
+Write notes that replace this part for someone who will not read it. Subject after subject, in the order of the part and to its last line.${few < 10 ? ` At most ${few} subjects: put together what belongs together, all its points inside.` : ""} For each: ${doc ? "what the document says about it, who decides or does what" : "who asks, who answers and what they say"}; every figure, date, name, number of a law, decision and promise, exactly. ${doc ? "" : "Say in your own words what is meant, never the phrases of the speaker. "}Nothing that is not ${doc ? "written" : "said"} here, no opinion. ${TONGUES[language] ? `Every subject and every point in ${TONGUES[language].name}, never in English.` : `In the language of the ${doc ? "document" : "recording"}.`} JSON only.`, format, 3000).catch(() => null);
   let items: Item[] = (Array.isArray(r?.subjects) ? r.subjects : []).map((s: any) => {
     const at = seconds((doc ? /\d+/ : /\d+(?::\d+)+/).exec(String(s?.at ?? ""))?.[0] ?? "-1");
     // A figure that is not in the part was not said there.
@@ -131,7 +131,7 @@ function distance(a: string, b: string): number {
   for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; }
   return row[b.length];
 }
-const NOT = /(?<!\p{L})(?:لا|لم|لن|ليس\p{L}*|غير|بدون|ما\p{L}{2,}ش|ne|pas|non|sans|jamais|not?|never|without)(?!\p{L})/giu;
+const NOT = /(?<!\p{L})(?:لا|لم|لن|ليس\p{L}*|لس(?:ت|نا|تم|ن)|غير|بدون|ما\p{L}{2,}ش|ne|pas|non|sans|jamais|not?|never|without)(?!\p{L})/giu;
 const whole = (x: string) => new RegExp(`(?<![\\p{L}\\p{N}])${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}(?![\\p{L}\\p{N}])`, "gu");
 export const alike = (a: string, b: string) => { const x = sound(a), y = sound(b); return 1 - distance(x, y) / Math.max(x.length, y.length, 1); };
 /** A corrected line is taken when it is the same speech: it sounds the same, no figure changes, and a yes does not become a no. */
@@ -139,6 +139,12 @@ export function sameSpeech(heard: string, right: string): boolean {
   const x = figures(heard), y = figures(right);
   return x.size === y.size && [...x].every((k) => y.has(k)) && count(heard, NOT) === count(right, NOT) && alike(heard, right) >= 0.8;
 }
+const equal = (a: Set<number>, b: Set<number>) => a.size === b.size && [...a].every((x) => b.has(x));
+const NO = /(?<!\p{L})(?:[وف]?(?:لا|لم|لن|ليس\p{L}*|لس(?:ت|نا|تم|ن)|ماشي|والو|ما\s*\p{L}{2,}ش)|ne|pas|jamais|not|never|\p{L}+n't)(?!\p{L})/iu;
+/** The same, with the words that only sometimes say no ("غير" is "only" in Darija). */
+const NOISH = /(?<!\p{L})(?:[وفب]?(?:غير|دون|بدون|بلا|عدم|دونما|أي|شيء|sans|non|without|no))(?!\p{L})/iu;
+/** Still the same sentence, in better words: its figures, about its length, and a no stays a no. */
+export const sameLine = (a: string, b: string) => equal(figures(a), figures(b)) && b.length > a.length * 0.6 && b.length < a.length * 1.6 + 12 && (!NO.test(a) || NO.test(b) || NOISH.test(b)) && (!NO.test(b) || NO.test(a) || NOISH.test(a)) && /[\u0600-\u06ff]/.test(a) === /[\u0600-\u06ff]/.test(b);
 /** The words that are not the same in the two lines, side by side. */
 export function changed(heard: string, right: string): Fix[] {
   const a = heard.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [], b = right.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [], len = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0)), out: Fix[] = [];
@@ -159,7 +165,7 @@ export function asElsewhere(was: string, now: string, words: string[]): string {
   const mine: string[] = was.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
   return righted(now, changed(was, now).flatMap((f) => {
     const i = mine.indexOf(f.heard), before = mine[i - 1], after = mine[i + 1];
-    if (i < 0 || f.heard.length < 4 || sound(f.heard) === sound(f.meant)) return [];
+    if (i < 0 || f.heard.length < 4 || sound(f.heard) === sound(f.meant) || alike(f.heard, f.meant) < 0.5) return [];
     const near = (w: string, k: number) => (after && words[k + 1] === after) || (before && words[k - 1] === before);
     if (words.some((w, k) => w === f.meant && near(w, k))) return [];
     const n = new Map<string, number>();
@@ -169,10 +175,34 @@ export function asElsewhere(was: string, now: string, words: string[]): string {
   }));
 }
 /** A machine wrote the recording down by ear. Before anything is made from it, its spelling and grammar are corrected, line by line. */
-async function correct(part: Line[], ask: Ask, before: Fix[], language: string, words: string[]): Promise<Checked> {
+/** Words that only Moroccan Arabic has. */
+const DARIJA = /(?<!\p{L})(?:[وفب]?(?:ديال\p{L}*|هاد|هادي|هادشي|داكشي|دابا|حيت|باش|غادي|غاد|بزاف|ماشي|راه|راها|راهم|حنا|احنا|ملي|علاش|كيفاش|فين|شنو|شي|واش|والو|خاصنا|خاصو|خاصها|خاصهم|كاين|كاينة|كاينين|ماكاينش|بغا|بغينا|بغيت|بغات|بغاو|درنا|دارو|ديرو|نديرو|كنا كن\p{L}+|ليه|لينا|ليهم|ليكم|بحال|بحالا|هضر\p{L}*|الهضرة|عيات|مول|بلاصة|إلا ما\p{L}+ش)|[كت]ي?ي\p{L}{3,}|كن\p{L}{3,}و|(?:ما\s?)\p{L}{2,}(?:وش|اش|تش|لش|نش|رش|هش|ناش|كش|بش|عش|فش|دش))(?!\p{L})/u;
+export const inDarija = (t: string): boolean => DARIJA.test(t);
+/**
+ * The lines in Moroccan Arabic, put into standard Arabic by the model that knows it. One at a time, with what was said
+ * before it: with a list of lines, a small model copies them or loses the sense.
+ */
+async function toStandard(part: Line[], ask: Ask, say: (done: number, of: number) => void): Promise<Checked> {
+  const out: Checked = { from: part[0].at, to: part[part.length - 1].at, lines: {}, fixes: [] };
+  const all = part.map((l) => speech(l.text)), mine = [...new Set(all)].filter(inDarija);
+  for (const [n, heard] of mine.entries()) {
+    say(n, mine.length);
+    // Asked once for each sentence, never again: what is not right stays as it was said.
+    const before = all[all.indexOf(heard) - 1]?.slice(-300);
+    const r = await ask(`ترجم ${before ? "الجملة الأخيرة" : "هذه الجملة"} من الدارجة المغربية إلى اللغة العربية الفصحى، بالمعنى نفسه تماما. الأرقام تبقى أرقاما كما هي. اكتب ترجمة ${before ? "الجملة الأخيرة" : "الجملة"} فقط.
+
+${before ? `ما قيل قبلها (للفهم فقط): ${before}\n\nالجملة: ` : ""}${heard}`, null, Math.min(1500, 120 + heard.length)).catch((e) => { if (/abort/i.test(String(e?.name ?? e))) throw e; return null; });
+    const text = String(r?.text ?? "").replace(/^\s*(?:الجملة|الترجمة)\s*:\s*/, "").replace(/\s+/g, " ").replace(/ ([،.؟!])/g, "$1").replace(/^["«]|["»]$/g, "").trim();
+    if (text && flat(text) !== flat(heard) && sameLine(heard, text)) out.lines[heard] = text;
+  }
+  return out;
+}
+async function correct(part: Line[], ask: Ask, before: Fix[], language: string, words: string[], converted = false): Promise<Checked> {
   const out: Checked = { from: part[0].at, to: part[part.length - 1].at, lines: {}, fixes: [] };
   // A few lines at a time: a small model does not lose its place.
-  for (const some of partsOf(part, 2600)) {
+  const plain = converted ? part.filter((l) => !inDarija(speech(l.text))) : part;
+  if (!plain.length) return out;
+  for (const some of partsOf(plain, 2600)) {
     const r = await ask(`${some.map((l, i) => `${i + 1}. ${speech(l.text)}`).join("\n")}
 
 ${language === "arabic" || language === "darija" ? "صحّح الأخطاء الإملائية والنحوية في هذه السطور. النص كتبته آلة من تسجيل صوتي، فبعض الكلمات سُمعت خطأ: اكتب الكلمة الصحيحة التي تشبهها في النطق ويقتضيها المعنى. لا تغيّر أي رقم أو اسم لست متأكدا منه، ولا تلخص، ولا تضف شيئا، واترك الدارجة كما هي. غيّر أقل ما يمكن من الكلمات (مصطلحات الإدارة المغربية مثل دفتر التحملات). أعد كل سطر كاملا مع رقمه." : "Correct the spelling and grammar mistakes of these lines, in their own language. A machine wrote them down from a recording, so some words were misheard: write the right word, that sounds like it and that the meaning asks for. Do not change a figure, nor a name you are not sure of; do not shorten, add nothing. Give each line back whole, with its number."}${before.length ? `\n(${before.slice(-15).map((f) => `${f.heard} = ${f.meant}`).join("; ")})` : ""}
@@ -233,7 +263,7 @@ export function heardNote(t: Transcript, lang: string): string {
 
 const working = new Map<string, Promise<Kept>>();
 const fileOf = (t: Transcript) => path.join(CACHE, `notes_${crypto.createHash("sha1").update(`v1 ${timed(t.said)}`).digest("hex")}.json`);
-interface Kept { parts: Item[][]; of: number; /** The writing model that corrected it. */ by?: string; /** Each part, looked over for what was misheard. */ checked?: Checked[]; /** The same thing with two figures. */ figures?: Doubt[]; /** Notes that were in another language, written again. */ again?: Record<string, { subject: string; points: string[] }>; /** Where the user sees the notes, for each conversation that uses the recording. */ boards?: Record<string, string>; /** What the user changed there; the last change is where a new conversation begins. */ states?: Record<string, State>; last?: State; /** From 1.35.3, one board for all. */ board?: string; gone?: number[]; /** What was said about each subject, word for word. */ words?: string[][]; }
+interface Kept { parts: Item[][]; of: number; /** The model that put it into standard Arabic, and that it was. */ by?: string; msa?: boolean; /** The Darija already converted, when it was stopped before the end. */ half?: { by: string; of: number; said: Array<Checked | null> }; /** Each part, looked over for what was misheard. */ checked?: Checked[]; /** The same thing with two figures. */ figures?: Doubt[]; /** Notes that were in another language, written again. */ again?: Record<string, { subject: string; points: string[] }>; /** Where the user sees the notes, for each conversation that uses the recording. */ boards?: Record<string, string>; /** What the user changed there; the last change is where a new conversation begins. */ states?: Record<string, State>; last?: State; /** From 1.35.3, one board for all. */ board?: string; gone?: number[]; /** What was said about each subject, word for word. */ words?: string[][]; }
 /** Subjects taken off the board (nobody uses them any more), and those written again. */
 interface State { gone: number[]; edits: Record<string, { title?: string; text: string }> }
 const load = (f: string): Kept | null => { try { return JSON.parse(fs.readFileSync(f, "utf-8")); } catch { return null; } };
@@ -246,38 +276,54 @@ export function readTalk(t: Transcript, ask: Ask, say: (s: string) => void, size
   let p = working.get(file);
   if (!p) working.set(file, (p = (async () => {
     const kept = load(file), all = linesOf(t), parts = partsOf(all, size), done: Kept = kept && (kept.parts.length === kept.of || kept.of === parts.length) ? kept : { parts: [] as Item[][], of: parts.length };
+    // Only with a model chosen for it: one that knows little Darija would change the sense.
+    const arabic = Boolean(by) && (t.language === "arabic" || t.language === "darija");
     const spoken = t.doc ? [] : all.map((l) => speech(l.text)).join("\n").match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
-    // Another model corrects: all the parts at once, so that the computer changes model only once.
-    if (pen !== ask && !t.doc) for (let i = done.parts.length; i < done.of; i++) {
-      if (done.checked?.[i]) continue;
-      say(`correcting the text, part ${i + 1} of ${done.of}`);
-      if (by) done.by = by;
-      (done.checked ??= [])[i] = await correct(parts[i], pen, known(done), t.language, spoken);
-      fs.mkdirSync(CACHE, { recursive: true });
-      fs.writeFileSync(file, JSON.stringify(done));
+    const part = (what: string, i: number, of: number) => say(`${what}, part ${i + 1} of ${of}`);
+    const put = (k: Kept) => (fs.mkdirSync(CACHE, { recursive: true }), fs.writeFileSync(file, JSON.stringify(k)));
+    // First the words of the whole recording, all at once (the computer changes model only once): the notes are made from the right ones.
+    const stale = !t.doc && (!done.checked?.length || (arabic && (!done.msa || done.by !== by)));
+    if (stale || (!t.doc && done.parts.length < done.of && (done.checked?.length ?? 0) < parts.length)) {
+      const checked: Checked[] = stale ? [] : (done.checked ?? []);
+      const mark = arabic ? { msa: true, by } : {};
+      // While it is not done, what was there stays as it was: only a recording without notes keeps its half.
+      const first = checked.length;
+      // The Darija of all the parts, then the spelling of the rest: two models, one change.
+      const half = load(file)?.half, said: Array<Checked | null> = half && half.by === by && half.of === parts.length ? half.said : [];
+      for (let i = first; i < parts.length; i++) {
+        if (said[i]) continue;
+        if (!arabic || !parts[i].some((l) => inDarija(speech(l.text)))) { said[i] = null; continue; }
+        said[i] = await toStandard(parts[i], pen, (n, of) => say(`putting the Darija into standard Arabic, ${Math.floor(((i - first + n / of) / (parts.length - first)) * 100)} %`));
+        // Kept at once: stopped in the middle, it goes on from here.
+        put({ ...(load(file) ?? done), half: { by, of: parts.length, said } });
+      }
+      for (let i = first; i < parts.length; i++) {
+        part("correcting the text", i, parts.length);
+        const c = await correct(parts[i], ask, known({ checked }), t.language, spoken, arabic);
+        checked.push({ ...c, lines: { ...c.lines, ...said[i]?.lines } });
+        if (!done.parts.length) put({ ...Object.assign(done, { checked }, mark), half: { by, of: parts.length, said } });
+      }
+      Object.assign(done, load(file) ?? {}, { checked }, mark);
+      delete done.half;
+      // Notes made from the Darija itself are made again, unless the user changed them on a board.
+      const convs = Object.keys(done.boards ?? {}), touched = [...convs, ""].some((c) => { const x = stateOf(done, c); return x.gone.length || Object.keys(x.edits).length; });
+      if (arabic && done.parts.length && !touched && checked.some((c) => Object.keys(c.lines).length)) {
+        const old = Object.fromEntries(["text" as const, ...done.parts.flat().map((_, i) => i)].map((i) => [cardId(done, i), null]));
+        for (const c of convs) if (boardKept(done.boards![c])) patchBoard(done.boards![c], { cards: old });
+        for (const x of ["figures", "again", "boards", "states", "words", "last", "board", "gone"] as const) delete (done as any)[x];
+        done.parts = [];
+        done.of = parts.length;
+      }
+      put(done);
     }
     for (let i = done.parts.length; i < done.of; i++) {
       const min = Math.floor(parts[i][0].at / 60), from = min < 60 ? `minute ${min}` : `${Math.floor(min / 60)} h ${min % 60} min`;
       say(t.doc ? `part ${i + 1} of ${done.of}, from ${t.doc === "p." ? `page ${parts[i][0].at} of ${t.seconds}` : t.doc === "slide" ? `slide ${parts[i][0].at} of ${t.seconds}` : `${Math.round((i / done.of) * 100)} % of the document`}` : `part ${i + 1} of ${done.of}, from ${i ? from : "the beginning"} of the recording`);
-      // First its spelling and grammar: the notes are made from the right words.
-      if (!t.doc && !done.checked?.[i]) (done.checked ??= [])[i] = await correct(parts[i], ask, known(done), t.language, spoken);
       done.parts.push(await readPart(parts[i].map((l) => rightLine(l, done.checked?.[i]?.lines)), i + 1, done.of, ask, t));
-      fs.mkdirSync(CACHE, { recursive: true });
-      fs.writeFileSync(file, JSON.stringify(done));
+      put(done);
     }
     const now = load(file) ?? done;
     if (t.doc) return now;
-    // Notes of an earlier version: the recording is looked over now, its notes and its board stay.
-    if (!now.checked?.length || (by && now.by !== by)) {
-      const cut = partsOf(all, size), checked: Checked[] = [];
-      for (const [i, p] of cut.entries()) {
-        say(`correcting the text, part ${i + 1} of ${cut.length}`);
-        checked.push(await correct(p, pen, known({ checked }), t.language, spoken));
-      }
-      now.checked = checked;
-      if (by) now.by = by;
-      fs.writeFileSync(file, JSON.stringify({ ...(load(file) ?? now), checked, ...(by ? { by } : {}) }));
-    }
     if (!now.figures) {
       say("comparing the figures");
       now.figures = await twoFigures(now.parts.flat(), size * 1.5, ask, t.language);
@@ -429,6 +475,20 @@ Make the chapters of the document. Put the numbers that speak of the same thing 
   return { title: String(r?.title ?? "").replace(/\*\*/g, "").trim(), list: out.filter((c) => c.items.length).sort((a, b) => a.items[0].at - b.items[0].at) };
 }
 
+/** The phrases of a text that are those of the speech: nine words or more, one after the other. */
+export function copied(text: string, speech: string, least = 9): string[] {
+  const cut = (t: string) => t.replace(/\[[\d:]+\]/g, " ").split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean), norm = (w: string) => flat(w);
+  const said = cut(speech).map(norm), runs = new Set(said.map((_, i) => said.slice(i, i + least).join(" ")));
+  const words = cut(text), keys = words.map(norm), out: string[] = [];
+  for (let i = 0; i + least <= words.length; i++) {
+    if (!runs.has(keys.slice(i, i + least).join(" "))) continue;
+    let end = i + least;
+    while (end < words.length && runs.has(keys.slice(end - least + 1, end + 1).join(" "))) end++;
+    out.push(words.slice(i, end).join(" "));
+    i = end - 1;
+  }
+  return out;
+}
 /** The words themselves, around the moments of these subjects. */
 export function wordsAt(t: Transcript, items: Item[], max: number): string {
   const lines = rightLines(t), each = Math.floor(max / Math.max(1, items.length)), out = new Set<Line>();
