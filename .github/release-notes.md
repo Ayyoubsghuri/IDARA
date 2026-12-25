@@ -1,5 +1,11 @@
 ## New in {{VERSION}}
 
+- **What you correct or keep is saved in the table.** In the Excel panel, every change goes into the Excel file in "resultats" and onto the board at once; a line under the title says so. What you correct on the board goes into the Excel file and the panel. If the file is open in Excel, or was changed there, ORDO says so and does not write over it.
+- **Every word to check can be seen.** A doubtful word in the names of the columns was counted but not yellow: now it is, and it can be clicked. "Show it" brings the next yellow word into view, with its choices.
+- **PaddleOCR reads table cells about twice as fast**: a small cell is no longer enlarged to the size of half a page. On a test table of 72 cells, without a graphics card: 176 seconds in all in place of 294, with 68 cells exactly right in place of 69. Nothing has to be downloaded again.
+
+New in 1.41.0:
+
 - **Scanned tables are read cell by cell.** PaddleOCR gets each cell alone, framed by the ruled lines of the table, so it no longer mixes up small letters or misses the numbers and dates of a crowded cell. With a graphics card this is done for every table that has clear rows; without one, for up to 120 cells (about 3 seconds each), or for all with "Best accuracy for scans".
 - **Excel no longer says "We found a problem with some content"**: the files leave out nothing that Excel needs, so the table also keeps its side: an Arabic table begins at the right.
 - **Excel tables easier to read**: wider columns, and rows no higher than their text.
@@ -13,13 +19,6 @@ New in 1.40.1:
 - **Each conversation reads its files itself.** A PDF or a scan given in a new conversation is read anew: what an older conversation read, or what you corrected there, no longer appears. In the same conversation it is still read only once.
 - **"Scan it again"** (also in French and Arabic) reads the file again in the same conversation.
 - The Excel file of extracted tables no longer replaces the one another conversation made: the new one is called "NAME 2".
-
-New in 1.40.0:
-
-- **Doubtful words in the Excel file.** Their cells are yellow with a note, and a last sheet lists them with the suggestions and a link to each cell. What you corrected or kept on the board is followed when you ask for the Excel file again.
-- **Arabic tables begin at the right.** On the board and in the Excel panel, the first column of the paper is now the first at the right.
-- **Better tables on the board**: borders, names of the columns, more room.
-- **Excel files that look finished**: names of the columns in colour, borders, widths that fit the text, totals in bold, filters, first row always in view, ready to print. The data stays in the same cells. (A very big file, over 6 MB, keeps the plain look.)
 
 The changes of the versions before: [CHANGELOG](https://github.com/Ayyoubsghuri/Ordo/blob/main/CHANGELOG.md).
 

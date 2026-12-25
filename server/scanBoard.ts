@@ -19,7 +19,7 @@ const MOST_PAGES = 12, MOST_ROWS = 60;
 const AR = /[\u0600-\u06ff]/;
 const sha = (s: string | Buffer) => crypto.createHash("sha256").update(s).digest("hex");
 
-interface Made { id: string; text: string; page?: number }
+interface Made { id: string; text: string; page?: number; /** The whole table as the user left it in the Excel panel (a long one shows only its beginning on the card). */ rows?: Grid }
 interface Kept { boards: Record<string, Made[]> }
 const keys = new Map<string, string>();
 const fileOf = (p: string) => {
@@ -111,7 +111,7 @@ export async function showScan(p: string, name: string, board: string): Promise<
   const all = await cardsOf(p), k = load(p), before = kept(board) ? k.boards[board] : undefined, known = new Set(before?.map((c) => c.id));
   const todo = all.filter((c) => !known.has(c.id)), b = readBoard(board);
   // Read again, better than before: the cards that the user did not touch give way to the new ones.
-  const ids = new Set(all.map((c) => c.id)), old = (before ?? []).filter((m) => !ids.has(m.id) && b.cards.some((c) => c.id === m.id && (c.text ?? "") === m.text));
+  const ids = new Set(all.map((c) => c.id)), old = (before ?? []).filter((m) => !ids.has(m.id) && b.cards.some((c) => c.id === m.id && !m.rows && (c.text ?? "") === m.text));
   if (todo.length) {
     const file = workPath(name), first = !before && fs.existsSync(file) ? [{ id: `s${path.basename(fileOf(p)).slice(0, 10)}f`, kind: "file" as const, title: path.basename(file), path: rel(file) }] : [];
     const made = [...first.map((c) => ({ ...c, ...sizeOf(c) })), ...todo.map((c) => {
@@ -133,7 +133,7 @@ function changes(p: string, board: string): { now: Map<string, string | null>; m
   const made = fs.existsSync(p) && kept(board) ? load(p).boards[board] : undefined;
   if (!made) return null;
   const cards = new Map(readBoard(board).cards.map((c) => [c.id, c.text ?? ""])), now = new Map<string, string | null>();
-  for (const m of made) if (cards.get(m.id) !== m.text) now.set(m.id, cards.get(m.id) ?? null);
+  for (const m of made) if (m.rows || cards.get(m.id) !== m.text) now.set(m.id, cards.get(m.id) ?? null);
   return now.size ? { now, made } : null;
 }
 /** Has the user changed or deleted a card of this scan, in this conversation? Then it is not read again by itself. */
@@ -145,10 +145,26 @@ export async function boardTables(p: string, board = hereNow.getStore()?.id ?? "
   return (await cardsOf(p)).flatMap((c) => {
     if (!c.table) return [];
     if (!ch.now.has(c.id)) return [c.table];
-    const text = ch.now.get(c.id), g = text ? textGrid(text) : null;
+    const mine = ch.made.find((m) => m.id === c.id), text = ch.now.get(c.id), g = text ? textGrid(text) : null;
+    if (g && mine?.rows) return [text === mine.text ? mine.rows : [...g, ...mine.rows.slice(1 + MOST_ROWS)]];
     // A long table shows its beginning: what follows did not change.
     return g ? [[...g, ...c.table.slice(1 + MOST_ROWS)]] : [];
   });
+}
+/** The tables as the user left them in the Excel panel: kept, and shown on their cards. False: they are not all on this board. */
+export async function keepTables(p: string, board: string, tables: Array<{ rows: Grid; keep: string[] }>): Promise<boolean> {
+  if (!kept(board) || !fs.existsSync(p)) return false;
+  const k = load(p), made = k.boards[board], b = readBoard(board), on = new Map(b.cards.map((c) => [c.id, c]));
+  const cards = (await cardsOf(p)).filter((c) => c.table && on.has(c.id) && textGrid(on.get(c.id)!.text ?? ""));
+  if (!made || cards.length !== tables.length) return false;
+  patchBoard(board, { cards: Object.fromEntries(cards.map((c, i) => {
+    const l = (on.get(c.id)!.text ?? "").split("\n"), a = l.findIndex((x) => x.trim().startsWith("|")), z = l.reduce((n, x, i) => (x.trim().startsWith("|") || /^… \+\d+$/.test(x.trim()) ? i : n), a);
+    return [c.id, { text: [...l.slice(0, a), gridText(tables[i].rows), ...l.slice(z + 1)].join("\n"), keep: tables[i].keep } as Card];
+  })) });
+  const after = new Map(readBoard(board).cards.map((c) => [c.id, c.text ?? ""]));
+  cards.forEach((c, i) => { const m = made.find((x) => x.id === c.id); if (m) (m.rows = tables[i].rows), (m.text = after.get(c.id) ?? ""); });
+  fs.writeFileSync(fileOf(p), JSON.stringify(k));
+  return true;
 }
 /** For each table, the words that the user looked at on the board and keeps as they are. */
 export async function keptWords(p: string, board = hereNow.getStore()?.id ?? ""): Promise<string[][]> {

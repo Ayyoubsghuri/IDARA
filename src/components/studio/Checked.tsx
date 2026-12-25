@@ -1,4 +1,5 @@
 /** Tables with the words that look wrong in yellow: a click says what each could be. Nothing changes until the user chooses. */
+import type React from "react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, SpellCheck } from "lucide-react";
@@ -39,11 +40,19 @@ export function fixes(rows: string[][], keep: string[], change: (f: Fix) => void
 type Fixes = ReturnType<typeof fixes>;
 
 export function CheckBar({ list, fix, className }: { list: Suspect[]; fix: Fixes; className?: string }) {
+  const next = useRef(0);
   if (!list.length) return null;
+  /** The yellow word may be far to the side or below: it is brought into view, with its choices. */
+  const show = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const all = [...(e.currentTarget.closest("[data-checked]")?.querySelectorAll<HTMLElement>("[data-doubt]") ?? [])], el = all[next.current++ % (all.length || 1)];
+    el?.scrollIntoView({ block: "center", inline: "center" });
+    if (el) window.setTimeout(() => el.click(), 60);
+  };
   return (
     <div dir="ltr" className={cn("flex flex-wrap items-center gap-1.5 rounded-lg border border-warning/40 bg-warning/10 px-2 py-1 text-[11.5px] text-foreground", className)} onPointerDown={(e) => e.stopPropagation()}>
       <SpellCheck className="h-3.5 w-3.5 text-warning" />
       <span className="flex-1">{list.length} word{list.length > 1 ? "s" : ""} to check: click the yellow ones</span>
+      <button type="button" onClick={show} className="cursor-pointer rounded-md border border-border px-2 py-0.5 hover:bg-surface-hover">Show {list.length > 1 ? "next" : "it"}</button>
       <button type="button" onClick={() => fix.all(list)} className="cursor-pointer rounded-md bg-foreground px-2 py-0.5 font-medium text-background hover:opacity-90">Correct {list.length > 1 ? "all" : "it"}</button>
       <button type="button" onClick={() => fix.none(list)} className="cursor-pointer rounded-md border border-border px-2 py-0.5 hover:bg-surface-hover">Keep as is</button>
     </div>
@@ -77,7 +86,7 @@ export function CellText({ text, row, col, list, onPick }: { text: string; row: 
   for (const m of text.matchAll(WORD)) {
     const s = mine.find((x) => x.word === m[0]);
     if (!s) continue;
-    out.push(text.slice(end, m.index), <button key={m.index} type="button" title={`${s.word} → ${s.to.join(" / ")}`} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), onPick(s, [row, col], e.currentTarget.getBoundingClientRect()))} className="cursor-pointer rounded-sm bg-yellow-300/60 px-0.5 underline decoration-warning decoration-wavy underline-offset-2 hover:bg-yellow-300">{m[0]}</button>);
+    out.push(text.slice(end, m.index), <button key={m.index} type="button" data-doubt="" title={`${s.word} → ${s.to.join(" / ")}`} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), onPick(s, [row, col], e.currentTarget.getBoundingClientRect()))} className="cursor-pointer rounded-sm bg-yellow-300/60 px-0.5 underline decoration-warning decoration-wavy underline-offset-2 hover:bg-yellow-300">{m[0]}</button>);
     end = m.index! + m[0].length;
   }
   return <>{out}{text.slice(end)}</>;
@@ -113,7 +122,7 @@ export function TableCard({ text, keep = [], prose, onChange }: { text: string; 
   const t = tableCard(text)!, list = useSuspects(t.rows, keep), [at, setAt] = useState<{ s: Suspect; cell: [number, number]; box: DOMRect } | null>(null);
   const fix = fixes(t.rows, keep, (f) => onChange({ text: written({ ...t, rows: f.rows }), keep: f.keep }));
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1.5" data-checked="">
       {t.above && prose(t.above)}
       <CheckBar list={list} fix={fix} />
       <Table rows={t.rows} list={list} onPick={(s, cell, box) => setAt({ s, cell, box })} />

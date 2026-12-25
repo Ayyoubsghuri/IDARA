@@ -102,8 +102,10 @@ export interface SpreadsheetData {
   /** Words the user keeps as they are: "word", or "word@row:column". */
   keep?: string[];
   /** All the sheets of the file, when it has several. The one that is shown (number `at`) is the data above. */
-  sheets?: Array<Omit<SpreadsheetData, "sheets" | "at">>;
+  sheets?: Array<Omit<SpreadsheetData, "sheets" | "at" | "file">>;
   at?: number;
+  /** Tables taken from a document: what is changed here is saved in this file of the work folder. */
+  file?: string;
 }
 
 export interface ChartSeries {

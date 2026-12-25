@@ -131,9 +131,33 @@ const freePort = () =>
     });
   });
 
+/**
+ * PaddleOCR-VL enlarges every picture to 336 × 336 points at least: a small cell of a table takes as long as half a page.
+ * The smallest size is written in its file (the engine has no working setting for it): there it is made smaller, once.
+ */
+const SMALLEST = 56448;
+function smallPieces(file: string) {
+  try {
+    const f = fs.openSync(file, "r+");
+    try {
+      const head = Buffer.alloc(65536), key = Buffer.from("clip.vision.image_min_pixels");
+      fs.readSync(f, head, 0, head.length, 0);
+      const at = head.indexOf(key) + key.length;
+      // 4: a whole number of 32 bits.
+      if (at < key.length || head.readUInt32LE(at) !== 4 || head.readUInt32LE(at + 4) !== 112896) return;
+      const n = Buffer.alloc(4);
+      n.writeUInt32LE(SMALLEST);
+      fs.writeSync(f, n, 0, 4, at + 4);
+    } finally {
+      fs.closeSync(f);
+    }
+  } catch { /* it reads as before, only slower */ }
+}
+
 /** Pieces of a recording that a card can hear at the same time: up to 4, by the memory it has free. One place more takes about 250 MiB. */
 const slotsOn = (m: Model, card: Card | null) => (card && m === FIHRIA ? Math.max(1, Math.min(4, 1 + Math.floor((card.free - needs(m)) / 250))) : 1);
 async function launch(bin: string, m: Model, card: Card | null, slots = slotsOn(m, card)): Promise<Engine> {
+  if (m === SCANNER) smallPieces(path.join(m.dir, m.files[1].name));
   const port = await freePort();
   const key = crypto.randomBytes(16).toString("hex");
   // One core stays free: with all of them, each thread waits for the one that the window or another program took (six times slower).

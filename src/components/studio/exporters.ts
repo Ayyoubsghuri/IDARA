@@ -107,7 +107,7 @@ export async function exportDocumentToDocx(name: string, docData: DocumentData) 
 
 /** Every sheet as it is now: the one that is shown is the data itself. */
 export const allSheets = (d: SpreadsheetData): SpreadsheetData[] => {
-  const { sheets, at = 0, ...now } = d;
+  const { sheets, at = 0, file: _, ...now } = d;
   return sheets?.length ? sheets.map((s, i) => (i === at ? now : s)) : [now];
 };
 
