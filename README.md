@@ -167,6 +167,9 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
 - **Voice notes and audio**: record with the microphone button or attach an audio / video file (MP3, WAV, M4A, OGG,
   WEBM, MP4…, up to 200 MB). It is transcribed on your computer by fihrIA-ASR, which writes French, Arabic and
   Moroccan Darija as they follow each other in one recording. One hour of sound takes about a quarter of an hour on 4 cores. A voice note sent alone is your request, and its text appears in your message.
+  A model that knows Darija can put it into standard Arabic before the notes are made, once, and it is kept
+  (Settings → *Darija model*, or `/darija` in cmd), for example `ollama pull hf.co/mradermacher/Atlas-Chat-9B-GGUF:Q4_K_M`;
+  without one, the Darija stays as it was said.
   Ask for a Word file or subtitles (srt, vtt), or "who says what": each line then has its speaker (a tool of about 140 MB, installed once).
   The model is downloaded once,
   the first time, into `travail/.ordo/models/`; after that it works offline. Ask for Voxtral (Mistral AI) by name to use it instead: two models of 3.2 and 3.6 GB, 11 GB of memory, about ten times slower.

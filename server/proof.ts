@@ -1,5 +1,5 @@
 /** "Fix the Arabic in it": the whole of a Word file, corrected by the model a few lines at a time, its layout kept. */
-import { alike, asElsewhere, changed, plainPoint, righted, sameSpeech, type Fix } from "./talk.ts";
+import { alike, asElsewhere, changed, plainPoint, righted, sameLine, sameSpeech, type Fix } from "./talk.ts";
 import { figures } from "./workMore.ts";
 import type { WordLine } from "./docTools.ts";
 
@@ -9,13 +9,8 @@ const NEW = /\b(?:write|make|create|generate|translate|transcribe|add|[ée]cris|
 export const asksLanguage = (q: string) => { const head = q.slice(0, 220); return LANGUAGE.test(head) && !NEW.test(head.split(/\bfor example\b|\bexample\b|\bpar exemple\b|مثلا|[:«"“]/i)[0]); };
 
 const FORMAT = { type: "object", properties: { lines: { type: "array", items: { type: "object", properties: { number: { type: "integer" }, text: { type: "string", description: "the whole line, corrected; empty for a scrap" } }, required: ["number", "text"] } } }, required: ["lines"] };
-const NOT = /(?<!\p{L})(?:لا|لم|لن|ليس\p{L}*|ما\p{L}{2,}ش|ne|pas|jamais|not|never|\p{L}+n't)(?!\p{L})/iu;
 /** Words of the speech itself, or a sentence that stops in the middle: perhaps a scrap. The model decides only about these. */
 const CUT = /(?:\.{2,}|…|[،,]|(?<!\p{L})(?:و|في|من|على|إلى|عن|هاد|هذا|هذه|التي|الذي|أن|وفي نفس|et|de|du|la|le|les|and|of|the|to))\s*$|(?<!\p{L})[وف]?(?:واش|شتو|هاد|ديال|حنا|نتا|نتوما|كاع|هكا|كلشي|غادي|باش|فاش|دبا|راه|ما\p{L}{2,}ش|(?:تا?ن|ك[نيت]|تي)\p{L}{4,})(?!\p{L})/iu;
-const equal = (a: Set<number>, b: Set<number>) => a.size === b.size && [...a].every((x) => b.has(x));
-/** Still the same sentence, in better words: its figures, about its length, and a no stays a no. */
-export const sameLine = (a: string, b: string) => equal(figures(a), figures(b)) && b.length > a.length * 0.6 && b.length < a.length * 1.6 + 12 && NOT.test(a) === NOT.test(b) && /[\u0600-\u06ff]/.test(a) === /[\u0600-\u06ff]/.test(b);
-
 export interface Proof { /** New text of a paragraph, or null: taken out. */ lines: Record<number, string | null>; fixed: number; out: string[]; left: number; /** The words that were replaced, for the user to look at. */ words: Fix[] }
 
 export async function proofread(doc: WordLine[], wish: string, heard: Fix[], size: number, ask: (prompt: string, format: object, predict?: number) => Promise<any>, say: (s: string) => void): Promise<Proof> {

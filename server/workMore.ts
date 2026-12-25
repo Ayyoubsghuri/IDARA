@@ -3,7 +3,7 @@
  * Everything is read first, then a plan says what each page will tell, then each page gets the whole attention of the model: its own
  * data, its own tools, a check of its figures, a second writing when it is weak. The file is built at the end, from finished pages.
  */
-import { plainPoint } from "./talk.ts";
+import { copied, plainPoint } from "./talk.ts";
 import fs from "fs";
 import path from "path";
 import { NUM_CTX, OUT, rel, safeName, workPath } from "./config.ts";
@@ -184,14 +184,14 @@ const stem = (w: string) => w.replace(/^(?:وال|بال|فال|كال|لل|ال
 const stems = (t: string) => new Set(keywords(t.replace(/\*\*/g, "")).map(stem).filter((w) => w.length > 1));
 const share = (t: string, inside: Set<string>) => { const x = [...stems(t)]; return x.length ? x.filter((w) => inside.has(w)).length / x.length : 1; };
 /** The points of the notes that a page does not tell. */
-export function leftOut(notes: string[], page: string): string[] {
+export function leftOut(notes: string[], page: string, least = 0.5): string[] {
   const has = stems(page), known = figures(page);
-  return notes.filter((n) => { const f = [...figures(n)].filter((x) => x > 9); return share(n, has) < 0.5 || f.some((x) => !known.has(x)); });
+  return notes.filter((n) => { const f = [...figures(n)].filter((x) => x > 9); return share(n, has) < least || f.some((x) => !known.has(x)); });
 }
 /** Sentences with almost nothing of what was said: general talk of the model. */
-export function general(page: string, said: string): string[] {
+export function general(page: string, said: string, least = 0.4): string[] {
   const has = stems(said);
-  return page.split("\n").filter((l) => !/^\s*[#|]/.test(l)).flatMap(sentences).filter((x) => stems(x).size > 5 && share(x, has) < 0.4);
+  return page.split("\n").filter((l) => !/^\s*[#|]/.test(l)).flatMap(sentences).filter((x) => stems(x).size > 5 && share(x, has) < least);
 }
 export function onlyText(content: string, title: string): string {
   const TALK = /^(?:voici|ci-dessous|bien s[ûu]r|d'accord|parfait|here is|here's|here are|sure|certainly|of course|okay|ok[,. ]|below is|إليك|إليكم|بالطبع|بالتأكيد|حسنا|تفضل)/i;
@@ -418,7 +418,7 @@ The story: why it matters, the situation today in figures, the main parts one by
   // "A point list", "les points", "نقاط": points were asked for, not chapters of prose.
   const points = /^(docx|pdf)$/.test(w.kind) && POINTS.test(w.request);
   const LISTED = `The user wants a LIST OF POINTS, not an essay. Each part is one group of points about the same thing, in the order of the document, and together they hold everything that is in it: every subject, question, answer, decision, text of law, person and figure. No introduction, no conclusion, no recommendations, nothing about "the aim of this document".`;
-  const SPOKEN = `The material is what was SAID in a recording. The document tells it to someone who was not there: each part is one subject that was spoken about, in the order of the recording and through to its end; who asked or said what (name and role as in the material), what was answered, with the exact figures, dates, texts of law and decisions. The first part says in a few lines what the meeting is, when and who takes part.${/recommand|recommend|توصي|اقتراح/i.test(w.request) ? "" : " No recommendations: nobody asked for them."} Never write what a person or a party "typically" thinks or what a text "likely" does: only what is said.`;
+  const SPOKEN = `The material is what was SAID in a recording. The document tells it to someone who was not there: each part is one subject that was spoken about, in the order of the recording and through to its end; who asked or said what (name and role as in the material), what was answered, with the exact figures, dates, texts of law and decisions. The first part says in a few lines what the meeting is, when and who takes part.${/recommand|recommend|توصي|اقتراح/i.test(w.request) ? "" : " No recommendations: nobody asked for them."} It is written in the words of a report, not in those of the speakers. Never write what a person or a party "typically" thinks or what a text "likely" does: only what is said.`;
   const rules = points ? LISTED : w.spoken && w.kind !== "pptx" && w.kind !== "video" ? SPOKEN : {
     pptx: "The cover is made by itself: do not plan it. First what must be understood, then the proof, at the end what to do or the conclusion. One message for each slide, its title is one short sentence with that message (at most 10 words), true for the figures of the material, never one bare word. Vary the forms; use a chart wherever figures are compared." + (read ? VARIED : ""),
     docx: "Each part is one chapter of the document: introduction with the context and the aim, the analysis part by part, conclusion and recommendations. No part repeats another.",
@@ -555,7 +555,7 @@ A voice tells the story while the scenes show it. The scenes follow each other l
     return [rank.length ? `FACTS FOR THIS ${N.one.toUpperCase()}:\n${rank.map((x) => `- ${x.f.text}`).join("\n")}` : "", out.length ? `PASSAGES FOR THIS ${N.one.toUpperCase()}:\n${out.join("\n\n")}` : ""].filter(Boolean).join("\n\n");
   };
   // The same first words for every page: the model reads them once, not once for each page.
-  const common = own1 ? "" : material(perPage), rulesOfAll = `${points ? "WRITE ONLY POINTS: each line begins with \"- **the thing**: \" and then says in one or two simple sentences what it is, who said it and what it means, for someone who was not there. As many points as there are things to say. No paragraphs.\n" : ""}${w.spoken ? "THE MATERIAL IS WHAT WAS SAID IN A RECORDING, written down by a machine: correct its spelling and grammar, and the words it misheard. Tell what was said, by whom, and nothing else: no supposition, no general knowledge about the persons, the parties or the laws.\n" : ""}You write the ${N.many} of a ${w.kind === "video" ? "video" : w.kind === "pptx" ? "PowerPoint" : "report"} for professional use in Morocco, ONE at a time: "${plan.title}". Give all your care to the one you are asked for: it must be excellent, precise and useful, never basic or general.
+  const common = own1 ? "" : material(perPage), rulesOfAll = `${points ? "WRITE ONLY POINTS: each line begins with \"- **the thing**: \" and then says in one or two simple sentences what it is, who said it and what it means, for someone who was not there. As many points as there are things to say. No paragraphs.\n" : ""}${w.spoken ? "THE MATERIAL IS WHAT WAS SAID IN A RECORDING, written down by a machine: correct its spelling and grammar, and the words it misheard. Tell what was said, by whom, and nothing else: no supposition, no general knowledge about the persons, the parties or the laws.\nTHIS IS A REPORT, NOT A TRANSCRIPT: understand what was meant, then write it in your own words, in the formal language of an administration. Never copy a sentence or a phrase of the speech: no greeting, no repetition, no \"I\" or \"we\" of a speaker. Only figures, dates, names and titles of laws and programmes stay exact. Say who asks, claims or promises each thing (\"the member asked that...\"): the report itself recommends nothing, judges nothing and adds no cause that nobody gave.\n" : ""}You write the ${N.many} of a ${w.kind === "video" ? "video" : w.kind === "pptx" ? "PowerPoint" : "report"} for professional use in Morocco, ONE at a time: "${plan.title}". Give all your care to the one you are asked for: it must be excellent, precise and useful, never basic or general.
 THE WHOLE PLAN:
 ${outline}
 
@@ -646,8 +646,10 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
     }
     const mine = pointsOf(p, text);
     if (mine) {
-      const lost = leftOut(mine.points, text), talk = general(text, mine.said);
+      const lost = leftOut(mine.points, text, w.spoken ? 0.35 : undefined), talk = general(text, mine.said, w.spoken ? 0.2 : undefined);
       if (lost.length > mine.points.length * 0.25) out.push(`these notes are left out, tell them: ${lost.slice(0, 6).map((x) => `"${clip(x, 160)}"`).join("; ")}`);
+      const same = w.spoken ? copied(text, mine.said.split("THE WORDS THEMSELVES")[1] ?? "") : [];
+      if (same.length) out.push(`these phrases are copied from the speech: say the same thing in your own words, in formal language, with the same figures and names: ${same.slice(0, 5).map((x) => `"${clip(x, 160)}"`).join("; ")}`);
       if (talk.length) out.push(`nobody said this in the recording, take it out: ${talk.slice(0, 3).map((x) => `"${clip(x, 120)}"`).join("; ")}`);
     }
     const before = done.filter((_, k) => k !== i).flatMap((d) => flatText(d.spec).split("\n")).map((x) => x.trim()).filter((x) => x.length > 40);
@@ -790,10 +792,10 @@ ${w.kind === "pptx" ? "- The title says the message in at most 12 words. Lines s
     // A page of a recording holds what was said, whatever the model made of it: general talk goes out, what it forgot is put back as it was noted.
     const noted = spec && typeof spec.content === "string" ? pointsOf(p, spec.content) : null;
     if (spec && noted) {
-      for (const x of general(spec.content, noted.said)) spec.content = spec.content.replace(x, "");
+      for (const x of general(spec.content, noted.said, w.spoken ? 0.2 : undefined)) spec.content = spec.content.replace(x, "");
       spec.content = spec.content.replace(/^\s*(?:[-*]\s*)?(?:\*\*[^*\n]*\*\*\s*:?)?\s*$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
       // What was put in the notes word for word, to keep its figure, is for the one who writes: a report does not end with scraps of speech.
-      const words = noted.said.split("THE WORDS THEMSELVES")[1] ?? "", lost = [...new Set(leftOut(noted.points, spec.content))].filter((x) => !words.includes(x) && x.split(/\s+/).length > 3);
+      const words = noted.said.split("THE WORDS THEMSELVES")[1] ?? "", lost = [...new Set(leftOut(noted.points, spec.content, w.spoken ? 0.35 : undefined))].filter((x) => !words.includes(x) && x.split(/\s+/).length > 3);
       if (lost.length) spec.content = `${spec.content}\n\n${lost.map((x) => `- ${x}`).join("\n")}`.trim();
     }
     if (!spec) return card.end(false, "this page could not be written"), null;
