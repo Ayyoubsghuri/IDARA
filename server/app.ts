@@ -11,6 +11,7 @@ import fs from "fs";
 import path from "path";
 import { dropDir, safeName, API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
 import { openPage, setBrowserConsent } from "./browser.ts";
+import { netOn, setNet } from "./netSearch.ts";
 import { goFurther, subjectOf, wantsInfo } from "./webKnow.ts";
 import { clearAll, whatThereIs } from "./clear.ts";
 import { addMine, calledByName, moreAfter, listMine, switchMine, toolsFolder } from "./mine.ts";
@@ -585,6 +586,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   // Models in GGUF files: the ones found on this computer, and the one being added.
   app.get("/api/gguf", async (req, res) => res.json({ state: ggufState(), ...(req.query.find ? { found: await foundGguf() } : {}) }));
   app.post("/api/gguf", (req, res) => res.json({ state: req.body?.action === "stop" ? stopGguf() : addGguf(String(req.body?.source ?? "")) }));
+
+  // The web search made for models.
+  app.get("/api/net-search", (_req, res) => res.json({ on: netOn() }));
+  app.post("/api/net-search", (req, res) => (setNet(req.body?.on === true), res.json({ on: netOn() })));
 
   // PaddleOCR-VL, the reader of scans.
   app.get("/api/scan", (_req, res) => res.json(scanState()));

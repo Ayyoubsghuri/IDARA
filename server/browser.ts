@@ -11,6 +11,7 @@ import { CLI, OUT, PREVIEW_DIR, UPLOADS, ensureWorkDirs, rel, safeName, workPath
 import { newLines, pageGiven, upTo } from "./room.ts";
 import { electron, playwright } from "./render.ts";
 import { answers, emailsIn, flat, keywords, linksAbout, pageText, passages, phonesIn, readHtml, realLink, linksOf } from "./webRead.ts";
+import { netSearch } from "./netSearch.ts";
 import { isGone, leadsOf, needsMore, setFurther, subjectOf, type Lead } from "./webKnow.ts";
 
 export interface Driver {
@@ -1136,11 +1137,14 @@ async function goInside(d: Driver, pages: PageRead[], question: string, max: num
 }
 
 /** What the search engines give for these words. */
-export async function engineList(d: Driver, q: string): Promise<{ found: Array<{ title: string; url: string; about: string }>; problem: string }> {
+export interface FoundPage { title: string; url: string; about: string; /** What the page says, when the search gives it. */ text?: string }
+export async function engineList(d: Driver, q: string, also: string[] = []): Promise<{ found: FoundPage[]; problem: string }> {
+  const net = (await netSearch(q, also)).filter((p) => !urlProblem(p.url));
+  if (net.length) return { found: net, problem: "" };
   const LIST = `(() => { const c = (e, n) => e ? e.innerText.replace(/\\s+/g, ' ').trim().slice(0, n) : '';
     const pick = (rows, link, text) => [...document.querySelectorAll(rows)].map((r) => { const a = r.querySelector(link); return a && { title: c(a, 140), url: a.href, about: c(r.querySelector(text), 260) }; }).filter((x) => x && x.title && /^https?:/.test(x.url));
     const ddg = pick('.result:not(.result--ad)', 'a.result__a', '.result__snippet'); return ddg.length ? ddg : pick('li.b_algo', 'h2 a', '.b_caption p, p'); })()`;
-  let found: Array<{ title: string; url: string; about: string }> = [];
+  let found: FoundPage[] = [];
   let problem = "";
   for (const engine of ["https://duckduckgo.com/html/?q=", "https://www.bing.com/search?q="]) {
     try {
@@ -1190,6 +1194,11 @@ async function webSearch(a: Record<string, any>, say?: (s: string) => void): Pro
   // More pages are opened than are given: those that speak of the question are kept, with what they link to about it.
   if (n) say?.(`opening ${found.slice(0, n + 4).map((f) => hostOf(f.url)).filter((h, i, l) => l.indexOf(h) === i).join(", ").slice(0, 160)}`);
   const tried = n ? await inParallel(found.slice(0, n + 4), 7, (f) => fetchPage(d, f.url, 8000)) : [];
+  // A page that does not open here, or not whole: what the search itself read of it.
+  for (const [i, p] of tried.entries()) {
+    const said = found[i].text ?? "";
+    if (said.length > 200 && (p.text.length <= 200 || answers(said, query) > answers(p.text, query))) tried[i] = { ...p, url: found[i].url, title: p.title || found[i].title, text: p.text.length > 200 ? `${said}\n${p.text}` : said, error: undefined, file: undefined };
+  }
   // A page made by scripts, or that only opens in a real browser: opened like a person does, instead of being left out.
   let shown = 0;
   const until = Date.now() + 25_000;
@@ -1308,9 +1317,9 @@ async function webScrape(a: Record<string, any>, say?: (s: string) => void, sign
     const { shopPrices } = await import("./shops.ts"), d = await open();
     const got = await shopPrices(d, query, urls, Math.min(maxPages(), Math.max(1, Math.trunc(Number(a.pages) || 3))), say, signal, { max: Number(a.max_price) || undefined, min: Number(a.min_price) || undefined, sites: Number(a.sites) || undefined, about: query });
     const limit = a.max_price || a.min_price, most = upTo(got.report.length > 6 ? 2 : 3, 60);
-    if (!got.rows.length && got.report.length) return { text: `The sites were opened, but no product ${limit ? "at this price " : ""}was found. ${got.report.join("; ")}. ${got.left.length ? `Not readable: ${got.left.join("; ")}.` : ""} Tell the user exactly this; never write a product that is not here.` };
+    if (!got.rows.length && got.report.length) return { text: `The shops were looked at, but no product ${limit ? "at this price " : ""}was found. ${got.report.join("; ")}. ${got.left.length ? `Not readable: ${got.left.join("; ")}.` : ""} Tell the user exactly this; never write a product that is not here.` };
     if (got.rows.length > (limit ? 0 : 2)) return {
-      text: [`${got.report.length} site(s) were opened one by one. ${got.rows.length} products${limit ? ` at ${a.min_price ? `${a.min_price} to ` : "most "}${a.max_price ?? "…"}` : ""}: ${got.report.join("; ")}.`, "ANSWER NOW with a table: product, what is important in it, price, site, link (the address below). Only products that are really what the user looks for, only what is written here. The complete list is in the Excel file.", got.left.length ? `NOT taken, say it: ${got.left.join("; ")}.` : "", FENCE, ...got.rows.filter((r, i) => got.rows.slice(0, i).filter((x) => x[4] === r[4]).length < most).map((r) => `${r.slice(0, 5).map((x) => String(x).slice(0, 90)).join(" | ")} | ${String(r[5]).slice(0, 200)}${got.inside.get(String(r[5])) ? `\n   its page: ${got.inside.get(String(r[5]))!.slice(0, upTo(260, 700))}` : ""}`), FENCE_END].filter(Boolean).join("\n"),
+      text: [`${got.report.length} shop(s) were looked at one by one. ${got.rows.length} products${limit ? ` at ${a.min_price ? `${a.min_price} to ` : "most "}${a.max_price ?? "…"}` : ""}: ${got.report.join("; ")}.`, "ANSWER NOW with a table: product, what is important in it, price, site, link (the address below). Only products that are really what the user looks for, only what is written here. The complete list is in the Excel file.", got.left.length ? `NOT taken, say it: ${got.left.join("; ")}.` : "", FENCE, ...got.rows.filter((r, i) => got.rows.slice(0, i).filter((x) => x[4] === r[4]).length < most).map((r) => `${r.slice(0, 5).map((x) => String(x).slice(0, 90)).join(" | ")} | ${String(r[5]).slice(0, 200)}${got.inside.get(String(r[5])) ? `\n   its page: ${got.inside.get(String(r[5]))!.slice(0, upTo(260, 700))}` : ""}`), FENCE_END].filter(Boolean).join("\n"),
       table: { name: String(a.filename ?? "").trim() || query || "prices", columns: got.inside.size ? [...got.columns, "details"] : got.columns, rows: got.inside.size ? got.rows.map((r) => [...r, got.inside.get(String(r[5])) ?? ""]) : got.rows },
     };
     // Not sold in lists (a service, a fee): the pages that speak of it are read instead.
