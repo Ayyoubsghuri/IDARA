@@ -1,6 +1,6 @@
 /** Products and their prices, taken from the pages of several shops: found with a search, each shop opened, its next pages too. */
-import { type Driver, NEXT, engineList, evaluate, goTo, inQuiet, typeInSearchBox, urlProblem } from "./browser.ts";
-import { realLink } from "./webRead.ts";
+import { type Driver, NEXT, engineList, evaluate, fetchPage, goTo, inParallel, inQuiet, typeInSearchBox, urlProblem } from "./browser.ts";
+import { passages, realLink } from "./webRead.ts";
 import { upTo } from "./room.ts";
 
 /**
@@ -58,27 +58,39 @@ interface Page { title: string; url: string; text: number; rows: Row[] }
 const AROUND = /^(search|find|for|the|and|of|in|on|to|prices?|prix|scrape|excel|top|best|websites?|sites?|des|les|du|de|la|le|en|au|pour|maroc|morocco|المغرب|أسعار|اسعار|ثمن|سعر)$/i;
 const CLOSED = /just a moment|attention required|access denied|are you (a )?(human|robot)|captcha|v[ée]rification de s[ée]curit[ée]/i;
 
-export interface Shops { rows: Array<Array<string | number>>; columns: string[]; report: string[]; left: string[]; urls: string[] }
+/** What is sold beside the thing: a bag is not a laptop. Kept when the request speaks of it. */
+const BESIDE = /\b(sacs?|sacoches?|housses?|[ée]tuis?|coques?|cases?|covers?|bags?|sleeves?|chargeurs?|chargers?|adaptateurs?|adapters?|c[âa]bles?|souris|mouse|claviers?|keyboards?|batteries?|battery|supports?|stands?|refroidisseurs?|coolers?|ventilateurs?|fans?|barrettes?|m[ée]moires? ram|stickers?|protecteurs?|protections?|protectors?|films?|verres? tremp[ée]s?|[ée]cran de remplacement|docking|hubs?|cartables?|pi[èe]ces?|charni[èe]res?|t[ée]l[ée]commandes?)\b|حقيبة|شاحن|غطاء|جراب|بطارية|ماوس|لوحة مفاتيح|واقي/iu;
+/** It comes first in the name ("Housse pour PC…"), not among what is given with it ("PC portable HP + sac"). */
+const isBeside = (name: string, query: string) => { const m = BESIDE.exec(name); return Boolean(m) && m!.index < 28 && !/^\s*(pc|laptop|ordinateur|smartphone|t[ée]l[ée]phone)\b/i.test(name) && !BESIDE.test(query); };
+
+export interface Limits { max?: number; min?: number; sites?: number; /** What to look for on the pages of the products. */ about?: string }
+export interface Shops { /** What the page of a product says, by its link. */ inside: Map<string, string>; /** Products left out by the price or because they go beside the thing. */ dropped: number; rows: Array<Array<string | number>>; columns: string[]; report: string[]; left: string[]; urls: string[] }
 /** The products of the shops found for these words, or of these addresses. */
-export async function shopPrices(d: Driver, query: string, urls: string[], pages: number, say?: (s: string) => void, signal?: AbortSignal): Promise<Shops> {
-  const out: Shops = { rows: [], columns: ["product", "price", "currency", "old_price", "site", "link"], report: [], left: [], urls: [] };
+export async function shopPrices(d: Driver, query: string, urls: string[], pages: number, say?: (s: string) => void, signal?: AbortSignal, limits: Limits = {}): Promise<Shops> {
+  const out: Shops = { inside: new Map(), dropped: 0, rows: [], columns: ["product", "price", "currency", "old_price", "site", "link"], report: [], left: [], urls: [] };
   const words = [...new Set(query.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !AROUND.test(w)))];
   let targets = urls;
   if (!targets.length) {
     say?.(`searching the web: ${query}`);
-    const list = (await engineList(d, query)).found.map((f) => realLink(f.url)).filter((u) => !urlProblem(u) && !/(youtube|facebook|instagram|tiktok|wikipedia|pinterest|reddit)\./.test(u));
+    // Two searches: the shops, and the pages that speak of this price. Some sites refuse programs, so there must be more than are asked for.
+    const asks = [query, ...(limits.max ? [`${query} moins de ${limits.max} ${/maroc/i.test(query) ? "dh" : ""}`.trim()] : [`${query} prix`])], lists: string[][] = [];
+    for (const q of asks) lists.push((await engineList(d, q)).found.map((f) => realLink(f.url)));
+    const mixed = Array.from({ length: Math.max(...lists.map((l) => l.length)) }, (_, i) => lists.map((l) => l[i])).flat().filter(Boolean);
+    const list = mixed.filter((u) => !urlProblem(u) && !/(youtube|facebook|instagram|tiktok|wikipedia|pinterest|reddit)\./.test(u));
     // One address for each shop: the first results are often several pages of the same one.
     const hosts = new Set<string>();
-    targets = list.filter((u) => { const h = new URL(u).host.replace(/^www\./, ""); return !hosts.has(h) && hosts.add(h); }).slice(0, upTo(8, 12));
+    targets = list.filter((u) => { const h = new URL(u).host.replace(/^www\./, ""); return !hosts.has(h) && hosts.add(h); });
   }
   out.urls = targets;
-  const until = Date.now() + upTo(240, 400) * 1000, seen = new Set<string>();
+  const want = urls.length || Math.min(20, Math.max(1, limits.sites || upTo(8, 12)));
+  const until = Date.now() + Math.max(upTo(240, 400), want * 30) * 1000, seen = new Set<string>();
   const look = () => evaluate<Page>(d, PRODUCTS).catch(() => ({ title: "", url: "", text: 0, rows: [] }) as Page);
   for (const [i, u] of targets.entries()) {
     if (signal?.aborted) throw new Error("stopped by the user");
     const site = new URL(/^https?:/i.test(u) ? u : `https://${u}`).host.replace(/^www\./, "");
+    if (out.report.length >= want) break;
     if (Date.now() > until) { out.left.push(`${site}: no time left`); continue; }
-    const told = (n: number) => say?.(`${site} (${i + 1}/${targets.length}), page ${n}: ${out.rows.length} products so far`);
+    const told = (n: number) => say?.(`${site} (site ${Math.min(want, out.report.length + 1)}/${Math.min(want, targets.length)}), page ${n}: ${out.rows.length} products so far`);
     try {
       told(1);
       await goTo(d, u);
@@ -92,13 +104,15 @@ export async function shopPrices(d: Driver, query: string, urls: string[], pages
         if (link) { await goTo(d, link); p = await look(); }
         if (p.rows.length < 3 && (await typeInSearchBox(d, words.slice(0, 4).join(" ")))) { await inQuiet(d); p = await look(); }
       }
-      let n = 0, read = 1, opened = 1;
+      let n = 0, read = 1, opened = 1, met = 0;
       for (;;) {
         let fresh = 0;
         for (const r of p.rows) {
           const k = `${r[0]}|${r[1]}|${r[4]}`;
           if (seen.has(k)) continue;
-          seen.add(k), fresh++, n++;
+          seen.add(k), fresh++, met++;
+          if ((limits.max && r[1] > limits.max) || (limits.min && r[1] < limits.min) || isBeside(r[0], query)) { out.dropped++; continue; }
+          n++;
           out.rows.push([r[0], r[1], r[2], r[3], site, r[4]]);
         }
         if (!fresh || read >= pages || signal?.aborted || Date.now() > until) break;
@@ -111,11 +125,24 @@ export async function shopPrices(d: Driver, query: string, urls: string[], pages
         p = await look();
       }
       if (n) out.report.push(`${site}: ${n} products, ${opened} page(s) opened`);
+      else if (met) out.report.push(`${site}: ${met} products seen, none ${limits.max || limits.min ? "at this price" : "that fits"}`);
       else out.left.push(`${site}: no list of products with prices`);
     } catch (err: any) {
       if (signal?.aborted) throw err;
       out.left.push(`${site}: ${String(err?.message ?? err).replace(/^ERROR: /, "").slice(0, 120)}`);
     }
+  }
+  // Then inside: the pages of the first products of each site, for what the list does not say (memory, state, stock).
+  const count = new Map<string, number>(), inside = out.rows.filter((r) => { const c = count.get(String(r[4])) ?? 0; count.set(String(r[4]), c + 1); return c < upTo(2, 5) && r[5] && !/#/.test(String(r[5])); }).slice(0, upTo(16, 60));
+  if (inside.length && !signal?.aborted) {
+    say?.(`opening ${inside.length} product pages…`);
+    await inParallel(inside, 5, async (r) => {
+      if (signal?.aborted || Date.now() > until + 60_000) return;
+      const p = await fetchPage(d, String(r[5]), 9000);
+      if (p.error || p.text.length < 80) return;
+      const said = `${p.description ? `${p.description}\n` : ""}${passages(p.text, `${r[0]} ${limits.about ?? ""} ram ssd processeur état neuf occasion stock garantie livraison`, 700)}`.replace(/\s+/g, " ").trim();
+      out.inside.set(String(r[5]), said.slice(0, 700));
+    });
   }
   return out;
 }

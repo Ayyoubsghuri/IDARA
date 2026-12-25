@@ -1,5 +1,8 @@
 ## New in {{VERSION}}
 
+- **ORDO goes inside the websites**: "search inside 10 websites about laptops under 3500dh in Morocco" opens the shops one by one, looks at their next pages, keeps what is at your price, leaves out bags and chargers, and opens product pages to read their details. You get the list with links, and an Excel file. A site that refuses programs is replaced by another and named.
+- It works for "find me a phone under 2000dh", « cherche dans 10 sites… », "قلب ليا على لابتوب بأقل من 3500 درهم", and "just search any website" said after a request. ORDO no longer asks you which websites, and no longer looks in your files for it.
+- "Search 8 websites about…" on any subject opens that many different websites and goes inside them.
 - **Undo in the window**: say "undo", "annule" or "تراجع". The file made by your last request leaves the results, a result that was changed is put back as it was. The files you attach are never changed.
 - **"Fix the rotation" of a PDF in one go**: the model no longer guesses the degrees; ORDO looks at each page, unless you give the degrees or the side.
 - ORDO remembers the files it made even when it wrote nothing with them, and always says when a file is ready.

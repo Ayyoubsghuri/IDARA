@@ -465,6 +465,7 @@ export const TOOL_DECLARATIONS = [
       query: str("the words to search, as you would type them"),
       site: str('only in this site, e.g. "sgg.gov.ma"; or youtube, wikipedia, images, maps to search there'),
       read: num("how many pages to read (default 3, 0 = only the list)"),
+      sites: num("to open this many DIFFERENT websites and go inside them (\"search 10 websites about…\")"),
     }, ["query"]),
   fn("search_site", "Search DEEP inside ONE website, in one call: uses the site's own search box and its map, opens the pages that fit, goes back, follows their links several levels down and the next pages of the lists, until it finds. Gives the texts that answer, the way to each page, and the files found. For \"search inside this site\", or when what is wanted is somewhere in a known site.",
     {
@@ -503,6 +504,9 @@ export const TOOL_DECLARATIONS = [
       urls: { type: "array", items: { type: "string" }, description: "the page or pages (empty = the page now open)" },
       what: str("what to take (empty = found automatically; products = name, price, link of each)", { enum: ["auto", "products", "table", "list", "comments", "details", "links", "images", "contacts"] }),
       fields: { type: "array", items: { type: "string" }, description: 'only these facts of each page, e.g. ["title", "price", "address"]' },
+      max_price: num("only products at most this price (\"under 3500dh\" = 3500)"),
+      min_price: num("only products from this price"),
+      sites: num("how many websites to open, when the user says it"),
       pages: num("how many pages of results to go through (default 1)"),
       details: { type: "boolean", description: "also open the link of each row and add its text, date, e-mails and telephones" },
       which: num("number of the table or list, when the page has several"),

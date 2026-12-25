@@ -3,6 +3,7 @@
  * toolPlan() reads the request and names the tools it needs; the hint is added to the question,
  * and the agent loop reminds the model once if it answers without using any of them.
  */
+import { ADDRESS, budgetOf, isShopping, manySites, shopWords, sitesAsked } from "./shopAsk.ts";
 import { ARCHIVE_RE, SMALLER_RE, TURN_RE } from "./archiveWords.ts";
 import { AUDIO_RE } from "./audio.ts";
 import { CLI } from "./config.ts";
@@ -73,8 +74,14 @@ const DOWNLOAD = /\b(download\w*|t[ée]l[ée]charge\w*|save the (pdf|file|image)
 const USE = /\b(open|click|scroll|type|fill|log ?in|sign in|play|watch|go to|navigate|book|register|browser|ouvre|clique\w*|remplis?|joue|lance|va sur|connecte\w*)\b|افتح|حل |دخل|ادخل|اضغط|كليكي|عمر|املأ|شغل|خدم|لعب|سجل|هبط|سير ل/i;
 /** "search inside this website for…", "cherche dans le site…", "قلب داخل الموقع". */
 const IN_SITE = /\b(search\w*|look\w*|find|dig|explore|go|cherche\w*|recherche\w*|trouve\w*|fouille\w*)\b.{0,40}\b(deep\w*|inside|within|whole|entire|all over|en profondeur|[àa] l'int[ée]rieur|tout le|dans le|dans ce|in (this|the|that))\b.{0,30}\b(web ?)?(site|page|pages)\b|\bdeep (search|dive)\b|(ابحث|بحث|قلب|قلّب|فتش|لقى|لقا).{0,30}(داخل|وسط|فداخل|في|ف)\s?(هاد |هذا |ال)*(موقع|سيت|الموقع|السيت)/i;
+const CLI_FILES = /\b(files?|folder|fichiers?|dossier|pdf|xlsx?|csv|docx?)\b|ملف|مجلد/i;
 /** Which of the web tools fits the request. */
 function webPlan(t: string): [string[], string] {
+  if (isShopping(t) && !ADDRESS.test(t) && !YOUTUBE.test(t)) {
+    const b = budgetOf(t), n = sitesAsked(t);
+    return [["web_scrape", "web_read"], `ONE call of web_scrape with search = "${shopWords(t)}" (the thing alone, as the shops write it), what = products${b.max ? `, max_price = ${b.max}` : ""}${b.min ? `, min_price = ${b.min}` : ""}${n ? `, sites = ${n}` : ""}: it finds the shops, opens each one and the pages of the products. Do not ask which websites. Then answer with a table: product, price, site, link`];
+  }
+  if (manySites(t) && !YOUTUBE.test(t) && !has(DOWNLOAD, t)) return [["web_search", "web_read"], `ONE call of web_search with sites = ${sitesAsked(t) || 8}: it opens that many different websites and goes inside them. Do not ask which websites. Answer from what their pages say, with the address of each; read more of one with web_read`];
   if (YOUTUBE.test(t)) return [["youtube", "browser_do"], "use the tool youtube, ONE call: action play (query or url), search, details (url or query, comments = how many, to_excel = true for an Excel file) or transcript"];
   if (/\b(weather|m[ée]t[ée]o|exchange rate|taux de change|prayer times?)\b|الطقس|سعر الصرف|أوقات الصلاة|مواقيت الصلاة/i.test(t)) return [["live_info", "web_search"], "get it with live_info (weather, exchange, prayer_times)"];
   if (/\b(comments?|commentaires?|reviews?|avis)\b|تعليقات|التعليقات/i.test(t)) return [["web_scrape", "browser_open", "browser_do"], "take the comments with web_scrape (urls, what = comments): it makes the Excel file"];
@@ -137,6 +144,7 @@ export function directWeb(question: string, page: string): Direct | null {
   if (!t || t.length > 300 || t.includes("\n")) return null;
   const tube = directYoutube(t, page);
   if (tube) return tube;
+  if (isShopping(t) || manySites(t)) return null; // Several sites to open, not one search.
   const OPEN = /^(?:open|go to|visit|show me|ouvre[zr]?|va sur|visite|افتح|افتحي|فتح|حل|حلّ|دخل|ادخل|سير)\s+(?:me\s+|up\s+|ليا\s+|لي\s+|ل|إلى\s+|الى\s+)?(?:(?:the|le|la|ال)?\s*(?:web ?site|web ?page|site|page|url|موقع|الموقع|صفحة|رابط)\s+(?:of\s+|de\s+|du\s+|ديال\s+)?)?/i;
   const m = OPEN.exec(t);
   if (m) {
@@ -220,7 +228,7 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
     else if (/\b(sources?|sites?)\b|مواقع|مصادر/i.test(t) && /\b(add|remove|check|list|ajoute\w*|supprime\w*|v[ée]rifie\w*)\b|[اأ]ضف|احذف|تحقق|لائحة/i.test(t)) use(["news_sources", "search_news"], "manage the news sites with news_sources");
     else use(["search_news", "read_news", "news_pdf"], "find the news with search_news (empty query = all the news of TODAY: give days only if the user names a period, this week = 7), read the important ones with read_news, then answer with the date, the site and the link of each news");
   }
-  const web = on("web_search") && has(WEB_RE, t) && !news;
+  const web = on("web_search") && (has(WEB_RE, t) || (!opts.lastHasFiles && !news && !CLI_FILES.test(t) && (isShopping(t) || manySites(t)))) && !news;
   if (web) {
     const [names, step] = webPlan(t);
     use(names, `${step}; give the address of the pages you used`);
