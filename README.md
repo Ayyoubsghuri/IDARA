@@ -176,7 +176,7 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
 - **Change a sound** (*Edit audio*): cut, remove a part, split, join, music under a voice, convert, volume, speed, less noise, no silences,
   the sound of a video. The first file stays as it was. ffmpeg (about 40 MB) is downloaded the first time
 - **Work on a video** (*ffmpeg*, window and cmd): cut, join, compress, convert, turn, burn subtitles, logo, GIF, pictures out of a video… in plain words, or an ffmpeg command. The result is a new file.
-- **A video with its own design** (*HyperFrames*, only with Claude, ChatGPT or Grok): the model writes a web page, HyperFrames films it on your computer with your Edge or Chrome. Ask then for changes in words. Downloaded with the first such video (about 145 MB on the disk).
+- **A video with its own design** (*HyperFrames*, only with Claude, ChatGPT or Grok): the model writes a web page, HyperFrames films it on your computer with your Edge or Chrome. Ask then for changes in words. Downloaded with the first such video (about 220 MB on the disk).
 - **Automate a website** (*Playwright*): the same steps on many pages, or a form for each row of a file, in your Edge or Chrome with a profile of its own (sign-ins there are kept until you clear the data in Settings). Say "show me the browser" to watch or to sign in yourself.
 - **Plan first** (local models): for each request the agent first writes a JSON plan in the thinking panel (intent, constraints,
   missing information, decision, steps, stop condition). It then executes those steps, asks you for what is missing
@@ -384,5 +384,5 @@ The instructions sent to the model with every request are in `data/system_prompt
 - [Whisper large-v3](https://huggingface.co/openai/whisper-large-v3) (Apache-2.0, OpenAI), as [converted by onnx-community](https://huggingface.co/onnx-community/whisper-large-v3-ONNX): the same, when ORDO is started from its source without llama.cpp.
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0), with the segmentation model of [pyannote](https://github.com/pyannote/pyannote-audio) (MIT) and a voice print of [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ([CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)): who speaks in recordings.
 - [FFmpeg](https://ffmpeg.org) (GPL), downloaded as a separate program from [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg): reads and changes sounds and videos.
-- [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0, HeyGen), downloaded from npm with the first film: makes a video from a page. It brings [GSAP](https://gsap.com) (its own standard licence, free to use).
+- [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0, HeyGen), downloaded from npm with the first film: makes a video from a page, with the ffprobe of FFmpeg (GPL), a separate program from [ffprobe-installer](https://www.npmjs.com/package/@ffprobe-installer/ffprobe). It brings [GSAP](https://gsap.com) (its own standard licence, free to use).
 - [Playwright](https://github.com/microsoft/playwright) (Apache-2.0, Microsoft): the automation of websites.
