@@ -159,6 +159,7 @@ const COMMANDS = {
   "/readonly": "look only: nothing can be changed (again to allow changes)",
   "/yes": "say yes by itself to safe steps; still asks before delete, send, pay or a risky command (again to stop)",
   "/model": "choose the model with the arrow keys (/models is the same)",
+  "/writer": "another model that corrects transcripts and writes Word and PDF: /writer <name>, /writer off",
   "/key": "use Claude, ChatGPT or Grok with your API key (/key claude, /key claude remove); /key notion: the key of a service",
   "/apps": "the programs and services ORDO can use: /apps edit video looks for one, /apps remove notion",
   "/skills": "the ways of working ORDO has saved (/skills remove <name>)",
@@ -377,20 +378,20 @@ const call = async (url, body, signal) => {
 const folder = async (action, more = {}) => (await call("/api/folder", { action, ...more })).json();
 
 // ------------------------------------------------------------------ one request
-const state = { model: "", fast: false, think: true, more: false, readonly: false, yes: false, messages: [], session: "" };
+const state = { model: "", writer: "", fast: false, think: true, more: false, readonly: false, yes: false, messages: [], session: "" };
 /** Each conversation is kept under its own name (search_past finds it again). */
 const newSession = () => (state.session = `${new Date().toISOString().slice(0, 19).replace(/\D/g, "")}-${crypto.randomBytes(3).toString("hex")}`);
 newSession();
 const CONFIG = path.join(os.homedir(), ".ordo-terminal.json");
 try {
   const c = JSON.parse(fs.readFileSync(CONFIG, "utf-8"));
-  Object.assign(state, { model: String(c.model ?? ""), fast: c.fast === true, think: c.think !== false, more: c.more === true, yes: c.yes === true, ...(typeof c.arabic === "boolean" ? { arabic: c.arabic } : {}) });
+  Object.assign(state, { model: String(c.model ?? ""), writer: String(c.writer ?? ""), fast: c.fast === true, think: c.think !== false, more: c.more === true, yes: c.yes === true, ...(typeof c.arabic === "boolean" ? { arabic: c.arabic } : {}) });
 } catch {
   /* first time */
 }
 const saveConfig = () => {
   try {
-    fs.writeFileSync(CONFIG, JSON.stringify({ model: state.model, fast: state.fast, think: state.think, more: state.more, yes: state.yes, arabic: state.arabic }));
+    fs.writeFileSync(CONFIG, JSON.stringify({ model: state.model, fast: state.fast, think: state.think, more: state.more, yes: state.yes, arabic: state.arabic, writer: state.writer }));
   } catch {
     /* kept for this time only */
   }
@@ -461,7 +462,7 @@ async function request(text) {
   };
   spin.start("Thinking");
   try {
-    const res = await call("/api/chat", { messages: state.messages, session: state.session, settings: { model: state.model || undefined, thinkingLevel: state.fast ? "low" : "medium", planFirst: !state.fast, reviewWork: !state.fast, workMore: Boolean(state.more) } }, stop.signal);
+    const res = await call("/api/chat", { messages: state.messages, session: state.session, settings: { model: state.model || undefined, writingModel: state.writer || undefined, thinkingLevel: state.fast ? "low" : "medium", planFirst: !state.fast, reviewWork: !state.fast, workMore: Boolean(state.more) } }, stop.signal);
     const dec = new TextDecoder();
     let buf = "";
     for await (const part of res.body) {
@@ -857,6 +858,25 @@ async function command(line) {
       for (const m of models) print(`  ${m.name === (state.model || def) ? orange("●") : " "} ${m.name}${kind(m)}`);
       print(dim(`  /model <name> to change it.${models.length ? "" : ` There is none yet: ollama pull <a model of ollama.com/library>, or /key`}`));
       return true;
+    }
+    case "/writer": {
+      const { models = [] } = await (await call("/api/models")).json();
+      const set = (name) => {
+        state.writer = name;
+        saveConfig();
+        print(name ? `  Writing model: ${orange(name)}. ${dim("It corrects transcripts and writes Word and PDF; the rest stays with your model. /writer off to stop it.")}${/^(claude|openai|xai):/.test(name) ? `\n  ${red("It is online:")} the text it corrects or writes leaves your computer.` : ""}` : "  Your usual model writes too.");
+      };
+      if (/^(off|none|same|no)$/i.test(arg)) return set(""), true;
+      if (arg) {
+        const m = models.find((x) => x.name === arg) ?? models.find((x) => x.name.startsWith(arg) || x.label.startsWith(arg));
+        return m ? set(m.name) : print(`  ${red(`${arg} is not installed.`)} To install it: ollama pull ${arg}`), true;
+      }
+      if (TTY) {
+        const i = await pick("Choose the model that writes", ["Same as the chat", ...models.map((m) => `${m.label}${m.provider ? dim("  online") : ""}`)], Math.max(0, models.findIndex((m) => m.name === state.writer) + 1));
+        if (i !== null) set(i ? models[i - 1].name : "");
+        return true;
+      }
+      return print(`  Writing model: ${state.writer || "same as the chat"}. ${dim("/writer <name>, /writer off")}`), true;
     }
     case "/key":
     case "/keys":

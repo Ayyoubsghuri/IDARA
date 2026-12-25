@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.37.3 (2026-12-25)
+
+- **Writing model.** Settings → *Writing model*, or `/writer` in cmd: a second model for the language work. It corrects the transcripts, writes the Word and PDF reports made from recordings and long documents, and does "fix the Arabic in it". Your usual model keeps the chat, the tools and the files. The computer changes model as few times as possible. When you pick another writing model, a recording corrected before is corrected again by the new one.
+- The setting is used with a chat model of your computer. An online writing model is possible: ORDO tells you that the text then leaves your computer.
+
 ## 1.37.2 (2026-12-24)
 
 - **A report from a recording is written from corrected words.** The transcription mishears some words. Before the notes and the report, the model now corrects the spelling, the grammar and the misheard words of the text, part by part, once. A figure is never changed: when the same thing was heard with two figures, the chat gives both with their times, to check by ear.

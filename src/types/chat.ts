@@ -172,6 +172,8 @@ export interface WorkspaceSettings {
   reviewWork: boolean;
   /** A model of Ollama, or "claude:…", "openai:…", "xai:…" with an API key; empty = the first one of this computer. */
   model: string;
+  /** Another model that corrects and writes the documents; empty = the same one. */
+  writingModel?: string;
   autoExpandReasoning: boolean;
   autoExpandToolCalls: boolean;
   systemInstruction: string;

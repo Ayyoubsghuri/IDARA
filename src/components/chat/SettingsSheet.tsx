@@ -21,6 +21,7 @@ import { Separator } from "@/src/components/ui/separator";
 import { Button } from "@/src/components/ui/button";
 import { ClearData } from "./ClearData";
 import { MyTools } from "./MyTools";
+import { WritingModel } from "./WritingModel";
 import { DoclingSetting } from "./DoclingSetting";
 import { SpeechSetting } from "./SpeechSetting";
 import { ApiKeys, LocalTip } from "./ModelsDialog";
@@ -159,6 +160,10 @@ export function SettingsSheet({
               </div>
             </div>
           </section>
+
+          <Separator />
+
+          <WritingModel open={open} settings={settings} onUpdateSettings={onUpdateSettings} />
 
           <Separator />
 
