@@ -6,13 +6,15 @@ import { Check, SpellCheck } from "lucide-react";
 import { cn } from "@/src/lib/utils";
 
 export interface Suspect { word: string; to: string[]; cells: Array<[number, number]> }
-const AR = /[\u0600-\u06ff]/, WORD = /[\u0621-\u063a\u0640-\u0652\u0670]+/g;
+const AR = /[\u0600-\u06ff]/, LETTER = "[\\u0621-\\u063a\\u0640-\\u0652\\u0670]";
+/** The word (or the few words) of a suspect, whole: only Arabic letters and spaces. */
+const whole = (words: string[]) => new RegExp(`(?<!${LETTER})(?:${[...words].sort((a, b) => b.length - a.length).join("|")})(?!${LETTER})`, "g");
 /** Is the table read from the right? By most of its words, not by its first letter. */
 export const fromRight = (rows: unknown[][]) => {
   const w = rows.slice(0, 40).flat().map(String).filter((x) => /\p{L}/u.test(x));
   return w.filter((x) => AR.test(x)).length * 2 > w.length;
 };
-const swap = (s: string, word: string, to: string) => s.replace(WORD, (m) => (m === word ? to : m));
+const swap = (s: string, word: string, to: string) => s.replace(whole([word]), () => to);
 
 /** The words to check of a table (its first row = the names of the columns). */
 export function useSuspects(rows: unknown[][], keep: string[] = []): Suspect[] {
@@ -83,7 +85,7 @@ export function CellText({ text, row, col, list, onPick }: { text: string; row: 
   if (!mine.length) return <>{text}</>;
   const out: ReactNode[] = [];
   let end = 0;
-  for (const m of text.matchAll(WORD)) {
+  for (const m of text.matchAll(whole(mine.map((x) => x.word)))) {
     const s = mine.find((x) => x.word === m[0]);
     if (!s) continue;
     out.push(text.slice(end, m.index), <button key={m.index} type="button" data-doubt="" title={`${s.word} → ${s.to.join(" / ")}`} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => (e.stopPropagation(), onPick(s, [row, col], e.currentTarget.getBoundingClientRect()))} className="cursor-pointer rounded-sm bg-yellow-300/60 px-0.5 underline decoration-warning decoration-wavy underline-offset-2 hover:bg-yellow-300">{m[0]}</button>);

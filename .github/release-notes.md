@@ -1,5 +1,10 @@
 ## New in {{VERSION}}
 
+- **Spaces in the wrong places are found.** In an Arabic table read from a scan, "عب دالواح دتصحي" is now marked as a whole, with "عبد الواحد تصحيح" as the suggestion. You still decide for each one.
+- **A long text keeps PaddleOCR's reading.** When the two readers saw different numbers in a cell, the text of the first one, with its misplaced spaces, could replace the better one. Now this happens only in a cell that is a number; in the others the doubt is shown.
+
+New in 1.41.3:
+
 - **PaddleOCR gives the graphics card more to do.** The cells of a table were sent one after the other, so the card mostly waited for the processor. With a graphics card, four cells are now read at the same time.
 - **PaddleOCR and the transcription work on the graphics card again when the chat model fills it.** The chat model (Ollama) stayed in the memory of the card, so there was no room and the processor did the work. Now ORDO asks Ollama to let it go first; it comes back by itself at the next answer.
 

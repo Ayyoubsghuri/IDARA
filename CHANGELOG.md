@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.41.4 (2026-12-25)
+
+- **Spaces in the wrong places are found.** In an Arabic table read from a scan, "عب دالواح دتصحي" is now marked as a whole, with "عبد الواحد تصحيح" as the suggestion. You still decide for each one.
+- **A long text keeps PaddleOCR's reading.** When the two readers saw different numbers in a cell, the text of the first one, with its misplaced spaces, could replace the better one. Now this happens only in a cell that is a number; in the others the doubt is shown.
+
 ## 1.41.3 (2026-12-25)
 
 - **PaddleOCR gives the graphics card more to do.** The cells of a table were sent one after the other, so the card mostly waited for the processor. With a graphics card, four cells are now read at the same time.
