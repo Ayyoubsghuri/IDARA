@@ -1,8 +1,6 @@
 ## New in {{VERSION}}
 
-- **Darija model (optional).** Settings → *Darija model*, or `/darija` in cmd: a model that knows Darija, such as Atlas-Chat 9B, puts the Darija of a recording into standard Arabic before the notes are made. It goes over a recording only once, sentence by sentence, and it is kept; stopped in the middle, it goes on from there. Your usual model does all the rest. A sentence whose figures change, or whose "no" is lost, is not taken. Such a model still makes mistakes: check what matters. Without one, nothing is converted. This takes the place of the *Writing model* of 1.37.3.
-- **A report is no longer a copy of the talk.** The notes and the pages of a recording are written in the words of a report; only figures, dates, names and titles stay exact. A page that repeats phrases of the speech (nine words or more in a row) is written again.
-- With a Darija model, a recording read before is converted once, without transcribing it again, and its notes are made again. Notes that you changed on the board stay as they are.
+- **Atlas with one button.** Settings → *Darija model* → *Install Atlas-Chat 9B (5.8 GB)*, or `/darija install` in cmd. Ollama downloads it, with the progress and a stop; it is chosen when it is ready, also when Settings was closed. It stays optional.
 
 The changes of the versions before: [CHANGELOG](https://github.com/Ayyoubsghuri/Ordo/blob/main/CHANGELOG.md).
 

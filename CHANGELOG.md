@@ -1,5 +1,9 @@
 # What changed in each version of ORDO
 
+## 1.37.5 (2026-12-25)
+
+- **Atlas with one button.** Settings → *Darija model* → *Install Atlas-Chat 9B (5.8 GB)*, or `/darija install` in cmd. Ollama downloads it, with the progress and a stop; it is chosen when it is ready, also when Settings was closed. It stays optional.
+
 ## 1.37.4 (2026-12-25)
 
 - **Darija model (optional).** Settings → *Darija model*, or `/darija` in cmd: a model that knows Darija, such as Atlas-Chat 9B, puts the Darija of a recording into standard Arabic before the notes are made. It goes over a recording only once, sentence by sentence, and it is kept; stopped in the middle, it goes on from there. Your usual model does all the rest. A sentence whose figures change, or whose "no" is lost, is not taken. Such a model still makes mistakes: check what matters. Without one, nothing is converted. This takes the place of the *Writing model* of 1.37.3.
