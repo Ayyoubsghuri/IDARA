@@ -258,7 +258,7 @@ export function addUp(b: PdfBlock) {
 /** With the processor, this many cells are read one by one at most (about 3 s each); with a graphics card, all. */
 const CELLS_WITHOUT_CARD = 120;
 /** Each cell alone, in its frame: it cannot invent or repeat a line of the table, and small letters are read as they are. False when it cannot be done. */
-async function readCells(b: PdfBlock, file: string, ask: Ask, tell: (part: number) => void): Promise<boolean> {
+async function readCells(b: PdfBlock, file: string, ask: Ask, atOnce: number, tell: (part: number) => void): Promise<boolean> {
   const old = b.rows ?? [], cells = (b.cells ?? []).filter(([r, c]) => old[r]?.[c] !== undefined), made: string[] = [];
   if (!cells.length || new Set(cells.map((c) => c[0])).size < old.length) return false;
   const cut = async (list: number[][], k: number, tag: string) => {
@@ -268,12 +268,19 @@ async function readCells(b: PdfBlock, file: string, ask: Ask, tell: (part: numbe
     return files;
   };
   const one = async (f: string) => { const got = await ask({ file: f, table: false }); return got?.whole && !loops(got.text) ? plain(got.text).replace(/\s*\n\s*/g, " ").replace(/ {2,}/g, " ").trim() : ""; };
+  /** Read a few at the same time on a graphics card, given in their order. */
+  const readAll = async (list: string[], each: () => void) => {
+    const out: string[] = [];
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(atOnce, list.length) }, async () => { for (let i = next++; i < list.length; i = next++) (out[i] = await one(list[i])), each(); }));
+    return out;
+  };
   try {
     const rows = old.map((r) => [...r]), doubt: Array<[number, number, string]> = [], files = await cut(cells, 1, "c");
-    let good = 0;
+    let good = 0, seen = 0;
+    const texts = await readAll(files, () => tell(++seen / cells.length));
     for (const [i, [r, c]] of cells.entries()) {
-      const now = await one(files[i]), was = old[r][c];
-      tell((i + 1) / cells.length);
+      const now = texts[i], was = old[r][c];
       if (!now) continue;
       good++;
       rows[r][c] = spaced(now, was);
@@ -286,9 +293,9 @@ async function readCells(b: PdfBlock, file: string, ask: Ask, tell: (part: numbe
     }
     if (good * 2 < cells.length) return false;
     // Where the two differ it is looked at once more, larger: twice the same is believed.
-    const again = cells.filter(([r, c]) => doubt.some((d) => d[0] === r && d[1] === c)).slice(0, 60), larger = again.length ? await cut(again, 1.6, "d") : [];
+    const again = cells.filter(([r, c]) => doubt.some((d) => d[0] === r && d[1] === c)).slice(0, 60), larger = again.length ? await cut(again, 1.6, "d") : [], thirds = await readAll(larger, () => {});
     for (const [i, [r, c]] of again.entries()) {
-      const third = await one(larger[i]), d = doubt.find((x) => x[0] === r && x[1] === c)!, long = letters(d[2]).length > letters(rows[r][c]).length * 1.25 + 2;
+      const third = thirds[i], d = doubt.find((x) => x[0] === r && x[1] === c)!, long = letters(d[2]).length > letters(rows[r][c]).length * 1.25 + 2;
       if (!third) continue;
       if (long && letters(third).length > letters(rows[r][c]).length) rows[r][c] = third;
       if (digits(third) === digits(rows[r][c]) && !(letters(d[2]).length > letters(rows[r][c]).length * 1.25 + 2)) doubt.splice(doubt.indexOf(d), 1);
@@ -364,10 +371,10 @@ export async function readScans(pages: PdfPage[], name: string, save: (pg: PdfPa
       asked = new Set(list.map((c) => c.file).filter((f) => of.get(f)!.b.crop));
       for (const pg of pages) if (waits(pg)) finish(pg);
       return list;
-    }, (s) => onStatus?.(s), async (c, text, whole, done, all, ask) => {
+    }, (s) => onStatus?.(s), async (c, text, whole, done, all, ask, atOnce) => {
       const { b, pg } = of.get(c.file)!;
       const at = (n: number) => onStatus?.(`${SCAN_MODEL} reads ${name}: ${Math.floor((100 * n) / all)}% (page ${pg.page})`);
-      if (alone && sizeOf(b) && await readCells(b, c.file, ask, (x) => at(done - 1 + x * 0.98))) b.read = true, steady(b.rows!), addUp(b);
+      if (alone && sizeOf(b) && await readCells(b, c.file, ask, atOnce, (x) => at(done - 1 + x * 0.98))) b.read = true, steady(b.rows!), addUp(b);
       else if (b.type === "table" ? await readTable(b, c.file, ask, best, (x) => at(done - 1 + x * 0.9)) : take(b, text, whole)) {
         b.read = true;
         if (b.rows) await lookAgain(b, c.file, ask, best, other), steady(b.rows), addUp(b);

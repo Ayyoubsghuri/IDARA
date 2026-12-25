@@ -155,7 +155,9 @@ function smallPieces(file: string) {
 }
 
 /** Pieces of a recording that a card can hear at the same time: up to 4, by the memory it has free. One place more takes about 250 MiB. */
-const slotsOn = (m: Model, card: Card | null) => (card && m === FIHRIA ? Math.max(1, Math.min(4, 1 + Math.floor((card.free - needs(m)) / 250))) : 1);
+/** Cells of a scanned table that a card reads at the same time: one alone is too small a work for it, and it would wait for the processor. */
+const CELLS_AT_ONCE = 4;
+const slotsOn = (m: Model, card: Card | null) => (card && m === SCANNER ? CELLS_AT_ONCE : card && m === FIHRIA ? Math.max(1, Math.min(4, 1 + Math.floor((card.free - needs(m)) / 250))) : 1);
 async function launch(bin: string, m: Model, card: Card | null, slots = slotsOn(m, card)): Promise<Engine> {
   if (m === SCANNER) smallPieces(path.join(m.dir, m.files[1].name));
   const port = await freePort();
@@ -165,7 +167,7 @@ async function launch(bin: string, m: Model, card: Card | null, slots = slotsOn(
   const proc = spawn(bin, [
     "-m", path.join(m.dir, m.files[0].name), "--mmproj", path.join(m.dir, m.files[1].name),
     // "--device none": without it, the engine still sends a part of the work to the card.
-    "--jinja", "-c", String(m === SCANNER ? 8192 : slots > 1 ? 2048 * slots : 4096), "-np", String(slots), ...(card ? ["--device", card.id, "-ngl", "999"] : ["--device", "none", "-ngl", "0", "--no-mmproj-offload"]), "-t", String(threads), "--host", "127.0.0.1", "--port", String(port),
+    "--jinja", "-c", String(m === SCANNER ? 8192 : slots > 1 ? 2048 * slots : 4096), "-np", String(slots), ...(m === SCANNER && slots > 1 ? ["-kvu"] : []), ...(card ? ["--device", card.id, "-ngl", "999"] : ["--device", "none", "-ngl", "0", "--no-mmproj-offload"]), "-t", String(threads), "--host", "127.0.0.1", "--port", String(port),
   ], { cwd: path.dirname(bin), windowsHide: true, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, LLAMA_API_KEY: key } });
   let log = "";
   proc.stderr?.on("data", (d) => (log = (log + d).slice(-3000)));
@@ -420,7 +422,7 @@ export interface Crop { file: string; table: boolean; later?: boolean }
  * Pieces of scanned pages, one after the other. pick: those to read, when it is known if a graphics card does the work.
  * each: what is written on one of them, and whether it was read to its end.
  */
-export async function readCrops(pick: (onCard: boolean) => Crop[], onStatus: (s: string) => void, each: (c: Crop, text: string, whole: boolean, done: number, of: number, ask: (c: Crop) => Promise<{ text: string; whole: boolean } | null>) => void | Promise<void>, signal?: AbortSignal): Promise<void> {
+export async function readCrops(pick: (onCard: boolean) => Crop[], onStatus: (s: string) => void, each: (c: Crop, text: string, whole: boolean, done: number, of: number, ask: (c: Crop) => Promise<{ text: string; whole: boolean } | null>, atOnce: number) => void | Promise<void>, signal?: AbortSignal): Promise<void> {
   const read = new Set<string>();
   await withEngine(SCANNER, onStatus, true, async (e) => {
     const list = pick(Boolean(e.card));
@@ -467,7 +469,7 @@ export async function readCrops(pick: (onCard: boolean) => Crop[], onStatus: (s:
       const got = c.later ? { text: "", whole: true } : await ask(c);
       if (!got) return;
       read.add(c.file);
-      await each(c, got.text, got.whole, read.size, list.length, ask);
+      await each(c, got.text, got.whole, read.size, list.length, ask, e.slots);
     }
   });
 }
