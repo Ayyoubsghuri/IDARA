@@ -105,7 +105,17 @@ export async function exportDocumentToDocx(name: string, docData: DocumentData) 
   URL.revokeObjectURL(url);
 }
 
-export function exportSpreadsheetToXlsx(name: string, data: SpreadsheetData) {
+/** ORDO's server gives the file its look; without it, the plain one. */
+export async function exportSpreadsheetToXlsx(name: string, data: SpreadsheetData) {
+  const r = await fetch("/api/export/xlsx", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, sheet: data.sheetName, columns: data.columns, rows: data.rows, keep: data.keep }) }).catch(() => null);
+  if (r?.ok) {
+    const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
+    a.href = url;
+    a.download = sanitizeFileName(name, "xlsx");
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return;
+  }
   const aoa: Array<Array<string | number>> = [data.columns, ...data.rows];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   const wb = XLSX.utils.book_new();

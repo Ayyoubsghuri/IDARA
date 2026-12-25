@@ -5,7 +5,7 @@
  */
 import fs from "fs";
 import path from "path";
-import { OUT, TABLES_DIR, rel, safeName, workPath } from "./config.ts";
+import { CLI, OUT, TABLES_DIR, rel, safeName, workPath } from "./config.ts";
 import { wordText } from "./docxText.ts";
 import { doclingPages } from "./docling.ts";
 import { pdfBlocks } from "./pdfText.ts";
@@ -264,6 +264,9 @@ export async function extract_tables(args: { path: string; output?: string; to?:
     return { text: `Extracted ${tables.length} table(s) from ${args.path} to ${rel(out)}, from all the pages, ${tables.reduce((n, t) => n + t.length - 1, 0)} rows in all (a table that goes on over several pages is one table):\n${tables.map((t, i) => `Table ${i + 1}: ${t.length - 1} rows × ${t[0].length} columns — ${t[0].slice(0, 8).join(" | ")}`).slice(0, 60).join("\n")}`, links: [out] };
   }
   const wb = XLSX.utils.book_new();
+  // Words that look wrong are shown to the user, never changed by themselves.
+  const { suspects } = await import("./spelling.ts"), keep = /\.pdf$/i.test(String(args.path)) ? await import("./scanBoard.ts").then((m) => m.keptWords(workPath(String(args.path)))) : [];
+  const doubt = tables.map((t, i) => suspects(t, keep[i] ?? []));
   const lines: string[] = [];
   tables.forEach((t, i) => {
     const f = gridToFrame(t);
@@ -278,9 +281,13 @@ export async function extract_tables(args: { path: string; output?: string; to?:
   const out = path.join(OUT, name);
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(out, XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
+  const { dressExcel } = await import("./excelLook.ts");
+  await dressExcel(out, doubt);
+  const odd = [...new Map(doubt.flat().map((d) => [d.word, d])).values()];
+  const say = odd.length ? `\nTell the user (nothing was corrected, they decide): ${odd.length} word(s) may be misspelled, in yellow in the Excel file with a suggestion, listed in its last sheet; ${!CLI && /\.(pdf|png|jpe?g|webp|bmp|tiff?)$/i.test(String(args.path)) ? "on the board, a click on a yellow word corrects it or keeps it, then ask for the Excel file again" : "they can say which ones to correct"}: ${odd.slice(0, 12).map((d) => `${d.word} → ${d.to[0]}`).join("; ")}` : "";
   const first = gridToFrame(tables[0]);
   return {
-    text: `Extracted ${tables.length} table(s) from ${args.path} to ${rel(out)} (one sheet per table):\n${lines.join("\n")}${await toCheck(String(args.path))}`,
+    text: `Extracted ${tables.length} table(s) from ${args.path} to ${rel(out)} (one sheet per table):\n${lines.join("\n")}${await toCheck(String(args.path))}${say}`,
     links: [out],
     first,
   };

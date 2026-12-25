@@ -1,3 +1,4 @@
+import { Table, TableCard, tableCard } from "./Checked";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -13,7 +14,7 @@ import type { WorkspaceSettings } from "@/src/types/chat";
 
 type Kind = "note" | "idea" | "question" | "claim" | "evidence" | "decision" | "answer" | "file" | "web" | "group";
 interface Source { n: number; card: string; title: string; file?: string; url?: string; where: string; page?: number; text: string }
-interface Card { id: string; kind: Kind; x: number; y: number; w: number; h: number; title?: string; text?: string; path?: string; url?: string; sources?: Source[] }
+interface Card { id: string; kind: Kind; x: number; y: number; w: number; h: number; title?: string; text?: string; path?: string; url?: string; sources?: Source[]; keep?: string[] }
 interface Link { id: string; from: string; to: string; label?: string }
 interface Board { id: string; name: string; rev: number; cards: Card[]; links: Link[]; stale?: string[] }
 interface Patch { name?: string; cards?: Record<string, Card | null>; links?: Record<string, Link | null> }
@@ -106,10 +107,7 @@ function FileFace({ card }: { card: Card }) {
   }
   if (p.kind === "table") return (
     <div className="h-full overflow-hidden px-2 pb-2">
-      <table className="w-full table-fixed border-collapse text-[10.5px]">
-        <thead><tr>{p.columns!.map((c, i) => <th key={i} dir="auto" className="truncate border-b border-border-strong px-1 py-0.5 text-start font-semibold text-foreground">{c}</th>)}</tr></thead>
-        <tbody>{p.rows!.map((r, i) => <tr key={i}>{r.map((v, k) => <td key={k} dir="auto" className="truncate border-b border-border px-1 py-0.5 text-muted-foreground tabular-nums">{v}</td>)}</tr>)}</tbody>
-      </table>
+      <Table small rows={[p.columns!, ...p.rows!].map((r) => r.map((v) => String(v ?? "")))} />
     </div>
   );
   if (p.kind === "text" && p.text) return <div className="h-full overflow-hidden whitespace-pre-wrap px-3 pb-2 text-[11px] leading-snug text-muted-foreground" dir="auto">{p.text}</div>;
@@ -708,7 +706,7 @@ export function BoardPane({ settings, conversation, onMake }: { settings: Worksp
                 {writes ? <Editor card={c} onDone={(p) => (written(), p && change({ cards: { [c.id]: { ...c, ...p } } }))} /> : c.kind === "file" ? <div className="min-h-0 flex-1 overflow-hidden rounded-b-xl"><FileFace card={c} /></div> : (
                   <div data-scroll={on || undefined} className={cn("min-h-0 flex-1 px-3 pb-3 pt-0.5", on ? "overflow-y-auto" : "overflow-hidden")}>
                     {c.kind !== "web" && c.title && <p dir="auto" className="mb-1 text-[13.5px] font-semibold leading-snug text-foreground">{c.title}</p>}
-                    {c.kind === "answer" && c.sources ? <Cited text={c.text ?? ""} sources={c.sources} at={0} onPick={(n) => { const s = c.sources!.find((x) => x.n === n); if (s) openSource(s); }} /> : c.text ? <Prose text={c.text} /> : !c.title && c.kind !== "web" && <p className="text-[13px] text-subtle-foreground">Double-click to write</p>}
+                    {c.kind === "answer" && c.sources ? <Cited text={c.text ?? ""} sources={c.sources} at={0} onPick={(n) => { const s = c.sources!.find((x) => x.n === n); if (s) openSource(s); }} /> : c.text ? (tableCard(c.text) ? <TableCard text={c.text} keep={c.keep} prose={(t) => <Prose text={t} />} onChange={(p) => change({ cards: { [c.id]: { ...c, ...p } } })} /> : <Prose text={c.text} />) : !c.title && c.kind !== "web" && <p className="text-[13px] text-subtle-foreground">Double-click to write</p>}
                   </div>
                 )}
                 {/* a link begins here */}

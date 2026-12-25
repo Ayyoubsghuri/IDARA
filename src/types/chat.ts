@@ -99,6 +99,8 @@ export interface SpreadsheetData {
   sheetName: string;
   columns: string[];
   rows: Array<Array<string | number>>;
+  /** Words the user keeps as they are: "word", or "word@row:column". */
+  keep?: string[];
 }
 
 export interface ChartSeries {

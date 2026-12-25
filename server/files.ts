@@ -188,6 +188,8 @@ export function loadFrame(file: string, sheet = ""): Frame {
   return { columns, rows, sheets: wb.SheetNames, sheet: name };
 }
 
+/** Written without a look: excelLook.ts dresses them when they go to the user. */
+export const rawExcel = new Set<string>();
 export function saveExcel(file: string, columns: string[], rows: Array<Record<string, Cell> | Cell[]>, sheetName = "Sheet1", more: Array<{ name: string; columns: string[]; rows: Cell[][] }> = []): string {
   const out = path.isAbsolute(file) ? file : path.join(OUT, file);
   fs.mkdirSync(path.dirname(out), { recursive: true });
@@ -204,6 +206,7 @@ export function saveExcel(file: string, columns: string[], rows: Array<Record<st
   }
   if (columns.some((c) => AR.test(String(c)))) wb.Workbook = { Views: [{ RTL: true }] };
   fs.writeFileSync(out, XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
+  rawExcel.add(out);
   return out;
 }
 

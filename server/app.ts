@@ -2,6 +2,9 @@ import { paperCss } from "./paper.ts";
 import { boardOf, hereNow, type Here } from "./board.ts";
 import express from "express";
 import { createHash } from "crypto";
+import { dressExcel } from "./excelLook.ts";
+import { suspects } from "./spelling.ts";
+import os from "node:os";
 import fs from "fs";
 import path from "path";
 import { safeName, API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
@@ -28,7 +31,7 @@ import { PLAN_SCHEMA, Plan, decisionReply, parsePlan, planForDisplay, planHint, 
 import { buildSystemPrompt } from "./prompt.ts";
 import { LANGUAGE_RULE, LeadFilter, detectLanguage } from "./answerFilter.ts";
 import { coordinatesIn, describeGis, placesNamed } from "./gis.ts";
-import { describeUpload, keepPreview, loadFrame, receiveUpload, saveUpload, uploaded, studioFileFor, writeDocx } from "./files.ts";
+import { describeUpload, keepPreview, loadFrame, receiveUpload, saveExcel, saveUpload, uploaded, studioFileFor, writeDocx } from "./files.ts";
 import { apiLook, askedLook } from "./slides.ts";
 import { changeSlide, deckState } from "./slideBox.ts";
 import { undoSlides } from "./slideEdit.ts";
@@ -709,6 +712,22 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
+
+  // A table of the panel as an Excel file with its look, and the words of a table to check.
+  app.post("/api/export/xlsx", async (req, res) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ordo-xlsx-"));
+    try {
+      const { name, sheet, columns, rows, keep } = req.body ?? {};
+      if (!Array.isArray(columns) || !Array.isArray(rows)) throw new Error("no table");
+      const file = saveExcel(path.join(dir, "table.xlsx"), columns.map(String), rows, String(sheet || "Sheet1"));
+      await dressExcel(file, [suspects([columns, ...rows], Array.isArray(keep) ? keep : [])]);
+      res.download(file, `${safeName(String(name || "table")).replace(/\.xlsx$/i, "")}.xlsx`, () => fs.rmSync(dir, { recursive: true, force: true }));
+    } catch (err) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+  app.post("/api/spelling", (req, res) => void res.json({ items: Array.isArray(req.body?.rows) ? suspects(req.body.rows.filter(Array.isArray), Array.isArray(req.body.keep) ? req.body.keep.map(String) : []) : [] }));
 
   app.post("/api/chat", async (req, res) => {
     const body = req.body as { messages?: ClientMessage[]; settings?: ClientSettings; /** Asked from the board, from these cards. */ board?: { id: string; cards: string[] }; /** The conversation it belongs to. */ session?: string; /** The board the user chose for it, when it is not its own. */ shown?: string };
