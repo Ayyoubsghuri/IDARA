@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/src/components/ui/button";
 
-interface DoclingState { status: "ready" | "installing" | "no" | "off" | "unsupported"; step: string; error: string }
+interface DoclingState { status: "ready" | "installing" | "no" | "off" | "unsupported"; step: string; error: string; best?: boolean }
 
 const DOCLING = {
   url: "/api/docling", title: "Exact PDF reader (Docling)",
@@ -19,7 +19,7 @@ export const DoclingSetting = ({ open }: { open: boolean }) => <><Reader open={o
 function Reader({ open, of }: { open: boolean; of: typeof DOCLING }) {
   const [state, setState] = useState<DoclingState | null>(null);
   const [sure, setSure] = useState(false);
-  const ask = (action?: "install" | "remove") =>
+  const ask = (action?: "install" | "remove" | "best" | "normal") =>
     fetch(of.url, action ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) } : undefined)
       .then((r) => r.json()).then(setState).catch(() => {});
 
@@ -33,7 +33,7 @@ function Reader({ open, of }: { open: boolean; of: typeof DOCLING }) {
 
   if (!state || state.status === "unsupported") return null;
   const text = { ready: of.ready, installing: state.step || "Installing…", no: of.no, off: of.off, unsupported: "" }[state.status];
-  return (
+  return (<>
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
         <p className="text-xs font-medium text-foreground">{of.title}</p>
@@ -48,5 +48,14 @@ function Reader({ open, of }: { open: boolean; of: typeof DOCLING }) {
         </Button>
       )}
     </div>
-  );
+    {state.best !== undefined && state.status === "ready" && (
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-foreground">Best accuracy for scans</p>
+          <p className="text-[11px] text-subtle-foreground">Reads every page fully and each table twice. Slower</p>
+        </div>
+        <Button variant={state.best ? "default" : "outline"} size="sm" aria-pressed={state.best} onClick={() => void ask(state.best ? "normal" : "best")}>{state.best ? "On" : "Off"}</Button>
+      </div>
+    )}
+  </>);
 }

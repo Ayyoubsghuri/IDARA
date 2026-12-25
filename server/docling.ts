@@ -13,7 +13,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { DATA_DIR, STATE } from "./config.ts";
 import { fetchFiles, type Wanted } from "./downloads.ts";
-import { readScans, scanOn, waits } from "./scan.ts";
+import { readScans, scanBest, scanOn, waits } from "./scan.ts";
 
 /** Changes when what is installed changes. */
 const VERSION = "2.159.1-1";
@@ -71,8 +71,10 @@ export interface PdfBlock {
   crop?: string; read?: boolean;
   /** Figures of a table that the two readers read differently: row, column, what the other one read. */
   doubt?: Array<[number, number, string]>;
+  /** Where the cells are on that picture: row, column, left, top, right, bottom. */
+  cells?: Array<[number, number, number, number, number, number]>;
 }
-export interface PdfPage { page: number; size: [number, number]; scan: boolean; blocks: PdfBlock[]; /** The model that read this scan after Docling. */ by?: string }
+export interface PdfPage { page: number; size: [number, number]; scan: boolean; blocks: PdfBlock[]; /** The model that read this scan after Docling. */ by?: string; /** 2: straightened, and read as sharp as can be. */ v?: number; /** Only its tables were read by that model. */ part?: boolean }
 type Status = (s: string) => void;
 
 // ------------------------------------------------------------------ installation
@@ -286,15 +288,43 @@ function tidy() {
   } catch { /* another time */ }
 }
 
+/** Quick work of the reader in its own short process: no Docling, no memory kept. */
+export function readerOnce(job: object): Promise<any> {
+  return new Promise((ok, no) => {
+    const p = spawn(PY, ["-I", path.join(DATA_DIR, "docling", "reader.py"), "--once"], { env: env(readerEnv()), cwd: HOME, windowsHide: true, stdio: ["pipe", "pipe", "pipe"], timeout: 120_000 });
+    let out = "", err = "";
+    p.stdout.on("data", (d) => (out += d));
+    p.stderr.on("data", (d) => (err = (err + d).slice(-600)));
+    p.stdin.on("error", () => {});
+    p.on("error", no);
+    p.on("close", (code) => { try { if (code) throw 0; ok(JSON.parse(out.trim().split("\n").pop()!)); } catch { no(new Error(err.trim().split("\n").pop() || `stopped (${code})`)); } });
+    p.stdin.end(JSON.stringify(job));
+  });
+}
+/** Its pages that are scans, also those with a text hidden behind the picture by the scanner: that text is often wrong. */
+export async function scansIn(p: string): Promise<number[]> {
+  if (!isReady() || !/\.pdf$/i.test(p)) return [];
+  const file = path.join(folderOf(p), "scans.json");
+  try { return JSON.parse(fs.readFileSync(file, "utf-8")); } catch { /* not asked yet */ }
+  const list: number[] | null = await readerOnce({ scans: p }).then((r) => r.scans ?? null, () => null);
+  // Not known: asked again the next time.
+  if (!list) return [];
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(list));
+  return list;
+}
+
 let kindsAt = 0;
 /** The reader that runs does not know the new model. */
 const stopIdle = () => { if (proc && !proc.jobs.size) stop(); };
 
 /** Reads these pages (all when not given) that were not read yet, and keeps them. */
 export async function readWithDocling(p: string, o: { pages?: number[]; onStatus?: Status; signal?: AbortSignal } = {}) {
-  const have = doclingPages(p), scans = scanOn();
-  // A scan read before PaddleOCR-VL was there has no pieces kept: it is read again.
-  const pages = o.pages?.filter((n) => !have.has(n) || (scans && have.get(n)!.scan && !have.get(n)!.by && have.get(n)!.blocks.length > 0 && !waits(have.get(n)!)));
+  const have = doclingPages(p), scans = scanOn(), hidden = have.size ? new Set(await scansIn(p)) : new Set<number>();
+  // Read less well before: without PaddleOCR-VL, from the wrong text of a scanner, or only its tables. Not when the user has corrected it.
+  const less = (g: PdfPage) => !waits(g) && (g.scan ? g.blocks.length > 0 && (!g.by || (g.v ?? 1) < 2 || (g.part && scanBest())) : hidden.has(g.page));
+  const again = scans && [...have.values()].some(less) && !(await import("./scanBoard.ts")).corrected(p);
+  const pages = o.pages?.filter((n) => !have.has(n) || (again && less(have.get(n)!)));
   if (o.pages && !pages!.length) return readAgain(p, o);
   const dir = folderOf(p);
   fs.mkdirSync(dir, { recursive: true });

@@ -228,6 +228,12 @@ def grid_of(item, words, height, ocr):
     return rows, joined, sorted(heads), cols
 
 
+def from_right(rows):
+    """Did grid_of put this table from right to left?"""
+    texts = [t for r in rows for t in r if re.search(r"[^\W\d_]", t)]
+    return bool(texts) and sum(1 for t in texts if AR.search(t)) * 2 > len(texts)
+
+
 def beside(name):
     """Another file of this folder: Python started alone does not look for it here."""
     import importlib.util
@@ -375,12 +381,16 @@ def blocks_of(res, ocr, folder, looks, pdf, arabic, crops=False):
 
         return at
 
-    def crop(no, box):
+    def crop(no, box, table=None, flipped=False):
         """The piece of a scan where this text or this table is: another model reads it again."""
         if not crops or not folder or box is None:
             return {}
-        k = max(1.5, min(3.0, 2000 / max(1, *pdf[no - 1].get_size())))
-        full = sheet(no)(k)
+        # A table is kept sharp: it is cut in pieces of the size the other model can use.
+        most = max(2.0, min(4.0, 3000 / max(1, *pdf[no - 1].get_size())))
+        k = min(most, 2.6) if table is None else most
+        full = sheet(no)(most)
+        if k < most:
+            full = full.resize((round(full.width * k / most), round(full.height * k / most)), 1)
         edge = 4
         at = (max(0, int((box.l - edge) * k)), max(0, int((box.t - edge) * k)), min(full.width, int((box.r + edge) * k)), min(full.height, int((box.b + edge) * k)))
         if at[2] - at[0] < 8 or at[3] - at[1] < 8:
@@ -388,7 +398,18 @@ def blocks_of(res, ocr, folder, looks, pdf, arabic, crops=False):
         Path(folder).mkdir(parents=True, exist_ok=True)
         f = Path(folder) / f"c{no}_{len(out)}.png"
         full.crop(at).save(f)
-        return {"crop": str(f)}
+        made = {"crop": str(f)}
+        if table is not None:
+            # Where each cell is on this piece: a figure that is not sure is looked at alone.
+            cells = []
+            for c in table.data.table_cells:
+                if not c.bbox:
+                    continue
+                b = c.bbox.to_top_left_origin(pages[no].size.height)
+                col = table.data.num_cols - c.start_col_offset_idx - c.col_span if flipped else c.start_col_offset_idx
+                cells.append([c.start_row_offset_idx, col, *[round(v) for v in ((b.l - 5) * k - at[0], (b.t - 2.5) * k - at[1], (b.r + 5) * k - at[0], (b.b + 2.5) * k - at[1])]])
+            made["cells"] = cells
+        return made
 
     for item, depth in doc.iterate_items(included_content_layers={ContentLayer.BODY, ContentLayer.FURNITURE}, traverse_pictures=False):
         prov = item.prov[0] if getattr(item, "prov", None) else None
@@ -422,7 +443,7 @@ def blocks_of(res, ocr, folder, looks, pdf, arabic, crops=False):
                         out.append({**base, "type": "picture", "kind": "table", "sure": 1, "words": [w[0] for w in read.words], **p})
                     continue
             if rows and any(any(r) for r in rows):
-                out.append({**base, "type": "table", "rows": rows, "joined": joined, "heads": heads, "cols": cols, **(crop(no, box) if ocr else {})})
+                out.append({**base, "type": "table", "rows": rows, "joined": joined, "heads": heads, "cols": cols, **(crop(no, box, item, from_right(rows)) if ocr else {})})
         elif isinstance(item, PictureItem):
             n += 1
             p = picture(item, box, page, sheet(no), folder, f"p{no}_{n}", ocr, arabic(no, words.get(no)))
@@ -463,6 +484,103 @@ def blocks_of(res, ocr, folder, looks, pdf, arabic, crops=False):
     return out
 
 
+def hidden(page):
+    """A scan whose maker put its own text behind the picture: that text is often wrong."""
+    import pypdfium2.raw as raw
+
+    wide, high = page.get_size()
+    seen = secret = 0
+    covered = 0.0
+    for o in page.get_objects(max_depth=3):
+        if o.type == raw.FPDF_PAGEOBJ_IMAGE:
+            l, b, r, t = o.get_bounds()
+            # Some scanners cut the page into strips.
+            covered += max(0, min(r, wide) - max(l, 0)) * max(0, min(t, high) - max(b, 0)) / (wide * high)
+            if covered > 0.8:
+                # What was written before the picture is under it.
+                secret += seen
+                seen = 0
+        elif o.type == raw.FPDF_PAGEOBJ_TEXT:
+            if raw.FPDFTextObj_GetTextRenderMode(o.raw) == raw.FPDF_TEXTRENDERMODE_INVISIBLE:
+                secret += 1
+            else:
+                seen += 1
+    return covered > 0.8 and secret > 0 and seen <= secret * 0.1
+
+
+def is_scan(page):
+    # A page that is only a picture has no text of its own.
+    return len(re.sub(r"\s", "", page.get_textpage().get_text_range() or "")) < 12 or hidden(page)
+
+
+def tilt(im):
+    """By how many degrees the lines of a page go up or down; 0 when it is straight or not clear."""
+    import numpy as np
+    from PIL import Image
+
+    g = im.convert("L")
+    g.thumbnail((900, 900))
+    a = np.asarray(g, dtype=np.float32)
+    paper = np.percentile(a, 80)
+    ink = Image.fromarray(((a < paper - 45) * 255).astype(np.uint8))
+
+    def sharp(d):
+        rows = np.asarray(ink.rotate(d, resample=Image.BILINEAR), dtype=np.float32)[40:-40, 40:-40].sum(axis=1)
+        return float(((rows[1:] - rows[:-1]) ** 2).sum())
+
+    base = sharp(0)
+    best = max(np.arange(-8, 8.1, 0.5), key=sharp)
+    best = max(np.arange(best - 0.4, best + 0.41, 0.1), key=sharp)
+    return float(best) if abs(best) >= 0.4 and abs(best) < 7.9 and sharp(best) > base * 1.15 else 0.0
+
+
+def flattened(pdf, scans):
+    """The same file with its scanned pages as straight pictures, without the text hidden in them; None when all are fine."""
+    import pypdfium2 as pdfium
+
+    new, changed = pdfium.PdfDocument.new(), False
+    for n in range(1, len(pdf) + 1):
+        page = pdf[n - 1]
+        if n in scans:
+            wide, high = page.get_size()
+            turn, secret = tilt(page.render(scale=900 / max(wide, high)).to_pil()), hidden(page)
+            if turn or secret:
+                im = page.render(scale=min(4.17, 3600 / max(wide, high))).to_pil().convert("RGB")
+                if turn:
+                    im = im.rotate(turn, resample=3, fillcolor=im.resize((1, 1), 4).getpixel((0, 0)))
+                made = io.BytesIO()
+                im.save(made, "PDF", resolution=im.width / wide * 72, quality=93)
+                new.import_pages(pdfium.PdfDocument(made.getvalue()))
+                changed = True
+                continue
+        new.import_pages(pdf, pages=[n - 1])
+    if not changed:
+        return None
+    out = io.BytesIO()
+    new.save(out)
+    return out.getvalue()
+
+
+def cut(job):
+    """Small pieces of a picture, a little larger: one cell each."""
+    from PIL import Image
+
+    im = Image.open(job["cut"]).convert("RGB")
+    for l, t, r, b, to, k in job["parts"]:
+        p = im.crop((max(0, l), max(0, t), min(im.width, r), min(im.height, b))) if r else im
+        k = k or max(1, min(3, 64 / max(1, p.height)))
+        p.resize((max(28, round(p.width * k)), max(28, round(p.height * k))), 3).save(to)
+    say(id=job.get("id"), done=True)
+
+
+def scans(job):
+    """Which pages are scans: quick, nothing is read."""
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(Path(job["scans"]).read_bytes())
+    say(id=job.get("id"), scans=[n for n in range(1, len(pdf) + 1) if is_scan(pdf[n - 1])], done=True)
+
+
 def as_pdf(job):
     """A photo or a scan saved as a picture: one page of a PDF, the right way up."""
     from PIL import Image, ImageOps
@@ -493,11 +611,16 @@ def run(job):
     try:
         total = len(pdf)
         todo = [n for n in (job.get("pages") or range(1, total + 1)) if 1 <= n <= total]
-        # A page that is only a picture has no text of its own.
-        scan = {n: len(re.sub(r"\s", "", pdf[n - 1].get_textpage().get_text_range() or "")) < 12 for n in todo}
+        scan = {n: is_scan(pdf[n - 1]) for n in todo}
         size = {n: [round(v, 1) for v in pdf[n - 1].get_size()] for n in todo}
         say(id=job["id"], total=total, todo=len(todo))
         ocr = job.get("ocr")
+        if any(scan.values()):
+            better = flattened(pdf, {n for n in todo if scan[n]})
+            if better:
+                pdf.close()
+                data = better
+                pdf = pdfium.PdfDocument(data)
         while todo:
             group = [todo.pop(0)]
             while todo and len(group) < GROUP and todo[0] == group[-1] + 1 and scan[todo[0]] == scan[group[0]]:
@@ -520,7 +643,7 @@ def run(job):
                         ocr = "arabic" if len(AR.findall(all_text)) * 5 > latin else "latin"
                     if ocr == "latin":
                         kinds.append("latin")
-            pages = [{"page": n, "size": size[n], "scan": scan[n], "blocks": [{k: v for k, v in b.items() if k != "page"} for b in blocks if b["page"] == n]} for n in group]
+            pages = [{"page": n, "size": size[n], "scan": scan[n], "v": 2, "blocks": [{k: v for k, v in b.items() if k != "page"} for b in blocks if b["page"] == n]} for n in group]
             say(id=job["id"], pages=pages)
         say(id=job["id"], done=True, seconds=round(time.time() - t0, 1))
     finally:
@@ -534,6 +657,10 @@ def main():
 
             converter(kind).initialize_pipeline(InputFormat.PDF)
         return
+    if "--once" in sys.argv:
+        # Quick work, without Docling and its memory.
+        job = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+        return (cut if job.get("cut") else scans)(job)
     say(ready=True)
     # Bytes, not text: Windows would read "réunion.pdf" with its own code page (python -I does not look at PYTHONUTF8).
     for line in sys.stdin.buffer:

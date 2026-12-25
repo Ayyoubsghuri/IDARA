@@ -1,5 +1,14 @@
 # What changed in each version of ORDO
 
+## 1.38.1 (2026-12-25)
+
+- **Scans are read more exactly.** A tilted page is straightened first, and each table is given to PaddleOCR-VL as sharp as it can use.
+- **Crowded tables with small text** (12 columns, 20 rows…) are read a few rows at a time, larger. Words of a cell written on several lines are no longer stuck together, and the empty column at the edge of a photo is gone.
+- **Scans with a hidden text are read again.** Many scanners put their own text, often wrong, behind the picture: ORDO used to believe it. Now it reads the picture itself.
+- **Figures are checked.** A figure or a word the two readers see differently is looked at again, alone and larger: two readings that agree are believed. When a table has a total, each column is added up. What is still not sure is written under the table on the board (⚠ To check on the paper), never put into the Excel file as a remark.
+- **Best accuracy** (Settings → *Best accuracy for scans*, or `/scan best` in cmd): every page is read fully by PaddleOCR-VL, also in long files, and each table twice. Slower; off at first.
+- A scan read by 1.38.0 is read again once, the next time you use it. If you had corrected it on the board, your version stays as it is.
+
 ## 1.38.0 (2026-12-25)
 
 - **Scans are read by PaddleOCR-VL 1.8**, on your computer, in Arabic and French. Attach a scanned PDF, or a photo of a document and say what you want from it: Docling finds the texts and the tables on the page, PaddleOCR-VL reads each one. It is downloaded with the first scan (1.8 GB, one time); Settings → *Reader of scans*, or `/scan` in cmd. A graphics card is used when it has room; without one a page takes about a minute, and beyond 6 pages only the tables are read by it.

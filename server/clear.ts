@@ -16,7 +16,7 @@ import { removeKey } from "./providers.ts";
 import { electron } from "./render.ts";
 
 /** In the state folder, what is not a memory: engines downloaded, the choice of graphics card, the connections to services. */
-const ENGINES = ["models", "docling", "apps"], KEEP = [...ENGINES, "speech-gpu.json", "scan-off", "mcp.json", "my-tools.json", "skills"];
+const ENGINES = ["models", "docling", "apps"], KEEP = [...ENGINES, "speech-gpu.json", "scan-off", "scan-best", "mcp.json", "my-tools.json", "skills"];
 const local = process.platform === "win32" && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "ORDO") : "";
 const engines = () => [...ENGINES.map((x) => path.join(STATE, x)), ...(local ? [path.join(local, "docling"), path.join(local, "apps")] : [])].filter((p) => fs.existsSync(p));
 const inside = (dir: string) => { try { return fs.readdirSync(dir).map((f) => path.join(dir, f)); } catch { return []; } };

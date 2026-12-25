@@ -943,12 +943,16 @@ async function command(line) {
       return true;
     }
     case "/scan": {
-      if (arg && !/^(remove|off|install|on)$/i.test(arg)) return print("  /scan installs it, /scan remove takes it away."), true;
+      if (arg && !/^(remove|off|install|on|best|normal)$/i.test(arg)) return print("  /scan installs it, /scan best reads more exactly (slower), /scan normal goes back, /scan remove takes it away."), true;
+      if (/^(best|normal)$/i.test(arg)) {
+        const s = await (await call("/api/scan", { action: arg.toLowerCase() })).json();
+        return print(s.best ? "  Best accuracy is on: every page is read fully and each table twice. Slower." : "  Best accuracy is off."), true;
+      }
       const off = /^(remove|off)$/i.test(arg);
       let s = await (await call("/api/scan", off ? { action: "remove" } : undefined)).json();
       if (s.status === "unsupported") return print("  This computer cannot run it: scans are read by Docling alone."), true;
       if (off) return print(s.status !== "off" && s.error ? `  ${red(s.error)}` : "  PaddleOCR-VL is removed. Scans are read by Docling alone."), true;
-      if (s.status === "ready") return print(`  PaddleOCR-VL 1.8 is installed: scanned pages and tables are read on this computer. ${dim("/scan remove takes it away.")}`), true;
+      if (s.status === "ready") return print(`  PaddleOCR-VL 1.8 is installed: scanned pages and tables are read on this computer${s.best ? ", with best accuracy" : ""}. ${dim(s.best ? "/scan normal is faster." : "/scan best reads more exactly (slower). /scan remove takes it away.")}`), true;
       if (s.status !== "installing") s = await (await call("/api/scan", { action: "install" })).json();
       print(`  Installing PaddleOCR-VL 1.8, the reader of scans (1.8 GB, one time). ${dim("You can go on working: it continues in the background.")}`);
       if (s.step) print(dim(`  ${s.step}  (/scan again shows how far it is)`));
