@@ -12,6 +12,7 @@ import { read_document, read_excel } from "./files.ts";
 import { pdfInfo } from "./pdfText.ts";
 import { outlineOne, searchOne } from "./search.ts";
 import { inRoom, whole } from "./room.ts";
+import { readFor, reads } from "./docling.ts";
 
 const JOBS: Record<string, (a: any) => unknown> = { read_document, read_excel, search: searchOne, outline: outlineOne, pdf_info: pdfInfo };
 const FILE = "reader.mjs";
@@ -62,7 +63,7 @@ export async function readApart<T>(job: string, args: Record<string, unknown>, m
       clearTimeout(t);
       done(x);
     });
-    p.send({ id, job, args, whole: whole() }, (err) => {
+    p.send({ id, job, args, whole: whole(), reads: reads() }, (err) => {
       if (err) waiting.get(id)?.({ error: "stopped" });
     });
   });
@@ -75,7 +76,7 @@ export async function readApart<T>(job: string, args: Record<string, unknown>, m
 if (process.env.ORDO_READER && process.send) {
   process.on("message", async (m: any) => {
     try {
-      process.send!({ id: m.id, ok: await inRoom(m.whole === true, () => JOBS[m.job](m.args)) });
+      process.send!({ id: m.id, ok: await readFor.run(String(m.reads ?? ""), () => inRoom(m.whole === true, () => JOBS[m.job](m.args))) });
     } catch (err: any) {
       process.send!({ id: m.id, error: String(err?.message ?? err) });
     }

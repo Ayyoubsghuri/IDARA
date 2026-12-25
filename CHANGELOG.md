@@ -1,5 +1,11 @@
 # What changed in each version of ORDO
 
+## 1.40.1 (2026-12-25)
+
+- **Each conversation reads its files itself.** A PDF or a scan given in a new conversation is read anew: what an older conversation read, or what you corrected there, no longer appears. In the same conversation it is still read only once.
+- **"Scan it again"** (also in French and Arabic) reads the file again in the same conversation.
+- The Excel file of extracted tables no longer replaces the one another conversation made: the new one is called "NAME 2".
+
 ## 1.40.0 (2026-12-25)
 
 - **Spelling of Arabic tables: ORDO suggests, you decide.** In a table read from a scan, or opened in the Excel panel, the words that look wrong are yellow: "بحتفظ" → "يحتفظ", "النسبالمثالي" → "النسب المثالي". Click one to correct it, in this cell or in all of them, or keep it as it is; then *Correct all* does the others. Nothing is changed without you.

@@ -9,7 +9,7 @@ import { CLI, WORK, rel, workPath } from "./config.ts";
 import { given, upTo } from "./room.ts";
 import { wordText } from "./docxText.ts";
 import { ToolOutput, normValue, oldWord, read_document, trimSheets } from "./files.ts";
-import { doclingPages } from "./docling.ts";
+import { doclingPages, reads } from "./docling.ts";
 import { pdfBlocks } from "./pdfText.ts";
 import { readApart } from "./reader.ts";
 import { type Unit as Shown, noteOf, readTable, recText, unitsOf } from "./tableShape.ts";
@@ -73,7 +73,7 @@ async function open(p: string): Promise<Opened> {
 const kept = new Map<string, Opened>();
 async function opened(p: string): Promise<Opened> {
   const s = fs.statSync(p);
-  const key = `${p}|${s.mtimeMs}|${s.size}|${/\.pdf$/i.test(p) ? doclingPages(p).size : ""}`;
+  const key = `${p}|${s.mtimeMs}|${s.size}|${/\.pdf$/i.test(p) ? `${doclingPages(p).size} ${reads()}` : ""}`;
   let o = kept.get(key);
   kept.delete(key);
   o ??= await open(p);

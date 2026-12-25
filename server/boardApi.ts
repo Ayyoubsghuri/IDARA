@@ -1,6 +1,7 @@
 /** The addresses used by the Board tab. */
 import { forgottenOn } from "./talk.ts";
 import type { Express, Response } from "express";
+import { readFor } from "./docling.ts";
 import fs from "fs";
 import path from "path";
 import { OUT, UPLOADS, fileUrl, rel } from "./config.ts";
@@ -26,7 +27,7 @@ export function boardRoutes(app: Express, o: { sse: (res: Response, m: Record<st
   app.post("/api/boards/:id/delete", (req, res) => void answer(res, () => deleteBoard(req.params.id)));
   app.post("/api/boards/:id/tidy", (req, res) => void answer(res, () => full(tidyBoard(req.params.id, req.body?.cards))));
   app.post("/api/boards/:id/export", (req, res) => void answer(res, () => { const p = exportCanvas(req.params.id); return { path: p, url: fileUrl(path.join(OUT, path.basename(p))) }; }));
-  app.get("/api/boards/:id/find", (req, res) => void answer(res, async () => ({ items: await findOnBoard(req.params.id, String(req.query.q ?? "")) })));
+  app.get("/api/boards/:id/find", (req, res) => void answer(res, async () => ({ items: await readFor.run(req.params.id, () => findOnBoard(req.params.id, String(req.query.q ?? ""))) })));
   app.get("/api/board-preview", (req, res) => void answer(res, () => preview(String(req.query.path ?? ""))));
 
   /** The files that can be put on a board, the newest first. */
@@ -44,7 +45,7 @@ export function boardRoutes(app: Express, o: { sse: (res: Response, m: Record<st
       note = e instanceof Error ? e.message : String(e);
     }
     // Read now, so that the first question does not wait; what goes wrong is said when it is asked.
-    void exactPdf(rel(p)).catch(() => {});
+    void readFor.run(String(req.body?.board ?? ""), () => exactPdf(rel(p))).catch(() => {});
     return { card: { ...c, ...sizeOf(c), text }, note };
   }));
   /** A web page or a video put on the board: its text is read once and kept. */
@@ -79,10 +80,11 @@ export function boardRoutes(app: Express, o: { sse: (res: Response, m: Record<st
     try {
       if (!String(question).trim()) throw new Error("write a question");
       modelIsApi(await o.online(settings));
-      const r = await askBoard({
+      const chat = await o.chat(settings, abort.signal);
+      const r = await readFor.run(String(board), () => askBoard({
         board: String(board), hide: forgottenOn(String(board)), cards: Array.isArray(cards) ? cards.map(String) : [], question: String(question).slice(0, upTo(4000)), before: Array.isArray(before) ? before : [], signal: abort.signal,
-        say: (text) => o.sse(res, { type: "status", text }), write: (text) => o.sse(res, { type: "text", text }), chat: await o.chat(settings, abort.signal),
-      });
+        say: (text) => o.sse(res, { type: "status", text }), write: (text) => o.sse(res, { type: "text", text }), chat,
+      }));
       o.sse(res, { type: "done", ...r });
     } catch (e) {
       if (!abort.signal.aborted) o.sse(res, { type: "error", error: o.friendly(e instanceof Error ? e.message : String(e)) });

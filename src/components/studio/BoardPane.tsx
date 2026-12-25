@@ -341,7 +341,7 @@ export function BoardPane({ settings, conversation, onMake }: { settings: Worksp
         const sound = /^(audio|video)\//.test(f.type);
         const pcm = sound ? await fileToPcm16k(f).catch(() => null) : null;
         if (sound && pcm) setNote(`Writing down what is said in ${f.name}…`);
-        const r = await api<{ card: Partial<Card> & { kind: Kind }; note?: string }>("/api/board-file", { name: f.name, data: await base64(f), pcm });
+        const r = await api<{ card: Partial<Card> & { kind: Kind }; note?: string }>("/api/board-file", { name: f.name, data: await base64(f), pcm, board: board?.id });
         const c = add(r.card, p);
         if (p) p = { x: c.x + 36, y: c.y + 36 };
         setNote(r.note ? `${f.name}: ${r.note}` : "");

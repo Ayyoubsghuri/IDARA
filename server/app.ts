@@ -1,5 +1,6 @@
 import { paperCss } from "./paper.ts";
-import { boardOf, hereNow, type Here } from "./board.ts";
+import { readFor } from "./docling.ts";
+import { boardOf, hereNow, ownBoard, type Here } from "./board.ts";
 import express from "express";
 import { createHash } from "crypto";
 import { dressExcel } from "./excelLook.ts";
@@ -44,7 +45,7 @@ import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFi
 import { allowWebPictures } from "./pictures.ts";
 import { ALOUD_RE, setScheduleConsent } from "./extras.ts";
 import { withPeriod } from "./news.ts";
-import { PICTURE, READS, isRead, readScanned, scanNote, scanPdf, showScan } from "./scanBoard.ts";
+import { AGAIN, PICTURE, READS, isRead, readAnew, readScanned, scanNote, scanPdf, showScan } from "./scanBoard.ts";
 import { installScan, removeScan, scanState, setBest } from "./scan.ts";
 import { BIG_KIND, RETELLS, WHOLE, bigFile, knownBig } from "./bigFile.ts";
 import { hearing, heardNote, alreadyRead, chapters, notesIn, forQuestion, forgotten, readTalk, talkBoard, wordsAt, type Item } from "./talk.ts";
@@ -816,6 +817,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
 
     /** Each conversation has its board. */
     const conv = String(body.session ?? "").slice(0, 100), firstAsk = String((body.messages ?? []).find((m) => m.role === "user")?.content ?? "").replace(/\s+/g, " ").trim();
+    readFor.enterWith(ownBoard(conv));
     const here: Here = { id: boardOf(conv, String(body.shown ?? "")).id, name: firstAsk.slice(0, 48), asked: "" };
     /** What the user took off the board of a recording is not given to the model, whatever it reads. */
     const forget = (text: string) => [...heardIn.values(), ...bigIn.values()].reduce((x, h) => { try { return forgotten(h.t, conv)?.(x) ?? x; } catch { return x; } }, text);
@@ -888,7 +890,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
 
     /** The scans of the conversation: those of the last message are read now, once; their texts and tables are on the board. */
     const readScansOf = async (msgs: ClientMessage[], question: string) => {
-      const users = msgs.filter((m) => m.role === "user"), last = users.at(-1);
+      const users = msgs.filter((m) => m.role === "user"), last = users.at(-1), again = AGAIN.test(question);
       let n = 0;
       for (const m of users) for (const a of m.attachments ?? []) {
         if (abort.signal.aborted) return;
@@ -896,18 +898,21 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         const name = String(a.name ?? ""), picture = PICTURE.test(name);
         if (!a.data || !(picture || /\.pdf$/i.test(name))) continue;
         const file = rel(saveUpload(name, a.data)), room = upTo(7000, 60_000);
-        if (m !== last) {
+        // "Scan it again": also a file given earlier, unless this message brings its own.
+        const anew = again && (m === last || !(last?.attachments ?? []).length);
+        if (m !== last && !anew) {
           const p = await (picture ? (READS.test(String(m.content ?? "")) ? scanPdf(file) : null) : Promise.resolve(path.resolve(WORK, file)))?.catch(() => null);
           if (p && isRead(p)) a.scan = await scanNote(p, file, Math.floor(room / 3), here.id).catch(() => undefined);
           continue;
         }
         // A model that sees looks at a photo itself, unless what is written on it is asked for.
-        if (picture && !READS.test(question) && modelInfo.vision !== false) continue;
-        const id = `scan_${++n}`, startedAt = Date.now(), base = { id, name: "work_read", displayName: `Reading ${name}`, kind: "function", arguments: { description: "a scan, read once and kept on the board" }, startedAt };
+        if (picture && !READS.test(`${question} ${m === last ? "" : m.content}`) && modelInfo.vision !== false) continue;
+        const id = `scan_${++n}`, startedAt = Date.now(), base = { id, name: "work_read", displayName: `Reading ${name}`, kind: "function", arguments: { description: "a scan, read once in this conversation and kept on its board" }, startedAt };
         let open = false;
         const start = () => { if (!open) (open = true), writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } }); };
         const done = (ok: boolean, text: string) => { if (open) writeSse(res, { type: "tool_result", toolCall: { ...base, status: ok ? "completed" : "error", result: { output: text, files: [] }, durationMs: Date.now() - startedAt, error: ok ? undefined : text } }); };
         try {
+          if (anew) await readAnew(file);
           const p = await readScanned(file, (text) => { start(); writeSse(res, { type: "tool_status", id, text }); }, abort.signal);
           if (!p) { done(true, "no scanned text"); continue; }
           start();
