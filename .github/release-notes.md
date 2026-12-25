@@ -1,8 +1,7 @@
 ## New in {{VERSION}}
 
-- **A report from a recording is written from corrected words.** The transcription mishears some words. Before the notes and the report, the model now corrects the spelling, the grammar and the misheard words of the text, part by part, once. A figure is never changed: when the same thing was heard with two figures, the chat gives both with their times, to check by ear.
-- **"Fix the Arabic in it" goes over the whole Word file**, not only the sentence you quote: spelling, grammar, misheard words, spoken Moroccan put into written Arabic. The layout and the figures stay. Repeated lines and scraps of speech are taken out. The chat lists the words changed and the lines removed. In French and English too.
-- **Cleaner reports from recordings**: no more "content:", "who speaks:" or cut-off sentences left at the end of a chapter.
+- **Writing model.** Settings → *Writing model*, or `/writer` in cmd: a second model for the language work. It corrects the transcripts, writes the Word and PDF reports made from recordings and long documents, and does "fix the Arabic in it". Your usual model keeps the chat, the tools and the files. The computer changes model as few times as possible. When you pick another writing model, a recording corrected before is corrected again by the new one.
+- The setting is used with a chat model of your computer. An online writing model is possible: ORDO tells you that the text then leaves your computer.
 
 The changes of the versions before: [CHANGELOG](https://github.com/Ayyoubsghuri/Ordo/blob/main/CHANGELOG.md).
 

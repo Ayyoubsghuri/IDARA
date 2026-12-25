@@ -233,7 +233,7 @@ export function heardNote(t: Transcript, lang: string): string {
 
 const working = new Map<string, Promise<Kept>>();
 const fileOf = (t: Transcript) => path.join(CACHE, `notes_${crypto.createHash("sha1").update(`v1 ${timed(t.said)}`).digest("hex")}.json`);
-interface Kept { parts: Item[][]; of: number; /** Each part, looked over for what was misheard. */ checked?: Checked[]; /** The same thing with two figures. */ figures?: Doubt[]; /** Notes that were in another language, written again. */ again?: Record<string, { subject: string; points: string[] }>; /** Where the user sees the notes, for each conversation that uses the recording. */ boards?: Record<string, string>; /** What the user changed there; the last change is where a new conversation begins. */ states?: Record<string, State>; last?: State; /** From 1.35.3, one board for all. */ board?: string; gone?: number[]; /** What was said about each subject, word for word. */ words?: string[][]; }
+interface Kept { parts: Item[][]; of: number; /** The writing model that corrected it. */ by?: string; /** Each part, looked over for what was misheard. */ checked?: Checked[]; /** The same thing with two figures. */ figures?: Doubt[]; /** Notes that were in another language, written again. */ again?: Record<string, { subject: string; points: string[] }>; /** Where the user sees the notes, for each conversation that uses the recording. */ boards?: Record<string, string>; /** What the user changed there; the last change is where a new conversation begins. */ states?: Record<string, State>; last?: State; /** From 1.35.3, one board for all. */ board?: string; gone?: number[]; /** What was said about each subject, word for word. */ words?: string[][]; }
 /** Subjects taken off the board (nobody uses them any more), and those written again. */
 interface State { gone: number[]; edits: Record<string, { title?: string; text: string }> }
 const load = (f: string): Kept | null => { try { return JSON.parse(fs.readFileSync(f, "utf-8")); } catch { return null; } };
@@ -241,12 +241,21 @@ export const alreadyRead = (t: Transcript) => { const k = load(fileOf(t)); retur
 
 const known = (k: { checked?: Checked[] }): Fix[] => [...new Map((k.checked ?? []).filter(Boolean).flatMap((c) => c.fixes).map((f) => [f.heard, f])).values()];
 /** The notes of a whole recording: made once, kept part by part (what is read stays read when it is stopped). */
-export function readTalk(t: Transcript, ask: Ask, say: (s: string) => void, size: number, conv: string): Promise<Item[]> {
+export function readTalk(t: Transcript, ask: Ask, say: (s: string) => void, size: number, conv: string, pen: Ask = ask, by = ""): Promise<Item[]> {
   const file = fileOf(t);
   let p = working.get(file);
   if (!p) working.set(file, (p = (async () => {
     const kept = load(file), all = linesOf(t), parts = partsOf(all, size), done: Kept = kept && (kept.parts.length === kept.of || kept.of === parts.length) ? kept : { parts: [] as Item[][], of: parts.length };
     const spoken = t.doc ? [] : all.map((l) => speech(l.text)).join("\n").match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+    // Another model corrects: all the parts at once, so that the computer changes model only once.
+    if (pen !== ask && !t.doc) for (let i = done.parts.length; i < done.of; i++) {
+      if (done.checked?.[i]) continue;
+      say(`correcting the text, part ${i + 1} of ${done.of}`);
+      if (by) done.by = by;
+      (done.checked ??= [])[i] = await correct(parts[i], pen, known(done), t.language, spoken);
+      fs.mkdirSync(CACHE, { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(done));
+    }
     for (let i = done.parts.length; i < done.of; i++) {
       const min = Math.floor(parts[i][0].at / 60), from = min < 60 ? `minute ${min}` : `${Math.floor(min / 60)} h ${min % 60} min`;
       say(t.doc ? `part ${i + 1} of ${done.of}, from ${t.doc === "p." ? `page ${parts[i][0].at} of ${t.seconds}` : t.doc === "slide" ? `slide ${parts[i][0].at} of ${t.seconds}` : `${Math.round((i / done.of) * 100)} % of the document`}` : `part ${i + 1} of ${done.of}, from ${i ? from : "the beginning"} of the recording`);
@@ -259,13 +268,15 @@ export function readTalk(t: Transcript, ask: Ask, say: (s: string) => void, size
     const now = load(file) ?? done;
     if (t.doc) return now;
     // Notes of an earlier version: the recording is looked over now, its notes and its board stay.
-    if (!now.checked?.length) {
+    if (!now.checked?.length || (by && now.by !== by)) {
       const cut = partsOf(all, size), checked: Checked[] = [];
       for (const [i, p] of cut.entries()) {
         say(`correcting the text, part ${i + 1} of ${cut.length}`);
-        checked.push(await correct(p, ask, known({ checked }), t.language, spoken));
+        checked.push(await correct(p, pen, known({ checked }), t.language, spoken));
       }
       now.checked = checked;
+      if (by) now.by = by;
+      fs.writeFileSync(file, JSON.stringify({ ...(load(file) ?? now), checked, ...(by ? { by } : {}) }));
     }
     if (!now.figures) {
       say("comparing the figures");

@@ -507,6 +507,7 @@ export default function App() {
               browserTools: settings.browserTools ?? true,
               videoTools: settings.videoTools ?? true,
               model: settings.model || "",
+              writingModel: settings.writingModel || "",
               systemInstruction: settings.systemInstruction,
             },
           }),
