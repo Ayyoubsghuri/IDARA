@@ -437,7 +437,7 @@ export async function pdf_tools(args: {
 
   if (action === "merge") {
     const files = args.paths ?? [];
-    if (files.length < 2) return { text: "ERROR: merge needs at least two PDF files in paths" };
+    if (files.length < 2) return { text: "ERROR: merge needs at least two PDF files in paths. To put the same file twice, write its path twice" };
     const doc = await PDFDocument.create();
     for (const f of files) {
       const src = await load(String(f));

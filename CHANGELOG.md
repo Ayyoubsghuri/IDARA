@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.41.2 (2026-12-25)
+
+- **The same PDF given twice can be merged with itself.** Before, ORDO saw one file and said "merge needs at least two PDF files".
+- **Two different files with the same name** in one conversation no longer replace each other: the second one is called "NAME_2".
+
 ## 1.41.1 (2026-12-25)
 
 - **What you correct or keep is saved in the table.** In the Excel panel, every change goes into the Excel file in "resultats" and onto the board at once; a line under the title says so. What you correct on the board goes into the Excel file and the panel. If the file is open in Excel, or was changed there, ORDO says so and does not write over it.

@@ -935,6 +935,27 @@ export async function write_report(args: { filename: string; title: string; cont
 }
 
 // ------------------------------------------------------------------ uploaded attachments
+/**
+ * Two attachments with one name would be one file: the second is called "NAME_2".
+ * The same file given again in a later message stays the same file; given twice in one message, it is there twice.
+ */
+export function ownNames(messages: Array<{ attachments?: Array<{ name?: string; data?: string; kind?: string }> }>) {
+  const used = new Map<string, { hash: string; at: number }>();
+  messages.forEach((m, at) => {
+    for (const a of m.attachments ?? []) {
+      if (!a?.name || !a.data) continue;
+      const hash = createHash("sha1").update(a.data).digest("hex"), { name: stem, ext } = path.parse(safeName(path.basename(a.name))), sound = a.kind === "audio" || a.kind === "video";
+      for (let n = 1; ; n++) {
+        const name = `${stem}${n > 1 ? `_${n}` : ""}${ext}`, was = used.get(name.toLowerCase());
+        if (was && (was.hash !== hash || (was.at === at && !sound))) continue;
+        used.set(name.toLowerCase(), { hash, at });
+        if (n > 1) a.name = name;
+        break;
+      }
+    }
+  });
+}
+
 export function saveUpload(name: string, base64: string): string {
   fs.mkdirSync(UPLOADS, { recursive: true });
   const out = path.join(UPLOADS, safeName(path.basename(name)));

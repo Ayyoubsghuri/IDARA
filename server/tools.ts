@@ -348,7 +348,7 @@ export const TOOL_DECLARATIONS = [
     {
       action: str("what to do", { enum: ["info", "merge", "split", "extract", "delete", "reorder", "rotate", "page_numbers", "watermark", "images_to_pdf"] }),
       path: str("the PDF file (not for merge / images_to_pdf)"),
-      paths: { type: "array", items: { type: "string" }, description: "for merge: PDF files in order; for images_to_pdf: images" },
+      paths: { type: "array", items: { type: "string" }, description: "for merge: PDF files in order (the same path twice to have it twice); for images_to_pdf: images" },
       pages: str('pages, e.g. "1-3,5", "4-end", or the new order "3,1,2"'),
       degrees: num("rotation: 90, 180 or 270"),
       every: num("split: pages per file (default 1)"),
