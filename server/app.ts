@@ -33,6 +33,7 @@ import { PLAN_SCHEMA, Plan, decisionReply, parsePlan, planForDisplay, planHint, 
 import { buildSystemPrompt } from "./prompt.ts";
 import { LANGUAGE_RULE, LeadFilter, detectLanguage } from "./answerFilter.ts";
 import { coordinatesIn, describeGis, placesNamed } from "./gis.ts";
+import { UNDO_RE, undoIn, undoStep } from "./undo.ts";
 import { onlyFile } from "./archiveWords.ts";
 import { describeUpload, keepPreview, loadFrame, ownNames, receiveUpload, saveExcel, saveUpload, uploaded, studioFileFor, writeDocx } from "./files.ts";
 import { apiLook, askedLook } from "./slides.ts";
@@ -92,6 +93,8 @@ interface ClientMessage {
   role: "user" | "assistant";
   content: string;
   attachments?: ClientAttachment[];
+  /** An answer: the files its tools made. */
+  made?: string[];
 }
 interface ClientSettings {
   thinkingLevel?: "minimal" | "low" | "medium" | "high";
@@ -145,7 +148,10 @@ async function buildMessages(messages: ClientMessage[], system: string): Promise
   const out: OllamaMessage[] = [{ role: "system", content: system }];
   for (const msg of messages) {
     if (msg.role === "assistant") {
-      if (msg.content?.trim()) out.push({ role: "assistant", content: msg.content });
+      // An answer of only a file is remembered too: "undo", "make it smaller" speak of it.
+      const files = (Array.isArray(msg.made) ? msg.made : []).map(String).filter((f) => !msg.content?.includes(path.basename(f))).slice(0, 8);
+      const text = [msg.content?.trim(), files.length ? `(${files.join(", ")})` : ""].filter(Boolean).join("\n\n");
+      if (text) out.push({ role: "assistant", content: text });
       continue;
     }
     const notes: string[] = [];
@@ -849,6 +855,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     /** Each conversation has its board. */
     const conv = String(body.session ?? "").slice(0, 100), firstAsk = String((body.messages ?? []).find((m) => m.role === "user")?.content ?? "").replace(/\s+/g, " ").trim();
     readFor.enterWith(ownBoard(conv));
+    const undo = CLI ? null : undoStep(conv);
     const here: Here = { id: boardOf(conv, String(body.shown ?? "")).id, name: firstAsk.slice(0, 48), asked: "" };
     /** What the user took off the board of a recording is not given to the model, whatever it reads. */
     const forget = (text: string) => [...heardIn.values(), ...bigIn.values()].reduce((x, h) => { try { return forgotten(h.t, conv)?.(x) ?? x; } catch { return x; } }, text);
@@ -1133,8 +1140,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (name === "create_presentation") args = (api ? apiLook : askedLook)(args, (body.messages ?? []).filter((m) => m.role === "user").slice(-2).map((m) => m.content ?? "").join("\n"));
       // Rows typed from a list of search results are not data: the sites must be opened first.
       const typed = name === "create_spreadsheet" && WANTS_ROWS.test((body.messages ?? []).filter((m) => m.role === "user").slice(-2).map((m) => m.content ?? "").join(" ")) && toolLog.some((l) => l.name === "web_search" && l.ok) && !toolLog.some((l) => (l.name === "web_scrape" || l.name === "web_read") && l.ok) && !toolLog.some((l) => l.name === name);
+      // Degrees that the user did not give are a guess: each page is looked at instead.
+      if (name === "pdf_tools" && args.action === "rotate" && args.degrees != null && doclingState().status === "ready" && !/\d{2,3}|[٠-٩]{2,3}|degr|clockwise|quarter|\bhalf\b|upside|\b(left|right|gauche|droite)\b|يمين|يسار|ليمن|ليسر|درجة/i.test(latestAsk)) {
+        const { degrees: _d, ...rest } = args;
+        args = rest;
+      }
       const id = `call_${step}_${Math.random().toString(36).slice(2, 8)}`;
       const startedAt = Date.now();
+      const after = undo?.before(args);
       const base = { id, name, displayName: formatToolDisplayName(name), kind: "function", arguments: args, startedAt };
       writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } });
 
@@ -1158,6 +1171,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         : off.has(name) && !(CLI && CONTROL_TOOLS.has(name))
           ? { ok: false, text: `ERROR: ${name} is switched off in the settings (Customize). Tell the user they can switch it on there.`, links: [] }
           : await hereNow.run(here, () => askIn.run(askUser, () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text }))));
+      after?.(result.links.map((l) => l.path));
       // The same file made again and again: tell the model to stop if it is right.
       const again = result.links[0]?.path;
       const times = again ? toolLog.filter((l) => l.files.includes(again)).length + 1 : 0;
@@ -1301,8 +1315,15 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           addMade(String(body.board.id), (body.board.cards ?? []).map(String), made);
           writeSse(res, { type: "board", id: body.board.id, quiet: true });
         } catch { /* the board was deleted meanwhile */ }
+        const ready = [...new Set(toolLog.filter((l) => l.ok).flatMap((l) => l.files))].filter((f) => f.startsWith("resultats/"));
+        // The model said nothing after its tools: the user is told what was made.
+        if (!said.trim() && ready.length) writeSse(res, { type: "text_delta", text: `${lang === "ar" ? "جاهز" : lang === "fr" ? "C'est prêt" : "Ready"}: ${ready.slice(-4).map((f) => `**${f}**`).join(lang === "ar" ? "، " : ", ")}` });
         writeSse(res, { type: "done", durationMs: Date.now() - startTime, model, used: spent() });
       };
+      if (!CLI && UNDO_RE.test(question) && !lastUser?.attachments?.length) {
+        writeSse(res, { type: "text_delta", text: undoIn(conv, lang) });
+        return finish();
+      }
 
       // "In Arabic" after a document: that document, all of it, in Arabic. Written anew, it would tell less, or something else.
       const tongue = lastUser && !lastUser.attachments?.length && body.messages.length > 2 ? otherTongue(question) : null;
@@ -2085,6 +2106,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (!abort.signal.aborted) writeSse(res, { type: "error", error: friendlyError(err instanceof Error ? err.message : String(err)) });
     } finally {
       keepIt();
+      undo?.end();
       if (CLI) {
         const changes = endTurn();
         if (changes && !res.writableEnded) writeSse(res, { type: "changes", ...changes });

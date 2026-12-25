@@ -504,6 +504,7 @@ export default function App() {
             messages: historyForApi.map((m) => ({
               role: m.role,
               content: m.content,
+              ...(m.role === "assistant" && m.toolCalls?.length ? { made: [...new Set(m.toolCalls.filter((c) => c.status === "completed").flatMap((c) => (c.result as { files?: string[] } | undefined)?.files ?? []))].slice(-8) } : {}),
               attachments: m.attachments?.map((att) => ({
                 id: att.id,
                 name: att.name,

@@ -88,7 +88,9 @@ export function fileUrl(p: string): string {
 }
 
 export function safeName(s: unknown): string {
-  return String(s ?? "").replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_").trim() || "vide";
+  // A name given with its folder: "resultats/a.pdf" is a.pdf in that folder, not resultats_a.pdf.
+  const name = CLI ? String(s ?? "") : String(s ?? "").replace(/^\s*(?:\.?[\\/])?(?:resultats|uploads)[\\/]+/i, "");
+  return name.replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_").trim() || "vide";
 }
 
 /** A folder of ours that is no longer needed. Windows may still hold a file of it (an antivirus, a program that is closing): then it stays, and nothing fails for that. */
