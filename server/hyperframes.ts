@@ -24,10 +24,10 @@ let installing: Promise<string> | null = null;
 
 async function engine(say: Say): Promise<string> {
   const { version, packages } = JSON.parse(fs.readFileSync(LIST, "utf-8")) as { version: string; packages: Pack[] };
-  const dir = path.join(HOME, `hyperframes-${version}`), ready = path.join(dir, "ready"), mods = path.join(dir, "node_modules");
+  const dir = path.join(HOME, `hyperframes-${version}`), ready = path.join(dir, "ready 2"), mods = path.join(dir, "node_modules");
   if (fs.existsSync(ready)) return path.join(mods, "hyperframes");
   if (process.arch !== "x64" || !["win32", "linux"].includes(process.platform)) throw new Error("this is not available for this computer. Use create_video.");
-  if (!installing && CLI && !(await agreed("INSTALL HyperFrames for ORDO, one time (about 35 MB to download)", `It makes videos from HTML pages.\nIn ORDO's own folder: ${HOME}`))) throw new Error("not done: the user does not want to install it. Use create_video.");
+  if (!installing && CLI && !(await agreed("INSTALL HyperFrames for ORDO, one time (about 65 MB to download)", `It makes videos from HTML pages.\nIn ORDO's own folder: ${HOME}`))) throw new Error("not done: the user does not want to install it. Use create_video.");
   installing ??= (async () => {
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
@@ -110,6 +110,9 @@ export async function html_video(a: Record<string, any>, say: Say, signal?: Abor
   if (lost) return { text: `ERROR: not found: ${rel(lost)}` };
 
   const own = await engine(say), tool = await ffmpeg(say);
+  // The ffmpeg of ORDO comes without its ffprobe.
+  const probe = path.join(own, "..", "@ffprobe-installer", `${process.platform}-x64`, process.platform === "win32" ? "ffprobe.exe" : "ffprobe");
+  if (process.platform !== "win32") fs.chmodSync(probe, 0o755);
   fs.mkdirSync(KEPT, { recursive: true });
   const dir = fs.mkdtempSync(path.join(KEPT, ".new_"));
   try {
@@ -133,7 +136,7 @@ export async function html_video(a: Record<string, any>, say: Say, signal?: Abor
       env: smallEnv({
         ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}), HOME: tmp, USERPROFILE: tmp, HYPERFRAMES_CACHE_DIR: path.join(tmp, "cache"),
         HYPERFRAMES_NO_TELEMETRY: "1", DO_NOT_TRACK: "1", HYPERFRAMES_NO_UPDATE_CHECK: "1", HYPERFRAMES_NO_AUTO_INSTALL: "1", HYPERFRAMES_NO_OPTIONAL_INSTALL: "1", HYPERFRAMES_SKIP_SKILLS: "1", CI: "1", NO_COLOR: "1",
-        HYPERFRAMES_FFMPEG_PATH: tool, PRODUCER_HEADLESS_SHELL_PATH: exe,
+        HYPERFRAMES_FFMPEG_PATH: tool, HYPERFRAMES_FFPROBE_PATH: probe, PRODUCER_HEADLESS_SHELL_PATH: exe,
       }),
       onText: (t) => {
         const m = [...t.matchAll(/"code":"(\w+)"[^}]*?"pct":(\d+)/g)].pop();
