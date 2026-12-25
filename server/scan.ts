@@ -299,7 +299,8 @@ async function readCells(b: PdfBlock, file: string, ask: Ask, atOnce: number, te
       if (!third) continue;
       if (long && letters(third).length > letters(rows[r][c]).length) rows[r][c] = third;
       if (digits(third) === digits(rows[r][c]) && !(letters(d[2]).length > letters(rows[r][c]).length * 1.25 + 2)) doubt.splice(doubt.indexOf(d), 1);
-      else if (digits(third) === digits(d[2]) && !long) [rows[r][c], d[2]] = [d[2], rows[r][c]];
+      // Only a cell that is a number: in a text the first reader puts the spaces in the wrong places, and it stays a doubt.
+      else if (digits(third) === digits(d[2]) && !long && letters(d[2]).replace(/\d/g, "").length < 4) [rows[r][c], d[2]] = [d[2], rows[r][c]];
     }
     b.rows = rows;
     b.doubt = doubt;
