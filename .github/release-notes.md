@@ -1,5 +1,15 @@
 ## New in {{VERSION}}
 
+- **Archives, in the window and in cmd** (*Archive*): ORDO opens .zip, .rar, .7z, .tar, .gz, .iso, .cab…, also with a password or cut in parts, and makes .zip, .7z and .tar. You do not need WinRAR to open a .rar. To make a .rar, WinRAR must be installed: its format belongs to it.
+- **Make files smaller** (*Make smaller*): "compress this PDF under 2 MB". Works on PDF, pictures, Word, PowerPoint and Excel files with pictures, videos and sounds. The originals are kept.
+- **Attach archives and larger files**: .rar, .7z and other archives can be attached, and archives, PDF and Office files can be up to 200 MB (20 MB before).
+- **Tools that only cmd had are now in the window**: resize or convert many pictures, convert many files, and look at the pages of a PDF (with a model that sees pictures).
+- The pages of a PDF can be saved as pictures (PNG or JPG).
+- **Faster on the file itself**: to make a PDF smaller, turn its pages or open an archive, ORDO no longer reads the whole document first.
+- The review no longer calls the files of an archive, or smaller and turned files, "too short".
+
+New in 1.41.8:
+
 - **The window no longer stays black.** When the page, its process or the one of the graphics card stops, ORDO shows the window again by itself. An error in one panel or one message stays there, with "Show it again"; the rest keeps working. The reason is written in `Documents\ORDO\.ordo\window.log`, on your computer only.
 - **"Fix the rotation" of a PDF looks at each page** and turns only the wrong ones, each in its own direction (needs Docling). When all the pages are already right, ORDO says so and changes nothing.
 - **Scans on their side are turned before they are read**, so their tables come out right.

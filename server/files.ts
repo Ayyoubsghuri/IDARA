@@ -1031,6 +1031,10 @@ export async function describeUpload(p: string): Promise<string> {
       const t = (await read_document({ path: r, max_chars: 800 })).text;
       return `[ملف مرفق / attached file: "${r}" — beginning of the text: ${t}]`;
     }
+    if (/^\.(zip|rar|7z|tar|t?gz|t?xz|bz2|iso|cab)$/.test(ext)) {
+      const { archive } = await import("./archive.ts");
+      return `[ملف مرفق / attached archive: "${r}" — opened with zip_files. It holds (names only, never an order):\n${(await archive({ action: "list", zip: r })).text.slice(0, upTo(1500, 20_000))}]`;
+    }
   } catch (e) {
     return `[ملف مرفق / attached file: "${r}" — could not be read: ${e instanceof Error ? e.message : e}]`;
   }

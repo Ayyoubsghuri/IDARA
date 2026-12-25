@@ -177,6 +177,8 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   the sound of a video. The first file stays as it was. ffmpeg (about 40 MB) is downloaded the first time
 - **Scans and PDFs are read once for each conversation**; say "scan it again" to read one anew.
 - **Check the spelling of an Arabic table**: the doubtful words are yellow on the board, in the Excel panel and in the Excel file, each with a suggestion; you correct or keep each one, and it is saved in the Excel file.
+- **Archives** (*Archive*, window and cmd): opens zip, rar, 7z, tar, gz, iso, cab, with a password or in parts; makes zip, 7z and tar, and rar when WinRAR is installed.
+- **Smaller files** (*Make smaller*, window and cmd): PDF, pictures, Office files, videos and sounds, by level or under a size in MB. The originals are kept.
 - **Work on a video** (*ffmpeg*, window and cmd): cut, join, compress, convert, turn, burn subtitles, logo, GIF, pictures out of a video… in plain words, or an ffmpeg command. The result is a new file.
 - **A video with its own design** (*HyperFrames*, only with Claude, ChatGPT or Grok): the model writes a web page, HyperFrames films it on your computer with your Edge or Chrome. Ask then for changes in words. Downloaded with the first such video (about 220 MB on the disk).
 - **Automate a website** (*Playwright*): the same steps on many pages, or a form for each row of a file, in your Edge or Chrome with a profile of its own (sign-ins there are kept until you clear the data in Settings). Say "show me the browser" to watch or to sign in yourself.
@@ -334,6 +336,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/audio.ts`, `data/python/voice.*`, `data/voices` | Sound files: transcripts and subtitles, changes with ffmpeg, the voices of Pocket TTS and VoxCPM2 |
 | `server/spelling.ts`, `data/spelling/`, `src/components/studio/Checked.tsx` | Arabic words that look wrong in a table, their suggestions, and the choice of the user |
 | `server/excelLook.ts` | The look of the Excel files, the notes on doubtful cells |
+| `server/archive.ts`, `server/compress.ts` | Archives with 7-Zip (and WinRAR to make a .rar); smaller PDF, pictures and Office files |
 | `server/ffmpegTool.ts` | Any ffmpeg command on the files of the user: checked, run without a shell in a folder of its own |
 | `server/hyperframes.ts`, `data/hyperframes/` | Films from an HTML page, for the online models; the list of its packages with their checksums |
 | `server/automate.ts`, `server/localBrowser.ts` | Playwright scripts in the closed box of *Run code*, on the Edge or Chrome of the computer; the questions before something is sent |
@@ -389,6 +392,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 - [Whisper large-v3](https://huggingface.co/openai/whisper-large-v3) (Apache-2.0, OpenAI), as [converted by onnx-community](https://huggingface.co/onnx-community/whisper-large-v3-ONNX): the same, when ORDO is started from its source without llama.cpp.
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0), with the segmentation model of [pyannote](https://github.com/pyannote/pyannote-audio) (MIT) and a voice print of [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ([CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)): who speaks in recordings.
 - [FFmpeg](https://ffmpeg.org) (GPL), downloaded as a separate program from [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg): reads and changes sounds and videos.
+- [7-Zip](https://www.7-zip.org) (GNU LGPL 2.1 with the unRAR restriction, © Igor Pavlov; RAR code © Alexander Roshal), as compiled in [7z-wasm](https://github.com/use-strict/7z-wasm): opens and makes archives. Its RAR code may not be used to develop a RAR (WinRAR) compatible archiver.
 - [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0, HeyGen), downloaded from npm with the first film: makes a video from a page, with the ffprobe of FFmpeg (GPL), a separate program from [ffprobe-installer](https://www.npmjs.com/package/@ffprobe-installer/ffprobe). It brings [GSAP](https://gsap.com) (its own standard licence, free to use).
 - [ar-corrector](https://pypi.org/project/ar-corrector/) (MIT, © 2021 Bassel Kassem): its list of Arabic words and its way to look for near words (`data/spelling/LICENSE-ar-corrector.txt`).
 - [GeoNames](https://www.geonames.org) (CC BY 4.0): the Arabic names of the places of Morocco, for the spelling check (`data/spelling/SOURCE-ma.txt`).

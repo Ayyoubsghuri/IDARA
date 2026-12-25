@@ -3,6 +3,7 @@
  * read before, and each word of it is paid for. So they start with the tools that the request needs and fetch the others
  * by name; a long result is given in parts; and old results shrink to their beginning. Nothing is out of their reach.
  */
+import { ARCHIVE_RE, SMALLER_RE } from "./archiveWords.ts";
 import { AUDIO_RE, AUDIO_TOOLS } from "./audio.ts";
 import { CLI } from "./config.ts";
 import { tokens as roughly } from "./context.ts";
@@ -63,7 +64,8 @@ const SIGNS: Array<[RegExp | ((t: string) => boolean), string[]]> = [
   [ALOUD_RE, ["speak"]],
   [/\b(remember|souviens|retiens)\b|تذكر|احفظ أن/i, ["memory"]],
   [/\b(organi[sz]e|tidy|range|rename|renomme\w*)\b|رتب|نظم|غير اسم|سمي/i, ["organize_files", "rename_files"]],
-  [/\b(zip|compress\w*)\b|اضغط/i, ["zip_files"]],
+  [ARCHIVE_RE, ["zip_files"]],
+  [SMALLER_RE, ["compress_files"]],
   [/\b(resize|thumbnails?|watermark|crop|redimensionn\w*)\b/i, ["images"]],
   [AUDIO_RE, AUDIO_TOOLS],
   [filmWork, ["ffmpeg"]],
@@ -83,7 +85,7 @@ const FOR: Record<string, string> = {
   browser_open: "use a site", browser_do: "click, type", browser_look: "read the open page", browser_save: "page as PDF or picture", web_scrape: "rows into Excel", search_site: "find something deep inside one website", web_download: "", youtube: "details, comments, transcript, play", live_info: "weather, exchange rates, prayer times, places, Wikipedia",
   search_news: "Moroccan press", read_news: "", news_pdf: "newspaper", news_video: "", news_sources: "", create_video: "from templates, maps, charts, a voice", edit_video: "", html_video: "free design and animation from a page you write", ffmpeg: "anything on a video, sound or picture file of the user", automate_browser: "a Playwright script: the same steps on many pages", speak: "text to sound", transcribe_audio: "what is said, subtitles", edit_audio: "cut, join, convert, clean a sound",
   gis_import: "map data", gis_query: "", gis_edit: "", gis_layers: "", write_file: "text", edit_file: "text", file_manage: "copy, move, rename, delete", file_outline: "", memory: "keep a fact", schedule_task: "at a time, every day",
-  organize_files: "many files into folders", rename_files: "", delete_files: "", find_duplicates: "", zip_files: "", convert_files: "many", replace_in_files: "", open_file: "on the user's screen", undo_changes: "",
+  organize_files: "many files into folders", rename_files: "", delete_files: "", find_duplicates: "", zip_files: "zip, rar, 7z, tar: make, open, password", compress_files: "a smaller PDF, picture, Office file, video", convert_files: "many", replace_in_files: "", open_file: "on the user's screen", undo_changes: "",
   find_app: "which program or service can do it", app_help: "commands of a program", use_app: "drive a program", use_service: "online service (MCP)", call_api: "", run_python: "", command_output: "job in the background", control_windows: "click and type in any program", skill: "saved ways of working", search_past: "earlier conversations",
 };
 

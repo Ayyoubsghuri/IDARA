@@ -483,7 +483,7 @@ export async function describeGis(p: string): Promise<string | null> {
       const x = await readGis(p, {}, async () => ({ columns: [], rows: [] }));
       return `[ملف خرائط مرفق / attached MAP DATA (GIS): "${r}" — ${x.features.length} places, columns: ${x.columns.slice(0, upTo(15, 500)).join(", ")}. To use it: ${how}]`;
     } catch (e) {
-      return ext === ".json" ? null : `[ملف مرفق / attached file: "${r}" — ${ext === ".zip" ? "a zip" : "map data"} that could not be read: ${err(e)}]`;
+      return ext === ".json" || ext === ".zip" ? null : `[ملف مرفق / attached file: "${r}" — map data that could not be read: ${err(e)}]`;
     }
   }
   return null;

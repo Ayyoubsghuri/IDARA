@@ -3,6 +3,7 @@
  * toolPlan() reads the request and names the tools it needs; the hint is added to the question,
  * and the agent loop reminds the model once if it answers without using any of them.
  */
+import { ARCHIVE_RE, SMALLER_RE, TURN_RE } from "./archiveWords.ts";
 import { AUDIO_RE } from "./audio.ts";
 import { CLI } from "./config.ts";
 import { acronymHints } from "./acronyms.ts";
@@ -246,7 +247,11 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
   /** An animated map: a trip, countries, figures by country. */
   const mapped = video && has(MAP_RE, t);
   const fileTask = !geoDone && !film && (opts.lastHasFiles || (opts.hasFiles && (has(FILE_OPS, t) || has(EXCEL, t) || /uploads\//.test(t))));
-  if (fileTask) {
+  const packed = !CLI && !geoDone && !film && has(ARCHIVE_RE, t) && !/\b(news|web|site)\b/i.test(t);
+  if (packed) use(["zip_files"], "use zip_files: list or extract the archive (rar, 7z, zip…), or create one; then work on its files if the user asks for more");
+  else if (!CLI && !film && has(SMALLER_RE, t) && (opts.hasFiles || /\b(pdf|files?|fichiers?|images?|photos?|pictures?|docx|pptx|xlsx)\b|ملف|صور/i.test(t))) use(["compress_files"], "make it smaller with ONE call of compress_files (target_mb when the user gives a size); do not read the file");
+  else if (!film && /\.pdf\b|\bpdf\b/i.test(t) && has(TURN_RE, t) && !has(CONVERT, t)) use(["pdf_tools"], "turn the pages with ONE call of pdf_tools, action rotate, WITHOUT degrees unless the user gave them: ORDO looks at each page. Do not read the file first");
+  else if (fileTask) {
     use(["read_excel", "read_document", "describe_excel", "list_files"], "first read the attached file with read_excel (Excel/CSV/Word/PDF tables) or read_document (Word/PDF text) to see its exact columns or text");
     const parts = splitInto(t);
     if (parts) use(["split_excel"], `split it with ONE call of split_excel, into = "${parts}" (${parts === "sheets" ? "one Excel with a sheet per value" : "one file per value"})`);

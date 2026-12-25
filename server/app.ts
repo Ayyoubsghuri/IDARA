@@ -33,6 +33,7 @@ import { PLAN_SCHEMA, Plan, decisionReply, parsePlan, planForDisplay, planHint, 
 import { buildSystemPrompt } from "./prompt.ts";
 import { LANGUAGE_RULE, LeadFilter, detectLanguage } from "./answerFilter.ts";
 import { coordinatesIn, describeGis, placesNamed } from "./gis.ts";
+import { onlyFile } from "./archiveWords.ts";
 import { describeUpload, keepPreview, loadFrame, ownNames, receiveUpload, saveExcel, saveUpload, uploaded, studioFileFor, writeDocx } from "./files.ts";
 import { apiLook, askedLook } from "./slides.ts";
 import { changeSlide, deckState } from "./slideBox.ts";
@@ -157,8 +158,8 @@ async function buildMessages(messages: ClientMessage[], system: string): Promise
         saveUpload(att.name, att.data);
         images.push(att.data);
         notes.push(att.scan ?? `[صورة مرفقة / attached image: "uploads/${att.name}"]`);
-      } else if (att.data && att.kind === "document") {
-        const saved = saveUpload(att.name, att.data);
+      } else if (att.kind === "document") {
+        const saved = big ?? saveUpload(att.name, att.data!);
         notes.push(att.scan ?? (await describeGis(saved)) ?? `${await describeUpload(saved)}${/\.(csv|tsv|xlsx?|xlsm|ods|json|txt)$/i.test(saved) ? await coordinatesIn(saved) : ""}`);
       } else {
         const saved = rel(big ?? saveUpload(att.name, att.data!));
@@ -801,7 +802,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
 
     readOwnTools();
     /** Tools switched off in the settings, and those a model of an API does not need. */
-    const off = new Set([...(modelInfo.provider ? SMALL_MODEL_TOOLS : API_ONLY_TOOLS), ...(settings.browserTools === false ? [...BROWSER_TOOLS, "automate_browser"] : []), ...(settings.videoTools === false ? VIDEO_TOOLS : [])]);
+    const off = new Set([...(modelInfo.provider ? SMALL_MODEL_TOOLS : API_ONLY_TOOLS), ...(settings.browserTools === false ? [...BROWSER_TOOLS, "automate_browser"] : []), ...(settings.videoTools === false ? VIDEO_TOOLS : []), ...(!modelInfo.provider && modelInfo.vision === false ? ["look_at_image"] : [])]);
     if (CLI) {
       // A model of this computer gets the tools for other programs only when the request names them: its list stays short.
       const asks = modelInfo.provider ? null : new Set(controlPlan(String([...(body.messages ?? [])].reverse().find((m) => m.role === "user")?.content ?? ""))?.tools);
@@ -926,8 +927,13 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         if (abort.signal.aborted) return;
         delete a.scan;
         const name = String(a.name ?? ""), picture = PICTURE.test(name);
-        if (!a.data || !(picture || /\.pdf$/i.test(name))) continue;
-        const file = rel(saveUpload(name, a.data)), room = upTo(7000, 60_000);
+        const big = uploaded(a.saved);
+        if ((!a.data && !big) || !(picture || /\.pdf$/i.test(name))) continue;
+        if (!picture && m === last && !again && onlyFile(question.replace(/\[[^\]]*\]/g, " "))) {
+          a.scan = `[ملف مرفق / attached file: "${rel(big ?? saveUpload(name, a.data!))}" — not read: the request is about the file itself. read_document reads it if needed]`;
+          continue;
+        }
+        const file = rel(big ?? saveUpload(name, a.data!)), room = upTo(7000, 60_000);
         // "Scan it again": also a file given earlier, unless this message brings its own.
         const anew = again && (m === last || !(last?.attachments ?? []).length);
         if (m !== last && !anew) {
@@ -1283,7 +1289,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const question = lastUser?.content ?? "";
       const lang = detectLanguage(question);
       // Data files (a voice note is not one: its transcript is the request).
-      const isDataFile = (a: ClientAttachment) => Boolean(a?.data) && a.kind !== "audio" && a.kind !== "video";
+      const isDataFile = (a: ClientAttachment) => Boolean(a?.data || a?.saved) && a.kind !== "audio" && a.kind !== "video";
       const hasFiles = body.messages.some((m) => m.role === "user" && (m.attachments ?? []).some(isDataFile));
       const lastHasFiles = (lastUser?.attachments ?? []).some(isDataFile);
       await readScansOf(body.messages, question);
@@ -1428,7 +1434,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const splitAsk = clear && !off.has(clear.name) ? clear : null;
       // The files the user names are opened by ORDO itself: no model can then say it has no access to them.
       /** The kind of file asked for. A small model is led to it; the others are only told when they stop before the work. */
-      const target = useTools && !direct && plan?.tools[0] !== "schedule_task" ? wantedFile(question) : null;
+      const target = useTools && !direct && plan?.tools[0] !== "schedule_task" && !onlyFile(question) ? wantedFile(question) : null;
       let wanted = api ? null : target;
       const opened: OllamaMessage[] = [];
       let found = "";
@@ -1471,9 +1477,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const filmSeconds = askedLength(question), longFilm = filmSeconds >= 60 || (DETAILED.test(question) && !filmSeconds);
       if (!api && canWork && !tongue) {
         const mine = (list: ClientMessage[]) => list.flatMap((m) => m.attachments ?? []).filter(isDataFile).map((a) => `uploads/${path.basename(String(a.name ?? ""))}`);
-        const last = mine(lastUser ? [lastUser] : []), named = sources.map(rel), wide = WHOLE.test(question) || REPORT.test(question) || Boolean(wanted);
+        const last = mine(lastUser ? [lastUser] : []), named = sources.map(rel), wide = WHOLE.test(question) || REPORT.test(question) || Boolean(wanted), about = onlyFile(question);
         for (const f of new Set((last.length || named.length ? [...last, ...named] : mine(body.messages)).filter((f) => BIG_KIND.test(f) && fs.existsSync(path.resolve(WORK, f))))) {
-          const t = knownBig(f) ?? (wide ? await bigFile(f, upTo(20_000, 120_000), abort.signal).catch(() => null) : null);
+          const t = knownBig(f) ?? (wide && !about ? await bigFile(f, upTo(20_000, 120_000), abort.signal).catch(() => null) : null);
           if (t) bigIn.set(f, { t, long: true });
         }
         if (abort.signal.aborted) return;

@@ -103,6 +103,10 @@ jobs:
       - name: The shortcuts take the icon of the theme
         run: npx electron scripts/test-shortcuts.mjs
 
+      - name: Archives, with Arabic names, a password, and a .rar
+        timeout-minutes: 3
+        run: npx tsx scripts/test-archive.ts
+
       - name: The window comes back when it stops or stays black
         timeout-minutes: 3
         run: npx electron scripts/test-window.mjs

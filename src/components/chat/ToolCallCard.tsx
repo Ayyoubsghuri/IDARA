@@ -83,6 +83,8 @@ function getToolIcon(name: string) {
     case "edit_file":
       return FileText;
     case "pdf_tools":
+    case "zip_files":
+    case "compress_files":
     case "convert_file":
       return Files;
     case "create_presentation":
