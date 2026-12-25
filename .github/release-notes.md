@@ -1,5 +1,9 @@
 ## New in {{VERSION}}
 
+- **The spelling check knows Morocco.** About 1,700 words of Moroccan places (regions, provinces, communes, towns), family names, first names and offices were added. When a scan misreads one of them by a dot or a letter, the right name is suggested much more often: in a test on names read with one wrong letter, 123 of 143 in place of 45; on places, 179 of 194 in place of 90. It still only suggests: you decide.
+
+New in 1.41.4:
+
 - **Spaces in the wrong places are found.** In an Arabic table read from a scan, "عب دالواح دتصحي" is now marked as a whole, with "عبد الواحد تصحيح" as the suggestion. You still decide for each one.
 - **A long text keeps PaddleOCR's reading.** When the two readers saw different numbers in a cell, the text of the first one, with its misplaced spaces, could replace the better one. Now this happens only in a cell that is a number; in the others the doubt is shown.
 

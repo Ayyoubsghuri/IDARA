@@ -1,7 +1,8 @@
 /**
  * Arabic words that look wrong in a table that was read or typed, each with what it could be. Nothing is changed here: the user decides.
  * The words, their number of uses and the way to look for near words are those of ar-corrector (Bassel Kassem, MIT). Added for scans:
- * the letters a reader takes for one another, two words written as one, and the other words of the same table.
+ * the letters a reader takes for one another, two words written as one, spaces in the wrong places, the other words of the same table,
+ * and the names of Morocco (ma.txt: its places from GeoNames, CC BY 4.0; the names of persons written for ORDO).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -14,10 +15,10 @@ let words: Map<string, number> | null = null;
 function known(): Map<string, number> {
   if (words) return words;
   words = new Map();
-  for (const l of zlib.gunzipSync(fs.readFileSync(path.join(DATA_DIR, "spelling", "ar.txt.gz"))).toString("utf-8").split("\n")) {
-    const [n, ...w] = l.split(" ");
-    for (const x of w) words.set(x, Number(n));
-  }
+  const add = (text: string) => { for (const l of text.split("\n")) { const [n, ...w] = l.split(" "); for (const x of w) if (Number(n) > (words!.get(x) ?? 0)) words!.set(x, Number(n)); } };
+  add(zlib.gunzipSync(fs.readFileSync(path.join(DATA_DIR, "spelling", "ar.txt.gz"))).toString("utf-8"));
+  // The names of places, families and persons of Morocco, and the words of its offices.
+  try { add(fs.readFileSync(path.join(DATA_DIR, "spelling", "ma.txt"), "utf-8")); } catch { /* the general list alone */ }
   return words;
 }
 const ABC = [..."ابتثجحخدذرزسشصضطظعغفقكلمنهويءآأؤإئةى"];
