@@ -33,6 +33,7 @@ import { PLAN_SCHEMA, Plan, decisionReply, parsePlan, planForDisplay, planHint, 
 import { buildSystemPrompt } from "./prompt.ts";
 import { LANGUAGE_RULE, LeadFilter, detectLanguage } from "./answerFilter.ts";
 import { coordinatesIn, describeGis, placesNamed } from "./gis.ts";
+import { ADDRESS, budgetOf, isShopping, manySites, shopWords, sitesAsked, wholeAsk } from "./shopAsk.ts";
 import { UNDO_RE, undoIn, undoStep } from "./undo.ts";
 import { onlyFile } from "./archiveWords.ts";
 import { describeUpload, keepPreview, loadFrame, ownNames, receiveUpload, saveExcel, saveUpload, uploaded, studioFileFor, writeDocx } from "./files.ts";
@@ -277,6 +278,8 @@ function itIs(messages: ClientMessage[], question: string): string | undefined {
     } else if (!OF_IT.test(said) && !ALOUD_RE.test(said)) return; // Something else was spoken of since.
   }
 }
+/** The last message brings files: the request is about them. */
+const lastFiles = (messages?: ClientMessage[]) => Boolean([...(messages ?? [])].reverse().find((m) => m.role === "user")?.attachments?.length);
 /** Data to be taken from websites. */
 const WANTS_ROWS = /\b(scrap\w*|crawl\w*|prices?|prix)\b|أسعار|اسعار|أثمنة|الأثمنة|ثمن/i;
 function recentWork(kind: "videos"): boolean {
@@ -1145,6 +1148,19 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         const { degrees: _d, ...rest } = args;
         args = rest;
       }
+      // Shops, or several websites: they are opened, whatever tool the model took; what the user said (price, how many sites) is not lost.
+      const wholeAsked = wholeAsk((body.messages ?? []).filter((m) => m.role === "user").map((m) => String(m.content ?? "")));
+      if (!off.has("web_search") && !ADDRESS.test(wholeAsked) && !(lastFiles(body.messages))) {
+        const shop = isShopping(wholeAsked), many = shop || manySites(wholeAsked), n = sitesAsked(wholeAsked), b = budgetOf(wholeAsked), went = toolLog.some((l) => l.name === "web_scrape" || (l.name === "web_search" && l.args.sites));
+        const words = String(args.search ?? args.query ?? "").trim();
+        if (shop && !went && !api && /^(web_search|search_files|search_site|browser_open)$/.test(name)) (name = "web_scrape"), (args = { search: shopWords(words || wholeAsked, wholeAsked), what: "products" });
+        else if (many && !shop && !went && !api && /^(search_files|search_site)$/.test(name)) (name = "web_search"), (args = { query: words || shopWords(wholeAsked) });
+        if (shop && name === "web_scrape" && !went) {
+          // Addresses that no page gave are a guess.
+          const { urls: _u, url: _v, ...rest } = args, guess = !api && !toolLog.some((l) => l.ok && /^web_/.test(l.name));
+          args = { ...(guess ? rest : args), what: "products", ...(guess || !(args.urls || args.url) ? { search: shopWords(words || wholeAsked, wholeAsked) } : {}), ...(b.max && !args.max_price ? { max_price: b.max } : {}), ...(b.min && !args.min_price ? { min_price: b.min } : {}), ...(n && !args.sites ? { sites: n } : {}) };
+        } else if (many && !shop && name === "web_search" && !args.sites && !went) args = { ...args, sites: n || 8 };
+      }
       const id = `call_${step}_${Math.random().toString(36).slice(2, 8)}`;
       const startedAt = Date.now();
       const after = undo?.before(args);
@@ -1432,7 +1448,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         ...(useTools ? (await placesNamed(question, workFiles().map((p) => path.resolve(WORK, p)))).map(rel) : []),
       ];
       const sounds = body.messages.some((m) => m.role === "user" && (m.attachments ?? []).some((a) => a.kind === "audio" || a.kind === "video") && !(m.attachments ?? []).every((a) => /^voice-note-/i.test(a.name ?? "")));
-      let plan = useTools && !api ? toolPlan(question, { heard: (lastUser?.attachments ?? []).some((a) => a.transcript),  geo: [...new Set(geo)], hasFiles, lastHasFiles, hasVideo: recentWork("videos"), hasNews: body.messages.filter((m) => m.role === "user").slice(-4, -1).some((m) => NEWS_RE.test(String(m.content ?? ""))), off }) : null;
+      let plan = useTools && !api ? toolPlan(wholeAsk(asks), { heard: (lastUser?.attachments ?? []).some((a) => a.transcript),  geo: [...new Set(geo)], hasFiles, lastHasFiles, hasVideo: recentWork("videos"), hasNews: body.messages.filter((m) => m.role === "user").slice(-4, -1).some((m) => NEWS_RE.test(String(m.content ?? ""))), off }) : null;
 
       // Planning phase: the model writes a JSON plan (shown in the thinking panel), then executes it.
       const trivial = !lastHasFiles && !plan && question.trim().split(/\s+/).length <= 3;
@@ -1652,7 +1668,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         : null;
       if (abort.signal.aborted) return;
       // The planner asks for a file, but the user asks to make one.
-      const asksFields = agentPlan?.decision === "clarify" && plan?.tools[0] === "web_scrape";
+      const asksFields = agentPlan?.decision === "clarify" && (plan?.tools[0] === "web_scrape" || manySites(wholeAsk(asks)));
       const nothingMissing = agentPlan?.decision === "clarify" && wanted && !sources.length && !lastHasFiles && makesNew(question) && /\b(files?|pdf|document|fichier|excel|word|attach\w*|provided?|accessible)\b|ملف|وثيقة/i.test([...agentPlan.missing_info, agentPlan.reply].join(" "));
       if (nothingMissing && lastMsg?.role === "user") lastMsg.content += `\n\n(The user asks you to MAKE a new ${wanted!.ext} file: no file from the user is needed. Take the facts from the conversation or from your tools and make it now with ${wanted!.tool}.)`;
       const reply = agentPlan && agentPlan.decision !== "execute" && !nothingMissing && !asksFields ? decisionReply(agentPlan, lang) : "";

@@ -1165,16 +1165,24 @@ async function webSearch(a: Record<string, any>): Promise<BrowserResult> {
     return report(d, `Searched the web for "${q}": no list of results was recognised; here is the page.`);
   }
   const seen = new Set<string>();
-  found = found.map((f) => ({ ...f, url: realLink(f.url) })).filter((f) => !seen.has(f.url) && seen.add(f.url)).slice(0, upTo(10, 12));
+  const all = found.map((f) => ({ ...f, url: realLink(f.url) })).filter((f) => !seen.has(f.url) && seen.add(f.url)), hostOf = (u: string) => { try { return new URL(u).host.replace(/^www\./, ""); } catch { return ""; } };
+  found = all.slice(0, upTo(10, 12));
   // Read the first pages at once: one call is often enough to answer.
-  const n = Math.min(upTo(5, 15), Math.max(0, a.read === undefined ? 3 : Math.trunc(Number(a.read)) || 0));
+  const sites = Math.min(20, Math.max(0, Math.trunc(Number(a.sites)) || 0));
+  const n = sites || Math.min(upTo(5, 15), Math.max(0, a.read === undefined ? 3 : Math.trunc(Number(a.read)) || 0));
+  if (sites) {
+    // As many different websites as were asked for: a second search when the first gives too few, one page of each to begin with.
+    const more = found.length < sites + 6 ? (await engineList(d, `${q} site`)).found.map((f) => ({ ...f, url: realLink(f.url) })) : [];
+    const hosts = new Set<string>();
+    found = [...all, ...more].filter((f) => { const h = hostOf(f.url); return h && !hosts.has(h) && hosts.add(h); }).slice(0, sites + 8);
+  }
   // More pages are opened than are given: those that speak of the question are kept, with what they link to about it.
   const opened = n ? (await inParallel(found.slice(0, n + 4), 7, (f) => fetchPage(d, f.url, 8000))).filter((p) => p.text.length > 200) : [];
-  const inside = opened.length ? await goInside(d, opened.slice(0, 5), query, Math.max(1, Math.ceil(n / 2))) : [];
+  const inside = opened.length ? await goInside(d, opened.slice(0, sites || 5), query, Math.max(1, Math.ceil(n / 2))) : [];
   const rank = (p: PageRead) => answers(p.text, query);
   const pages = [...opened, ...inside].map((p, i) => ({ p, i, r: rank(p) })).sort((x, y) => y.r - x.r || x.i - y.i).slice(0, n + (inside.length ? 1 : 0)).map((x) => x.p);
   // The research before a document reads more of each page than a question in the chat.
-  const each = pages.length ? Math.floor(upTo(a.deep === true ? 14_000 : 4600, a.deep === true ? 60_000 : 27_000) / pages.length) : 0;
+  const each = pages.length ? Math.floor(upTo(a.deep === true ? 14_000 : sites ? 9000 : 4600, a.deep === true ? 60_000 : 27_000) / pages.length) : 0;
   return {
     text: [
       `Searched the web for "${q}": ${found.length} results${pages.length ? `, ${opened.length + inside.length} pages read, the ${pages.length} that speak most of it are below` : ""}. If the answer is below, answer with its source. To read others: web_read (urls). To use a site: browser_open.`,
@@ -1256,10 +1264,12 @@ async function webScrape(a: Record<string, any>, say?: (s: string) => void, sign
   const priced = /^products?$/.test(what) || [...(Array.isArray(a.fields) ? a.fields : [a.fields ?? ""])].some((f) => /price|prix|سعر|ثمن/i.test(String(f)));
   if (/^(auto|list|products?|details)$/.test(what) && (query && !urls.length || priced && urls.length)) {
     const { shopPrices } = await import("./shops.ts"), d = await open();
-    const got = await shopPrices(d, query, urls, Math.min(maxPages(), Math.max(1, Math.trunc(Number(a.pages) || 3))), say, signal);
-    if (got.rows.length > 2) return {
-      text: [`${got.rows.length} products with their prices, taken from the pages of ${got.report.length} site(s) themselves: ${got.report.join("; ")}.`, got.left.length ? `NOT taken, say it: ${got.left.join("; ")}.` : "", FENCE, ...got.rows.filter((r, i) => got.rows.slice(0, i).filter((x) => x[4] === r[4]).length < upTo(3, 60)).map((r) => r.slice(0, 5).map((x) => String(x).slice(0, 90)).join(" | ")), FENCE_END].filter(Boolean).join("\n"),
-      table: { name: String(a.filename ?? "").trim() || query || "prices", columns: got.columns, rows: got.rows },
+    const got = await shopPrices(d, query, urls, Math.min(maxPages(), Math.max(1, Math.trunc(Number(a.pages) || 3))), say, signal, { max: Number(a.max_price) || undefined, min: Number(a.min_price) || undefined, sites: Number(a.sites) || undefined, about: query });
+    const limit = a.max_price || a.min_price, most = upTo(got.report.length > 6 ? 2 : 3, 60);
+    if (!got.rows.length && got.report.length) return { text: `The sites were opened, but no product ${limit ? "at this price " : ""}was found. ${got.report.join("; ")}. ${got.left.length ? `Not readable: ${got.left.join("; ")}.` : ""} Tell the user exactly this; never write a product that is not here.` };
+    if (got.rows.length > (limit ? 0 : 2)) return {
+      text: [`${got.report.length} site(s) were opened one by one. ${got.rows.length} products${limit ? ` at ${a.min_price ? `${a.min_price} to ` : "most "}${a.max_price ?? "…"}` : ""}: ${got.report.join("; ")}.`, "ANSWER NOW with a table: product, what is important in it, price, site, link (the address below). Only products that are really what the user looks for, only what is written here. The complete list is in the Excel file.", got.left.length ? `NOT taken, say it: ${got.left.join("; ")}.` : "", FENCE, ...got.rows.filter((r, i) => got.rows.slice(0, i).filter((x) => x[4] === r[4]).length < most).map((r) => `${r.slice(0, 5).map((x) => String(x).slice(0, 90)).join(" | ")} | ${String(r[5]).slice(0, 200)}${got.inside.get(String(r[5])) ? `\n   its page: ${got.inside.get(String(r[5]))!.slice(0, upTo(260, 700))}` : ""}`), FENCE_END].filter(Boolean).join("\n"),
+      table: { name: String(a.filename ?? "").trim() || query || "prices", columns: got.inside.size ? [...got.columns, "details"] : got.columns, rows: got.inside.size ? got.rows.map((r) => [...r, got.inside.get(String(r[5])) ?? ""]) : got.rows },
     };
     if (/^products?$/.test(what)) return { text: `ERROR: no list of products with prices was found. ${got.left.join("; ")}. Say this to the user; never write prices that were not read.` };
     if (!urls.length) urls = got.urls.slice(0, 5);
