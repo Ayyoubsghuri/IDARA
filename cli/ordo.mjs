@@ -159,7 +159,7 @@ const COMMANDS = {
   "/readonly": "look only: nothing can be changed (again to allow changes)",
   "/yes": "say yes by itself to safe steps; still asks before delete, send, pay or a risky command (again to stop)",
   "/model": "choose the model with the arrow keys (/models is the same)",
-  "/darija": "another model that puts the Darija of a recording into standard Arabic: /darija <name>, /darija off",
+  "/darija": "another model that puts the Darija of a recording into standard Arabic: /darija, /darija install (Atlas-Chat 9B), /darija off",
   "/key": "use Claude, ChatGPT or Grok with your API key (/key claude, /key claude remove); /key notion: the key of a service",
   "/apps": "the programs and services ORDO can use: /apps edit video looks for one, /apps remove notion",
   "/skills": "the ways of working ORDO has saved (/skills remove <name>)",
@@ -597,7 +597,7 @@ async function aged(name, older) {
 /** A model dropped on the window writes its path, alone. */
 const isModelPath = (t) => /^(["']?)([a-z]:[\\/]|\\\\|~?\/|\.{1,2}[\\/])[^"'\n]*\.gguf\1$/i.test(t) && !COMMANDS[t.split(/\s/)[0].toLowerCase()];
 /** Adds a model from a .gguf file or a page of Hugging Face, then uses it. */
-async function addGguf(source) {
+async function addGguf(source, use = useModel) {
   const get = async (body) => (await (await call("/api/gguf", body)).json()).state;
   let s = await get({ source });
   let stopped = false;
@@ -617,9 +617,9 @@ async function addGguf(source) {
   if (stopped) return print("  Stopped. The model is not added.");
   if (s.status === "error") return print(`  ${red(s.error)}`);
   if (!s.works) return print(`  ${yellow(s.note)}`);
-  print(`  ${green("The model is added.")} ${dim("Ollama keeps its own copy: the .gguf file can be deleted.")}`);
+  print(`  ${green("The model is added.")} ${/^(https?:|hugg|hf\.)/i.test(source) ? "" : dim("Ollama keeps its own copy: the .gguf file can be deleted.")}`);
   if (s.note) print(dim(`  ${s.note}`));
-  useModel(s.model);
+  use(s.model);
   return true;
 }
 /** One line typed or pasted without showing it: it goes to no history. null = Esc. */
@@ -867,16 +867,19 @@ async function command(line) {
         print(name ? `  Darija model: ${orange(name)}. ${dim("It puts the Darija of recordings into standard Arabic, once; your model does the rest. /darija off to stop it.")}${/^(claude|openai|xai):/.test(name) ? `\n  ${red("It is online:")} the text of your recordings leaves your computer.` : ""}` : "  No Darija model: the Darija stays as it was said.");
       };
       if (/^(off|none|same|no)$/i.test(arg)) return set(""), true;
+      const atlas = models.find((x) => /atlas-chat-9b/i.test(x.name)), install = () => addGguf("huggingface.co/mradermacher/Atlas-Chat-9B-GGUF:Q4_K_M", set);
+      if (/^install$/i.test(arg)) return atlas ? set(atlas.name) : await install(), true;
       if (arg) {
         const m = models.find((x) => x.name === arg) ?? models.find((x) => x.name.startsWith(arg) || x.label.startsWith(arg));
         return m ? set(m.name) : print(`  ${red(`${arg} is not installed.`)} To install it: ollama pull ${arg}`), true;
       }
       if (TTY) {
-        const i = await pick("Choose the model for Darija", ["None", ...models.map((m) => `${m.label}${m.provider ? dim("  online") : ""}`)], Math.max(0, models.findIndex((m) => m.name === state.darija) + 1));
-        if (i !== null) set(i ? models[i - 1].name : "");
+        const i = await pick("Choose the model for Darija", ["None", ...models.map((m) => `${m.label}${m.provider ? dim("  online") : ""}`), ...(atlas ? [] : ["Install Atlas-Chat 9B  5.8 GB"])], Math.max(0, models.findIndex((m) => m.name === state.darija) + 1));
+        if (i > models.length) await install();
+        else if (i !== null) set(i ? models[i - 1].name : "");
         return true;
       }
-      return print(`  Darija model: ${state.darija || "none"}. ${dim("/darija <name>, /darija off")}`), true;
+      return print(`  Darija model: ${state.darija || "none"}. ${dim("/darija <name>, /darija install, /darija off")}`), true;
     }
     case "/key":
     case "/keys":
