@@ -8,6 +8,7 @@ import { BrowserWindow, Menu, app, dialog, ipcMain, nativeImage, session, shell,
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { keepAlive } from "./revive.mjs";
 import { colourShortcuts, placesOf } from "./shortcuts.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -127,6 +128,7 @@ function createWindow() {
     if (!isMac) app.quit();
   });
   win.once("ready-to-show", () => win.show());
+  keepAlive(win, { url: () => baseUrl, folder: path.join(workDir, ".ordo") });
 
   // Links: generated files (web pages, pictures) open in a normal window; web links in the default browser;
   // blank windows are the "Save as PDF" print previews.

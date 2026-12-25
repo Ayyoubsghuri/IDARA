@@ -103,6 +103,10 @@ jobs:
       - name: The shortcuts take the icon of the theme
         run: npx electron scripts/test-shortcuts.mjs
 
+      - name: The window comes back when it stops or stays black
+        timeout-minutes: 3
+        run: npx electron scripts/test-window.mjs
+
       - name: Install Docling as the app does and read a PDF and a scan
         run: npx tsx scripts/test-docling.ts
         timeout-minutes: 40

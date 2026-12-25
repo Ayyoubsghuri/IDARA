@@ -1,3 +1,4 @@
+import { Safe } from "@/src/components/Safe";
 import { lazy, Suspense, useId, useMemo, useRef } from "react";
 import { LiquidPill } from "@/src/components/ui/LiquidPill";
 import {
@@ -259,6 +260,7 @@ export function FileStudioPane({
       {/* Main Studio Canvas */}
       <div className={cn("relative min-h-0 flex-1", activeTab !== "home" && "mx-2.5 mb-2.5 overflow-hidden rounded-2xl border border-border bg-background")}>
       <div ref={canvasRef} className={cn("relay-scroll h-full overflow-y-auto", activeTab !== "home" && activeTab !== "board" && "p-3.5 sm:p-5", activeTab === "board" && "overflow-hidden")}>
+        <Safe key={activeTab} what="This panel">
         {activeTab === "board" && <Suspense fallback={null}><BoardPane key={conversation.id} conversation={conversation} settings={settings} onMake={onMake} /></Suspense>}
         {activeTab === "home" && <HomePane mode={agentMode} level={level} doing={doing} />}
         {activeTab === "files" && (
@@ -561,6 +563,7 @@ export function FileStudioPane({
             </div>
           </div>
         )}
+        </Safe>
       </div>
       </div>
     </section>

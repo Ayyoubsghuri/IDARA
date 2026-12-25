@@ -423,7 +423,7 @@ function pageList(spec: unknown, total: number): number[] {
 
 export async function pdf_tools(args: {
   action: string; path?: string; paths?: string[]; pages?: string; degrees?: number; text?: string; every?: number; output?: string; position?: string;
-}): Promise<ToolOutput> {
+}, o: { onStatus?: (s: string) => void } = {}): Promise<ToolOutput> {
   const { PDFDocument, StandardFonts, degrees, rgb } = await import("pdf-lib");
   const action = String(args.action || "info");
   const load = async (f: string) => PDFDocument.load(fs.readFileSync(exists(f)), { ignoreEncryption: true });
@@ -506,14 +506,31 @@ export async function pdf_tools(args: {
       return { text: `Reordered pages (${order.map((i) => i + 1).join(", ")}) → ${rel(out)}`, links: [out] };
     }
     case "rotate": {
-      const deg = [90, 180, 270, -90].includes(Number(args.degrees)) ? Number(args.degrees) : 90;
-      const chosen = pageList(args.pages, total);
+      const fixed = [90, 180, 270, -90].includes(Number(args.degrees)) ? (Number(args.degrees) + 360) % 360 : 0;
+      const chosen = args.pages ? pageList(args.pages, total) : src.getPageIndices();
+      const { isReady, pagesLying } = await import("./docling.ts");
+      if (!fixed) {
+        // Each page is looked at: a guess would put a good page on its side.
+        if (!isReady()) return { text: "ERROR: ORDO finds the direction of each page only with Docling (Settings, Docling: Install). Without it, ask the user which way the pages must turn, then give degrees: 90, 180 or 270 (clockwise)." };
+        const turns = await pagesLying(exists(args.path), chosen.map((i) => i + 1), o.onStatus);
+        const wrong = chosen.filter((i) => turns[i + 1]), unsure = chosen.filter((i) => turns[i + 1] == null).map((i) => i + 1);
+        const doubt = unsure.length ? ` Not sure for page(s) ${unsure.join(", ")} (too little text): left as they are.` : "";
+        if (!wrong.length) return { text: `Every page was looked at: they are already the right way up, so no file was made.${doubt} Do not turn them. Tell the user. If they meant the ORDER OF THE COLUMNS of a table (the first column at the end), that is changed in the Excel file, not by turning the PDF.` };
+        for (const i of wrong) {
+          const pg = src.getPage(i);
+          pg.setRotation(degrees((pg.getRotation().angle + turns[i + 1]! + 360) % 360));
+        }
+        const out = await save(src, `${base}_rotation.pdf`);
+        return { text: `Each page was looked at and turned the right way up: ${wrong.map((i) => `page ${i + 1} by ${turns[i + 1]}°`).join(", ")}${wrong.length + unsure.length < chosen.length ? "; the others were already right" : ""}.${doubt} → ${rel(out)}. The file is finished and complete: a scan has no text of its own, do not read it again to check.`, links: [out] };
+      }
+      const deg = fixed;
       for (const i of chosen) {
         const pg = src.getPage(i);
         pg.setRotation(degrees((pg.getRotation().angle + deg + 360) % 360));
       }
       const out = await save(src, `${base}_rotation.pdf`);
-      return { text: `Rotated ${chosen.length} page(s) by ${deg}° → ${rel(out)}`, links: [out] };
+      const now = isReady() && chosen.length ? (await pagesLying(out, chosen.slice(0, 1).map((i) => i + 1), o.onStatus).catch(() => ({} as Record<number, number | null>)))[chosen[0] + 1] : null;
+      return { text: `Rotated ${chosen.length} page(s) by ${deg}° → ${rel(out)}${now ? `\nWARNING: page ${chosen[0] + 1} is now NOT the right way up. Unless the user asked for exactly ${deg}°, call rotate again on ${args.path} WITHOUT degrees: ORDO finds the direction of each page.` : ""}`, links: [out] };
     }
     case "page_numbers":
     case "watermark": {

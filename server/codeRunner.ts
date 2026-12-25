@@ -270,9 +270,9 @@ export async function runBox({ code, timeout_s = 60 }: { code: string; timeout_s
     if (snake !== op && !new RegExp(`(function|const|let|var)\\s+${snake}\\b`).test(src)) src = src.replace(new RegExp(`(?<![\\w.])${snake}(?=\\s*\\()`, "g"), op);
   }
   if (!src) return { text: "ERROR: no code given." };
+  if (/\brequire\s*\(/.test(src)) return { text: "ERROR: no require / fs here, and no other program (Python, pip, a shell) can be started: do not try again another way. The pages of a PDF are turned, joined or taken out with pdf_tools. Use the helpers: " + OPS.join(", ") + ' (with await). For a Word file with a map or image, use write_report with ![caption](resultats/file.svg).' };
   if (/^\s*(from\s+[\w.]+\s+import\s|import\s+\w+(\s+as\s+\w+)?\s*$|def\s+\w+\(.*\):)/m.test(src))
-    return { text: "ERROR: this is Python. run_code runs JavaScript only, with the helpers of its description (await writeWord(path, title, markdown), await writeExcel(path, rows)...). For a Word file with a map or image, write_report does it directly." };
-  if (/\brequire\s*\(/.test(src)) return { text: "ERROR: no require / fs here. Use the helpers: " + OPS.join(", ") + ' (with await). For a Word file with a map or image, use write_report with ![caption](resultats/file.svg).' };
+    return { text: "ERROR: this is Python, which cannot run here, also not from JavaScript: do not try again. The pages of a PDF are turned, joined or taken out with pdf_tools. run_code runs JavaScript only, with the helpers of its description (await writeWord(path, title, markdown), await writeExcel(path, rows)...). For a Word file with a map or image, write_report does it directly." };
   const limit = Math.min(Math.max(Number(timeout_s) || 60, 5), more?.longest ?? 300) * 1000;
   const st: RunState = { written: [] };
   const maxLog = upTo(12_000, 190_000), maxValue = upTo(6000, 190_000);
