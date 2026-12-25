@@ -1,5 +1,10 @@
 ## New in {{VERSION}}
 
+- **The same PDF given twice can be merged with itself.** Before, ORDO saw one file and said "merge needs at least two PDF files".
+- **Two different files with the same name** in one conversation no longer replace each other: the second one is called "NAME_2".
+
+New in 1.41.1:
+
 - **What you correct or keep is saved in the table.** In the Excel panel, every change goes into the Excel file in "resultats" and onto the board at once; a line under the title says so. What you correct on the board goes into the Excel file and the panel. If the file is open in Excel, or was changed there, ORDO says so and does not write over it.
 - **Every word to check can be seen.** A doubtful word in the names of the columns was counted but not yellow: now it is, and it can be clicked. "Show it" brings the next yellow word into view, with its choices.
 - **PaddleOCR reads table cells about twice as fast**: a small cell is no longer enlarged to the size of half a page. On a test table of 72 cells, without a graphics card: 176 seconds in all in place of 294, with 68 cells exactly right in place of 69. Nothing has to be downloaded again.

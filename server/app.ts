@@ -33,7 +33,7 @@ import { PLAN_SCHEMA, Plan, decisionReply, parsePlan, planForDisplay, planHint, 
 import { buildSystemPrompt } from "./prompt.ts";
 import { LANGUAGE_RULE, LeadFilter, detectLanguage } from "./answerFilter.ts";
 import { coordinatesIn, describeGis, placesNamed } from "./gis.ts";
-import { describeUpload, keepPreview, loadFrame, receiveUpload, saveExcel, saveUpload, uploaded, studioFileFor, writeDocx } from "./files.ts";
+import { describeUpload, keepPreview, loadFrame, ownNames, receiveUpload, saveExcel, saveUpload, uploaded, studioFileFor, writeDocx } from "./files.ts";
 import { apiLook, askedLook } from "./slides.ts";
 import { changeSlide, deckState } from "./slideBox.ts";
 import { undoSlides } from "./slideEdit.ts";
@@ -755,6 +755,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       res.status(400).json({ error: "Messages array is required." });
       return;
     }
+    ownNames(body.messages);
     const settings = body.settings ?? {};
     const level = settings.thinkingLevel === "minimal" ? "low" : settings.thinkingLevel ?? "medium";
     // The model the user picked and what it can do.
