@@ -1,3 +1,4 @@
+import { Safe } from "@/src/components/Safe";
 import { chooseBoard, chosenBoard } from "./lib/boards";
 import { useStickToBottom } from "@/src/lib/useStickToBottom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -972,8 +973,7 @@ export default function App() {
                 ) : (
                   <div>
                     {activeConversation.messages.map((message) => (
-                      <MessageItem
-                        key={message.id}
+                      <Safe key={message.id} what="This message"><MessageItem
                         message={message}
                         settings={settings}
                         isLastAssistant={message.id === lastAssistantId}
@@ -981,7 +981,7 @@ export default function App() {
                         onRegenerate={handleRegenerate}
                         onEditResend={handleEditResend}
                         onOpenInspector={handleOpenTrace}
-                      />
+                      /></Safe>
                     ))}
                     <div className="h-2 shrink-0" />
                   </div>

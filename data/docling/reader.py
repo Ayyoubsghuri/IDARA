@@ -298,8 +298,7 @@ def converter(kind, device="cpu"):
 EYES = {}
 
 
-def letters(im, arabic):
-    """The lines written in a picture: [(text, left, top, right, bottom, True)]."""
+def eyes(arabic):
     if arabic not in EYES:
         import logging
 
@@ -313,7 +312,63 @@ def letters(im, arabic):
         else:
             o["Rec.model_path"] = str(inside / "PP-OCRv6_rec_small.onnx")
         EYES[arabic] = rapidocr.RapidOCR(params=o)
-    r = EYES[arabic](im[:, :, ::-1], use_cls=False)
+    return EYES[arabic]
+
+
+def lying(page, big=2000, only_side=False):
+    """By how many degrees, clockwise, a page must be turned to be read: 0, 90, 180 or 270. None when nothing says it."""
+    import numpy as np
+
+    wide, high = page.get_size()
+    im = page.render(scale=min(4.17, big / max(wide, high))).to_pil().convert("RGB")
+    a = np.asarray(im)[:, :, ::-1]
+    found = eyes(True)(a, use_det=True, use_cls=False, use_rec=False)
+    if found.boxes is None:
+        return None
+    boxes = [(int(b[:, 0].min()), int(b[:, 1].min()), int(b[:, 0].max()), int(b[:, 1].max())) for b in found.boxes]
+    # The long lines say if the page is on its side; a short word or a number says nothing.
+    flat = sum(r - l for l, t, r, b in boxes if r - l > 2 * (b - t))
+    tall = sum(b - t for l, t, r, b in boxes if b - t > 2 * (r - l))
+    if max(flat, tall) < 60:
+        return None
+    side = tall > flat
+    if only_side:
+        return 90 if side else 0
+    lines = [x for x in boxes if ((x[3] - x[1]) > 2 * (x[2] - x[0])) == side and max(x[2] - x[0], x[3] - x[1]) > 2 * min(x[2] - x[0], x[3] - x[1])]
+    lines = sorted(lines, key=lambda x: -(x[2] - x[0]) * (x[3] - x[1]))[:60:3]
+    # A line upside down is read badly: both ways are tried on some lines, in the two alphabets.
+    ways = (90, 270) if side else (0, 180)
+    sure = {w: 0.0 for w in ways}
+    for l, t, r, b in lines:
+        cell = a[max(0, t - 2) : b + 2, max(0, l - 2) : r + 2]
+        seen = {}
+        for w in ways:
+            turned_cell = np.ascontiguousarray(np.rot90(cell, -w // 90))
+            seen[w] = 0.0
+            for arabic in (True, False):
+                got = eyes(arabic)(turned_cell, use_det=False, use_cls=False, use_rec=True)
+                if got.txts and re.search(r"\w", got.txts[0] or ""):
+                    seen[w] = max(seen[w], float(got.scores[0]))
+        if abs(seen[ways[0]] - seen[ways[1]]) > 0.03:
+            sure[max(seen, key=seen.get)] += 1
+        if abs(sure[ways[0]] - sure[ways[1]]) >= 6:
+            break
+    best = max(ways, key=sure.get)
+    votes = sum(sure.values())
+    return best if votes >= 2 and sure[best] >= 0.7 * votes else None
+
+
+def upright(job):
+    """How each of these pages lies."""
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(Path(job["upright"]).read_bytes())
+    say(id=job.get("id"), turns={n: lying(pdf[n - 1]) for n in job["pages"] if 1 <= n <= len(pdf)}, done=True)
+
+
+def letters(im, arabic):
+    """The lines written in a picture: [(text, left, top, right, bottom, True)]."""
+    r = eyes(arabic)(im[:, :, ::-1], use_cls=False)
     if r.boxes is None:
         return []
     out = []
@@ -632,13 +687,18 @@ def flattened(pdf, scans):
         page = pdf[n - 1]
         if n in scans:
             wide, high = page.get_size()
-            turn, secret = tilt(page.render(scale=900 / max(wide, high)).to_pil()), hidden(page)
-            if turn or secret:
+            # On its side: seen quickly on a small picture, then looked at well.
+            side = (lying(page) or 0) if lying(page, 1000, True) else 0
+            turn, secret = tilt(page.render(scale=900 / max(wide, high)).to_pil().rotate(-side, expand=True)), hidden(page)
+            if turn or secret or side:
                 im = page.render(scale=min(4.17, 3600 / max(wide, high))).to_pil().convert("RGB")
+                dots = im.width / wide * 72
+                if side:
+                    im = im.rotate(-side, expand=True)
                 if turn:
                     im = im.rotate(turn, resample=3, fillcolor=im.resize((1, 1), 4).getpixel((0, 0)))
                 made = io.BytesIO()
-                im.save(made, "PDF", resolution=im.width / wide * 72, quality=93)
+                im.save(made, "PDF", resolution=dots, quality=93)
                 new.import_pages(pdfium.PdfDocument(made.getvalue()))
                 changed = True
                 continue
@@ -710,6 +770,7 @@ def run(job):
                 pdf.close()
                 data = better
                 pdf = pdfium.PdfDocument(data)
+                size = {n: [round(v, 1) for v in pdf[n - 1].get_size()] for n in todo}
         while todo:
             group = [todo.pop(0)]
             while todo and len(group) < GROUP and todo[0] == group[-1] + 1 and scan[todo[0]] == scan[group[0]]:
@@ -812,7 +873,7 @@ def main():
     if "--once" in sys.argv:
         # Quick work, without Docling and its memory.
         job = json.loads(sys.stdin.buffer.read().decode("utf-8"))
-        return (cut if job.get("cut") else scans)(job)
+        return (cut if job.get("cut") else upright if job.get("upright") else scans)(job)
     say(ready=True)
     # Bytes, not text: Windows would read "réunion.pdf" with its own code page (python -I does not look at PYTHONUTF8).
     for line in sys.stdin.buffer:

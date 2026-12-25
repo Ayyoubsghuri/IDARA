@@ -1,5 +1,6 @@
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import { Safe } from './components/Safe.tsx';
 import './index.css';
 import { endSplash } from './splash.ts';
 
@@ -9,5 +10,5 @@ if (window.ordoDesktop) {
   if (window.ordoDesktop.platform === 'darwin') document.documentElement.classList.add('is-mac');
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(<Safe><App /></Safe>);
 endSplash();

@@ -1,5 +1,12 @@
 ## New in {{VERSION}}
 
+- **The window no longer stays black.** When the page, its process or the one of the graphics card stops, ORDO shows the window again by itself. An error in one panel or one message stays there, with "Show it again"; the rest keeps working. The reason is written in `Documents\ORDO\.ordo\window.log`, on your computer only.
+- **"Fix the rotation" of a PDF looks at each page** and turns only the wrong ones, each in its own direction (needs Docling). When all the pages are already right, ORDO says so and changes nothing.
+- **Scans on their side are turned before they are read**, so their tables come out right.
+- A scanned PDF that was turned, joined or split is no longer judged "too short" by the review, and the model no longer tries again and again to start Python.
+
+New in 1.41.7:
+
 - **Docling can read on your NVIDIA graphics card.** Settings → Documents and sound → "Docling on the graphics card" → Install (2.2 GB, one time; 7 GB free during the installation; driver 580 or newer). The layout, the tables and the letters of scans are then computed on the card. In cmd: `/docling card`. When the card has no room, or something fails on it, the processor reads the file as before, and the settings say why.
 - **PDF files open faster**: Docling gets ready as soon as you attach a PDF, while you write your question.
 

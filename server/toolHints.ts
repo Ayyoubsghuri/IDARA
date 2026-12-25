@@ -53,7 +53,7 @@ const ORGCHART = /\b(organigramme|org ?chart|organisation chart|organization cha
 const ACRONYM = /\b(acronym|sigle|abr[ée]viation|stands for|signifie|veut dire|meaning of)\b|اختصار|مختصر|ماذا يعني|ما معنى|شنو كتعني|اش كتعني/i;
 const JOIN = /\b(join|jointure|vlookup|recherchev|lookup|match|associer|rapprocher|merge .* by|fusionner .* par)\b|حسب العمود|عن طريق العمود|بنفس العمود|ربط|اربط|وصل بين|دمج .* حسب/i;
 const PIVOT = /\b(pivot|crois[ée]|tcd)\b|جدول محوري|جدول مقاطع/i;
-const PDFOPS = /\b(merge|fusionner|combine|split|s[ée]parer|d[ée]couper|extract|extraire|rotate|pivoter|tourner|watermark|filigrane|page numbers?|num[ée]ro(s|ter)? de page)\b|دمج|قسم|استخرج|تدوير|علامة مائية|ترقيم/i;
+const PDFOPS = /\b(merge|fusionner|combine|split|s[ée]parer|d[ée]couper|extract|extraire|rotat\w*|sideways|upright|upside down|straighten|redress\w*|pivoter|tourner|watermark|filigrane|page numbers?|num[ée]ro(s|ter)? de page)\b|دمج|قسم|استخرج|تدوير|دوّر|اقلب|مقلوب|علامة مائية|ترقيم/i;
 const CONVERT = /\b(convert|conversion|convertir|transformer en|to pdf|en pdf|to word|en word|to excel|en excel|export (as|to))\b|حول|حوّل|تحويل|صيغة/i;
 const TEMPLATE = /\b(template|mod[èe]le|publipostage|mail ?merge|placeholders?)\b|نموذج|قالب|دمج المراسلات/i;
 /** Pictures wanted. */

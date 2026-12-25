@@ -70,6 +70,12 @@ export async function inspectFiles(paths: string[], log: ToolLogEntry[] = []): P
     const ext = path.extname(p).toLowerCase();
     try {
       if (ext === ".docx" || ext === ".pdf" || ext === ".md" || ext === ".txt") {
+        // The pages of a file of the user, turned, joined or taken out: nothing was written, and a scan has no text to count.
+        const pages = ext === ".pdf" && log.find((t) => t.ok && t.name === "pdf_tools" && t.files.some((f) => path.resolve(WORK, f) === path.resolve(p)));
+        if (pages) {
+          parts.push(`FILE ${r}: made of the pages of the user's own file by pdf_tools, which says: ${pages.text.slice(0, 600)}\n(The pages are complete. A scanned page is a picture without text: this is normal, not an empty file.)`);
+          continue;
+        }
         const doc = await read_document({ path: r, max_chars: upTo(5000, 100_000) });
         const words = wordCount(doc.text);
         parts.push(`FILE ${r} (${words} words):\n${doc.text}`);

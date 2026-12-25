@@ -350,7 +350,7 @@ export const TOOL_DECLARATIONS = [
       path: str("the PDF file (not for merge / images_to_pdf)"),
       paths: { type: "array", items: { type: "string" }, description: "for merge: PDF files in order (the same path twice to have it twice); for images_to_pdf: images" },
       pages: str('pages, e.g. "1-3,5", "4-end", or the new order "3,1,2"'),
-      degrees: num("rotation: 90, 180 or 270"),
+      degrees: num("rotate: leave it out and ORDO looks at each page and turns it the right way up. Only when the user says how much: 90, 180 or 270, clockwise"),
       every: num("split: pages per file (default 1)"),
       text: str('watermark text, or page number format like "Page {n} / {total}"'),
       output: str("output file name"),
@@ -1007,7 +1007,7 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
     case "fill_word_template": return withStudio(await fill_word_template(a as any));
     case "mail_merge": return mail_merge(a as any);
     case "merge_word": return withStudio(await merge_word(a as any));
-    case "pdf_tools": return withStudio(await pdf_tools(a as any));
+    case "pdf_tools": return withStudio(await pdf_tools(a as any, { onStatus: toolStatus }));
     case "convert_file": return withStudio(await convert_file(a as any, { model: inUse.name, onStatus: toolStatus, signal: toolSignal }));
     case "edit_slide": {
       const { edit_slide, versioned } = await import("./slideEdit.ts");

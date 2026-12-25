@@ -88,7 +88,7 @@ const tell = (s: string) => {
   step = s;
   for (const f of listeners) f(s);
 };
-const isReady = () => {
+export const isReady = () => {
   try {
     return JSON.parse(fs.readFileSync(READY, "utf-8")).version === VERSION && fs.existsSync(PY);
   } catch {
@@ -353,6 +353,16 @@ export async function scansIn(p: string): Promise<number[]> {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(list));
   return list;
+}
+
+/** By how many degrees, clockwise, each page (from 1) must be turned to be read; null when nothing says it. */
+export async function pagesLying(p: string, pages: number[], onStatus?: Status): Promise<Record<number, number | null>> {
+  const out: Record<number, number | null> = {};
+  for (let i = 0; i < pages.length; i += 8) {
+    onStatus?.(`Which way up: page ${pages[i]} (${i + 1}/${pages.length})…`);
+    Object.assign(out, (await readerOnce({ upright: p, pages: pages.slice(i, i + 8) })).turns);
+  }
+  return out;
 }
 
 let kindsAt = 0;

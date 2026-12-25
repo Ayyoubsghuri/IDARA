@@ -5,5 +5,5 @@ export const chosenBoard = (conv: string): string | undefined => all()[conv];
 export function chooseBoard(conv: string, board: string): void {
   // The last 500 conversations: more would only fill the memory of the window.
   const { [conv]: _, ...rest } = all();
-  localStorage.setItem(KEY, JSON.stringify(Object.fromEntries([...Object.entries(rest).slice(-499), [conv, board]])));
+  try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries([...Object.entries(rest).slice(-499), [conv, board]]))); } catch { /* the memory of the window is full: the choice is not kept */ }
 }
