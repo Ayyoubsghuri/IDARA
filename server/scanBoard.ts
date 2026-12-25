@@ -109,8 +109,9 @@ export async function showScan(p: string, name: string, board: string): Promise<
   if (todo.length) {
     const file = workPath(name), first = !before && fs.existsSync(file) ? [{ id: `s${path.basename(fileOf(p)).slice(0, 10)}f`, kind: "file" as const, title: path.basename(file), path: rel(file) }] : [];
     const made = [...first.map((c) => ({ ...c, ...sizeOf(c) })), ...todo.map((c) => {
-      const x = { id: c.id, kind: "note" as Card["kind"], title: c.title, text: c.text }, wide = c.table ? Math.max(300, Math.min(680, c.table[0].length * 130)) : 0;
-      return { ...x, ...sizeOf(x), ...(c.table ? { w: wide, h: Math.min(460, 80 + Math.min(MOST_ROWS, c.table.length) * 38) } : {}) };
+      const x = { id: c.id, kind: "note" as Card["kind"], title: c.title, text: c.text }, cols = (c.table?.[0] ?? []).map((_, k) => Math.max(64, Math.min(190, Math.max(...c.table!.slice(0, 40).map((r) => (r[k] ?? "").length)) * 6 + 24))), wide = Math.max(320, Math.min(1200, cols.reduce((a, b) => a + b, 30)));
+      const high = (c.table ?? []).slice(0, MOST_ROWS).reduce((n, r) => n + 14 + 17 * Math.max(1, ...r.map((v, k) => Math.ceil((v.length * 6.4) / (cols[k] - 16)))), 0);
+      return { ...x, ...sizeOf(x), ...(c.table ? { w: wide, h: Math.min(720, 130 + high) } : {}) };
     })].map((c) => ({ ...c, x: 0, y: 0 }) as Card);
     tidy(made, [], b.cards.length ? { x: Math.max(...b.cards.map((c) => c.x + c.w)) + 120, y: Math.min(...b.cards.map((c) => c.y)) } : { x: 0, y: 0 });
     patchBoard(b.id, { ...(b.rev ? {} : { name: path.parse(name).name }), cards: Object.fromEntries([...old.map((c) => [c.id, null] as const), ...made.map((c) => [c.id, c] as const)]) });
@@ -142,6 +143,12 @@ export async function boardTables(p: string, board = hereNow.getStore()?.id ?? "
     // A long table shows its beginning: what follows did not change.
     return g ? [[...g, ...c.table.slice(1 + MOST_ROWS)]] : [];
   });
+}
+/** For each table, the words that the user looked at on the board and keeps as they are. */
+export async function keptWords(p: string, board = hereNow.getStore()?.id ?? ""): Promise<string[][]> {
+  if (!board || !kept(board) || !scanPages(p).length) return [];
+  const cards = new Map(readBoard(board).cards.map((c) => [c.id, c]));
+  return (await cardsOf(p)).filter((c) => c.table && cards.has(c.id)).map((c) => cards.get(c.id)!.keep ?? []);
 }
 /** The text of a scan as it is on the board of this conversation; null: as it was read. */
 export async function boardText(p: string, pages: number[] = [], board = hereNow.getStore()?.id ?? ""): Promise<string | null> {

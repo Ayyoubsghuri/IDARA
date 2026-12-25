@@ -1341,6 +1341,7 @@ export async function executeTool(name: string, args: Record<string, unknown>, s
       }
     }
     const ok = !out.text.startsWith("ERROR");
+    if (out.links?.some((p) => /\.xlsx$/i.test(p))) await (await import("./excelLook.ts")).dressNew(out.links);
     // A model that can see looks at the slides it made, without asking for them.
     let images = (out as FolderOutput).images;
     const deck = ok && whole() && /^(create_presentation|edit_slide|edit_powerpoint)$/.test(name) ? out.links?.find((p) => /\.pptx$/i.test(p) && fs.existsSync(p)) : undefined;

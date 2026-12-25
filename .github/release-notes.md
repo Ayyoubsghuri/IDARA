@@ -1,9 +1,10 @@
 ## New in {{VERSION}}
 
-- **ffmpeg for your videos, in the window and in cmd.** Ask to cut, join, compress, convert, turn, subtitle, put a logo, make a GIF, take pictures out of a video… The AI writes the ffmpeg command, ORDO runs it. Your first file is never changed: the result is a new file. Nothing to install yourself (about 40 MB, downloaded the first time).
-- **"Cut this video" starts at once.** A video attached only to be cut or converted is no longer transcribed first.
-- **HyperFrames, with Claude, ChatGPT and Grok only.** For a video with its own design, the model writes a page (HTML) and HyperFrames films it on your computer; the model then looks at moments of the film and corrects it. Downloaded with the first such video (about 220 MB on the disk), its statistics and cloud are off. Local models keep the video templates.
-- **Playwright for harder work on websites.** The same steps on many pages, a long form for each row of an Excel file, waiting for something: the AI writes one script and it runs in your Edge or Chrome, with a profile of its own. ORDO asks you before it sends, pays, publishes, deletes, or gives a file to a site, and it never types a password.
+- **Spelling of Arabic tables: ORDO suggests, you decide.** In a table read from a scan, or opened in the Excel panel, the words that look wrong are yellow: "بحتفظ" → "يحتفظ", "النسبلفراوي" → "النسب لفراوي". Click one to correct it, in this cell or in all of them, or keep it as it is; then *Correct all* does the others. Nothing is changed without you.
+- **The same in the Excel file.** The doubtful cells are yellow with a note, and a last sheet lists them with the suggestions and a link to each cell. What you corrected or kept on the board is followed when you ask for the Excel file again.
+- **Arabic tables begin at the right.** On the board and in the Excel panel, the first column of the paper is now the first at the right.
+- **Better tables on the board**: borders, names of the columns, more room.
+- **Excel files that look finished**: names of the columns in colour, borders, widths that fit the text, totals in bold, filters, first row always in view, ready to print. The data stays in the same cells. (A very big file, over 6 MB, keeps the plain look.)
 
 The changes of the versions before: [CHANGELOG](https://github.com/Ayyoubsghuri/Ordo/blob/main/CHANGELOG.md).
 

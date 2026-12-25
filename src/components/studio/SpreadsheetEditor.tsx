@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { CheckBar, Choices, type Suspect, fixes, fromRight, useSuspects } from "./Checked";
 import {
   BarChart3,
   Download,
@@ -40,6 +41,14 @@ export function SpreadsheetEditor({
   const updateData = (next: SpreadsheetData) => {
     onUpdate({ spreadsheet: next, updatedAt: Date.now() });
   };
+
+  // Words to check: the columns are row 0, as in the Excel file.
+  const grid = useMemo(() => [data.columns, ...data.rows].map((r) => r.map((v) => String(v ?? ""))), [data]);
+  const suspects = useSuspects(grid, data.keep);
+  const [at, setAt] = useState<{ s: Suspect; cell: [number, number]; box: DOMRect } | null>(null);
+  const fix = fixes(grid, data.keep ?? [], (f) => updateData({ ...data, keep: f.keep, columns: f.rows[0], rows: data.rows.map((r, i) => r.map((v, c) => (typeof v === "number" ? v : f.rows[i + 1][c]))) }));
+  const doubtful = (r: number, c: number) => suspects.find((s) => s.cells.some(([a, b]) => a === r && b === c));
+  const rtl = fromRight(grid);
 
   const handleCellChange = (rIdx: number, cIdx: number, raw: string) => {
     const trimmed = raw.trim();
@@ -104,7 +113,7 @@ export function SpreadsheetEditor({
   const columnSummaries = useMemo(() => {
     return data.columns.map((_, cIdx) => {
       const nums = data.rows
-        .map((row) => Number(row[cIdx]))
+        .map((row) => (String(row[cIdx] ?? "").trim() ? Number(row[cIdx]) : NaN))
         .filter((n) => Number.isFinite(n));
       if (nums.length === 0 || cIdx === 0) return null;
       const sum = nums.reduce((a, b) => a + b, 0);
@@ -197,9 +206,12 @@ export function SpreadsheetEditor({
         </p>
       )}
 
+      <CheckBar list={suspects} fix={fix} />
+      {at && <Choices {...at} fix={fix} onDone={() => setAt(null)} />}
+
       {/* Editable Excel Grid */}
-      <div className="relay-scroll flex-1 overflow-auto rounded-xl border border-border bg-surface">
-        <table className="w-full min-w-[540px] border-collapse text-xs">
+      <div key={rtl ? "rtl" : "ltr"} dir={rtl ? "rtl" : "ltr"} className="relay-scroll flex-1 overflow-auto rounded-xl border border-border bg-surface">
+        <table dir={rtl ? "rtl" : "ltr"} className="w-full min-w-[540px] border-collapse text-xs">
           <thead className="sticky top-0 z-10 bg-surface-elevated">
             <tr>
               <th className="w-10 border-b border-r border-border px-2 py-2 text-center font-mono text-[10.5px] font-medium text-subtle-foreground">
@@ -208,12 +220,13 @@ export function SpreadsheetEditor({
               {data.columns.map((col, cIdx) => (
                 <th
                   key={cIdx}
-                  className="group min-w-[125px] border-b border-r border-border p-0 text-left last:border-r-0"
+                  className="group min-w-[125px] border-b border-x border-border bg-surface-muted p-0 text-start"
                 >
                   <div className="flex items-center justify-between gap-1 px-2.5 py-2">
                     <input
                       type="text"
                       value={col}
+                      dir="auto"
                       onChange={(e) => handleHeaderChange(cIdx, e.target.value)}
                       className="min-w-0 flex-1 bg-transparent font-display text-xs font-semibold text-foreground focus:outline-none"
                       aria-label={`Column ${cIdx + 1} header`}
@@ -256,20 +269,23 @@ export function SpreadsheetEditor({
                 </td>
                 {data.columns.map((_, cIdx) => {
                   const val = row[cIdx] ?? "";
-                  const isNumeric = typeof val === "number";
+                  const isNumeric = typeof val === "number", doubt = doubtful(rIdx + 1, cIdx);
                   return (
                     <td
                       key={cIdx}
-                      className="border-b border-r border-border p-0 focus-within:bg-accent-soft/25 focus-within:ring-1 focus-within:ring-inset focus-within:ring-accent"
+                      className="relative border-b border-x border-border p-0 focus-within:bg-accent-soft/25 focus-within:ring-1 focus-within:ring-inset focus-within:ring-accent"
                     >
                       <input
                         type="text"
                         value={String(val)}
+                        dir="auto"
+                        title={String(val).length > 18 ? String(val) : undefined}
                         onChange={(e) => handleCellChange(rIdx, cIdx, e.target.value)}
-                        className={`w-full bg-transparent px-2.5 py-2 text-xs text-foreground focus:outline-none ${
-                          isNumeric ? "text-right font-mono tabular-nums" : ""
+                        className={`w-full px-2.5 py-2 text-xs text-foreground focus:outline-none ${doubt ? "bg-yellow-300/30 pe-20" : "bg-transparent"} ${
+                          isNumeric ? "text-center tabular-nums" : ""
                         }`}
                       />
+                      {doubt && <button type="button" title={`${doubt.word} → ${doubt.to.join(" / ")}`} onClick={(e) => setAt({ s: doubt, cell: [rIdx + 1, cIdx], box: e.currentTarget.getBoundingClientRect() })} className="absolute end-1 top-1/2 max-w-[60%] -translate-y-1/2 cursor-pointer truncate rounded border border-warning/50 bg-surface px-1 text-[10.5px] font-semibold text-foreground hover:bg-surface-hover"><bdi>{doubt.to[0]}?</bdi></button>}
                     </td>
                   );
                 })}

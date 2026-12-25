@@ -12,7 +12,7 @@ import { Worker } from "worker_threads";
 import * as XLSX from "xlsx";
 import { OUT, WORK, rel, safeName, workPath } from "./config.ts";
 import { upTo, whole } from "./room.ts";
-import { Cell, ToolOutput, loadFrame, read_document, studioSheet, titleFor, writeDocx } from "./files.ts";
+import { Cell, ToolOutput, loadFrame, rawExcel, read_document, studioSheet, titleFor, writeDocx } from "./files.ts";
 import { acronyms } from "./acronyms.ts";
 import { asTable } from "./tables.ts";
 
@@ -187,6 +187,7 @@ async function helper(op: string, a: unknown[], st: RunState): Promise<unknown> 
       if (!wb.SheetNames.length) throw new Error("writeExcel: no rows given");
       if (rtl) wb.Workbook = { Views: [{ RTL: true }] };
       fs.writeFileSync(out, XLSX.write(wb, { type: "buffer", bookType: path.extname(out).toLowerCase() === ".csv" ? "csv" : "xlsx" }));
+      if (/\.xlsx$/i.test(out)) rawExcel.add(out);
       return wrote(out);
     }
     case "writeCsv": {

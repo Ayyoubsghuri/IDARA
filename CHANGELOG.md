@@ -1,5 +1,13 @@
 # What changed in each version of ORDO
 
+## 1.40.0 (2026-12-25)
+
+- **Spelling of Arabic tables: ORDO suggests, you decide.** In a table read from a scan, or opened in the Excel panel, the words that look wrong are yellow: "بحتفظ" → "يحتفظ", "النسبلفراوي" → "النسب لفراوي". Click one to correct it, in this cell or in all of them, or keep it as it is; then *Correct all* does the others. Nothing is changed without you.
+- **The same in the Excel file.** The doubtful cells are yellow with a note, and a last sheet lists them with the suggestions and a link to each cell. What you corrected or kept on the board is followed when you ask for the Excel file again.
+- **Arabic tables begin at the right.** On the board and in the Excel panel, the first column of the paper is now the first at the right.
+- **Better tables on the board**: borders, names of the columns, more room.
+- **Excel files that look finished**: names of the columns in colour, borders, widths that fit the text, totals in bold, filters, first row always in view, ready to print. The data stays in the same cells. (A very big file, over 6 MB, keeps the plain look.)
+
 ## 1.39.0 (2026-12-25)
 
 - **ffmpeg for your videos, in the window and in cmd.** Ask to cut, join, compress, convert, turn, subtitle, put a logo, make a GIF, take pictures out of a video… The AI writes the ffmpeg command, ORDO runs it. Your first file is never changed: the result is a new file. Nothing to install yourself (about 40 MB, downloaded the first time).
