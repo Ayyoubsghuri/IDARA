@@ -3,12 +3,24 @@ import { Button } from "@/src/components/ui/button";
 
 interface DoclingState { status: "ready" | "installing" | "no" | "off" | "unsupported"; step: string; error: string }
 
-/** The exact reader of PDF files: installed once, in ORDO's own folder. */
-export function DoclingSetting({ open }: { open: boolean }) {
+const DOCLING = {
+  url: "/api/docling", title: "Exact PDF reader (Docling)",
+  ready: "Installed: titles, tables and pictures are kept, scans are read too",
+  no: "Keeps titles, tables and pictures, reads scans. About 0.8 GB, one time",
+  off: "Removed: PDF files are read by the quick reader",
+}, SCANS = {
+  url: "/api/scan", title: "Reader of scans (PaddleOCR-VL 1.8)",
+  ready: "Installed: scanned pages and tables are read on this computer and kept on the board",
+  no: "Reads scanned pages and tables more exactly. 1.8 GB, installed with the first scan",
+  off: "Removed: scans are read by Docling alone",
+};
+/** The exact reader of PDF files, and the one of scans: installed once, in ORDO's own folder. */
+export const DoclingSetting = ({ open }: { open: boolean }) => <><Reader open={open} of={DOCLING} /><Reader open={open} of={SCANS} /></>;
+function Reader({ open, of }: { open: boolean; of: typeof DOCLING }) {
   const [state, setState] = useState<DoclingState | null>(null);
   const [sure, setSure] = useState(false);
   const ask = (action?: "install" | "remove") =>
-    fetch("/api/docling", action ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) } : undefined)
+    fetch(of.url, action ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) } : undefined)
       .then((r) => r.json()).then(setState).catch(() => {});
 
   useEffect(() => {
@@ -20,17 +32,11 @@ export function DoclingSetting({ open }: { open: boolean }) {
   }, [open]);
 
   if (!state || state.status === "unsupported") return null;
-  const text = {
-    ready: "Installed: titles, tables and pictures are kept, scans are read too",
-    installing: state.step || "Installing…",
-    no: "Keeps titles, tables and pictures, reads scans. About 0.8 GB, one time",
-    off: "Removed: PDF files are read by the quick reader",
-    unsupported: "",
-  }[state.status];
+  const text = { ready: of.ready, installing: state.step || "Installing…", no: of.no, off: of.off, unsupported: "" }[state.status];
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className="text-xs font-medium text-foreground">Exact PDF reader (Docling)</p>
+        <p className="text-xs font-medium text-foreground">{of.title}</p>
         <p className="text-[11px] text-subtle-foreground tabular-nums">{text}</p>
         {state.error && state.status !== "ready" && <p className="text-[11px] text-danger">{state.error}</p>}
       </div>

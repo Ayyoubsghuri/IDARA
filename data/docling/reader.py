@@ -357,7 +357,7 @@ def picture(item, box, page, sheet, folder, name, ocr, arabic):
     return out
 
 
-def blocks_of(res, ocr, folder, looks, pdf, arabic):
+def blocks_of(res, ocr, folder, looks, pdf, arabic, crops=False):
     from docling_core.types.doc import ContentLayer, DocItemLabel, ListItem, PictureItem, TableItem
 
     doc = res.document
@@ -374,6 +374,21 @@ def blocks_of(res, ocr, folder, looks, pdf, arabic):
             return sheets[no, k]
 
         return at
+
+    def crop(no, box):
+        """The piece of a scan where this text or this table is: another model reads it again."""
+        if not crops or not folder or box is None:
+            return {}
+        k = max(1.5, min(3.0, 2000 / max(1, *pdf[no - 1].get_size())))
+        full = sheet(no)(k)
+        edge = 4
+        at = (max(0, int((box.l - edge) * k)), max(0, int((box.t - edge) * k)), min(full.width, int((box.r + edge) * k)), min(full.height, int((box.b + edge) * k)))
+        if at[2] - at[0] < 8 or at[3] - at[1] < 8:
+            return {}
+        Path(folder).mkdir(parents=True, exist_ok=True)
+        f = Path(folder) / f"c{no}_{len(out)}.png"
+        full.crop(at).save(f)
+        return {"crop": str(f)}
 
     for item, depth in doc.iterate_items(included_content_layers={ContentLayer.BODY, ContentLayer.FURNITURE}, traverse_pictures=False):
         prov = item.prov[0] if getattr(item, "prov", None) else None
@@ -407,7 +422,7 @@ def blocks_of(res, ocr, folder, looks, pdf, arabic):
                         out.append({**base, "type": "picture", "kind": "table", "sure": 1, "words": [w[0] for w in read.words], **p})
                     continue
             if rows and any(any(r) for r in rows):
-                out.append({**base, "type": "table", "rows": rows, "joined": joined, "heads": heads, "cols": cols})
+                out.append({**base, "type": "table", "rows": rows, "joined": joined, "heads": heads, "cols": cols, **(crop(no, box) if ocr else {})})
         elif isinstance(item, PictureItem):
             n += 1
             p = picture(item, box, page, sheet(no), folder, f"p{no}_{n}", ocr, arabic(no, words.get(no)))
@@ -436,7 +451,7 @@ def blocks_of(res, ocr, folder, looks, pdf, arabic):
             if kind == "list" and item.enumerated and item.marker:
                 b["mark"] = clean(item.marker)
             if t:
-                out.append(b)
+                out.append({**b, **(crop(no, box) if ocr else {})})
     # The title of a chart, or the names on a map, were also given as texts of the page.
     for p in [b for b in out if b["type"] == "picture" and (b.get("chart") or (b.get("kind") or "").endswith(("_chart", "_map", "_plot")) and b["sure"] > 0.7)]:
         l, t, r, d = p["box"]
@@ -446,6 +461,25 @@ def blocks_of(res, ocr, folder, looks, pdf, arabic):
             if b["type"] in ("title", "heading") and p.get("chart") and not p["chart"]["title"]:
                 p["chart"]["title"] = b["text"]
     return out
+
+
+def as_pdf(job):
+    """A photo or a scan saved as a picture: one page of a PDF, the right way up."""
+    from PIL import Image, ImageOps
+
+    im = Image.open(io.BytesIO(Path(job["path"]).read_bytes()))
+    im = ImageOps.exif_transpose(im)
+    if im.mode in ("RGBA", "LA", "P"):
+        im = im.convert("RGBA")
+        paper = Image.new("RGBA", im.size, "white")
+        im = Image.alpha_composite(paper, im)
+    im = im.convert("RGB")
+    im.thumbnail((4000, 4000))
+    made = io.BytesIO()
+    # The size of a sheet of paper, whatever the camera says.
+    im.save(made, "PDF", resolution=max(im.size) / 842 * 72, quality=95)
+    Path(job["to"]).write_bytes(made.getvalue())
+    say(id=job["id"], done=True)
 
 
 def run(job):
@@ -477,7 +511,7 @@ def run(job):
                 if res.status == ConversionStatus.FAILURE:
                     # Not kept as an empty page: the quick reader reads it.
                     raise RuntimeError("; ".join(e.error_message for e in res.errors)[:300] or "the pages could not be read")
-                blocks = blocks_of(res, kind != "text", job.get("folder"), looks, pdf, lambda no, w: kind == "arabic" if kind != "text" else bool(w and sum(1 for x in w.words if AR.search(x[0])) * 3 > len(w.words))) if res.document else []
+                blocks = blocks_of(res, kind != "text", job.get("folder"), looks, pdf, lambda no, w: kind == "arabic" if kind != "text" else bool(w and sum(1 for x in w.words if AR.search(x[0])) * 3 > len(w.words)), scan[at] and bool(job.get("crops"))) if res.document else []
                 if kind == "arabic" and not ocr:
                     all_text = " ".join(b.get("text") or " ".join(map(" ".join, b.get("rows", []))) for b in blocks)
                     latin = len(re.findall(r"[A-Za-zÀ-ÿ]", all_text))
@@ -507,7 +541,7 @@ def main():
             continue
         job = json.loads(line.decode("utf-8"))
         try:
-            run(job)
+            (as_pdf if job.get("to") else run)(job)
         except BaseException as e:
             say(id=job.get("id"), error=f"{type(e).__name__}: {e}"[:400])
             if isinstance(e, (MemoryError, KeyboardInterrupt)):

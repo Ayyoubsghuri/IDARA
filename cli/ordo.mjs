@@ -171,6 +171,7 @@ const COMMANDS = {
   "/workmore": "Word, PowerPoint, PDF, video: each page planned, written and checked one by one (again to stop)",
   "/think": "show or hide the thinking",
   "/arabic": "when Arabic is written backwards: turn it the other way",
+  "/scan": "the reader of scanned pages and tables (PaddleOCR-VL 1.8): install it, or /scan remove",
   "/docling": "the exact reader of PDF files: install it, or /docling remove",
   "/gpu": "the graphics card for transcriptions and the Arabic voice: /gpu, /gpu on, /gpu off",
   "/open": "open the folder, or a file: /open report.docx",
@@ -939,6 +940,18 @@ async function command(line) {
       if (s.status !== "installing") s = await (await call("/api/docling", { action: "install" })).json();
       print(`  Installing Docling, the exact reader of PDF files (about 0.8 GB, one time). ${dim("You can go on working: it continues in the background.")}`);
       if (s.step) print(dim(`  ${s.step}  (/docling again shows how far it is)`));
+      return true;
+    }
+    case "/scan": {
+      if (arg && !/^(remove|off|install|on)$/i.test(arg)) return print("  /scan installs it, /scan remove takes it away."), true;
+      const off = /^(remove|off)$/i.test(arg);
+      let s = await (await call("/api/scan", off ? { action: "remove" } : undefined)).json();
+      if (s.status === "unsupported") return print("  This computer cannot run it: scans are read by Docling alone."), true;
+      if (off) return print(s.status !== "off" && s.error ? `  ${red(s.error)}` : "  PaddleOCR-VL is removed. Scans are read by Docling alone."), true;
+      if (s.status === "ready") return print(`  PaddleOCR-VL 1.8 is installed: scanned pages and tables are read on this computer. ${dim("/scan remove takes it away.")}`), true;
+      if (s.status !== "installing") s = await (await call("/api/scan", { action: "install" })).json();
+      print(`  Installing PaddleOCR-VL 1.8, the reader of scans (1.8 GB, one time). ${dim("You can go on working: it continues in the background.")}`);
+      if (s.step) print(dim(`  ${s.step}  (/scan again shows how far it is)`));
       return true;
     }
     case "/gpu": {

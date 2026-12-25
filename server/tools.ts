@@ -916,6 +916,7 @@ async function readPdfs(name: string, a: Record<string, any>): Promise<string> {
   return notes.filter(Boolean).join("\n");
 }
 
+const PICTURE_FILE = /\.(png|jpe?g|webp|bmp|tiff?)$/i;
 async function run(name: string, a: Record<string, any>): Promise<ToolOutput> {
   // Several files (a list, or "*.pdf") for the tools that take one: one after the other.
   if ((name === "convert_file" || name === "extract_tables") && (Array.isArray(a.path) || /[*?]/.test(String(a.path ?? "")))) {
@@ -927,8 +928,22 @@ async function run(name: string, a: Record<string, any>): Promise<ToolOutput> {
     const bad = all.filter((x) => x.text.startsWith("ERROR"));
     return { text: `${all.length && bad.length === all.length ? "ERROR: " : ""}${all.length - bad.length} of ${files.length} file(s) ${name === "convert_file" ? "converted" : "read"}.${files.length > upTo(50, 1000) ? ` Only the first ${upTo(50, 1000)} were done: do the others in another call.` : ""}\n${all.map((x) => x.text).join("\n")}`, links: all.flatMap((x) => x.links ?? []) };
   }
+  // A picture of a document is read as a scan.
+  const picture = String(a.path ?? ""), asScan = /^(read_document|extract_tables)$/.test(name) || (name === "convert_file" && /xlsx|excel|csv|json|docx|word|md|markdown|txt|text/i.test(String(a.to ?? "")));
+  if (asScan && PICTURE_FILE.test(picture) && fs.existsSync(workPath(picture))) {
+    const { readScanned } = await import("./scanBoard.ts"), p = await readScanned(picture, (s) => toolStatus?.(s), toolSignal);
+    if (!p) return { text: `ERROR: no text was found on ${picture}.` };
+    a = { ...a, path: rel(p) };
+  }
   const note = await readPdfs(name, a);
+  if (name === "read_document" && /\.pdf$/i.test(String(a.path ?? "")) && fs.existsSync(workPath(String(a.path)))) {
+    // The user corrected or deleted cards of this scan: they are what it says now.
+    const { boardText } = await import("./scanBoard.ts"), { pageList } = await import("./docling.ts");
+    const text = await boardText(workPath(String(a.path)), a.pages ? pageList(a.pages, 1e4) : []);
+    if (text !== null) { const from = Math.max(0, Number(a.from) || 0), max = Number(a.max_chars) || upTo(6000); return { text: `${text.slice(from, from + max)}${text.length > from + max ? `\n… (go on with from = ${from + max})` : ""}\n(As the user left it on the board.)` }; }
+  }
   const out = await runOne(name, a);
+  if (asScan && a.path !== picture && PICTURE_FILE.test(picture)) out.text = out.text.split(String(a.path)).join(picture);
   if (note) out.text += `\n${note}`;
   return out;
 }

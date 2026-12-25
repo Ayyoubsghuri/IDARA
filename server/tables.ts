@@ -21,13 +21,34 @@ export async function docxTables(p: string): Promise<Grid[]> {
 }
 
 /** The second part of a table cut by a page has the names of the first. */
+/** "Budget (MDH)" above "Prévu" and "Engagé": each column keeps the name of its group, and its unit. */
+function withGroups(b: Extract<Block, { rows: string[][] }>, g: Grid): Grid {
+  const heads = [...(b.heads ?? [])].sort((x, y) => x - y), last = heads.at(-1);
+  if (last === undefined || heads.length < 2 || !g.length || g[0].length !== b.rows[0].length || g[0].some((x, c) => x !== (b.rows[last][c] ?? "").trim())) return g;
+  const names = g[0].map((name, c) => {
+    const up = heads.slice(0, -1).filter((r) => { const j = b.joined?.get(r); return (j?.has(c) || j?.has(c + 1)) && (j?.size ?? 0) < g[0].length - 1; }).map((r) => (b.rows[r][c] ?? "").trim()).filter((x) => x && x !== name);
+    return [...new Set(up), name].join(" - ");
+  });
+  return [names, ...g.slice(1)];
+}
+const places = new WeakMap<Grid, { page?: number; title?: string }>();
+/** Where a table was, and the line that names it. */
+export const placeOf = (g: Grid) => places.get(g);
+const NAMES = /^\s*(tables?|tableaux?|tab\.|(ال)?جدول)/i;
 const gridsOf = (all: Block[], above?: string[][]) => {
   // The data of the charts only when the file has no table of its own.
   const blocks = all.some((b) => "rows" in b && !b.figure) ? all.filter((b) => !("rows" in b && b.figure)) : all;
   const reader = tableReader(above);
+  let title = "";
   return blocks.flatMap((b) => {
-    if (!("rows" in b)) return reader.text(), [];
-    return [asGrid(b, reader.table(b))];
+    if (!("rows" in b)) {
+      title = b.kind === "caption" || b.kind === "heading" || b.kind === "title" || (b.text.length < 140 && NAMES.test(b.text)) ? b.text : "";
+      return reader.text(), [];
+    }
+    const g = withGroups(b, asGrid(b, reader.table(b)));
+    places.set(g, { page: Number(/^page (\d+)/.exec(b.at ?? "")?.[1]) || undefined, title });
+    title = "";
+    return [g];
   });
 };
 const sameNames = (a: string[], b: string[]) => a.length === b.length && a.map(plainName).join("|") === b.map(plainName).join("|");
@@ -37,7 +58,11 @@ const plainName = (s: string) => s.normalize("NFKC").replace(/[\s\u0640\u200e\u2
 const joinCut = (grids: Grid[]) => grids.reduce<Grid[]>((out, g) => {
   const last = out[out.length - 1];
   if (last && last[0].length > 1 && sameNames(last[0], g[0]) && last[0].some(isLabel)) last.push(...g.slice(1));
-  else out.push([...g]);
+  else {
+    const c = [...g];
+    places.set(c, places.get(g) ?? {});
+    out.push(c);
+  }
   return out;
 }, []);
 
@@ -131,8 +156,25 @@ export async function tablesOf(file: string): Promise<Grid[]> {
   if (!fs.existsSync(p)) throw new Error(`file not found: ${file}. Use list_files.`);
   const ext = path.extname(p).toLowerCase();
   if (ext === ".docx") return docxTables(p);
-  if (ext === ".pdf") return pdfTables(p);
+  // A scan: its tables as the user left them on the board.
+  if (ext === ".pdf") return (await (await import("./scanBoard.ts")).boardTables(p)) ?? pdfTables(p);
   throw new Error(`${ext} is not a Word or PDF file`);
+}
+
+/** How a table writes its numbers: "1.245,50" (dots) or "1,245.50" (commas); "" when nothing in it shows it. */
+function writes(g: Grid): "dots" | "commas" | "" {
+  const v = g.slice(1).flat().map((x) => x.trim().replace(/\s*%$/, "")).filter((x) => /^-?\d[\d.,]*$/.test(x));
+  const dots = v.some((x) => /^-?\d+,\d{1,2}$|^-?\d{1,3}(\.\d{3})+,\d+$|^-?\d{1,3}(\.\d{3}){2,}$/.test(x)), commas = v.some((x) => /^-?\d+\.\d{1,2}$|^-?0\.\d+$|^-?\d{1,3}(,\d{3})+\.\d+$|^-?\d{1,3}(,\d{3}){2,}$/.test(x));
+  return dots === commas ? "" : dots ? "dots" : "commas";
+}
+/** "3.450.000,00" as a number; null: "1.245" could be 1245 or 1,245, it stays as it is written; undefined: not written in groups. */
+function grouped(v: string, style: "dots" | "commas" | ""): number | null | undefined {
+  if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(v)) {
+    if (style === "dots" || /,|\..*\./.test(v)) return Number(v.replace(/\./g, "").replace(",", "."));
+    return style === "commas" ? undefined : null;
+  }
+  if (/^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(v) && (style === "commas" || /\.|,.*,/.test(v))) return Number(v.replace(/,/g, ""));
+  return undefined;
 }
 
 /** Grid -> columns + rows (first row = header; pads short rows). */
@@ -144,10 +186,13 @@ export function gridToFrame(g: Grid): { columns: string[]; rows: Record<string, 
     seen[c] = (seen[c] ?? 0) + 1;
     return seen[c] > 1 ? `${c}_${seen[c]}` : c;
   });
+  const style = writes(g);
   const rows = g.slice(1).map((r) => {
     const o: Record<string, Cell> = {};
     columns.forEach((c, i) => {
       const v = (r[i] ?? "").trim();
+      const big = grouped(v, style);
+      if (big !== undefined) return void (o[c] = big ?? v);
       const n = !/^0\d/.test(v) && /^-?[\d\s]+([.,]\d+)?$/.test(v) && v.replace(/\s/g, "").length < 16 ? Number(v.replace(/\s/g, "").replace(",", ".")) : NaN;
       o[c] = v === "" ? null : Number.isFinite(n) ? n : v;
     });
@@ -166,8 +211,11 @@ export async function asTable(file: string, table = 0): Promise<string> {
   if (!fs.existsSync(p)) return file;
   const dir = TABLES_DIR;
   // "v3": the copies made by older versions could hold mixed columns.
-  const cached = path.join(dir, `${safeName(path.parse(p).name)}${/\.pdf$/i.test(p) && doclingPages(p).size ? `_d${doclingPages(p).size}` : ""}_v3_t${table}.xlsx`);
-  if (fs.existsSync(cached) && fs.statSync(cached).mtimeMs >= fs.statSync(p).mtimeMs) return rel(cached);
+  const cached = path.join(dir, `${safeName(path.parse(p).name)}${/\.pdf$/i.test(p) && doclingPages(p).size ? `_d${doclingPages(p).size}${[...doclingPages(p).values()].some((g) => g.by) ? "p" : ""}` : ""}_v3_t${table}.xlsx`);
+  const changed = /\.pdf$/i.test(p) && (await (await import("./scanBoard.ts")).boardTables(p));
+  if (!changed && !fs.existsSync(`${cached}.board`) && fs.existsSync(cached) && fs.statSync(cached).mtimeMs >= fs.statSync(p).mtimeMs) return rel(cached);
+  // A copy made from a corrected board is of this conversation only: the next one makes its own.
+  if (changed) fs.mkdirSync(dir, { recursive: true }), fs.writeFileSync(`${cached}.board`, ""); else fs.rmSync(`${cached}.board`, { force: true });
   const tables = await tablesOf(file);
   if (!tables.length) throw new Error(`no table found in ${file}. Use read_document to read its text.`);
   const pick = table > 0 ? tables[table - 1] : [...tables].sort((a, b) => b.length - a.length)[0];
@@ -175,6 +223,28 @@ export async function asTable(file: string, table = 0): Promise<string> {
   const f = gridToFrame(pick);
   saveExcel(cached, f.columns, f.rows);
   return rel(cached);
+}
+
+/** In Excel "87 %" is a number too, and the big numbers and the cents are shown as they were written. */
+function asNumbers(ws: any, utils: any, t: Grid) {
+  for (const at of Object.keys(ws)) {
+    if (at[0] === "!") continue;
+    const { r, c } = utils.decode_cell(at), x = ws[at], s = String(t[r]?.[c] ?? "").trim();
+    if (!r) continue;
+    const pct = /^(-?\d{1,3}(?:[.,]\d+)?)\s*%$/.exec(s), cut = /[.,](\d{1,2})\s*%?$/.exec(s)?.[1].length ?? 0;
+    if (x.t === "s" && pct) Object.assign(x, { t: "n", v: Number((Number(pct[1].replace(",", ".")) / 100).toFixed(cut + 4)), z: cut ? `0.${"0".repeat(cut)}%` : "0%" });
+    else if (x.t === "n" && /^-?\d{1,3}([.,\s]\d{3})+(?!\d)/.test(s) && Math.abs(x.v) >= 1000) x.z = `#,##0${cut ? `.${"0".repeat(cut)}` : ""}`;
+    else if (x.t === "n" && cut) x.z = `0.${"0".repeat(cut)}`;
+    else continue;
+    delete x.w;
+  }
+}
+
+/** The figures of a scan that two readers read differently are said, never hidden. */
+async function toCheck(file: string): Promise<string> {
+  if (!/\.pdf$/i.test(file)) return "";
+  const d = (await import("./scanBoard.ts")).doubts(workPath(file));
+  return d.length ? `\nTell the user:\n- ${d.length} figure(s) of this scan are not sure, compare them with the paper: ${d.slice(0, 15).map((x) => `p. ${x.page}, ${x.row}: ${x.now} (or ${x.other})`).join("; ")}` : "";
 }
 
 /** extract_tables tool: every table of a Word/PDF file saved to one Excel file (one sheet each). */
@@ -198,6 +268,8 @@ export async function extract_tables(args: { path: string; output?: string; to?:
   tables.forEach((t, i) => {
     const f = gridToFrame(t);
     const ws = XLSX.utils.aoa_to_sheet([f.columns, ...f.rows.map((r) => f.columns.map((c) => r[c] ?? null))]);
+    asNumbers(ws, XLSX.utils, t);
+    ws["!cols"] = f.columns.map((c) => ({ wch: Math.max(9, Math.min(48, ...[c.length + 2, ...f.rows.map((r) => String(r[c] ?? "").length + 2)].sort((a, b) => b - a).slice(0, 1))) }));
     XLSX.utils.book_append_sheet(wb, ws, `Tableau ${i + 1}`);
     lines.push(`Tableau ${i + 1}: ${f.rows.length} rows × ${f.columns.length} columns — ${f.columns.slice(0, 8).join(" | ")}`);
   });
@@ -208,7 +280,7 @@ export async function extract_tables(args: { path: string; output?: string; to?:
   fs.writeFileSync(out, XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
   const first = gridToFrame(tables[0]);
   return {
-    text: `Extracted ${tables.length} table(s) from ${args.path} to ${rel(out)} (one sheet per table):\n${lines.join("\n")}`,
+    text: `Extracted ${tables.length} table(s) from ${args.path} to ${rel(out)} (one sheet per table):\n${lines.join("\n")}${await toCheck(String(args.path))}`,
     links: [out],
     first,
   };

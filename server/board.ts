@@ -275,6 +275,8 @@ export async function exactPdf(file: string, say?: (s: string) => void, signal?:
   return fs.existsSync(p) ? preparePdf(p, { info: () => readApart<number[]>("pdf_info", { path: p }), onStatus: say, signal }) : "";
 }
 
+export const preparedPdf = (p: string, say?: (s: string) => void, signal?: AbortSignal) => preparePdf(p, { info: () => readApart<number[]>("pdf_info", { path: p }), onStatus: say, signal });
+
 async function passagesOf(c: Card): Promise<Passage[]> {
   const out: Passage[] = [], add = (where: string, text: string) => {
     const page = /^(?:page|slide) (\d+)/i.exec(where)?.[1];

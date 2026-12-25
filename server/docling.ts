@@ -13,6 +13,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { DATA_DIR, STATE } from "./config.ts";
 import { fetchFiles, type Wanted } from "./downloads.ts";
+import { readScans, scanOn, waits } from "./scan.ts";
 
 /** Changes when what is installed changes. */
 const VERSION = "2.159.1-1";
@@ -66,8 +67,12 @@ export interface PdfBlock {
   kind?: string; sure?: number; drawn?: boolean; words?: string[]; chart?: PdfChart;
   /** What a model that sees pictures says of it, without the figures that are not written on it. */
   says?: string;
+  /** On a scan: the picture of this piece, until PaddleOCR-VL has read it (scan.ts); read: its words are the ones kept. */
+  crop?: string; read?: boolean;
+  /** Figures of a table that the two readers read differently: row, column, what the other one read. */
+  doubt?: Array<[number, number, string]>;
 }
-export interface PdfPage { page: number; size: [number, number]; scan: boolean; blocks: PdfBlock[] }
+export interface PdfPage { page: number; size: [number, number]; scan: boolean; blocks: PdfBlock[]; /** The model that read this scan after Docling. */ by?: string }
 type Status = (s: string) => void;
 
 // ------------------------------------------------------------------ installation
@@ -287,9 +292,10 @@ const stopIdle = () => { if (proc && !proc.jobs.size) stop(); };
 
 /** Reads these pages (all when not given) that were not read yet, and keeps them. */
 export async function readWithDocling(p: string, o: { pages?: number[]; onStatus?: Status; signal?: AbortSignal } = {}) {
-  const have = doclingPages(p);
-  const pages = o.pages?.filter((n) => !have.has(n));
-  if (o.pages && !pages!.length) return;
+  const have = doclingPages(p), scans = scanOn();
+  // A scan read before PaddleOCR-VL was there has no pieces kept: it is read again.
+  const pages = o.pages?.filter((n) => !have.has(n) || (scans && have.get(n)!.scan && !have.get(n)!.by && have.get(n)!.blocks.length > 0 && !waits(have.get(n)!)));
+  if (o.pages && !pages!.length) return readAgain(p, o);
   const dir = folderOf(p);
   fs.mkdirSync(dir, { recursive: true });
   clearTimeout(idle);
@@ -337,12 +343,49 @@ export async function readWithDocling(p: string, o: { pages?: number[]; onStatus
           if (todo > 1 || done) o.onStatus?.(`Docling reads ${name}: ${done} of ${todo} pages`);
         },
       });
-      r.ready.then(() => r.p.stdin!.write(JSON.stringify({ id, path: p, pages, folder: path.join(dir, "pictures") }).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`) + "\n"), (e) => finish(e));
+      r.ready.then(() => r.p.stdin!.write(JSON.stringify({ id, path: p, pages, folder: path.join(dir, "pictures"), crops: scans }).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`) + "\n"), (e) => finish(e));
     });
   } finally {
     // Its memory (about 2 GB) is given back.
     if (!r.jobs.size) (idle = setTimeout(stop, 90_000)).unref();
     tidy();
+  }
+  await readAgain(p, o);
+}
+/** The scanned pages among them: PaddleOCR-VL reads their texts and tables. When it cannot, what Docling read is there. */
+async function readAgain(p: string, o: { pages?: number[]; onStatus?: Status; signal?: AbortSignal }) {
+  if (!scanOn()) return;
+  const todo = [...doclingPages(p).values()].filter((pg) => waits(pg) && (!o.pages || o.pages.includes(pg.page))), dir = folderOf(p);
+  if (!todo.length) return;
+  // Docling has done its part: its memory is for the other one.
+  stopIdle();
+  try {
+    await readScans(todo, path.basename(p), (pg) => {
+      const file = path.join(dir, `${pg.page}.json`);
+      fs.writeFileSync(`${file}.new`, JSON.stringify(pg));
+      fs.renameSync(`${file}.new`, file);
+    }, o.onStatus, o.signal);
+  } catch (e) {
+    if (o.signal?.aborted) throw e;
+    o.onStatus?.(`PaddleOCR-VL could not read this scan (${e instanceof Error ? e.message : e}): Docling's reading is used`);
+  }
+  if (o.signal?.aborted) throw new Error("stopped");
+}
+
+/** A picture (photo or scan) as a PDF of one page, so that it is read as any other scan. */
+export async function pictureAsPdf(from: string, to: string): Promise<void> {
+  clearTimeout(idle);
+  const r = reader(), id = crypto.randomBytes(6).toString("hex");
+  await r.ready;
+  try {
+    await new Promise<void>((ok, no) => {
+      const timer = setTimeout(() => no(new Error("the picture could not be opened: it took too long")), 90_000);
+      r.jobs.set(id, { onLine: (m) => { if (m.error) clearTimeout(timer), no(new Error(m.error)); else if (m.done) clearTimeout(timer), ok(); } });
+      r.p.stdin!.write(JSON.stringify({ id, path: from, to }).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`) + "\n");
+    });
+  } finally {
+    r.jobs.delete(id);
+    if (!r.jobs.size) (idle = setTimeout(stop, 90_000)).unref();
   }
 }
 
