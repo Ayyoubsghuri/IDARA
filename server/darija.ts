@@ -477,11 +477,13 @@ export async function readCrops(pick: (onCard: boolean) => Crop[], onStatus: (s:
 /** The memory it takes on the card: its files, and what it works with (MiB). */
 const needs = (m: Model) => Math.round((m.files.reduce((n, f) => n + f.size, 0) * 1.05) / 1048576 + 900);
 /** The chat models that Ollama holds on the card of this computer, and the memory they take there (MiB). */
-async function chatOnCard(): Promise<Array<{ name: string; mib: number }>> {
+export async function chatOnCard(): Promise<Array<{ name: string; mib: number }>> {
   if (!/^https?:\/\/(127\.|localhost|\[::1\])/i.test(OLLAMA_HOST)) return [];
   const r: any = await fetch(`${OLLAMA_HOST}/api/ps`, { signal: AbortSignal.timeout(3000) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
   return (r?.models ?? []).filter((m: any) => m?.size_vram > 0).map((m: any) => ({ name: String(m.name ?? m.model), mib: m.size_vram / 1048576 }));
 }
+/** Ollama finishes an answer that is being written before it lets the model go. */
+export const dropChat = (chat: Array<{ name: string }>) => Promise.all(chat.map((c) => fetch(`${OLLAMA_HOST}/api/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: c.name, keep_alive: 0 }), signal: AbortSignal.timeout(10_000) }).then((r) => r.text()).catch(() => "")));
 /** The card with room for this model: the chat model waits outside meanwhile (Ollama takes it back by itself at the next answer). */
 async function roomyCard(bin: string, m: Model, onStatus: (s: string) => void): Promise<Card | null> {
   let card = await findCard(bin);
@@ -490,8 +492,7 @@ async function roomyCard(bin: string, m: Model, onStatus: (s: string) => void): 
   // Some drivers do not say what the other programs hold.
   if (!chat.length || Math.min(card.free, card.total - held) >= needs(m)) return card;
   onStatus("making room on the graphics card…");
-  // Ollama finishes an answer that is being written before it lets the model go.
-  await Promise.all(chat.map((c) => fetch(`${OLLAMA_HOST}/api/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: c.name, keep_alive: 0 }), signal: AbortSignal.timeout(10_000) }).then((r) => r.text()).catch(() => "")));
+  await dropChat(chat);
   for (const end = Date.now() + 15_000; Date.now() < end; await new Promise((ok) => setTimeout(ok, 500))) {
     const left = (await chatOnCard()).reduce((n, c) => n + c.mib, 0);
     card = (await findCard(bin)) ?? card;

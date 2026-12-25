@@ -55,7 +55,7 @@ import { TONGUE, otherTongue, translateText } from "./translateDoc.ts";
 import { chooseCard, gpuState } from "./gpu.ts";
 import { findNames, keepNames, knownNames, onlyWriting } from "./speakers.ts";
 import { forgetFailed, llamaServer } from "./darija.ts";
-import { doclingState, installDocling, removeDocling } from "./docling.ts";
+import { doclingCard, doclingState, installDocling, removeDocling, warmDocling } from "./docling.ts";
 import { AUDIO_TOOLS, clockOf, hearFile, keepText, nameVoices, samplesOf, saveText, speakersAsked, timed } from "./audio.ts";
 import { type Transcript, pcmToFloat as samplesOfPcm, transcribePcm, transcribeSamples } from "./transcribe.ts";
 import { fit, lessRoom, tooLong } from "./context.ts";
@@ -593,11 +593,21 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   app.post("/api/docling", async (req, res) => {
     try {
       if (req.body?.action === "remove") await removeDocling();
+      else if (req.body?.action === "warm") warmDocling();
       else void installDocling().catch(() => {});
       res.json(doclingState());
     } catch (err) {
       res.json({ ...doclingState(), error: err instanceof Error ? err.message : String(err) });
     }
+  });
+  // The same on the graphics card.
+  app.get("/api/docling/card", async (_req, res) => res.json(await doclingCard.state()));
+  app.post("/api/docling/card", async (req, res) => {
+    let error = "";
+    if (req.body?.action === "remove") await doclingCard.remove().catch((e) => (error = e instanceof Error ? e.message : String(e)));
+    else void doclingCard.install().catch(() => {});
+    const s = await doclingCard.state();
+    res.json(error ? { ...s, error } : s);
   });
 
   // The graphics card for the speech models: what it is, on or off.

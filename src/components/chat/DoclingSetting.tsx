@@ -15,7 +15,7 @@ const DOCLING = {
   off: "Removed: scans are read by Docling alone",
 };
 /** The exact reader of PDF files, and the one of scans: installed once, in ORDO's own folder. */
-export const DoclingSetting = ({ open }: { open: boolean }) => <><Reader open={open} of={DOCLING} /><Reader open={open} of={SCANS} /></>;
+export const DoclingSetting = ({ open }: { open: boolean }) => <><Reader open={open} of={DOCLING} /><OnCard open={open} /><Reader open={open} of={SCANS} /></>;
 function Reader({ open, of }: { open: boolean; of: typeof DOCLING }) {
   const [state, setState] = useState<DoclingState | null>(null);
   const [sure, setSure] = useState(false);
@@ -58,4 +58,34 @@ function Reader({ open, of }: { open: boolean; of: typeof DOCLING }) {
       </div>
     )}
   </>);
+}
+
+interface CardState { card: string; status: "no" | "installing" | "ready" | "bad"; step: string; error: string; last: string }
+/** Docling on the graphics card: only shown when there is an NVIDIA card. */
+function OnCard({ open }: { open: boolean }) {
+  const [state, setState] = useState<CardState | null>(null), [sure, setSure] = useState(false);
+  const ask = (action?: "install" | "remove") =>
+    fetch("/api/docling/card", action ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) } : undefined).then((r) => r.json()).then(setState).catch(() => {});
+  useEffect(() => {
+    if (!open) return;
+    setSure(false);
+    void ask();
+    const t = setInterval(() => void ask(), 2000);
+    return () => clearInterval(t);
+  }, [open]);
+  if (!state?.card) return null;
+  const on = state.status === "ready", busy = state.status === "installing";
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-foreground">Docling on the graphics card</p>
+        <p className="text-[11px] text-subtle-foreground tabular-nums">{on ? `Installed: PDF files are read on ${state.card}` : busy ? state.step || "Installing…" : `Reads PDF files faster on ${state.card}. 2.2 GB, one time`}</p>
+        {state.last && !busy && <p className="text-[11px] text-subtle-foreground">Last time: {state.last}</p>}
+        {state.error && !busy && <p className="text-[11px] text-danger">{state.error}</p>}
+      </div>
+      <Button variant="outline" size="sm" disabled={busy} onClick={() => (!on ? void ask("install") : sure ? (setSure(false), void ask("remove")) : setSure(true))}>
+        {on ? (sure ? "Remove it?" : "Remove") : busy ? "Installing" : state.status === "bad" || state.error ? "Try again" : "Install"}
+      </Button>
+    </div>
+  );
 }

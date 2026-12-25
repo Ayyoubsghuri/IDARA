@@ -29,4 +29,21 @@ if (!/128400/.test(data) || !/15260/.test(data)) throw new Error("The chart was 
 const v = await executeTool("convert_file", { path: "uploads/charts é محضر.pdf", to: "docx" }), made = typeof v === "string" ? v : v.text;
 console.log(made);
 if (!/4 chart\(s\) made again/.test(made)) throw new Error("The charts were not made again");
+// The libraries for the graphics card: this computer has none, so they must load, say so, and read on the processor with the same result.
+if (process.platform === "win32") {
+  const { doclingCard, readWithDocling, doclingPages } = await import("../server/docling.ts");
+  const at = Date.now(), shown = setInterval(() => void doclingCard.state().then((s) => console.log(s.step)), 20_000);
+  await doclingCard.install(true).finally(() => clearInterval(shown));
+  const s = await doclingCard.state();
+  console.log("card:", s, `${Math.round((Date.now() - at) / 1000)} s`);
+  if (!/does not see the card/.test(s.error)) throw new Error("the libraries of the card did not load");
+  process.env.ORDO_DOCLING_CARD_TEST = "1";
+  const f = path.join(UPLOADS, "scan again.pdf");
+  fs.copyFileSync(path.join("scripts", "samples", "scan.pdf"), f);
+  fs.appendFileSync(f, "\n% again\n");
+  const lines: string[] = [];
+  await readWithDocling(f, { onStatus: (l) => lines.push(l) });
+  console.log(lines.join("\n"), await doclingCard.state());
+  if (!/128400/.test(JSON.stringify([...doclingPages(f).values()]))) throw new Error("the scan was not read with the libraries of the card");
+}
 process.exit(0);

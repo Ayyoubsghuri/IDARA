@@ -49,7 +49,7 @@ const REAL = /nvidia|geforce|\brtx|\bgtx|quadro|tesla|radeon (rx|pro)|\barc(\(tm
 export const isReal = (c: Card) => REAL.test(c.name);
 export const readCards = (text: string): Card[] => [...text.matchAll(/^\s*((?:Vulkan|CUDA|Metal|MTL|ROCm|SYCL)\d+): (.+) \((\d+) MiB, (\d+) MiB free\)\s*$/gim)].map((m) => ({ id: m[1], name: m[2].trim(), total: Number(m[3]), free: Number(m[4]) }));
 
-function nvidiaTool() {
+export function nvidiaTool() {
   const own = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "nvidia-smi.exe");
   return WIN && fs.existsSync(own) ? own : "nvidia-smi";
 }
