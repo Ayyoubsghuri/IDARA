@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { CheckBar, Choices, type Suspect, fixes, fromRight, useSuspects } from "./Checked";
+import { CheckBar, Choices, type Suspect, fixes, fromRight, usePicked, useSuspects } from "./Checked";
 import {
   BarChart3,
   Download,
@@ -68,7 +68,7 @@ export function SpreadsheetEditor({
   const sheets = allSheets(data), now = data.at ?? 0;
   const showSheet = (i: number) => {
     if (i === now || !sheets[i]) return;
-    setAt(null);
+    setAt(null), picked.stop();
     onUpdate({ spreadsheet: { ...sheets[i], sheets, at: i, file: data.file }, updatedAt: Date.now() });
   };
   /** Wide enough for its text. */
@@ -79,7 +79,7 @@ export function SpreadsheetEditor({
 
   // Words to check: the columns are row 0, as in the Excel file.
   const grid = useMemo(() => [data.columns, ...data.rows].map((r) => r.map((v) => String(v ?? ""))), [data]);
-  const suspects = useSuspects(grid, data.keep);
+  const suspects = useSuspects(grid, data.keep), picked = usePicked(suspects);
   const [at, setAt] = useState<{ s: Suspect; cell: [number, number]; box: DOMRect } | null>(null);
   const fix = fixes(grid, data.keep ?? [], (f) => updateData({ ...data, keep: f.keep, columns: f.rows[0], rows: data.rows.map((r, i) => r.map((v, c) => (typeof v === "number" ? v : f.rows[i + 1][c]))) }));
   const doubtful = (r: number, c: number) => suspects.find((s) => s.cells.some(([a, b]) => a === r && b === c));
@@ -107,9 +107,20 @@ export function SpreadsheetEditor({
     });
   };
 
+  /** The cells kept as they are follow their row or column when another one is deleted. */
+  const keptWithout = (gone: number, side: 1 | 2) => data.keep?.flatMap((k) => {
+    const m = k.match(/^(.*)@(\d+):(\d+)$/);
+    if (!m) return [k];
+    const at = [Number(m[2]), Number(m[3])];
+    if (at[side - 1] === gone) return [];
+    if (at[side - 1] > gone) at[side - 1]--;
+    return [`${m[1]}@${at.join(":")}`];
+  });
+
   const handleDeleteRow = (rIdx: number) => {
     updateData({
       ...data,
+      keep: keptWithout(rIdx + 1, 1),
       rows: data.rows.filter((_, idx) => idx !== rIdx),
     });
   };
@@ -127,6 +138,7 @@ export function SpreadsheetEditor({
     if (data.columns.length <= 1) return;
     updateData({
       ...data,
+      keep: keptWithout(cIdx, 2),
       columns: data.columns.filter((_, idx) => idx !== cIdx),
       rows: data.rows.map((row) => row.filter((_, idx) => idx !== cIdx)),
     });
@@ -242,7 +254,7 @@ export function SpreadsheetEditor({
       )}
 
       {data.file && saved && <p role="status" className={`-mt-1 text-[11.5px] ${/^sav/.test(saved) ? "text-subtle-foreground" : "font-medium text-danger"}`}>{saved}</p>}
-      <CheckBar list={suspects} fix={fix} />
+      <CheckBar list={suspects} fix={fix} picked={picked} />
       {at && <Choices {...at} fix={fix} onDone={() => setAt(null)} />}
 
       {/* Editable Excel Grid */}
@@ -257,18 +269,19 @@ export function SpreadsheetEditor({
                 <th
                   key={cIdx}
                   style={{ minWidth: wide[cIdx] }}
-                  className={`group border-b border-x border-border p-0 text-start ${doubt ? "bg-yellow-300/50" : "bg-surface-muted"}`}
+                  className={`group border-b border-x border-border p-0 text-start ${picked.has(0, cIdx) ? "bg-accent-soft ring-2 ring-inset ring-accent" : doubt ? "bg-yellow-300/50" : "bg-surface-muted"}`}
                 >
                   <div className="flex items-center justify-between gap-1 px-2.5 py-2">
                     <input
                       type="text"
                       value={col}
                       dir="auto"
+                      onMouseDown={doubt && picked.on ? (e) => (e.preventDefault(), picked.toggle(0, cIdx)) : undefined}
                       onChange={(e) => handleHeaderChange(cIdx, e.target.value)}
                       className="min-w-0 flex-1 bg-transparent font-display text-xs font-semibold text-foreground focus:outline-none"
                       aria-label={`Column ${cIdx + 1} header`}
                     />
-                    {doubt && <button type="button" data-doubt="" title={`${doubt.word} → ${doubt.to.join(" / ")}`} onClick={(e) => setAt({ s: doubt, cell: [0, cIdx], box: e.currentTarget.getBoundingClientRect() })} className="shrink-0 cursor-pointer rounded bg-yellow-300/70 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-900 hover:bg-yellow-300"><bdi>{doubt.word}</bdi></button>}
+                    {doubt && <button type="button" data-doubt="" title={`${doubt.word} → ${doubt.to.join(" / ")}`} aria-pressed={picked.on ? picked.has(0, cIdx) : undefined} onClick={(e) => (picked.on ? picked.toggle(0, cIdx) : setAt({ s: doubt, cell: [0, cIdx], box: e.currentTarget.getBoundingClientRect() }))} className="shrink-0 cursor-pointer rounded bg-yellow-300/70 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-900 hover:bg-yellow-300"><bdi>{picked.has(0, cIdx) ? "✓ " : ""}{doubt.word}</bdi></button>}
                     {data.columns.length > 1 && (
                       <button
                         type="button"
@@ -311,19 +324,20 @@ export function SpreadsheetEditor({
                   return (
                     <td
                       key={cIdx}
-                      className="relative border-b border-x border-border p-0 focus-within:bg-accent-soft/25 focus-within:ring-1 focus-within:ring-inset focus-within:ring-accent"
+                      className={`relative border-b border-x border-border p-0 focus-within:bg-accent-soft/25 focus-within:ring-1 focus-within:ring-inset focus-within:ring-accent ${picked.has(rIdx + 1, cIdx) ? "bg-accent-soft ring-2 ring-inset ring-accent" : ""}`}
                     >
                       <input
                         type="text"
                         value={String(val)}
                         dir="auto"
+                        onMouseDown={doubt && picked.on ? (e) => (e.preventDefault(), picked.toggle(rIdx + 1, cIdx)) : undefined}
                         title={String(val).length > 18 ? String(val) : undefined}
                         onChange={(e) => handleCellChange(rIdx, cIdx, e.target.value)}
-                        className={`w-full px-2.5 py-2 text-xs text-foreground focus:outline-none ${doubt ? "bg-yellow-300/30 pe-20" : "bg-transparent"} ${
+                        className={`w-full px-2.5 py-2 text-xs text-foreground focus:outline-none ${doubt ? `pe-20 ${picked.has(rIdx + 1, cIdx) ? "bg-transparent" : "bg-yellow-300/30"} ${picked.on ? "cursor-pointer" : ""}` : "bg-transparent"} ${
                           isNumeric ? "text-center tabular-nums" : ""
                         }`}
                       />
-                      {doubt && <button type="button" data-doubt="" title={`${doubt.word} → ${doubt.to.join(" / ")}`} onClick={(e) => setAt({ s: doubt, cell: [rIdx + 1, cIdx], box: e.currentTarget.getBoundingClientRect() })} className="absolute end-1 top-1/2 max-w-[60%] -translate-y-1/2 cursor-pointer truncate rounded border border-warning/50 bg-surface px-1 text-[10.5px] font-semibold text-foreground hover:bg-surface-hover"><bdi>{doubt.to[0]}?</bdi></button>}
+                      {doubt && <button type="button" data-doubt="" title={`${doubt.word} → ${doubt.to.join(" / ")}`} aria-pressed={picked.on ? picked.has(rIdx + 1, cIdx) : undefined} onClick={(e) => (picked.on ? picked.toggle(rIdx + 1, cIdx) : setAt({ s: doubt, cell: [rIdx + 1, cIdx], box: e.currentTarget.getBoundingClientRect() }))} className="absolute end-1 top-1/2 max-w-[60%] -translate-y-1/2 cursor-pointer truncate rounded border border-warning/50 bg-surface px-1 text-[10.5px] font-semibold text-foreground hover:bg-surface-hover"><bdi>{picked.has(rIdx + 1, cIdx) ? "✓ " : ""}{doubt.to[0]}?</bdi></button>}
                     </td>
                   );
                 })}

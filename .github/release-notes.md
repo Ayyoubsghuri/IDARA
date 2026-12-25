@@ -1,5 +1,10 @@
 ## New in {{VERSION}}
 
+- **Select the yellow cells you want to keep.** "Select" above a table lets you click several yellow cells, then "Keep selected as is" or "Correct selected" for them all together. "Select all" takes them all, and you can take some out. It works in the Excel panel and on the board; the other yellow cells stay to check.
+- A cell kept as it is stays kept when you delete another row or column in the Excel panel.
+
+New in 1.41.5:
+
 - **The spelling check knows Morocco.** About 1,700 words of Moroccan places (regions, provinces, communes, towns), family names, first names and offices were added. When a scan misreads one of them by a dot or a letter, the right name is suggested much more often: in a test on names read with one wrong letter, 123 of 143 in place of 45; on places, 179 of 194 in place of 90. It still only suggests: you decide.
 
 New in 1.41.4:
