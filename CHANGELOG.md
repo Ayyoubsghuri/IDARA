@@ -1,5 +1,9 @@
 # What changed in each version of ORDO
 
+## 1.41.5 (2026-12-25)
+
+- **The spelling check knows Morocco.** About 1,700 words of Moroccan places (regions, provinces, communes, towns), family names, first names and offices were added. When a scan misreads one of them by a dot or a letter, the right name is suggested much more often: in a test on names read with one wrong letter, 123 of 143 in place of 45; on places, 179 of 194 in place of 90. It still only suggests: you decide.
+
 ## 1.41.4 (2026-12-25)
 
 - **Spaces in the wrong places are found.** In an Arabic table read from a scan, "عب دالواح دتصحي" is now marked as a whole, with "عبد الواحد تصحيح" as the suggestion. You still decide for each one.

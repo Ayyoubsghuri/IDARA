@@ -390,4 +390,5 @@ The instructions sent to the model with every request are in `data/system_prompt
 - [FFmpeg](https://ffmpeg.org) (GPL), downloaded as a separate program from [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg): reads and changes sounds and videos.
 - [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0, HeyGen), downloaded from npm with the first film: makes a video from a page, with the ffprobe of FFmpeg (GPL), a separate program from [ffprobe-installer](https://www.npmjs.com/package/@ffprobe-installer/ffprobe). It brings [GSAP](https://gsap.com) (its own standard licence, free to use).
 - [ar-corrector](https://pypi.org/project/ar-corrector/) (MIT, © 2021 Bassel Kassem): its list of Arabic words and its way to look for near words (`data/spelling/LICENSE-ar-corrector.txt`).
+- [GeoNames](https://www.geonames.org) (CC BY 4.0): the Arabic names of the places of Morocco, for the spelling check (`data/spelling/SOURCE-ma.txt`).
 - [Playwright](https://github.com/microsoft/playwright) (Apache-2.0, Microsoft): the automation of websites.
