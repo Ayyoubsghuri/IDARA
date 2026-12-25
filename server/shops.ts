@@ -2,6 +2,7 @@
 import { type Driver, NEXT, engineList, evaluate, fetchPage, goTo, inParallel, inQuiet, typeInSearchBox, urlProblem } from "./browser.ts";
 import { passages, realLink } from "./webRead.ts";
 import { upTo } from "./room.ts";
+import { productsIn } from "./netSearch.ts";
 
 /**
  * The products of a page: blocks that repeat and hold a price. Runs in the page.
@@ -63,18 +64,24 @@ const BESIDE = /\b(sacs?|sacoches?|housses?|[ée]tuis?|coques?|cases?|covers?|ba
 /** It comes first in the name ("Housse pour PC…"), not among what is given with it ("PC portable HP + sac"). */
 const isBeside = (name: string, query: string) => { const m = BESIDE.exec(name); return Boolean(m) && m!.index < 28 && !/^\s*(pc|laptop|ordinateur|smartphone|t[ée]l[ée]phone)\b/i.test(name) && !BESIDE.test(query); };
 
+const hostOf = (u: string) => { try { return new URL(u).host.replace(/^www\./, ""); } catch { return ""; } };
 export interface Limits { max?: number; min?: number; sites?: number; /** What to look for on the pages of the products. */ about?: string }
 export interface Shops { /** What the page of a product says, by its link. */ inside: Map<string, string>; /** Products left out by the price or because they go beside the thing. */ dropped: number; rows: Array<Array<string | number>>; columns: string[]; report: string[]; left: string[]; urls: string[] }
 /** The products of the shops found for these words, or of these addresses. */
 export async function shopPrices(d: Driver, query: string, urls: string[], pages: number, say?: (s: string) => void, signal?: AbortSignal, limits: Limits = {}): Promise<Shops> {
   const out: Shops = { inside: new Map(), dropped: 0, rows: [], columns: ["product", "price", "currency", "old_price", "site", "link"], report: [], left: [], urls: [] };
   const words = [...new Set(query.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !AROUND.test(w)))];
-  let targets = urls;
+  let targets = urls, said = new Map<string, Array<{ url: string; text: string }>>();
   if (!targets.length) {
     say?.(`searching the web: ${query}`);
     // Two searches: the shops, and the pages that speak of this price. Some sites refuse programs, so there must be more than are asked for.
-    const asks = [query, ...(limits.max ? [`${query} moins de ${limits.max} ${/maroc/i.test(query) ? "dh" : ""}`.trim()] : [`${query} prix`])], lists: string[][] = [];
-    for (const q of asks) lists.push((await engineList(d, q)).found.map((f) => realLink(f.url)));
+    const texts = new Map<string, Array<{ url: string; text: string }>>(), asks = [query, ...(limits.max ? [`${query} moins de ${limits.max} ${/maroc/i.test(query) ? "dh" : ""}`.trim()] : [`${query} prix`])], lists: string[][] = [];
+    for (const q of asks) {
+      const { found } = await engineList(d, q);
+      for (const f of found) if (f.text) { const h = hostOf(f.url); texts.set(h, [...(texts.get(h) ?? []), { url: f.url, text: f.text }]); }
+      lists.push(found.map((f) => realLink(f.url)));
+    }
+    said = texts;
     const mixed = Array.from({ length: Math.max(...lists.map((l) => l.length)) }, (_, i) => lists.map((l) => l[i])).flat().filter(Boolean);
     const list = mixed.filter((u) => !urlProblem(u) && !/(youtube|facebook|instagram|tiktok|wikipedia|pinterest|reddit)\./.test(u));
     // One address for each shop: the first results are often several pages of the same one.
@@ -84,6 +91,25 @@ export async function shopPrices(d: Driver, query: string, urls: string[], pages
   out.urls = targets;
   const want = urls.length || Math.min(20, Math.max(1, limits.sites || upTo(8, 12)));
   const until = Date.now() + Math.max(upTo(240, 400), want * 30) * 1000, seen = new Set<string>();
+  /** Those that fit are kept: how many were new, and how many fit. */
+  const keep = (rows: Row[], site: string) => {
+    let fresh = 0, fit = 0;
+    for (const r of rows) {
+      const k = `${r[0]}|${r[1]}|${r[4]}`;
+      if (seen.has(k)) continue;
+      seen.add(k), fresh++;
+      if ((limits.max && r[1] > limits.max) || (limits.min && r[1] < limits.min) || isBeside(r[0], query)) { out.dropped++; continue; }
+      fit++;
+      out.rows.push([r[0], r[1], r[2], r[3], site, r[4]]);
+    }
+    return { fresh, fit };
+  };
+  /** A shop that does not open here, or whose list is not understood: the products that the search itself gives of it. */
+  const fromSearch = (site: string) => {
+    const rows = (said.get(site) ?? []).flatMap((x) => productsIn(x.text, x.url)), { fresh, fit } = keep(rows, site);
+    if (fresh) out.report.push(fit ? `${site}: ${fit} products, from the text the search gives of it` : `${site}: ${fresh} products seen, none ${limits.max || limits.min ? "at this price" : "that fits"}`);
+    return fresh > 0;
+  };
   const look = () => evaluate<Page>(d, PRODUCTS).catch(() => ({ title: "", url: "", text: 0, rows: [] }) as Page);
   for (const [i, u] of targets.entries()) {
     if (signal?.aborted) throw new Error("stopped by the user");
@@ -97,7 +123,7 @@ export async function shopPrices(d: Driver, query: string, urls: string[], pages
       let p = await look();
       // Shown only when the page is scrolled.
       if (p.rows.length < 3) { await evaluate(d, "scrollTo(0, document.documentElement.scrollHeight / 2)"); await inQuiet(d); p = await look(); }
-      if (p.rows.length < 3 && CLOSED.test(p.title)) { out.left.push(`${site}: it refuses to be read by a program`); continue; }
+      if (p.rows.length < 3 && CLOSED.test(p.title)) { if (!fromSearch(site)) out.left.push(`${site}: it refuses to be read by a program`); continue; }
       // An article or the first page of the shop: the link that speaks of it, then its search box.
       if (p.rows.length < 3 && words.length) {
         const link = await evaluate<string>(d, BEST(words)).catch(() => "");
@@ -106,15 +132,8 @@ export async function shopPrices(d: Driver, query: string, urls: string[], pages
       }
       let n = 0, read = 1, opened = 1, met = 0;
       for (;;) {
-        let fresh = 0;
-        for (const r of p.rows) {
-          const k = `${r[0]}|${r[1]}|${r[4]}`;
-          if (seen.has(k)) continue;
-          seen.add(k), fresh++, met++;
-          if ((limits.max && r[1] > limits.max) || (limits.min && r[1] < limits.min) || isBeside(r[0], query)) { out.dropped++; continue; }
-          n++;
-          out.rows.push([r[0], r[1], r[2], r[3], site, r[4]]);
-        }
+        const { fresh, fit } = keep(p.rows, site);
+        met += fresh, n += fit;
         if (!fresh || read >= pages || signal?.aborted || Date.now() > until) break;
         const how = await evaluate<string>(d, NEXT);
         if (!how) break;
@@ -126,10 +145,10 @@ export async function shopPrices(d: Driver, query: string, urls: string[], pages
       }
       if (n) out.report.push(`${site}: ${n} products, ${opened} page(s) opened`);
       else if (met) out.report.push(`${site}: ${met} products seen, none ${limits.max || limits.min ? "at this price" : "that fits"}`);
-      else out.left.push(`${site}: no list of products with prices`);
+      else if (!fromSearch(site)) out.left.push(`${site}: no list of products with prices`);
     } catch (err: any) {
       if (signal?.aborted) throw err;
-      out.left.push(`${site}: ${String(err?.message ?? err).replace(/^ERROR: /, "").slice(0, 120)}`);
+      if (!fromSearch(site)) out.left.push(`${site}: ${String(err?.message ?? err).replace(/^ERROR: /, "").slice(0, 120)}`);
     }
   }
   // Then inside: the pages of the first products of each site, for what the list does not say (memory, state, stock).

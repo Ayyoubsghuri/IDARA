@@ -23,6 +23,7 @@ import { ClearData } from "./ClearData";
 import { MyTools } from "./MyTools";
 import { DarijaModel } from "./DarijaModel";
 import { DoclingSetting } from "./DoclingSetting";
+import { NetSearch } from "./NetSearch";
 import { SpeechSetting } from "./SpeechSetting";
 import { ApiKeys, LocalTip } from "./ModelsDialog";
 
@@ -241,6 +242,8 @@ export function SettingsSheet({
                 onCheckedChange={(checked) => onUpdateSettings({ browserTools: checked })}
               />
             </div>
+
+            <NetSearch open={open} />
 
             <div className="flex items-center justify-between gap-3">
               <div>

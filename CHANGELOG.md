@@ -1,5 +1,11 @@
 # What changed in each version of ORDO
 
+## 1.43.0 (2026-12-25)
+
+- **A much better web search**, free and without a key: ORDO now uses the Parallel search, made for AI, which gives the text of the pages and not only their titles. Answers have facts, prices and links, in seconds, in Arabic, French and English.
+- "Laptops under 3500dh in Morocco": shops that do not open for ORDO are no longer lost, their products and prices are taken from the text of the search. A price that is not clearly the one of a product is left out, and what is out of stock is marked.
+- In Settings, *Better web search (Parallel)* switches it off. Only the words searched are sent to parallel.ai, never your files. Off, or when it does not answer: DuckDuckGo and Bing, as before.
+
 ## 1.42.2 (2026-12-25)
 
 - **ORDO goes further before it answers.** When the search results or the page it opened do not say what you asked, ORDO now searches inside the site by itself (its search box, its map, its links) and only then answers.
