@@ -152,7 +152,7 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           TAG="v$VERSION"
-          sed "s/{{VERSION}}/$VERSION/g" .github/release-notes.md > notes.md
+          node scripts/release-notes.mjs > notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release/*.exe --clobber
           else
