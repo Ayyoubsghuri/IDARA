@@ -337,6 +337,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/spelling.ts`, `data/spelling/`, `src/components/studio/Checked.tsx` | Arabic words that look wrong in a table, their suggestions, and the choice of the user |
 | `server/excelLook.ts` | The look of the Excel files, the notes on doubtful cells |
 | `server/shopAsk.ts`, `server/shops.ts` | Shopping and "search 10 websites": what is asked, then each site opened, its products and their pages |
+| `server/webKnow.ts` | What a website really has (its addresses), and when ORDO must look further before it answers |
 | `server/undo.ts` | "Undo" in the window: the results of the last request |
 | `server/archive.ts`, `server/compress.ts` | Archives with 7-Zip (and WinRAR to make a .rar); smaller PDF, pictures and Office files |
 | `server/ffmpegTool.ts` | Any ffmpeg command on the files of the user: checked, run without a shell in a folder of its own |

@@ -10,7 +10,8 @@ import { madeFile } from "./folder.ts";
 import { CLI, OUT, PREVIEW_DIR, UPLOADS, ensureWorkDirs, rel, safeName, workPath } from "./config.ts";
 import { newLines, pageGiven, upTo } from "./room.ts";
 import { electron, playwright } from "./render.ts";
-import { answers, emailsIn, flat, keywords, linksAbout, pageText, passages, phonesIn, readHtml, realLink } from "./webRead.ts";
+import { answers, emailsIn, flat, keywords, linksAbout, pageText, passages, phonesIn, readHtml, realLink, linksOf } from "./webRead.ts";
+import { isGone, leadsOf, needsMore, setFurther, subjectOf, type Lead } from "./webKnow.ts";
 
 export interface Driver {
   cdp(method: string, params?: Record<string, unknown>): Promise<any>;
@@ -47,6 +48,7 @@ let asked = "";
 /** Set for each request: whether the user's own message agrees to a purchase, a sending or a deletion. */
 export function setBrowserConsent(message: string) {
   asked = message.slice(0, 400);
+  setFurther(null);
   allowRisky = /\b(yes|confirm(ed)?|go ahead|i agree|oui|je confirme|vas-y|d'accord)\b|نعم|أكد|اكد|أؤكد|موافق|واخا|صيفط دابا/i.test(message);
   // A file of the user leaves the computer only when they ask for it.
   allowUpload = allowRisky || /\b(upload|attach|t[ée]l[ée]verse\w*|joindre|joins|d[ée]pose[rz]?)\b|ارفع|رفع|طلع الملف|حط الملف|أرفق|ارفق/i.test(message);
@@ -408,13 +410,16 @@ const SNAPSHOT = `(() => { ${LIB}
   }
   window.__ordo = list;
   const frames = [...document.querySelectorAll('iframe[src]')].filter((f) => { if (!seen(f) || f.clientHeight < 120) return false; try { return !f.contentDocument; } catch { return true; } }).map((f) => f.src).filter((u) => /^https?:/.test(u)).slice(0, 4);
+  const links = [], had = new Set([location.href.split('#')[0]]), site = location.hostname.replace(/^www\\./, '');
+  for (const a of all('a[href]')) { if (links.length >= 500) break; const u = String(a.href || '').split('#')[0]; if (!/^https?:/.test(u) || had.has(u)) continue; let h = ''; try { h = new URL(u).hostname.replace(/^www\\./, ''); } catch { continue; } if (h !== site && !h.endsWith('.' + site)) continue; const t = clean(labelOf(a) || a.textContent, 60); if (t) had.add(u), links.push({ url: u, text: t }); }
+  const nav = performance.getEntriesByType('navigation')[0], status = (nav && nav.responseStatus) || 0;
   const main = document.querySelector('main, article, [role=main]');
   const body = document.body ? document.body.innerText : '';
   const text = main && main.innerText.length > 400 ? main.innerText : body;
-  return { url: location.href, title: document.title, elements: out, more, above, frames, text: text.replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n'), y: Math.round(scrollY), h: Math.round(document.documentElement.scrollHeight), vh: H };
+  return { links, status, url: location.href, title: document.title, elements: out, more, above, frames, text: text.replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n'), y: Math.round(scrollY), h: Math.round(document.documentElement.scrollHeight), vh: H };
 })()`;
 
-interface Snap { url: string; title: string; elements: string[]; more: string[]; above: number; frames: string[]; text: string; y: number; h: number; vh: number }
+interface Snap { links: Lead[]; status: number; url: string; title: string; elements: string[]; more: string[]; above: number; frames: string[]; text: string; y: number; h: number; vh: number }
 
 /** The cookie banner of a site hides the page: refuse the cookies when the site offers it (never accept in the user's name). */
 const NO_COOKIES = `(() => { ${LIB}
@@ -479,7 +484,8 @@ export async function report(d: Driver, done: string, textFrom = 0, textMax = up
   pageGiven(s.url, part);
   const files = downloads.splice(0);
   // The whole answer must stay short enough for the model: the elements get at most half of it.
-  let room = upTo(3400, 9_000);
+  const leads = again || find || textFrom || ENGINE.test(s.url) ? "" : leadsOf(s.links, s.url, subjectOf(asked, hostOf(s.url)), upTo(1200, 4000));
+  let room = upTo(leads ? 2500 : 3400, 9_000);
   const elements = s.elements.filter((e) => (room -= e.length + 1) > 0);
   // What is further down and speaks of the request comes first.
   const words = keywords(asked), speaks = (m: string) => words.filter((w) => flat(m).includes(w)).length;
@@ -496,6 +502,7 @@ export async function report(d: Driver, done: string, textFrom = 0, textMax = up
     "On the screen (target of browser_do = the number, or the words in quotes):",
     elements.join("\n") || "(nothing to click)",
     names.length ? `Elsewhere on the page (target = the words, no need to scroll): ${names.join(" | ")}` : "",
+    leads ? `What this site has (its real addresses: open one of these with browser_open or web_read, or use search_site; never make an address up): ${leads}` : "",
     s.frames.length ? `Frames of other sites (open their address to use them): ${s.frames.join(" , ")}` : "",
     fresh !== null ? `Text: ${fresh ? "what is new" : "nothing new"}; the rest is as you read it above (browser_look gives it all again).` : find ? `Text about "${find}":` : `Text ${textFrom}–${textFrom + part.length} of ${s.text.length} characters${s.text.length > textFrom + part.length ? ` (rest: browser_look with from = ${textFrom + part.length}, or find = words)` : ""}:`,
     part || (fresh === null ? "(no text)" : ""),
@@ -1147,7 +1154,11 @@ export async function engineList(d: Driver, q: string): Promise<{ found: Array<{
   return { found, problem };
 }
 
-async function webSearch(a: Record<string, any>): Promise<BrowserResult> {
+const hostOf = (u: string) => { try { return new URL(u).host.replace(/^www\./, ""); } catch { return ""; } };
+/** The page that a search left open in front of the user, and the words of that search. */
+let fromSearch = { url: "", query: "" };
+
+async function webSearch(a: Record<string, any>, say?: (s: string) => void): Promise<BrowserResult> {
   const query = String(a.query ?? a.q ?? a.text ?? "").trim();
   if (!query) return { text: "ERROR: give query: the words to search." };
   const d = await open();
@@ -1165,11 +1176,11 @@ async function webSearch(a: Record<string, any>): Promise<BrowserResult> {
     return report(d, `Searched the web for "${q}": no list of results was recognised; here is the page.`);
   }
   const seen = new Set<string>();
-  const all = found.map((f) => ({ ...f, url: realLink(f.url) })).filter((f) => !seen.has(f.url) && seen.add(f.url)), hostOf = (u: string) => { try { return new URL(u).host.replace(/^www\./, ""); } catch { return ""; } };
+  const all = found.map((f) => ({ ...f, url: realLink(f.url) })).filter((f) => !seen.has(f.url) && seen.add(f.url));
   found = all.slice(0, upTo(10, 12));
   // Read the first pages at once: one call is often enough to answer.
   const sites = Math.min(20, Math.max(0, Math.trunc(Number(a.sites)) || 0));
-  const n = sites || Math.min(upTo(5, 15), Math.max(0, a.read === undefined ? 3 : Math.trunc(Number(a.read)) || 0));
+  const n = sites || Math.min(upTo(5, 15), Math.max(upTo(3, 0), a.read === undefined ? 3 : Math.trunc(Number(a.read)) || 0));
   if (sites) {
     // As many different websites as were asked for: a second search when the first gives too few, one page of each to begin with.
     const more = found.length < sites + 6 ? (await engineList(d, `${q} site`)).found.map((f) => ({ ...f, url: realLink(f.url) })) : [];
@@ -1177,15 +1188,38 @@ async function webSearch(a: Record<string, any>): Promise<BrowserResult> {
     found = [...all, ...more].filter((f) => { const h = hostOf(f.url); return h && !hosts.has(h) && hosts.add(h); }).slice(0, sites + 8);
   }
   // More pages are opened than are given: those that speak of the question are kept, with what they link to about it.
-  const opened = n ? (await inParallel(found.slice(0, n + 4), 7, (f) => fetchPage(d, f.url, 8000))).filter((p) => p.text.length > 200) : [];
+  if (n) say?.(`opening ${found.slice(0, n + 4).map((f) => hostOf(f.url)).filter((h, i, l) => l.indexOf(h) === i).join(", ").slice(0, 160)}`);
+  const tried = n ? await inParallel(found.slice(0, n + 4), 7, (f) => fetchPage(d, f.url, 8000)) : [];
+  // A page made by scripts, or that only opens in a real browser: opened like a person does, instead of being left out.
+  let shown = 0;
+  const until = Date.now() + 25_000;
+  for (const [i, p] of tried.entries()) {
+    const could = tried.filter((x) => x.text.length > 200 && answers(x.text, query) >= 0.5).length;
+    if (could >= Math.min(n, 3) || shown >= 4 || Date.now() > until) break;
+    if (p.text.length > 200 || p.file || /answered (404|410)|not allowed/.test(p.error ?? "")) continue;
+    shown++;
+    say?.(`opening ${hostOf(found[i].url)} in the browser`);
+    const r = await readShown(d, found[i].url);
+    if (r && r.text.length > 200) tried[i] = r;
+  }
+  const opened = tried.filter((p) => p.text.length > 200);
   const inside = opened.length ? await goInside(d, opened.slice(0, sites || 5), query, Math.max(1, Math.ceil(n / 2))) : [];
   const rank = (p: PageRead) => answers(p.text, query);
   const pages = [...opened, ...inside].map((p, i) => ({ p, i, r: rank(p) })).sort((x, y) => y.r - x.r || x.i - y.i).slice(0, n + (inside.length ? 1 : 0)).map((x) => x.p);
+  // The list of results is not what the user wants to see: the page that answers best is.
+  if (pages[0]) {
+    await timeout(goTo(d, pages[0].url), 8000, "slow").catch(() => {});
+    fromSearch = { url: await evaluate<string>(d, "location.href").catch(() => ""), query: q };
+  }
+  // Nothing read speaks of it: the best site is to be searched inside before answering.
+  const best = pages[0] ?? found[0];
+  const weak = n > 0 && Boolean(best && hostOf(best.url)) && needsMore(pages.map((p) => p.text).join("\n"), subjectOf(query) || query);
+  if (weak) setFurther({ name: "search_site", args: { site: new URL(best.url).origin, query: subjectOf(query, hostOf(best.url)) || query, pages: 14 } });
   // The research before a document reads more of each page than a question in the chat.
   const each = pages.length ? Math.floor(upTo(a.deep === true ? 14_000 : sites ? 9000 : 4600, a.deep === true ? 60_000 : 27_000) / pages.length) : 0;
   return {
     text: [
-      `Searched the web for "${q}": ${found.length} results${pages.length ? `, ${opened.length + inside.length} pages read, the ${pages.length} that speak most of it are below` : ""}. If the answer is below, answer with its source. To read others: web_read (urls). To use a site: browser_open.`,
+      `Searched the web for "${q}": ${found.length} results${pages.length ? `, ${opened.length + inside.length} pages read, the ${pages.length} that speak most of it are below` : ""}. ${pages.length && weak ? `But NONE of these pages really says it: go further in before answering (search_site in the best site, or other words)` : pages.length ? `The best page is open in the side panel. Answer from the TEXTS of the pages (###), with facts, figures and the address of each; the numbered list is only titles` : "NO page could be read: the lines below are only titles, NOT information. Do not answer from them: open one with browser_open, or use search_site"}. To read others: web_read (urls). Something inside one of these sites: search_site.`,
       FENCE,
       ...found.map((f, i) => `${i + 1}. ${f.title} — ${f.url.slice(0, 160)}\n   ${f.about.slice(0, pages.length ? upTo(130, 260) : 260)}`),
       ...pages.map((p) => `\n### ${p.title} — ${p.url.slice(0, 160)}${p.date ? ` (${p.date})` : ""}\n${passages(p.text, query, each)}`),
@@ -1215,6 +1249,14 @@ async function webRead(a: Record<string, any>): Promise<BrowserResult> {
     }
   }
   const find = String(a.find ?? "").trim();
+  // An address that the site does not have: what it has instead.
+  for (const [i, p] of pages.entries()) {
+    if (!/answered (404|410)/.test(p.error ?? "")) continue;
+    const at = /^[a-z]+:/i.test(urls[i]) ? urls[i] : `https://${urls[i]}`, home = await fetchPage(d, new URL(at).origin);
+    const leads = home.html ? leadsOf(linksOf(home.html, home.url), home.url, find || subjectOf(asked, hostOf(at)), upTo(1400, 5000)) : "";
+    pages[i] = { ...p, error: `this address does not exist on ${hostOf(at)}: do not make addresses up.${leads ? ` What the site has: ${leads}` : ""}` };
+    setFurther({ name: "search_site", args: { site: new URL(at).origin, query: find || subjectOf(asked, hostOf(at)) || asked.slice(0, 80), pages: 14 } });
+  }
   // What is looked for is not on the page itself: the pages it links to about it are read too.
   if (find && !a.from) {
     const weak = pages.filter((p) => p.html && answers(p.text, find) < 0.7);
@@ -1255,8 +1297,8 @@ const ENGINE = /^https?:\/\/([\w-]+\.)*(duckduckgo|bing|google)\.[a-z.]+\/(html|
 /** The words of a list of search results: such a list is a way to the sites, never the data itself. */
 export const searched = (url: string) => { try { return ENGINE.test(url) ? new URL(url).searchParams.get("q")?.trim() ?? "" : ""; } catch { return ""; } };
 async function webScrape(a: Record<string, any>, say?: (s: string) => void, signal?: AbortSignal): Promise<BrowserResult> {
-  const now = driver?.alive() ? await evaluate<string>(driver, "location.href").catch(() => "") : "", given = list(a.urls ?? a.url), onPage = Boolean(now) && !/^about:/.test(now) && !ENGINE.test(now);
-  const listed = given.map(searched).find(Boolean) || (given.length ? "" : searched(now));
+  const now = driver?.alive() ? await evaluate<string>(driver, "location.href").catch(() => "") : "", given = list(a.urls ?? a.url), after = Boolean(now) && now === fromSearch.url, onPage = Boolean(now) && !/^about:/.test(now) && !ENGINE.test(now) && !after;
+  const listed = given.map(searched).find(Boolean) || (given.length ? "" : after ? fromSearch.query : searched(now));
   let urls = given.filter((u) => !ENGINE.test(u)).filter((u) => /^https?:\/\/|[\w-]\.\w{2,}/i.test(u)).slice(0, upTo(25, 200));
   const KINDS = /^(auto|table|list|products?|comments|details|links|images|contacts)$/, asked = String(a.what ?? "auto").toLowerCase().trim() || "auto", what = KINDS.test(asked) ? asked : "auto";
   // Words instead of an address: the sites are found with a search. A small model writes them in any of these.
@@ -1271,6 +1313,11 @@ async function webScrape(a: Record<string, any>, say?: (s: string) => void, sign
       text: [`${got.report.length} site(s) were opened one by one. ${got.rows.length} products${limit ? ` at ${a.min_price ? `${a.min_price} to ` : "most "}${a.max_price ?? "…"}` : ""}: ${got.report.join("; ")}.`, "ANSWER NOW with a table: product, what is important in it, price, site, link (the address below). Only products that are really what the user looks for, only what is written here. The complete list is in the Excel file.", got.left.length ? `NOT taken, say it: ${got.left.join("; ")}.` : "", FENCE, ...got.rows.filter((r, i) => got.rows.slice(0, i).filter((x) => x[4] === r[4]).length < most).map((r) => `${r.slice(0, 5).map((x) => String(x).slice(0, 90)).join(" | ")} | ${String(r[5]).slice(0, 200)}${got.inside.get(String(r[5])) ? `\n   its page: ${got.inside.get(String(r[5]))!.slice(0, upTo(260, 700))}` : ""}`), FENCE_END].filter(Boolean).join("\n"),
       table: { name: String(a.filename ?? "").trim() || query || "prices", columns: got.inside.size ? [...got.columns, "details"] : got.columns, rows: got.inside.size ? got.rows.map((r) => [...r, got.inside.get(String(r[5])) ?? ""]) : got.rows },
     };
+    // Not sold in lists (a service, a fee): the pages that speak of it are read instead.
+    if (/^products?$/.test(what) && !limit && !given.length) {
+      const read = await webSearch({ query }, say);
+      if (!read.text.startsWith("ERROR")) return { ...read, text: `No shop shows it in a list with prices (no Excel file was made). The web pages about it were read instead.\n${read.text}` };
+    }
     if (/^products?$/.test(what)) return { text: `ERROR: no list of products with prices was found. ${got.left.join("; ")}. Say this to the user; never write prices that were not read.` };
     if (!urls.length) urls = got.urls.slice(0, 5);
     if (!urls.length) return { text: "ERROR: the web search gave no site. Say it to the user; never write data that was not read." };
@@ -1480,10 +1527,11 @@ const COMMENTS = `(() => { ${LIB}
 
 /** The tools of the web. */
 export async function webTool(name: string, a: Record<string, any>, say?: (s: string) => void, signal?: AbortSignal): Promise<BrowserResult> {
+  setFurther(null);
   try {
     switch (name) {
       case "web_search":
-        return await webSearch(a);
+        return await webSearch(a, say);
       case "web_read":
         return await webRead(a);
       case "web_scrape":
@@ -1504,10 +1552,36 @@ export async function webTool(name: string, a: Record<string, any>, say?: (s: st
       case "browser_open": {
         const url = String(a.url ?? "").trim();
         if (!url) return { text: "ERROR: give url. To search by words: web_search." };
+        // The address of a search engine written by hand: the search itself, which opens the sites.
+        const words = searched(url);
+        if (words) return await webSearch({ query: words }, say);
         const d = yes(a.new_tab) && driver?.alive() ? await newTab() : await open();
-        const at = await goTo(d, url);
+        let at = "";
+        try {
+          at = await goTo(d, url);
+        } catch (err: any) {
+          const why = String(err?.message ?? err);
+          if (!/ERR_NAME_NOT_RESOLVED/.test(why)) throw err;
+          const name = hostOf(/^[a-z]+:/i.test(url) ? url : `https://${url}`);
+          setFurther({ name: "web_search", args: { query: `${name.replace(/\.[a-z.]+$/, "").replace(/[-.]/g, " ")} ${subjectOf(asked, name)}`.trim() } });
+          return { text: `ERROR: there is no website at ${name}. Do not try another made-up address: find the real one with web_search.` };
+        }
         await seeWhole(d);
-        return await report(d, `Opened ${at}, and went through the whole page.`);
+        const s = await evaluate<Snap>(d, SNAPSHOT), host = hostOf(s.url), subject = subjectOf(asked, host), deep = { name: "search_site", args: { site: /^https?:/.test(s.url) ? new URL(s.url).origin : url, query: subject, pages: 14 } };
+        if (/^https?:/.test(s.url) && new URL(s.url).pathname.length > 1 && isGone(s)) {
+          await goTo(d, new URL(s.url).origin);
+          await seeWhole(d);
+          if (subject) setFurther(deep);
+          return await report(d, `The address ${at} DOES NOT EXIST on this site. Its home page is open instead: choose among the real addresses below${subject ? `, or call search_site with query = "${subject}"` : ""}.`);
+        }
+        // The site does not let programs in: its message is not information.
+        if (s.text.length < 2500 && ([401, 403, 429, 503].includes(s.status) || /just a moment|access denied|attention required|request is automated/i.test(`${s.title} ${s.text.slice(0, 300)}`))) {
+          if (subject) setFurther({ name: "web_search", args: { query: subject } });
+          return { ...(await report(d, "")), text: `ERROR: ${host} refuses to be read by a program${s.status >= 400 ? ` (${s.status})` : ""}. The user can open it in the side panel. Say so, and find the information on another site with web_search.` };
+        }
+        const more = !ENGINE.test(s.url) && needsMore(`${s.title}\n${s.text}`, subject);
+        if (more) setFurther(deep);
+        return await report(d, `Opened ${at}, and went through the whole page.${more ? ` It does NOT say what is asked (${subject}): go further in, with one of the addresses of the site below or search_site, before answering.` : ""}`);
       }
     }
     return { text: `ERROR: unknown tool ${name}` };

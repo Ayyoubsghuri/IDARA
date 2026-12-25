@@ -11,6 +11,7 @@ import fs from "fs";
 import path from "path";
 import { dropDir, safeName, API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
 import { openPage, setBrowserConsent } from "./browser.ts";
+import { goFurther, subjectOf, wantsInfo } from "./webKnow.ts";
 import { clearAll, whatThereIs } from "./clear.ts";
 import { addMine, calledByName, moreAfter, listMine, switchMine, toolsFolder } from "./mine.ts";
 import { playedNames } from "./webSites.ts";
@@ -1706,6 +1707,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       let loopRetried = false;
       let antiLoop: Record<string, number> = {};
       let nudged = false;
+      /** Times that ORDO itself went further into the web, because the answer came before the information. */
+      let further = 0;
+      const seeks = useTools && !lastHasFiles && !off.has("search_site") && wantsInfo(wholeAsk(asks));
+      const looks = /^web_(search|scrape)$/.test(plan?.tools[0] ?? "") && !ADDRESS.test(wholeAsk(asks));
       let toolsRan = false;
       let reviews = 0;
       let reviewedAt = 0;
@@ -1850,7 +1855,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         /** An API model is asked once to look at what it made before the user does. */
         const willCheck = api && reviewOn && !reviews && toolLog.some((l) => l.ok && l.files.length) && !sureResult(toolLog);
         const mayAsk = api && Boolean(target) && !nudged && !toolLog.some((l) => l.ok && l.files.length);
-        const holdBack = light || Boolean(plan && !toolsRan && !nudged) || willReview || willCheck || mayAsk || (!api && useTools && forced < 3 && (!made() || sources.length > 0));
+        const holdBack = light || Boolean(seeks && further < 2 && (goFurther() || (looks && !toolLog.length))) || Boolean(plan && !toolsRan && !nudged) || willReview || willCheck || mayAsk || (!api && useTools && forced < 3 && (!made() || sources.length > 0));
         let held = "";
         const emit = (t: string) => {
           if (!t) return;
@@ -1964,6 +1969,20 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           break;
         }
         if (!calls.length) {
+          // It answers from a list of results, or from a page that does not say it: the site is searched first.
+          // It answers without having opened anything, though it was reminded: the first look is done for it.
+          const first = seeks && looks && nudged && !toolLog.length ? { name: plan!.tools[0], args: plan!.tools[0] === "web_scrape" ? { search: shopWords(wholeAsk(asks)), what: "products" } : { query: subjectOf(wholeAsk(asks)) || question.slice(0, 120) } } : null;
+          const onward = seeks && further < 2 && step < maxSteps - 2 ? first ?? goFurther() : null;
+          if (onward) {
+            further++;
+            if (held) (held = ""), (wrote = wroteBefore);
+            messages.pop();
+            messages.push({ role: "assistant", content: "", tool_calls: [{ function: { name: onward.name, arguments: onward.args } }] });
+            const r = await runTool(onward.name, onward.args, step);
+            messages.push({ role: "tool", tool_name: onward.name, content: box ? inParts(onward.name, onward.args, r.text) : given(r.text, 8000) });
+            toolsRan = true;
+            continue;
+          }
           // The model sometimes says it created a file without calling a tool: make it do so once.
           const claimed = missingFileClaim(shown, toolLog.flatMap((l) => l.files)) ?? (toolsRan ? null : claimedWithoutTool(shown));
           if (claimed && useTools && !nudged && step < maxSteps - 2) {
