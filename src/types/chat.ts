@@ -101,6 +101,9 @@ export interface SpreadsheetData {
   rows: Array<Array<string | number>>;
   /** Words the user keeps as they are: "word", or "word@row:column". */
   keep?: string[];
+  /** All the sheets of the file, when it has several. The one that is shown (number `at`) is the data above. */
+  sheets?: Array<Omit<SpreadsheetData, "sheets" | "at">>;
+  at?: number;
 }
 
 export interface ChartSeries {

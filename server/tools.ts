@@ -63,6 +63,7 @@ import {
   saveExcel,
   saveFile,
   studioSheet,
+  studioSheets,
   split_excel,
   transform_excel,
   writeDocx,
@@ -909,6 +910,12 @@ async function withStudio(out: ToolOutput): Promise<ToolOutput> {
   }
 }
 
+/** Several tables: one tab each in the Excel panel. */
+function withSheets(f: ReturnType<typeof studioOf>, all: Parameters<typeof studioSheets>[0] = []) {
+  if (!all.length) return f;
+  const sheets = studioSheets(all);
+  return { ...f, spreadsheet: { ...sheets[0], ...(sheets.length > 1 ? { sheets, at: 0 } : {}) } };
+}
 function studioOf(name: string, columns: string[], rows: Array<Record<string, unknown>>) {
   return { id: newId(), name, type: "spreadsheet", updatedAt: Date.now(), spreadsheet: { sheetName: "Sheet1", columns, rows: rows.slice(0, 3000).map((r) => columns.map((c) => (r[c] === null || r[c] === undefined ? "" : typeof r[c] === "number" ? r[c] : String(r[c])))) } };
 }
@@ -989,7 +996,7 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
     }
     case "extract_tables": {
       const r = await extract_tables(a as any);
-      return { text: r.text, links: r.links, studio: r.first ? studioOf(path.basename(r.links?.[0] ?? "tableau.xlsx"), r.first.columns, r.first.rows) : undefined };
+      return { text: r.text, links: r.links, studio: r.first ? withSheets(studioOf(path.basename(r.links?.[0] ?? "tableau.xlsx"), r.first.columns, r.first.rows), r.all) : undefined };
     }
     case "join_excel": return join_excel(a as any);
     case "pivot_table": return pivot_table(a as any);

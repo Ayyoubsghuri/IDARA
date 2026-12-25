@@ -72,7 +72,7 @@ function nearWords(w: string, here: Map<string, number>, before = "", after = ""
     const a = w.slice(0, i), b = w.slice(i), good = (x: string) => (here.get(x) ?? 0) * 60 + (k.get(x) ?? 0);
     if (a.length < 3 && !/^(بن|ام|أم|من|في|لا)$/.test(a)) continue;
     const x = good(a), y = good(b);
-    // "النسبلفراوي": the name after a common word may be in no list.
+    // Two words written as one: the name after a common word may be in no list.
     if (x >= 100 && !y && a.startsWith("ال") && a.length >= 5 && b.length >= 5) { list.push({ to: `${a} ${b}`, score: Math.log10(x + 1) + a.length * 0.12 }); continue; }
     if (Math.max(x, y) < 100 || Math.min(x, y) < 1 || b.length < 3) continue;
     list.push({ to: `${a} ${b}`, score: Math.log10(x + 1) + Math.log10(y + 1) * 0.8 + (a.length + b.length) * 0.12 - 1 });

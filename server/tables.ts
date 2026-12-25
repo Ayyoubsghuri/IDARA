@@ -300,10 +300,11 @@ export async function extract_tables(args: { path: string; output?: string; to?:
   await dressExcel(out, doubt);
   const odd = [...new Map(doubt.flat().map((d) => [d.word, d])).values()];
   const say = odd.length ? `\nTell the user (nothing was corrected, they decide): ${odd.length} word(s) may be misspelled, in yellow in the Excel file with a suggestion, listed in its last sheet; ${!CLI && /\.(pdf|png|jpe?g|webp|bmp|tiff?)$/i.test(String(args.path)) ? "on the board, a click on a yellow word corrects it or keeps it, then ask for the Excel file again" : "they can say which ones to correct"}: ${odd.slice(0, 12).map((d) => `${d.word} → ${d.to[0]}`).join("; ")}` : "";
-  const first = gridToFrame(tables[0]);
+  const first = gridToFrame(tables[0]), all = tables.map((t, i) => ({ name: `Tableau ${i + 1}`, ...gridToFrame(t) }));
   return {
     text: `Extracted ${tables.length} table(s) from ${args.path} to ${rel(out)} (one sheet per table):\n${lines.join("\n")}${await toCheck(String(args.path))}${say}`,
     links: [out],
     first,
+    all,
   };
 }

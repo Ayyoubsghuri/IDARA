@@ -1,13 +1,22 @@
 ## New in {{VERSION}}
 
+- **Scanned tables are read cell by cell.** PaddleOCR gets each cell alone, framed by the ruled lines of the table, so it no longer mixes up small letters or misses the numbers and dates of a crowded cell. With a graphics card this is done for every table that has clear rows; without one, for up to 120 cells (about 3 seconds each), or for all with "Best accuracy for scans".
+- **Excel no longer says "We found a problem with some content"**: the files leave out nothing that Excel needs, so the table also keeps its side: an Arabic table begins at the right.
+- **Excel tables easier to read**: wider columns, and rows no higher than their text.
+- **All the tables of a file, one tab each**: the Excel panel shows every sheet, what you change in each is kept, and the download holds them all.
+- **Fixed: "A JavaScript error occurred in the main process"** (ENOTEMPTY) when a table was downloaded as Excel.
+- **It no longer gets stuck.** When PaddleOCR repeats the same words again and again, it is stopped at once.
+- A cell where the two readers see different numbers is looked at once more, larger, and marked if it stays doubtful.
+
+New in 1.40.1:
+
 - **Each conversation reads its files itself.** A PDF or a scan given in a new conversation is read anew: what an older conversation read, or what you corrected there, no longer appears. In the same conversation it is still read only once.
 - **"Scan it again"** (also in French and Arabic) reads the file again in the same conversation.
 - The Excel file of extracted tables no longer replaces the one another conversation made: the new one is called "NAME 2".
 
 New in 1.40.0:
 
-- **Spelling of Arabic tables: ORDO suggests, you decide.** In a table read from a scan, or opened in the Excel panel, the words that look wrong are yellow: "بحتفظ" → "يحتفظ", "النسبلفراوي" → "النسب لفراوي". Click one to correct it, in this cell or in all of them, or keep it as it is; then *Correct all* does the others. Nothing is changed without you.
-- **The same in the Excel file.** The doubtful cells are yellow with a note, and a last sheet lists them with the suggestions and a link to each cell. What you corrected or kept on the board is followed when you ask for the Excel file again.
+- **Doubtful words in the Excel file.** Their cells are yellow with a note, and a last sheet lists them with the suggestions and a link to each cell. What you corrected or kept on the board is followed when you ask for the Excel file again.
 - **Arabic tables begin at the right.** On the board and in the Excel panel, the first column of the paper is now the first at the right.
 - **Better tables on the board**: borders, names of the columns, more room.
 - **Excel files that look finished**: names of the columns in colour, borders, widths that fit the text, totals in bold, filters, first row always in view, ready to print. The data stays in the same cells. (A very big file, over 6 MB, keeps the plain look.)

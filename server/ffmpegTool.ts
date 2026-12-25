@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { OUT, STATE, rel, safeName, workPath } from "./config.ts";
+import { dropDir, OUT, STATE, rel, safeName, workPath } from "./config.ts";
 import { ffmpeg } from "./audio.ts";
 import type { ToolOutput } from "./files.ts";
 import { HOME, cleanEnv, runProgram } from "./toolkit.ts";
@@ -162,7 +162,7 @@ export async function ffmpegTool(a: Record<string, any>, say: Say, signal?: Abor
     const shown = await Promise.all(links.slice(0, 6).map(async (p) => about(await facts(exe, p), p)));
     return { text: `Made, the first files are unchanged:\n${shown.join("\n")}${links.length > 6 ? `\n… and ${links.length - 6} more in ${rel(OUT) || "the folder"}` : ""}`, links: links.slice(0, 30) };
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    dropDir(dir);
   }
 }
 

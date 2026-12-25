@@ -8,7 +8,7 @@ import { suspects } from "./spelling.ts";
 import os from "node:os";
 import fs from "fs";
 import path from "path";
-import { safeName, API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
+import { dropDir, safeName, API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
 import { openPage, setBrowserConsent } from "./browser.ts";
 import { clearAll, whatThereIs } from "./clear.ts";
 import { addMine, calledByName, moreAfter, listMine, switchMine, toolsFolder } from "./mine.ts";
@@ -718,14 +718,26 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   app.post("/api/export/xlsx", async (req, res) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ordo-xlsx-"));
     try {
-      const { name, sheet, columns, rows, keep } = req.body ?? {};
-      if (!Array.isArray(columns) || !Array.isArray(rows)) throw new Error("no table");
-      const file = saveExcel(path.join(dir, "table.xlsx"), columns.map(String), rows, String(sheet || "Sheet1"));
-      await dressExcel(file, [suspects([columns, ...rows], Array.isArray(keep) ? keep : [])]);
-      res.download(file, `${safeName(String(name || "table")).replace(/\.xlsx$/i, "")}.xlsx`, () => fs.rmSync(dir, { recursive: true, force: true }));
+      const { name, sheet, columns, rows, keep, sheets } = req.body ?? {};
+      const list: Array<{ sheetName?: string; columns: unknown[]; rows: any[][]; keep?: string[] }> = Array.isArray(sheets) && sheets.length > 1 ? sheets.filter((s: any, i: number) => !i || !/^(كلمات للتحقق|Words to check)( 2)*$/.test(String(s?.sheetName))) : [{ sheetName: sheet, columns, rows, keep }];
+      if (!list.every((s) => Array.isArray(s?.columns) && Array.isArray(s.rows))) throw new Error("no table");
+      // The list of the words to check is made anew. Excel wants each sheet to have its own name.
+      const names = new Set<string>(), named = list.map((s, i) => {
+        const base = (safeName(String(s.sheetName || `Sheet${i + 1}`)).replace(/[[\]]+/g, " ").trim() || `Sheet${i + 1}`).slice(0, 27);
+        let n = base;
+        for (let k = 2; names.has(n.toLowerCase()); k++) n = `${base} ${k}`;
+        names.add(n.toLowerCase());
+        return { name: n, columns: s.columns.map(String), rows: s.rows };
+      });
+      const file = saveExcel(path.join(dir, "table.xlsx"), named[0].columns, named[0].rows, named[0].name, named.slice(1));
+      await dressExcel(file, list.map((s) => suspects([s.columns as string[], ...s.rows], Array.isArray(s.keep) ? s.keep : [])));
+      // Read whole: a file still being sent is open, and Windows does not let its folder go.
+      const data = fs.readFileSync(file);
+      res.attachment(`${safeName(String(name || "table")).replace(/\.xlsx$/i, "")}.xlsx`).send(data);
     } catch (err) {
-      fs.rmSync(dir, { recursive: true, force: true });
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      dropDir(dir);
     }
   });
   app.post("/api/spelling", (req, res) => void res.json({ items: Array.isArray(req.body?.rows) ? suspects(req.body.rows.filter(Array.isArray), Array.isArray(req.body.keep) ? req.body.keep.map(String) : []) : [] }));

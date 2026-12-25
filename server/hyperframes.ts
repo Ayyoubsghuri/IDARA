@@ -7,7 +7,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { CLI, DATA_DIR, OUT, STATE, fileUrl, rel, safeName, workPath } from "./config.ts";
+import { dropDir, CLI, DATA_DIR, OUT, STATE, fileUrl, rel, safeName, workPath } from "./config.ts";
 import { ffmpeg } from "./audio.ts";
 import { moveTo } from "./ffmpegTool.ts";
 import { agreed } from "./folder.ts";
@@ -165,8 +165,8 @@ export async function html_video(a: Record<string, any>, say: Say, signal?: Abor
       links: [file], images, web: { url: `${fileUrl(file)}?v=${Date.now()}`, path: rel(file), kind: "mp4" },
     };
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
-    fs.rmSync(path.join(HOME, "hyperframes-home", ".cache", "hyperframes", "history"), { recursive: true, force: true });
+    dropDir(dir);
+    dropDir(path.join(HOME, "hyperframes-home", ".cache", "hyperframes", "history"));
   }
 }
 

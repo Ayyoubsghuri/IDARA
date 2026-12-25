@@ -363,6 +363,77 @@ def picture(item, box, page, sheet, folder, name, ocr, arabic):
     return out
 
 
+def frames(im, cells, nr, nc, covered):
+    """Where each cell is, from ruled line to ruled line, also those where no text was seen.
+    cells: {(row, col): (left, top, right, bottom, rows, cols)}, columns from the left. Gives the frames, and whether the rows and columns are those of the paper."""
+    import numpy as np
+    from PIL import ImageFilter
+
+    gray = im.convert("L")
+    W, H = gray.size
+    # The paper is not white everywhere: dark is told from what is around.
+    paper = gray.resize((max(1, W // 8), max(1, H // 8))).filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(6)).resize((W, H))
+    dark = np.asarray(gray, dtype=np.float32) < np.asarray(paper, dtype=np.float32) * 0.72
+    single = {k: v for k, v in cells.items() if v[4] == v[5] == 1}
+
+    def guess(r, c):
+        if not (0 <= r < nr and 0 <= c < nc):
+            return None
+        if (r, c) in cells:
+            return cells[r, c]
+        row = min((k for k in single if k[0] == r), key=lambda k: abs(k[1] - c), default=None)
+        col = min((k for k in single if k[1] == c), key=lambda k: abs(k[0] - r), default=None)
+        return (single[col][0], single[row][1], single[col][2], single[row][3], 1, 1) if row and col else None
+
+    def lines(a, b, t, z, down):
+        """The ruled lines between a and b, all along t to z."""
+        a, b, t, z = int(max(0, a)), int(min(W if down else H, b)), int(max(0, t)), int(min(H if down else W, z))
+        if b - a < 2 or z - t < 6:
+            return []
+        part = dark[t:z, a:b] if down else dark[a:b, t:z].T
+        # Paper that is not quite straight: the line moves by a few points.
+        wide = part.copy()
+        for k in (1, 2, 3):
+            wide[:, k:] |= part[:, :-k]
+            wide[:, :-k] |= part[:, k:]
+        return [a + int(i) for i in np.nonzero(wide.mean(0) > 0.85)[0]]
+
+    out, crossed = {}, 0
+    for r in range(nr):
+        for c in range(nc):
+            b = None if (r, c) in covered else guess(r, c)
+            if not b:
+                continue
+            l, t, x, z, hr, wc = b
+            h, w = max(12, z - t), max(12, x - l)
+            left, right, up, down = guess(r, c - 1), guess(r, c + wc), guess(r - 1, c), guess(r + hr, c)
+            left = left if left and left[2] < l + w / 2 else None
+            right = right if right and right[0] > x - w / 2 else None
+            up = up if up and up[3] < t + h / 2 else None
+            down = down if down and down[1] > z - h / 2 else None
+            L, R = left[2] - 8 if left else l - 3 * h, right[0] + 8 if right else x + 3 * h
+            T, B = up[3] - 6 if up else t - h, down[1] + 6 if down else z + h
+            a, e, f, g = lines(L, l + 6, t, z, True), lines(x - 6, R, t, z, True), lines(T, t + 6, l, x, False), lines(z - 6, B, l, x, False)
+            # The line itself stays in the frame: letters often touch it.
+            box = [
+                (a[-1] - 2) if a else (min(l, (L + l) / 2) if left else l - 8), (f[-1] - 2) if f else (min(t, (T + t) / 2) if up else t - 6),
+                (e[0] + 2) if e else (max(x, (R + x) / 2) if right else x + 8), (g[0] + 2) if g else (max(z, (B + z) / 2) if down else z + 6),
+            ]
+            box = [int(max(0, box[0])), int(max(0, box[1])), int(min(W, box[2])), int(min(H, box[3]))]
+            if box[2] - box[0] < 8 or box[3] - box[1] < 8:
+                continue
+            mid = (box[1] + box[3]) / 2
+            if h > 30 and hr == 1 and lines(box[1] + h * 0.25, box[3] - h * 0.25, box[0] + 4, box[2] - 4, False) and mid:
+                crossed += 1
+            if (r, c) not in cells:
+                ink = dark[box[1] + 8:box[3] - 8, box[0] + 8:box[2] - 8]
+                # A speck or a crease is no text: an empty cell stays empty.
+                if not ink.size or ink.sum() < max(60, ink.size * 0.006):
+                    continue
+            out[r, c] = box
+    return out, crossed * 12 <= max(1, len(out))
+
+
 def blocks_of(res, ocr, folder, looks, pdf, arabic, crops=False):
     from docling_core.types.doc import ContentLayer, DocItemLabel, ListItem, PictureItem, TableItem
 
@@ -401,14 +472,22 @@ def blocks_of(res, ocr, folder, looks, pdf, arabic, crops=False):
         made = {"crop": str(f)}
         if table is not None:
             # Where each cell is on this piece: a figure that is not sure is looked at alone.
-            cells = []
+            seen, covered, nc = {}, set(), table.data.num_cols
             for c in table.data.table_cells:
-                if not c.bbox:
-                    continue
-                b = c.bbox.to_top_left_origin(pages[no].size.height)
-                col = table.data.num_cols - c.start_col_offset_idx - c.col_span if flipped else c.start_col_offset_idx
-                cells.append([c.start_row_offset_idx, col, *[round(v) for v in ((b.l - 5) * k - at[0], (b.t - 2.5) * k - at[1], (b.r + 5) * k - at[0], (b.b + 2.5) * k - at[1])]])
-            made["cells"] = cells
+                r, q = c.start_row_offset_idx, c.start_col_offset_idx
+                covered |= {(r + i, q + j) for i in range(c.row_span) for j in range(c.col_span) if i or j}
+                if c.bbox:
+                    b = c.bbox.to_top_left_origin(pages[no].size.height)
+                    seen[r, q] = (b.l * k - at[0], b.t * k - at[1], b.r * k - at[0], b.b * k - at[1], c.row_span, c.col_span)
+            made["cells"] = [[r, q, *(round(v) for v in ((b[0] - 5 * k), (b[1] - 2.5 * k), (b[2] + 5 * k), (b[3] + 2.5 * k)))] for (r, q), b in seen.items()]
+            try:
+                found, made["grid"] = frames(full.crop(at), seen, table.data.num_rows, nc, covered)
+                made["cells"] = [[r, q, *f] for (r, q), f in found.items()] or made["cells"]
+            except Exception as e:
+                made["grid"] = False
+                sys.stderr.write(f"frames: {type(e).__name__}: {e}\n")
+            if flipped:
+                made["cells"] = [[r, nc - q - (seen[r, q][5] if (r, q) in seen else 1), *f] for r, q, *f in made["cells"]]
         return made
 
     for item, depth in doc.iterate_items(included_content_layers={ContentLayer.BODY, ContentLayer.FURNITURE}, traverse_pictures=False):

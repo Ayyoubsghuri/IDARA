@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
-import { DATA_DIR, STATE } from "./config.ts";
+import { dropDir, DATA_DIR, STATE } from "./config.ts";
 import { fetchFiles, type Wanted } from "./downloads.ts";
 import { readScans, scanBest, scanOn, waits } from "./scan.ts";
 
@@ -74,6 +74,8 @@ export interface PdfBlock {
   doubt?: Array<[number, number, string]>;
   /** Where the cells are on that picture: row, column, left, top, right, bottom. */
   cells?: Array<[number, number, number, number, number, number]>;
+  /** The frames follow the ruled lines and agree with the rows that were found: each cell can be read alone. */
+  grid?: boolean;
 }
 export interface PdfPage { page: number; size: [number, number]; scan: boolean; blocks: PdfBlock[]; /** The model that read this scan after Docling. */ by?: string; /** 2: straightened, and read as sharp as can be. */ v?: number; /** Only its tables were read by that model. */ part?: boolean }
 type Status = (s: string) => void;
@@ -255,7 +257,7 @@ const keys = new Map<string, string>();
 export const readFor = new AsyncLocalStorage<string>();
 export const reads = () => readFor.getStore() ?? "";
 /** "Scan it again": what this conversation has read of the file is forgotten. */
-export const forgetReading = (p: string) => fs.rmSync(folderOf(p), { recursive: true, force: true });
+export const forgetReading = (p: string) => fs.rmSync(folderOf(p), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 function folderOf(p: string) {
   const s = fs.statSync(p);
   const id = `${p}|${s.mtimeMs}|${s.size}`;
@@ -290,7 +292,7 @@ export function doclingPages(p: string): Map<number, PdfPage> {
 function tidy() {
   try {
     const all = fs.readdirSync(CACHE).map((d) => ({ d, at: fs.statSync(path.join(CACHE, d)).mtimeMs })).sort((a, b) => b.at - a.at);
-    for (const { d } of all.slice(150)) fs.rmSync(path.join(CACHE, d), { recursive: true, force: true });
+    for (const { d } of all.slice(150)) dropDir(path.join(CACHE, d));
   } catch { /* another time */ }
 }
 
