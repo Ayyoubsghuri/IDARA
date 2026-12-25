@@ -9,7 +9,8 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { DATA_DIR } from "./config.ts";
 
-export interface Suspect { word: string; to: string[]; cells: Array<[number, number]> }
+/** why: the whole cell does not fit its column (columns.ts), said in English and in Arabic; to may then be empty. */
+export interface Suspect { word: string; to: string[]; cells: Array<[number, number]>; why?: [string, string] }
 
 let words: Map<string, number> | null = null;
 function known(): Map<string, number> {

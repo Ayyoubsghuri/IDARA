@@ -114,7 +114,7 @@ export const allSheets = (d: SpreadsheetData): SpreadsheetData[] => {
 /** ORDO's server gives the file its look; without it, the plain one. */
 export async function exportSpreadsheetToXlsx(name: string, data: SpreadsheetData) {
   const all = allSheets(data);
-  const r = await fetch("/api/export/xlsx", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, sheet: data.sheetName, columns: data.columns, rows: data.rows, keep: data.keep, sheets: all.length > 1 ? all : undefined }) }).catch(() => null);
+  const r = await fetch("/api/export/xlsx", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, sheet: data.sheetName, columns: data.columns, rows: data.rows, keep: data.keep, twice: data.twice, sheets: all.length > 1 ? all : undefined }) }).catch(() => null);
   if (r?.ok) {
     const url = URL.createObjectURL(await r.blob()), a = document.createElement("a");
     a.href = url;

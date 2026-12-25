@@ -1,4 +1,4 @@
-import { Table, TableCard, tableCard } from "./Checked";
+import { type Twice, Table, TableCard, tableCard } from "./Checked";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -14,7 +14,7 @@ import type { WorkspaceSettings } from "@/src/types/chat";
 
 type Kind = "note" | "idea" | "question" | "claim" | "evidence" | "decision" | "answer" | "file" | "web" | "group";
 interface Source { n: number; card: string; title: string; file?: string; url?: string; where: string; page?: number; text: string }
-interface Card { id: string; kind: Kind; x: number; y: number; w: number; h: number; title?: string; text?: string; path?: string; url?: string; sources?: Source[]; keep?: string[] }
+interface Card { id: string; kind: Kind; x: number; y: number; w: number; h: number; title?: string; text?: string; path?: string; url?: string; sources?: Source[]; keep?: string[]; twice?: Twice[] }
 interface Link { id: string; from: string; to: string; label?: string }
 interface Board { id: string; name: string; rev: number; cards: Card[]; links: Link[]; stale?: string[] }
 interface Patch { name?: string; cards?: Record<string, Card | null>; links?: Record<string, Link | null> }
@@ -710,7 +710,7 @@ export function BoardPane({ settings, conversation, onMake }: { settings: Worksp
                 {writes ? <Editor card={c} onDone={(p) => (written(), p && c.text?.includes("|") && (tables.current = true), p && change({ cards: { [c.id]: { ...c, ...p } } }))} /> : c.kind === "file" ? <div className="min-h-0 flex-1 overflow-hidden rounded-b-xl"><FileFace card={c} /></div> : (
                   <div data-scroll={on || undefined} className={cn("min-h-0 flex-1 px-3 pb-3 pt-0.5", on ? "overflow-y-auto" : "overflow-hidden")}>
                     {c.kind !== "web" && c.title && <p dir="auto" className="mb-1 text-[13.5px] font-semibold leading-snug text-foreground">{c.title}</p>}
-                    {c.kind === "answer" && c.sources ? <Cited text={c.text ?? ""} sources={c.sources} at={0} onPick={(n) => { const s = c.sources!.find((x) => x.n === n); if (s) openSource(s); }} /> : c.text ? (tableCard(c.text) ? <TableCard text={c.text} keep={c.keep} prose={(t) => <Prose text={t} />} onChange={(p) => ((tables.current = true), change({ cards: { [c.id]: { ...c, ...p } } }))} /> : <Prose text={c.text} />) : !c.title && c.kind !== "web" && <p className="text-[13px] text-subtle-foreground">Double-click to write</p>}
+                    {c.kind === "answer" && c.sources ? <Cited text={c.text ?? ""} sources={c.sources} at={0} onPick={(n) => { const s = c.sources!.find((x) => x.n === n); if (s) openSource(s); }} /> : c.text ? (tableCard(c.text) ? <TableCard text={c.text} keep={c.keep} twice={c.twice} prose={(t) => <Prose text={t} />} onChange={(p) => ((tables.current = true), change({ cards: { [c.id]: { ...c, ...p } } }))} /> : <Prose text={c.text} />) : !c.title && c.kind !== "web" && <p className="text-[13px] text-subtle-foreground">Double-click to write</p>}
                   </div>
                 )}
                 {/* a link begins here */}

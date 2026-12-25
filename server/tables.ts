@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { doclingPages, readFor, reads } from "./docling.ts";
 import { pdfBlocks } from "./pdfText.ts";
 import { type Block, asGrid, isLabel, tableReader } from "./tableShape.ts";
+import type { Twice } from "./columns.ts";
 import { Cell, saveExcel, studioSheets } from "./files.ts";
 
 export type Grid = string[][];
@@ -269,10 +270,10 @@ function ownFile(file: string): string {
 
 const MOST_SHOWN = 3000;
 /** The tables of a document in one Excel file, a sheet each, with the words to check. */
-async function writeTables(out: string, tables: Grid[], keep: string[][]) {
-  const XLSX = await import("xlsx"), { suspects } = await import("./spelling.ts"), wb = XLSX.utils.book_new();
-  // Words that look wrong are shown to the user, never changed by themselves.
-  const doubt = tables.map((t, i) => suspects(t, keep[i] ?? [])), lines: string[] = [];
+async function writeTables(out: string, tables: Grid[], keep: string[][], twice: Twice[][]) {
+  const XLSX = await import("xlsx"), { suspects } = await import("./spelling.ts"), { columnSuspects } = await import("./columns.ts"), wb = XLSX.utils.book_new();
+  // Words that look wrong, and in a scan the cells that do not fit their column, are shown to the user, never changed by themselves.
+  const doubt = tables.map((t, i) => [...(twice[i] ? columnSuspects(t, keep[i] ?? [], twice[i]) : []), ...suspects(t, keep[i] ?? [])]), lines: string[] = [];
   tables.forEach((t, i) => {
     const f = gridToFrame(t), ws = XLSX.utils.aoa_to_sheet([f.columns, ...f.rows.map((r) => f.columns.map((c) => r[c] ?? null))]);
     asNumbers(ws, XLSX.utils, t);
@@ -292,9 +293,18 @@ async function writeTables(out: string, tables: Grid[], keep: string[][]) {
   return { doubt, lines };
 }
 const keptIn = async (source: string): Promise<string[][]> => (/\.pdf$/i.test(source) ? (await import("./scanBoard.ts")).keptWords(workPath(source)) : []);
+/** For each table of a scan, the figures read in two ways; nothing for another document. */
+const twiceOf = async (source: string): Promise<Twice[][]> => {
+  if (!/\.pdf$/i.test(source)) return [];
+  const { isRead, twiceIn, boardTables } = await import("./scanBoard.ts"), p = workPath(source);
+  if (!isRead(p)) return [];
+  const all = await twiceIn(p), now = await boardTables(p);
+  // A table was taken off the board: the figures are looked for in all that are left.
+  return now && now.length !== all.length ? now.map(() => all.flat()) : all;
+};
 /** For the Excel panel: one tab for each table. `file`: what is changed there is saved in that file. */
-function tabs(out: string, tables: Grid[], keep: string[][]) {
-  const sheets = studioSheets(tables.map((t, i) => ({ name: `Tableau ${i + 1}`, ...gridToFrame(t) })), MOST_SHOWN).map((s, i) => ({ ...s, keep: keep[i] ?? [] }));
+function tabs(out: string, tables: Grid[], keep: string[][], twice: Twice[][]) {
+  const sheets = studioSheets(tables.map((t, i) => ({ name: `Tableau ${i + 1}`, ...gridToFrame(t) })), MOST_SHOWN).map((s, i) => ({ ...s, keep: keep[i] ?? [], ...(twice[i] ? { twice: twice[i].map(({ row, now, other }) => ({ row, now, other })) } : {}) }));
   return { ...sheets[0], ...(sheets.length > 1 ? { sheets, at: 0 } : {}), ...(tables.every((t) => t.length <= MOST_SHOWN) ? { file: rel(out) } : {}) };
 }
 type Sheet = { columns: unknown[]; rows: unknown[][]; keep?: string[] };
@@ -306,7 +316,7 @@ const written = async (file: string, m: Made, tables: Grid[], keep: string[][]) 
   const p = workPath(file);
   // Changed in Excel since: that work is not lost.
   if (fs.existsSync(p) && m.at && Math.abs(fs.statSync(p).mtimeMs - m.at) > 2) throw new Error(`${path.basename(file)} was changed outside ORDO: it is not written over`);
-  await writeTables(p, tables, keep).catch((e) => { throw /EBUSY|EPERM|EACCES/.test(String(e?.code)) ? new Error(`${path.basename(file)} is open in Excel: close it there, then change the word again`) : e; });
+  await writeTables(p, tables, keep, await twiceOf(m.source)).catch((e) => { throw /EBUSY|EPERM|EACCES/.test(String(e?.code)) ? new Error(`${path.basename(file)} is open in Excel: close it there, then change the word again`) : e; });
   setMade(file, { ...m, at: fs.statSync(p).mtimeMs });
 };
 /** What the user changed in the Excel panel goes into the file, and on the cards of the board. */
@@ -339,7 +349,7 @@ export async function tablesOfBoard(board: string): Promise<Array<{ file: string
         const tables = await tablesOf(m.source), keep = await keptIn(m.source);
         if (!tables.length) throw new Error("no table is left on the board");
         await written(file, m, tables, keep);
-        return { file, spreadsheet: tabs(workPath(file), tables, keep) };
+        return { file, spreadsheet: tabs(workPath(file), tables, keep, await twiceOf(m.source)) };
       }));
     } catch (e) { out.push({ file, error: e instanceof Error ? e.message : String(e) }); }
   }
@@ -361,15 +371,18 @@ export async function extract_tables(args: { path: string; output?: string; to?:
     fs.writeFileSync(out, await tablesToWord(tables, stem.replace(/_/g, " ")));
     return { text: `Extracted ${tables.length} table(s) from ${args.path} to ${rel(out)}, from all the pages, ${tables.reduce((n, t) => n + t.length - 1, 0)} rows in all (a table that goes on over several pages is one table):\n${tables.map((t, i) => `Table ${i + 1}: ${t.length - 1} rows × ${t[0].length} columns — ${t[0].slice(0, 8).join(" | ")}`).slice(0, 60).join("\n")}`, links: [out] };
   }
-  const keep = await keptIn(String(args.path));
+  const keep = await keptIn(String(args.path)), twice = await twiceOf(String(args.path));
   const name = safeName(args.output ? (/\.xlsx$/i.test(args.output) ? args.output : `${args.output}.xlsx`) : `${path.parse(String(args.path)).name}_tableaux.xlsx`);
-  const out = ownFile(path.join(OUT, name)), { doubt, lines } = await writeTables(out, tables, keep);
+  const out = ownFile(path.join(OUT, name)), { doubt, lines } = await writeTables(out, tables, keep, twice);
   setMade(rel(out), { reads: reads(), board: (await import("./board.ts")).hereNow.getStore()?.id ?? "", source: rel(workPath(String(args.path))), at: fs.statSync(out).mtimeMs });
-  const odd = [...new Map(doubt.flat().map((d) => [d.word, d])).values()];
+  const odd = [...new Map(doubt.flat().filter((d) => !d.why).map((d) => [d.word, d])).values()];
   const say = odd.length ? `\nTell the user (nothing was corrected, they decide): ${odd.length} word(s) may be misspelled, in yellow in the Excel file with a suggestion, listed in its last sheet; ${!CLI && /\.(pdf|png|jpe?g|webp|bmp|tiff?)$/i.test(String(args.path)) ? "on the board, a click on a yellow word corrects it or keeps it, then ask for the Excel file again" : "they can say which ones to correct"}: ${odd.slice(0, 12).map((d) => `${d.word} → ${d.to[0]}`).join("; ")}` : "";
+  // The figures read in two ways are said by toCheck.
+  const off = doubt.flatMap((l, i) => l.filter((d) => d.why && d.why[0] !== "Read in two ways").map((d) => `${tables.length > 1 ? `table ${i + 1}, ` : ""}row ${d.cells[0][0]}, ${tables[i][0][d.cells[0][1]]}: ${d.word} (${d.why![0]}${d.to.length ? `; perhaps ${d.to.join(" or ")}` : ""})`));
+  const odd2 = off.length ? `\nTell the user (nothing was changed, they decide): ${off.length} cell(s) do not fit their column, in yellow with the reason, to compare with the paper: ${off.slice(0, 12).join("; ")}${off.length > 12 ? `; and ${off.length - 12} more` : ""}` : "";
   return {
-    text: `Extracted ${tables.length} table(s) from ${args.path} to ${rel(out)} (one sheet per table):\n${lines.join("\n")}${await toCheck(String(args.path))}${say}`,
+    text: `Extracted ${tables.length} table(s) from ${args.path} to ${rel(out)} (one sheet per table):\n${lines.join("\n")}${await toCheck(String(args.path))}${odd2}${say}`,
     links: [out],
-    sheet: tabs(out, tables, keep),
+    sheet: tabs(out, tables, keep, twice),
   };
 }

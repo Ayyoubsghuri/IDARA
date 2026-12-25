@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { STATE } from "./config.ts";
 import { type Crop, dropScanner, fetchScanner, readCrops, scannerHere } from "./darija.ts";
+import { figure, oddCells, TOTAL } from "./columns.ts";
 import { type PdfBlock, type PdfPage, readerOnce } from "./docling.ts";
 
 const OFF = path.join(STATE, "scan-off"), BEST = path.join(STATE, "scan-best");
@@ -217,17 +218,6 @@ async function readTable(b: PdfBlock, file: string, ask: Ask, best: boolean, tel
   }
 }
 
-/** 1.245 · 3.450.000,00 · 12,5 as a number; null for a text, a percentage or an empty cell. */
-export function figure(s: string): number | null {
-  const t = s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/٬/g, ".").replace(/٫/g, ",").replace(/[\s\u00a0\u202f]/g, "");
-  if (!/^-?\d[\d.,]*$/.test(t)) return null;
-  const last = Math.max(t.lastIndexOf(","), t.lastIndexOf(".")), after = t.length - last - 1, marks = t.replace(/[^.,]/g, "");
-  // Groups of three are thousands; the last mark before one or two digits begins the decimals.
-  const whole = last < 0 || (after === 3 && new Set(marks).size === 1);
-  const n = Number(whole ? t.replace(/[.,]/g, "") : `${t.slice(0, last).replace(/[.,]/g, "")}.${t.slice(last + 1)}`);
-  return Number.isFinite(n) ? n : null;
-}
-const TOTAL = /^(grand\s+)?(total|totaux|somme|sum|المجموع|مجموع|الإجمالي|الاجمالي|المجموع العام)\b|^(المجموع|مجموع|الإجمالي|الاجمالي)/i;
 /** The last row is a total: a column that does not add up has a wrong figure. When one other reading makes it right, that one was right. */
 export function addUp(b: PdfBlock) {
   const rows = b.rows ?? [], end = rows.length - 1, from = Math.max(0, ...(b.heads ?? [0])) + 1;
@@ -346,6 +336,30 @@ async function lookAgain(b: PdfBlock, file: string, ask: Ask, best: boolean, wor
   }
 }
 
+/** A cell that does not fit its column is looked at once more, larger. Another reading that fits is only suggested: nothing is changed. */
+async function columnsAgain(b: PdfBlock, file: string, ask: Ask, rowOf: (r: number) => number | undefined) {
+  const rows = b.rows ?? [], from = Math.max(0, ...(b.heads ?? [0])), at = new Map((b.cells ?? []).map((c) => [`${c[0]} ${c[1]}`, c])), end = rows.length - 1;
+  const list = oddCells(rows.slice(from)).flatMap((o) => {
+    const r = o.r + from, c = at.get(`${rowOf(r)} ${o.c}`);
+    return c && !(r === end && rows[r].some((x) => TOTAL.test(x.trim()))) && !(b.doubt ?? []).some((d) => d[0] === r && d[1] === o.c) ? [{ r, c, k: o.c, f: `${file}.o${r}-${o.c}.png` }] : [];
+  }).slice(0, 20);
+  if (!list.length) return;
+  try {
+    await readerOnce({ cut: file, parts: list.map(({ c, f }) => [c[2], c[3], c[4], c[5], f, 1.6]) });
+    for (const { r, k, f } of list) {
+      const got = await ask({ file: f, table: false }), now = got?.whole && !loops(got.text) ? plain(got.text).replace(/\s+/g, " ").trim() : "";
+      if (!now || digits(now) + letters(now) === digits(rows[r][k]) + letters(rows[r][k])) continue;
+      // Written with a sign that no other cell of the column has: it is not a better reading.
+      const signs = new Set(rows.slice(from + 1).flatMap((x, i) => (i + from + 1 === r ? [] : [...(x[k] ?? "")]))), odd = [...now].some((x) => !/[\p{L}\p{N}\s]/u.test(x) && !signs.has(x));
+      if (odd) continue;
+      const tried = rows.slice(from).map((x, i) => (i + from === r ? x.map((v, c) => (c === k ? now : v)) : x));
+      if (!oddCells(tried).some((o) => o.r + from === r && o.c === k)) (b.doubt ??= []).push([r, k, now]);
+    }
+  } catch { /* it stays marked, without a suggestion */ } finally {
+    for (const { f } of list) fs.rmSync(f, { force: true });
+  }
+}
+
 /** Is this page still to be read by PaddleOCR-VL? */
 export const waits = (pg: PdfPage) => pg.blocks.some((b) => b.crop);
 /** Reads the texts and the tables of these pages; save is called for each page that is done. */
@@ -375,10 +389,14 @@ export async function readScans(pages: PdfPage[], name: string, save: (pg: PdfPa
     }, (s) => onStatus?.(s), async (c, text, whole, done, all, ask, atOnce) => {
       const { b, pg } = of.get(c.file)!;
       const at = (n: number) => onStatus?.(`${SCAN_MODEL} reads ${name}: ${Math.floor((100 * n) / all)}% (page ${pg.page})`);
-      if (alone && sizeOf(b) && await readCells(b, c.file, ask, atOnce, (x) => at(done - 1 + x * 0.98))) b.read = true, steady(b.rows!), addUp(b);
+      if (alone && sizeOf(b) && await readCells(b, c.file, ask, atOnce, (x) => at(done - 1 + x * 0.98))) {
+        b.read = true;
+        steady(b.rows!), addUp(b);
+        await columnsAgain(b, c.file, ask, (r) => r);
+      }
       else if (b.type === "table" ? await readTable(b, c.file, ask, best, (x) => at(done - 1 + x * 0.9)) : take(b, text, whole)) {
         b.read = true;
-        if (b.rows) await lookAgain(b, c.file, ask, best, other), steady(b.rows), addUp(b);
+        if (b.rows) await lookAgain(b, c.file, ask, best, other), steady(b.rows), addUp(b), await columnsAgain(b, c.file, ask, (r) => pairs[r]);
       }
       asked.delete(c.file);
       finish(pg);

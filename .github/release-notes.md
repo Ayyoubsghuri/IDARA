@@ -1,5 +1,12 @@
 ## New in {{VERSION}}
 
+- **Scanned tables are checked column by column.** ORDO now marks in yellow a date that does not exist (34/05/1990), a card or telephone number with another length than the others of its column, a row number that is missing or repeated, and a total that does not add up. The reason is written on the cell, in the Excel file too.
+- Such a cell is read once more, larger. If the new reading fits the column, it is only suggested: ORDO never changes it by itself. Keep it, take the suggestion, or type what the paper says.
+- Figures that were read in two ways are yellow too, no longer only written under the table. This also works in French tables.
+- It is for scans read from now on; other tables are not checked this way.
+
+New in 1.43.0:
+
 - **A much better web search**, free and without a key: ORDO now uses the Parallel search, made for AI, which gives the text of the pages and not only their titles. Answers have facts, prices and links, in seconds, in Arabic, French and English.
 - "Laptops under 3500dh in Morocco": shops that do not open for ORDO are no longer lost, their products and prices are taken from the text of the search. A price that is not clearly the one of a product is left out, and what is out of stock is marked.
 - In Settings, *Better web search (Parallel)* switches it off. Only the words searched are sent to parallel.ai, never your files. Off, or when it does not answer: DuckDuckGo and Bing, as before.
