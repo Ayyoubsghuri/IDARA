@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { chatOnCard, dropChat } from "./darija.ts";
 import { fetchFiles, type Wanted } from "./downloads.ts";
-import { nvidiaTool, wantsCard } from "./gpu.ts";
+import { nvidiaTool } from "./gpu.ts";
 import { cleanEnv, runProgram } from "./toolkit.ts";
 
 const VERSION = "2.14.1-cu130-1";
@@ -37,8 +37,10 @@ const noteOf = (home: string) => path.join(home, "card.json");
 const note = (home: string): { version?: string; good?: boolean; why?: string } => { try { return JSON.parse(fs.readFileSync(noteOf(home), "utf-8")); } catch { return {}; } };
 let step = "", failed = "", working: Promise<void> | null = null, last = "", broken = "";
 
+/** Its own choice: "processor" for the transcriptions says nothing of the PDF files. ORDO_SPEECH_GPU=off: no card for anything. */
+const wanted = () => String(process.env.ORDO_SPEECH_GPU ?? "").toLowerCase() !== "off";
 /** The folder to read with, when the card can be used. */
-export const cardFolder = (home: string) => (!broken && wantsCard() && note(home).version === VERSION && (note(home).good || process.env.ORDO_DOCLING_CARD_TEST) ? dirOf(home) : "");
+export const cardFolder = (home: string) => (!broken && wanted() && note(home).version === VERSION && (note(home).good || process.env.ORDO_DOCLING_CARD_TEST) ? dirOf(home) : "");
 /** It made the reader stop: not again until ORDO is opened again. */
 export const cardBroke = (why: string) => { broken = why, last = `on the processor: ${why}`; };
 export const setCardLast = (s: string) => { last = s; };
@@ -93,19 +95,25 @@ export function removeCard(home: string) {
   for (const d of ["card.json", "card", "card-download"]) fs.rmSync(path.join(home, d), { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 }
 
-/** The card when it has room now; the chat model waits outside meanwhile (Ollama takes it back at its next answer). */
-export async function readOn(home: string, onStatus?: (s: string) => void): Promise<"cuda" | "cpu"> {
-  if (!cardFolder(home)) return "cpu";
+/** The card when it has room now; the chat model waits outside meanwhile (Ollama takes it back at its next answer). why: said while it reads. */
+export async function readOn(home: string, onStatus?: (s: string) => void): Promise<{ device: "cuda" | "cpu"; why: string }> {
+  const no = (why: string) => ((last = why ? `on the processor: ${why}` : ""), { device: "cpu" as const, why });
+  if (!cardFolder(home)) {
+    if (broken) return no(broken);
+    // Only the Windows app has its libraries; another card, or none, is nothing to speak of.
+    if (process.platform !== "win32" || !wanted()) return no("");
+    const { card, status, error } = await cardState(home);
+    return no(!card ? "" : status === "installing" ? "the graphics card is being set up" : status === "bad" || error ? `the graphics card could not be set up: ${error}` : `${card} is not set up for it yet: Customize → Docling on the graphics card → Install`);
+  }
   let c = await nvidiaCard();
   if (c && c.free < NEEDS) {
     const chat = await chatOnCard();
     if (chat.length) {
       onStatus?.("making room on the graphics card…");
       await dropChat(chat);
-      for (const end = Date.now() + 8000; c && c.free < NEEDS && Date.now() < end; c = await nvidiaCard()) await new Promise((r) => setTimeout(r, 400));
+      for (const end = Date.now() + 15_000; c && c.free < NEEDS && Date.now() < end; c = await nvidiaCard()) await new Promise((r) => setTimeout(r, 400));
     }
   }
-  if (process.env.ORDO_DOCLING_CARD_TEST || (c && c.free >= NEEDS)) return (last = `on ${c?.name}`), "cuda";
-  last = c ? `on the processor: ${c.name} had only ${(c.free / 1024).toFixed(1)} GB free` : "on the processor: the card did not answer";
-  return "cpu";
+  if (process.env.ORDO_DOCLING_CARD_TEST || (c && c.free >= NEEDS)) return (last = `on ${c?.name}`), { device: "cuda", why: "" };
+  return no(c ? `${c.name} had only ${(c.free / 1024).toFixed(1)} GB free, ${(NEEDS / 1024).toFixed(1)} are needed` : "the card did not answer");
 }

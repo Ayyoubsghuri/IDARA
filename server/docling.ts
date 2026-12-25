@@ -388,12 +388,14 @@ export async function readWithDocling(p: string, o: { pages?: number[]; onStatus
   }
   // Started before the card was chosen, or refused, in the settings.
   if (proc && proc.card !== Boolean(cardFolder(HOME))) stopIdle();
-  const device = await readOn(HOME, o.onStatus);
+  const { device, why } = await readOn(HOME, o.onStatus);
   const r = reader();
   const id = crypto.randomBytes(6).toString("hex");
   const name = path.basename(p);
-  const on = () => (r.card && device === "cuda" && !left ? " on the graphics card" : "");
-  let left = false, died = false;
+  const card = () => r.card && device === "cuda" && !left;
+  // Said each time: the two look the same from outside.
+  const on = () => (card() ? " on the graphics card" : left || why ? ` on the processor (${left || why})` : "");
+  let left = "", died = false, held = 0;
   const began = Date.now();
   o.onStatus?.(`Docling is opening ${name}${on()}…`);
   let done = 0, todo = pages?.length ?? 0;
@@ -419,8 +421,8 @@ export async function readWithDocling(p: string, o: { pages?: number[]; onStatus
         onLine: (m) => {
           wait();
           if (m.error) return (died = !proc), finish(new Error(m.error));
-          if (m.left) return (left = true), setCardLast(`on the processor: ${m.left}`);
-          if (m.done) return finish();
+          if (m.left) return (left = String(m.left)), setCardLast(`on the processor: ${m.left}`);
+          if (m.done) return (held = Number(m.held) || 0), finish();
           if (m.todo) todo = m.todo;
           for (const pg of (m.pages ?? []) as PdfPage[]) {
             const file = path.join(dir, `${pg.page}.json`);
@@ -433,7 +435,7 @@ export async function readWithDocling(p: string, o: { pages?: number[]; onStatus
       });
       r.ready.then(() => r.p.stdin!.write(JSON.stringify({ id, path: p, pages, device: r.card ? device : "cpu", folder: path.join(dir, "pictures"), crops: scans }).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`) + "\n"), (e) => finish(e));
     });
-    if (on()) setCardLast(`on the graphics card, ${done} page${done > 1 ? "s" : ""} in ${((Date.now() - began) / 1000).toFixed(1)} s`);
+    if (card()) setCardLast(`on the graphics card, ${done} page${done > 1 ? "s" : ""} in ${((Date.now() - began) / 1000).toFixed(1)} s${held ? `, ${(held / 1024).toFixed(1)} GB of its memory used` : ""}`);
   } catch (e) {
     // The libraries of the card made it stop: read again without them.
     if (!died || !r.card || o.signal?.aborted) throw e;
