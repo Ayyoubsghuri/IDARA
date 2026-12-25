@@ -1,5 +1,9 @@
 ## New in {{VERSION}}
 
+- **PaddleOCR and the transcription work on the graphics card again when the chat model fills it.** The chat model (Ollama) stayed in the memory of the card, so there was no room and the processor did the work. Now ORDO asks Ollama to let it go first; it comes back by itself at the next answer.
+
+New in 1.41.2:
+
 - **The same PDF given twice can be merged with itself.** Before, ORDO saw one file and said "merge needs at least two PDF files".
 - **Two different files with the same name** in one conversation no longer replace each other: the second one is called "NAME_2".
 
