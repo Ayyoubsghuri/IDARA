@@ -1,5 +1,12 @@
 ## New in {{VERSION}}
 
+- **ORDO goes further before it answers.** When the search results or the page it opened do not say what you asked, ORDO now searches inside the site by itself (its search box, its map, its links) and only then answers.
+- **It knows what a website has.** Every page it opens now comes with the site's real menu and addresses, hidden menus included, so it no longer makes addresses up. If it still tries one that does not exist, it goes back to the site's home page and searches from there.
+- Search results are only a way in: the pages themselves are opened and read, also those that need a real browser, and the best one stays open in front of you instead of the DuckDuckGo list.
+- A site that refuses programs is told to you, and the answer is looked for elsewhere. The price of a passport, a ticket or fuel is no longer searched in shops.
+
+New in 1.42.1:
+
 - **ORDO goes inside the websites**: "search inside 10 websites about laptops under 3500dh in Morocco" opens the shops one by one, looks at their next pages, keeps what is at your price, leaves out bags and chargers, and opens product pages to read their details. You get the list with links, and an Excel file. A site that refuses programs is replaced by another and named.
 - It works for "find me a phone under 2000dh", « cherche dans 10 sites… », "قلب ليا على لابتوب بأقل من 3500 درهم", and "just search any website" said after a request. ORDO no longer asks you which websites, and no longer looks in your files for it.
 - "Search 8 websites about…" on any subject opens that many different websites and goes inside them.

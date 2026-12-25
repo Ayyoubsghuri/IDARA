@@ -5,6 +5,7 @@
  */
 import { FENCE, FENCE_END, engineList, evaluate, fetchPage, goTo, inParallel, openDriver, openPage, picture, readShown, typeInSearchBox, urlProblem, type BrowserResult, type Driver, type PageRead } from "./browser.ts";
 import { upTo } from "./room.ts";
+import { setFurther } from "./webKnow.ts";
 import { answers, decodeHtml, flat, keywords, linksOf, passages, realLink } from "./webRead.ts";
 
 interface Next { url: string; text: string; score: number; depth: number; trail: string[]; list?: number }
@@ -76,6 +77,7 @@ const pause = (signal?: AbortSignal) => { if (signal?.aborted) throw new Error("
 export async function siteSearch(a: Record<string, any>, say?: (s: string) => void, signal?: AbortSignal): Promise<BrowserResult> {
   const query = String(a.query ?? "").trim();
   if (!query) return { text: "ERROR: give query: what to find in the site." };
+  setFurther(null);
   const now = await openPage();
   let start = String(a.site ?? a.url ?? "").trim() || now;
   if (!start) return { text: "ERROR: which site? Give site (its address). If you do not know it, find it with web_search first." };
@@ -124,6 +126,8 @@ export async function siteSearch(a: Record<string, any>, say?: (s: string) => vo
 
   say?.(`opening ${start}`);
   let first = await get(start, true);
+  // A made-up address: the site itself is searched, from its home page.
+  if (/answered (404|410)/.test(first.error ?? "") && new URL(start).pathname.length > 1) (start = new URL(start).origin), (first = await get(start, true));
   if (!first.html && first.error) return { text: `ERROR: ${start} could not be read (${first.error}). Check the address, or find the site with web_search.` };
   const base = new URL(first.url), host = base.hostname;
   const { no, maps } = await rules(d, base.origin);
@@ -236,7 +240,7 @@ export async function siteSearch(a: Record<string, any>, say?: (s: string) => vo
   const best = read.filter((r) => r.score > 0).sort((x, y) => Number(x.list) - Number(y.list) || y.score - x.score || x.depth - y.depth);
   // Next to a page that says it, one that only has half of the words is noise.
   const top = Math.max(0, ...best.filter((r) => !r.list).map((r) => r.score));
-  const good = best.filter((r) => !r.list && r.score >= Math.max(0.5, top * 0.75)).sort((x, y) => y.score - x.score);
+  const good = best.filter((r) => !r.list && r.score >= Math.max(0.5, top * 0.75)).sort((x, y) => y.score - x.score || speaks(y.page.title, y.page.url) - speaks(x.page.title, x.page.url));
   const give = (good.length ? good : best).slice(0, upTo(4, 10));
   const each = give.length ? Math.floor(upTo(5600, 32_000) / give.length) : 0;
   const levels = Math.max(0, ...read.map((r) => r.depth));
