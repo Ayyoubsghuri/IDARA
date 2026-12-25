@@ -56,6 +56,16 @@ const SPEAKER: Model = {
     { name: "mmproj-VoxCPM2-BF16.gguf", size: 2007741504, sha256: "2d0be367461d11e12a8544487491936a8f1d61d70d5313bb25dd50a4693be2ee" },
   ],
 };
+/** Reads the pieces of a scanned page, text and tables: PaddleOCR-VL 1.8 (PaddlePaddle, Apache 2.0; 1.8 GB). */
+const SCANNER: Model = {
+  name: "the reader of scans (PaddleOCR-VL 1.8)",
+  dir: process.env.ORDO_SCAN_DIR || path.join(STATE, "models", "paddleocr-vl-1.8"),
+  repo: "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF/resolve/160d75aebaf1c56c6bd3b8b195e14d2a2b9b52a2",
+  files: [
+    { name: "PaddleOCR-VL-1.8-GGUF.gguf", size: 935768736, sha256: "01583c92c074f87c87b6b79f40097848fdc79c752eb312dd77dfed4af61414ac" },
+    { name: "PaddleOCR-VL-1.8-GGUF-mmproj.gguf", size: 881770560, sha256: "7562bdda11508e21e988791409a01b2e65a7e7dd97d8ecd5baec475ec76ab567" },
+  ],
+};
 /** Can Arabic be spoken here, and is the model there already? */
 export const arabicVoice = () => ({ possible: Boolean(llamaServer()) && os.totalmem() > 7e9, here: SPEAKER.files.every((f) => fs.existsSync(path.join(SPEAKER.dir, f.name)) && fs.statSync(path.join(SPEAKER.dir, f.name)).size === f.size) });
 const MODELS = { fihria: FIHRIA, arabic: VOXTRAL_ARABIC, voxtral: VOXTRAL };
@@ -79,7 +89,7 @@ function ensureModel(m: Model, onStatus: (s: string) => void) {
     if (pct < shown + 5) return;
     shown = pct;
     onStatus(`downloading ${m.name} (${gb} GB, first time only): ${pct}%`);
-  }, () => onStatus("checking the speech model…")).then(() => {}).finally(() => ready.delete(m))));
+  }, () => onStatus("checking the model…")).then(() => {}).finally(() => ready.delete(m))));
   return p;
 }
 
@@ -131,7 +141,7 @@ async function launch(bin: string, m: Model, card: Card | null, slots = slotsOn(
   const proc = spawn(bin, [
     "-m", path.join(m.dir, m.files[0].name), "--mmproj", path.join(m.dir, m.files[1].name),
     // "--device none": without it, the engine still sends a part of the work to the card.
-    "--jinja", "-c", String(slots > 1 ? 2048 * slots : 4096), "-np", String(slots), ...(card ? ["--device", card.id, "-ngl", "999"] : ["--device", "none", "-ngl", "0", "--no-mmproj-offload"]), "-t", String(threads), "--host", "127.0.0.1", "--port", String(port),
+    "--jinja", "-c", String(m === SCANNER ? 8192 : slots > 1 ? 2048 * slots : 4096), "-np", String(slots), ...(card ? ["--device", card.id, "-ngl", "999"] : ["--device", "none", "-ngl", "0", "--no-mmproj-offload"]), "-t", String(threads), "--host", "127.0.0.1", "--port", String(port),
   ], { cwd: path.dirname(bin), windowsHide: true, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, LLAMA_API_KEY: key } });
   let log = "";
   proc.stderr?.on("data", (d) => (log = (log + d).slice(-3000)));
@@ -369,6 +379,45 @@ export function passages(text: string): Array<{ text: string; end: boolean }> {
     i = first;
   }
   return out;
+}
+
+/** The reader of scans: can it run here, is it here, and its files. */
+export const scannerHere = () => ({ possible: Boolean(llamaServer()) && os.totalmem() > 7e9, here: SCANNER.files.every((f) => fs.statSync(path.join(SCANNER.dir, f.name), { throwIfNoEntry: false })?.size === f.size), dir: SCANNER.dir });
+export const fetchScanner = (onStatus: (s: string) => void) => ensureModel(SCANNER, onStatus);
+export async function dropScanner() {
+  if (loaded === SCANNER) {
+    if (busy) throw new Error("a scan is being read: try again when it is finished");
+    await stop();
+  }
+  fs.rmSync(SCANNER.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+}
+export interface Crop { file: string; table: boolean }
+/**
+ * Pieces of scanned pages, one after the other. pick: those to read, when it is known if a graphics card does the work.
+ * each: what is written on one of them, and whether it was read to its end.
+ */
+export async function readCrops(pick: (onCard: boolean) => Crop[], onStatus: (s: string) => void, each: (c: Crop, text: string, whole: boolean, done: number, of: number) => void, signal?: AbortSignal): Promise<void> {
+  const read = new Set<string>();
+  await withEngine(SCANNER, onStatus, true, async (e) => {
+    const list = pick(Boolean(e.card));
+    for (const c of list) {
+      if (signal?.aborted) return;
+      if (read.has(c.file)) continue;
+      const late = AbortSignal.timeout(10 * 60_000);
+      const r = await fetch(`${e.url}/v1/chat/completions`, {
+        method: "POST", signal: signal ? AbortSignal.any([late, signal]) : late, headers: { "Content-Type": "application/json", Authorization: `Bearer ${e.key}` },
+        body: JSON.stringify({ temperature: 0, max_tokens: c.table ? 6000 : 1500, messages: [{ role: "user", content: [
+          { type: "image_url", image_url: { url: `data:image/png;base64,${fs.readFileSync(c.file).toString("base64")}` } },
+          { type: "text", text: c.table ? "Table Recognition:" : "OCR:" },
+        ] }] }),
+      }).catch((err) => { if (signal?.aborted) return null; throw err; });
+      if (!r) return;
+      if (!r.ok) throw new Error(`the reader of scans answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      const got = ((await r.json()) as any).choices?.[0];
+      read.add(c.file);
+      each(c, String(got?.message?.content ?? ""), got?.finish_reason !== "length", read.size, list.length);
+    }
+  });
 }
 
 /** The memory it takes on the card: its files, and what it works with (MiB). */

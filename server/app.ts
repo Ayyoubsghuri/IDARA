@@ -41,6 +41,8 @@ import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFi
 import { allowWebPictures } from "./pictures.ts";
 import { ALOUD_RE, setScheduleConsent } from "./extras.ts";
 import { withPeriod } from "./news.ts";
+import { PICTURE, READS, isRead, readScanned, scanNote, scanPdf, showScan } from "./scanBoard.ts";
+import { installScan, removeScan, scanState } from "./scan.ts";
 import { BIG_KIND, RETELLS, WHOLE, bigFile, knownBig } from "./bigFile.ts";
 import { hearing, heardNote, alreadyRead, chapters, notesIn, forQuestion, forgotten, readTalk, talkBoard, wordsAt, type Item } from "./talk.ts";
 import { asksLanguage, proofread } from "./proof.ts";
@@ -76,6 +78,8 @@ interface ClientAttachment {
   /** Audio / video decoded by the page: 16 kHz mono 16-bit PCM, base64. */
   pcm?: string;
   transcript?: string;
+  /** What was read on this scan (set here, never by the page). */
+  scan?: string;
   transcriptError?: string;
 }
 interface ClientMessage {
@@ -147,10 +151,10 @@ async function buildMessages(messages: ClientMessage[], system: string): Promise
         // Saved too, so the agent can reference it; only vision models can actually see it.
         saveUpload(att.name, att.data);
         images.push(att.data);
-        notes.push(`[صورة مرفقة / attached image: "uploads/${att.name}"]`);
+        notes.push(att.scan ?? `[صورة مرفقة / attached image: "uploads/${att.name}"]`);
       } else if (att.data && att.kind === "document") {
         const saved = saveUpload(att.name, att.data);
-        notes.push((await describeGis(saved)) ?? `${await describeUpload(saved)}${/\.(csv|tsv|xlsx?|xlsm|ods|json|txt)$/i.test(saved) ? await coordinatesIn(saved) : ""}`);
+        notes.push(att.scan ?? (await describeGis(saved)) ?? `${await describeUpload(saved)}${/\.(csv|tsv|xlsx?|xlsm|ods|json|txt)$/i.test(saved) ? await coordinatesIn(saved) : ""}`);
       } else {
         const saved = rel(big ?? saveUpload(att.name, att.data!));
         const what = att.kind === "video" ? "فيديو / video" : "ملف صوتي / audio";
@@ -566,6 +570,18 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   app.get("/api/gguf", async (req, res) => res.json({ state: ggufState(), ...(req.query.find ? { found: await foundGguf() } : {}) }));
   app.post("/api/gguf", (req, res) => res.json({ state: req.body?.action === "stop" ? stopGguf() : addGguf(String(req.body?.source ?? "")) }));
 
+  // PaddleOCR-VL, the reader of scans.
+  app.get("/api/scan", (_req, res) => res.json(scanState()));
+  app.post("/api/scan", async (req, res) => {
+    try {
+      if (req.body?.action === "remove") await removeScan();
+      else void installScan().catch(() => {});
+      res.json(scanState());
+    } catch (err) {
+      res.json({ ...scanState(), error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   // Docling, the exact reader of PDF files: its state, and its installation or removal.
   app.get("/api/docling", (_req, res) => res.json(doclingState()));
   app.post("/api/docling", async (req, res) => {
@@ -850,6 +866,43 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       writeSse(res, { type: "text_delta", text: out.join("\n\n---\n\n") });
     };
 
+    /** The scans of the conversation: those of the last message are read now, once; their texts and tables are on the board. */
+    const readScansOf = async (msgs: ClientMessage[], question: string) => {
+      const users = msgs.filter((m) => m.role === "user"), last = users.at(-1);
+      let n = 0;
+      for (const m of users) for (const a of m.attachments ?? []) {
+        if (abort.signal.aborted) return;
+        delete a.scan;
+        const name = String(a.name ?? ""), picture = PICTURE.test(name);
+        if (!a.data || !(picture || /\.pdf$/i.test(name))) continue;
+        const file = rel(saveUpload(name, a.data)), room = upTo(7000, 60_000);
+        if (m !== last) {
+          const p = await (picture ? (READS.test(String(m.content ?? "")) ? scanPdf(file) : null) : Promise.resolve(path.resolve(WORK, file)))?.catch(() => null);
+          if (p && isRead(p)) a.scan = await scanNote(p, file, Math.floor(room / 3), here.id).catch(() => undefined);
+          continue;
+        }
+        // A model that sees looks at a photo itself, unless what is written on it is asked for.
+        if (picture && !READS.test(question) && modelInfo.vision !== false) continue;
+        const id = `scan_${++n}`, startedAt = Date.now(), base = { id, name: "work_read", displayName: `Reading ${name}`, kind: "function", arguments: { description: "a scan, read once and kept on the board" }, startedAt };
+        let open = false;
+        const start = () => { if (!open) (open = true), writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } }); };
+        const done = (ok: boolean, text: string) => { if (open) writeSse(res, { type: "tool_result", toolCall: { ...base, status: ok ? "completed" : "error", result: { output: text, files: [] }, durationMs: Date.now() - startedAt, error: ok ? undefined : text } }); };
+        try {
+          const p = await readScanned(file, (text) => { start(); writeSse(res, { type: "tool_status", id, text }); }, abort.signal);
+          if (!p) { done(true, "no scanned text"); continue; }
+          start();
+          const s = await showScan(p, file, here.id);
+          if (s.fresh) writeSse(res, { type: "board", id: here.id, quiet: true });
+          a.scan = await scanNote(p, file, room, here.id);
+          done(true, `${s.pages} page(s), ${s.tables} table(s), on the board\n${a.scan.split("\n").slice(1).join("\n").slice(0, 3000)}`);
+        } catch (err) {
+          if (abort.signal.aborted) return;
+          start();
+          done(false, err instanceof Error ? err.message : String(err));
+        }
+      }
+    };
+
     /** Transcribe the audio of the messages (cached), shown as a step in the thinking panel. */
     const transcribeAttachments = async (msgs: ClientMessage[]) => {
       const todo = msgs.flatMap((m) => (m.role === "user" ? (m.attachments ?? []).filter((a) => (a.kind === "audio" || a.kind === "video") && (a.pcm || a.data || uploaded(a.saved))).map((a) => ({ m, a })) : []));
@@ -1062,6 +1115,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           result.text += `\nNOTE: only ${looked} look(s) at the web for a subject like this: too little for a serious document. Search its other sides (the official plan, each main part with its figures, the same figures year by year, the money and the projects, what is late or criticised), read the pages themselves, then make this same file again with what you learned: charts from the real series, dates, the source of each slide (source) and a last slide with the sources.`;
         }
       }
+      // A scan that a tool has read (a file of the folder, or more of its pages): on the board too.
+      if (result.ok && /^(extract_tables|read_document|convert_file)$/.test(name) && typeof args.path === "string" && (PICTURE.test(args.path) || /\.pdf$/i.test(args.path))) try {
+        const p = await scanPdf(args.path);
+        if (isRead(p) && (await showScan(p, args.path, here.id)).fresh) writeSse(res, { type: "board", id: here.id, quiet: true });
+      } catch { /* the result is there all the same */ }
       result.text = forget(result.text);
       toolLog.push({ name, args, ok: result.ok, text: result.text, files: result.links.map((l) => l.path) });
       if (result.studio) writeSse(res, { type: "file_created", file: result.studio });
@@ -1171,6 +1229,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const isDataFile = (a: ClientAttachment) => Boolean(a?.data) && a.kind !== "audio" && a.kind !== "video";
       const hasFiles = body.messages.some((m) => m.role === "user" && (m.attachments ?? []).some(isDataFile));
       const lastHasFiles = (lastUser?.attachments ?? []).some(isDataFile);
+      await readScansOf(body.messages, question);
+      if (abort.signal.aborted) return;
       const finish = () => {
         // What was made from the cards of a board joins them there.
         const made = [...new Set(toolLog.filter((l) => l.ok).flatMap((l) => l.files))].filter((f) => f.startsWith("resultats/") && !/\.(txt|json)$/i.test(f));
@@ -1306,7 +1366,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const direct = useTools && !off.has("browser_open") && !lastHasFiles && folder?.tools[0] !== "open_file" ? directWeb(question, page) : null;
       if (direct?.only) plan = null;
       const clear = useTools && !direct ? directSplit(question, (lastUser?.attachments ?? []).filter(isDataFile).map((a) => path.join(UPLOADS, String(a.name ?? ""))))
-        ?? directConvert(question, (lastUser?.attachments ?? []).map((a) => path.join(UPLOADS, String(a.name ?? "")))) : null;
+        ?? directConvert(question, (lastUser?.attachments ?? []).map((a) => path.join(UPLOADS, String(a.name ?? ""))),
+          body.messages.flatMap((m) => m.attachments ?? []).filter((a) => a.scan).map((a) => path.join(UPLOADS, String(a.name ?? "")))) : null;
       const splitAsk = clear && !off.has(clear.name) ? clear : null;
       // The files the user names are opened by ORDO itself: no model can then say it has no access to them.
       /** The kind of file asked for. A small model is led to it; the others are only told when they stop before the work. */

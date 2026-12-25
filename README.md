@@ -257,6 +257,7 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
 
   **A small box above each slide** changes that slide only, its design or its data ("the five biggest services as a pie", "dark background", "add a slide after this one"), with a paperclip for your Excel or picture, and Undo.
 
+- **Scans → board and Excel**: attach a scanned PDF, or a photo of a document (*"put all the tables in Excel"*). Docling finds the texts and the tables, [PaddleOCR-VL 1.8](https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8) reads them on your computer (1.8 GB, downloaded with the first scan; Settings → *Reader of scans*, `/scan` in cmd). Pages and tables become cards on the board of the conversation; what you correct or delete there is what goes into Excel.
 - **PDF → Word that understands** (*"convert this PDF to Word"*): with [Docling](https://github.com/docling-project/docling), on your computer. Titles, paragraphs and tables are
   put in order (a table cut by two pages is one table again, totals are checked), and the **pictures are understood**: bar, line and pie charts become
   real Word charts with their data (right click → *Edit data*).
@@ -314,6 +315,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/search.ts` | Search inside files before reading them (Word, Excel, PDF, PowerPoint, text), and what a file holds |
 | `server/tableShape.ts` | What a table means (list, form, one person per column, cards): each value stays with its name and its person |
 | `server/docling.ts`, `data/docling/` | Docling (MIT): installed the first time a PDF is used, reads layout, tables, pictures and scans on the computer |
+| `server/scan.ts`, `server/scanBoard.ts` | Scans: PaddleOCR-VL 1.8 reads the pieces found by Docling, with llama.cpp; the cards on the board, and the tables for Excel |
 | `server/pdfWord.ts` | PDF → Word with the same layout |
 | `server/pdfText.ts` | Text and tables of PDF files, by the place of the words |
 | `server/docxText.ts` | Text and tables of Word files, fast also on very long ones |
@@ -372,6 +374,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 - [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (code MIT; model and voices by Kyutai, [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)): the voices that read aloud.
 - [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Apache-2.0, OpenBMB), as converted by [ggml-org](https://huggingface.co/ggml-org/VoxCPM2-GGUF): the voices that read Arabic. The clips in `data/voices` were made with it.
 - [Voxtral Mini 4B Realtime](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602) and its [Arabic version](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-Arabic) (Apache-2.0, Mistral AI), as converted by [ggml-org](https://huggingface.co/ggml-org/Voxtral-Mini-4B-Realtime-2602-GGUF) and [mradermacher](https://huggingface.co/mradermacher/Voxtral-Mini-4B-Realtime-Arabic-GGUF): what is said in recordings, when asked for.
+- [PaddleOCR-VL 1.8](https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF) (Apache-2.0, PaddlePaddle): the reader of scans, downloaded from their page.
 - [Whisper large-v3](https://huggingface.co/openai/whisper-large-v3) (Apache-2.0, OpenAI), as [converted by onnx-community](https://huggingface.co/onnx-community/whisper-large-v3-ONNX): the same, when ORDO is started from its source without llama.cpp.
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0), with the segmentation model of [pyannote](https://github.com/pyannote/pyannote-audio) (MIT) and a voice print of [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ([CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)): who speaks in recordings.
 - [FFmpeg](https://ffmpeg.org) (GPL), downloaded as a separate program from [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg): reads and changes sounds.

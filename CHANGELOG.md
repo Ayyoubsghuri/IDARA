@@ -1,5 +1,12 @@
 # What changed in each version of ORDO
 
+## 1.38.0 (2026-12-25)
+
+- **Scans are read by PaddleOCR-VL 1.8**, on your computer, in Arabic and French. Attach a scanned PDF, or a photo of a document and say what you want from it: Docling finds the texts and the tables on the page, PaddleOCR-VL reads each one. It is downloaded with the first scan (1.8 GB, one time); Settings → *Reader of scans*, or `/scan` in cmd. A graphics card is used when it has room; without one a page takes about a minute, and beyond 6 pages only the tables are read by it.
+- **What was read is saved on the board** of the conversation: a card for each page (up to 12 pages) and one for each table. A file is read once.
+- **"Put all the tables in Excel"** makes one Excel file, a sheet for each table. A table you corrected on the board goes corrected into Excel; one you deleted is left out. When the two readers see different figures, ORDO tells you which ones to compare with the paper.
+- **Numbers from PDF and Word tables are right in Excel**: "1.245" beside "3.450.000,00" is now 1245 (it became 1.245), and "87 %" is a number Excel can use. When a table does not show which one it is, the cell keeps what is written. A column under a joined title keeps it: "Budget (MDH) - Prévu".
+
 ## 1.37.5 (2026-12-25)
 
 - **Atlas with one button.** Settings → *Darija model* → *Install Atlas-Chat 9B (5.8 GB)*, or `/darija install` in cmd. Ollama downloads it, with the progress and a stop; it is chosen when it is ready, also when Settings was closed. It stays optional.
