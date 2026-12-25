@@ -1,9 +1,11 @@
 ## New in {{VERSION}}
 
-- **Scans are read by PaddleOCR-VL 1.8**, on your computer, in Arabic and French. Attach a scanned PDF, or a photo of a document and say what you want from it: Docling finds the texts and the tables on the page, PaddleOCR-VL reads each one. It is downloaded with the first scan (1.8 GB, one time); Settings → *Reader of scans*, or `/scan` in cmd. A graphics card is used when it has room; without one a page takes about a minute, and beyond 6 pages only the tables are read by it.
-- **What was read is saved on the board** of the conversation: a card for each page (up to 12 pages) and one for each table. A file is read once.
-- **"Put all the tables in Excel"** makes one Excel file, a sheet for each table. A table you corrected on the board goes corrected into Excel; one you deleted is left out. When the two readers see different figures, ORDO tells you which ones to compare with the paper.
-- **Numbers from PDF and Word tables are right in Excel**: "1.245" beside "3.450.000,00" is now 1245 (it became 1.245), and "87 %" is a number Excel can use. When a table does not show which one it is, the cell keeps what is written. A column under a joined title keeps it: "Budget (MDH) - Prévu".
+- **Scans are read more exactly.** A tilted page is straightened first, and each table is given to PaddleOCR-VL as sharp as it can use.
+- **Crowded tables with small text** (12 columns, 20 rows…) are read a few rows at a time, larger. Words of a cell written on several lines are no longer stuck together, and the empty column at the edge of a photo is gone.
+- **Scans with a hidden text are read again.** Many scanners put their own text, often wrong, behind the picture: ORDO used to believe it. Now it reads the picture itself.
+- **Figures are checked.** A figure or a word the two readers see differently is looked at again, alone and larger: two readings that agree are believed. When a table has a total, each column is added up. What is still not sure is written under the table on the board (⚠ To check on the paper), never put into the Excel file as a remark.
+- **Best accuracy** (Settings → *Best accuracy for scans*, or `/scan best` in cmd): every page is read fully by PaddleOCR-VL, also in long files, and each table twice. Slower; off at first.
+- A scan read by 1.38.0 is read again once, the next time you use it. If you had corrected it on the board, your version stays as it is.
 
 The changes of the versions before: [CHANGELOG](https://github.com/Ayyoubsghuri/Ordo/blob/main/CHANGELOG.md).
 

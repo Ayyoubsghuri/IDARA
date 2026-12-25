@@ -42,7 +42,7 @@ import { allowWebPictures } from "./pictures.ts";
 import { ALOUD_RE, setScheduleConsent } from "./extras.ts";
 import { withPeriod } from "./news.ts";
 import { PICTURE, READS, isRead, readScanned, scanNote, scanPdf, showScan } from "./scanBoard.ts";
-import { installScan, removeScan, scanState } from "./scan.ts";
+import { installScan, removeScan, scanState, setBest } from "./scan.ts";
 import { BIG_KIND, RETELLS, WHOLE, bigFile, knownBig } from "./bigFile.ts";
 import { hearing, heardNote, alreadyRead, chapters, notesIn, forQuestion, forgotten, readTalk, talkBoard, wordsAt, type Item } from "./talk.ts";
 import { asksLanguage, proofread } from "./proof.ts";
@@ -575,6 +575,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   app.post("/api/scan", async (req, res) => {
     try {
       if (req.body?.action === "remove") await removeScan();
+      else if (req.body?.action === "best" || req.body?.action === "normal") setBest(req.body.action === "best");
       else void installScan().catch(() => {});
       res.json(scanState());
     } catch (err) {

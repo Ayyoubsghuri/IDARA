@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { type Card, hereNow, kept, patchBoard, preparedPdf, readBoard, sizeOf, tidy } from "./board.ts";
 import { FOLDER_STATE, TABLES_DIR, rel, safeName, workPath } from "./config.ts";
-import { type PdfPage, doclingPages, doclingState, installDocling, pictureAsPdf } from "./docling.ts";
+import { type PdfPage, doclingPages, doclingState, installDocling, pictureAsPdf, scansIn } from "./docling.ts";
 import { readApart } from "./reader.ts";
 import { type Grid, pdfTables, placeOf } from "./tables.ts";
 
@@ -55,7 +55,7 @@ export async function readScanned(file: string, say: (s: string) => void, signal
   if (signal?.aborted) return null;
   const p = await scanPdf(file);
   const chars = await readApart<number[]>("pdf_info", { path: p });
-  if (!chars.some((n) => n < 12)) return null;
+  if (!chars.some((n) => n < 12) && !(await scansIn(p)).length) return null;
   const note = await preparedPdf(p, say, signal);
   if (note.startsWith("(Docling could not")) throw new Error(note);
   return scanPages(p).length ? p : null;
@@ -77,7 +77,7 @@ export function textGrid(text: string): Grid | null {
 
 /** The figures of the tables that the two readers read differently. */
 export function doubts(p: string): Array<{ page: number; row: string; now: string; other: string }> {
-  return scanPages(p).flatMap((g) => g.blocks.flatMap((b) => (b.doubt ?? []).map(([r, c, other]) => ({ page: g.page, row: b.rows?.[r]?.find((x) => /\p{L}/u.test(x)) ?? `${r + 1}`, now: b.rows?.[r]?.[c] ?? "", other }))));
+  return scanPages(p).flatMap((g) => g.blocks.flatMap((b) => (b.doubt ?? []).map(([r, c, other]) => ({ page: g.page, row: b.rows?.[r]?.find((x, k) => /\p{L}/u.test(x) && b.rows!.filter((o) => o[k] === x).length === 1) ?? `#${r + 1}`, now: b.rows?.[r]?.[c] ?? "", other }))));
 }
 
 async function cardsOf(p: string): Promise<Array<Made & { title: string; table?: Grid }>> {
@@ -89,8 +89,12 @@ async function cardsOf(p: string): Promise<Array<Made & { title: string; table?:
     const text = words.map((b) => (b.type === "title" || b.type === "heading" ? `**${b.text}**` : b.type === "list" ? `- ${b.mark ? `${b.mark} ` : ""}${b.text}` : b.text)).join("\n\n");
     if (text.trim()) out.push({ id: id("p", `${g.page} ${text}`), text, page: g.page, title: `${AR.test(text) ? "ص" : "p."} ${g.page}${first ? ` · ${first.slice(0, 90)}` : ""}` });
   }
+  let unsure = doubts(p);
   for (const [i, t] of (await pdfTables(p)).entries()) {
-    const text = gridText(t), at = placeOf(t), ar = AR.test(text);
+    const at = placeOf(t), ar = AR.test(gridText(t)), mine = unsure.filter((d) => t.some((r) => r.includes(d.now) && (r.includes(d.row) || /^#\d+$/.test(d.row))));
+    unsure = unsure.filter((d) => !mine.includes(d));
+    // Beside the table, never in it: the Excel file has only the figures.
+    const text = `${gridText(t)}${mine.length ? `\n\n⚠ ${ar ? "للتحقق على الورق" : "To check on the paper"}: ${mine.slice(0, 15).map((d) => `${d.row}: ${d.now} (${ar ? "أو" : "or"} ${d.other})`).join(ar ? "، " : "; ")}` : ""}`;
     out.push({ id: id("t", text), text, page: at?.page, table: t, title: `${ar ? "جدول" : "Table"} ${i + 1}${at?.page ? ` · ${ar ? "ص" : "p."} ${at.page}` : ""}${at?.title ? ` · ${at.title.slice(0, 90)}` : ""}` });
   }
   return out;
@@ -125,6 +129,8 @@ function changes(p: string, board: string): { now: Map<string, string | null>; m
   for (const m of made) if (cards.get(m.id) !== m.text) now.set(m.id, cards.get(m.id) ?? null);
   return now.size ? { now, made } : null;
 }
+/** Has the user changed or deleted a card of this scan, on any board? Then it is not read again by itself. */
+export const corrected = (p: string) => fs.existsSync(p) && Object.keys(load(p).boards).some((b) => changes(p, b));
 /** The tables of a scan as they are on the board of this conversation; null: as they were read. */
 export async function boardTables(p: string, board = hereNow.getStore()?.id ?? ""): Promise<Grid[] | null> {
   const ch = board ? changes(p, board) : null;

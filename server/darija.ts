@@ -391,18 +391,16 @@ export async function dropScanner() {
   }
   fs.rmSync(SCANNER.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
 }
-export interface Crop { file: string; table: boolean }
+export interface Crop { file: string; table: boolean; later?: boolean }
 /**
  * Pieces of scanned pages, one after the other. pick: those to read, when it is known if a graphics card does the work.
  * each: what is written on one of them, and whether it was read to its end.
  */
-export async function readCrops(pick: (onCard: boolean) => Crop[], onStatus: (s: string) => void, each: (c: Crop, text: string, whole: boolean, done: number, of: number) => void, signal?: AbortSignal): Promise<void> {
+export async function readCrops(pick: (onCard: boolean) => Crop[], onStatus: (s: string) => void, each: (c: Crop, text: string, whole: boolean, done: number, of: number, ask: (c: Crop) => Promise<{ text: string; whole: boolean } | null>) => void | Promise<void>, signal?: AbortSignal): Promise<void> {
   const read = new Set<string>();
   await withEngine(SCANNER, onStatus, true, async (e) => {
     const list = pick(Boolean(e.card));
-    for (const c of list) {
-      if (signal?.aborted) return;
-      if (read.has(c.file)) continue;
+    const ask = async (c: Crop) => {
       const late = AbortSignal.timeout(10 * 60_000);
       const r = await fetch(`${e.url}/v1/chat/completions`, {
         method: "POST", signal: signal ? AbortSignal.any([late, signal]) : late, headers: { "Content-Type": "application/json", Authorization: `Bearer ${e.key}` },
@@ -411,11 +409,19 @@ export async function readCrops(pick: (onCard: boolean) => Crop[], onStatus: (s:
           { type: "text", text: c.table ? "Table Recognition:" : "OCR:" },
         ] }] }),
       }).catch((err) => { if (signal?.aborted) return null; throw err; });
-      if (!r) return;
+      if (!r) return null;
       if (!r.ok) throw new Error(`the reader of scans answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
       const got = ((await r.json()) as any).choices?.[0];
+      return { text: String(got?.message?.content ?? ""), whole: got?.finish_reason !== "length" };
+    };
+    for (const c of list) {
+      if (signal?.aborted) return;
+      if (read.has(c.file)) continue;
+      // A table is asked for by scan.ts, in one or more pieces.
+      const got = c.later ? { text: "", whole: true } : await ask(c);
+      if (!got) return;
       read.add(c.file);
-      each(c, String(got?.message?.content ?? ""), got?.finish_reason !== "length", read.size, list.length);
+      await each(c, got.text, got.whole, read.size, list.length, ask);
     }
   });
 }
