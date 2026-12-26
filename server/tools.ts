@@ -363,7 +363,7 @@ export const TOOL_DECLARATIONS = [
     { path: FILE, to: str("target format", { enum: ["pdf", "docx", "xlsx", "csv", "json", "md", "txt", "html", "png", "jpg"] }), output: str("output file name"), sheet: SHEET, landscape: { type: "boolean", description: "landscape pages for PDF" }, layout: str('PDF → docx only. "same" when the user wants a copy with the same layout, "better" when he wants it improved or better organised; otherwise leave it out', { enum: ["", "same", "better"] }) },
     ["path", "to"]),
   fn("create_presentation",
-    "Create a PowerPoint (.pptx) in the green design of the house (cream pages, green cover, white and mint cards, large green figures), right-to-left for Arabic; the slides open beside the chat. Each slide is laid out by what it holds: bullets written \"Title: text\" become cards or steps, figures become large numbers, a percentage gets its bar, a chart is a real PowerPoint chart.",
+    "Create a PowerPoint (.pptx) in the design the user chose, or the green one of the house, right-to-left for Arabic; the slides open beside the chat. Each slide is laid out by what it holds: bullets written \"Title: text\" become cards or steps, figures become large numbers, a percentage gets its bar, a chart is a real PowerPoint chart.",
     {
       filename: str('e.g. "presentation_projet.pptx"'),
       title: str("presentation title"),

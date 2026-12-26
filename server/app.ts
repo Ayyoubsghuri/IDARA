@@ -46,7 +46,9 @@ import { ADDRESS, budgetOf, isShopping, manySites, shopWords, sitesAsked, wholeA
 import { UNDO_RE, undoIn, undoStep } from "./undo.ts";
 import { onlyFile } from "./archiveWords.ts";
 import { describeUpload, keepPreview, loadFrame, ownNames, receiveUpload, saveExcel, saveUpload, uploaded, studioFileFor, writeDocx } from "./files.ts";
-import { apiLook, askedLook } from "./slides.ts";
+import { apiLook, askedLook, saysLook } from "./slides.ts";
+import { openPick, templateRoutes } from "./deckTemplates.ts";
+import { wantsDeck } from "./toolHints.ts";
 import { changeSlide, deckState } from "./slideBox.ts";
 import { undoSlides } from "./slideEdit.ts";
 import { addMade, boardRoutes } from "./boardApi.ts";
@@ -725,6 +727,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (!res.writableEnded) res.end();
     }
   });
+  templateRoutes(app, {
+    studio: studioFileFor,
+    inTurn: (work) => {
+      const done = slideTurn.then(work);
+      slideTurn = done.catch(() => {});
+      return done;
+    },
+  });
   app.post("/api/slide-undo", async (req, res) => {
     try {
       const r = undoSlides(String(req.body?.path ?? ""));
@@ -1133,6 +1143,15 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     let stuckOn = "";
     /** The tools of an API model. */
     let box: Toolbox | null = null;
+    /** The designs beside the chat: the user chooses while the facts are gathered. In cmd, the words of the request say it. */
+    let pick: ReturnType<typeof openPick> | null = null;
+    const lookAsked = CLI || saysLook(latestAsk) || namedFiles(latestAsk).some((f) => /\.(pptx|potx)$/i.test(f));
+    const offerDesigns = () => {
+      pick = openPick(conv);
+      writeSse(res, { type: "templates", id: pick.id, text: pick.before });
+    };
+    if (!lookAsked && useTools && wantsDeck(latestAsk)) offerDesigns();
+    res.on("close", () => pick?.close());
     /** Run one tool and stream its call, result, files and links to the page. */
     const runTool = async (name: string, args: Record<string, unknown>, step: number) => {
       if (name === "news_video") {
@@ -1179,6 +1198,21 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const after = undo?.before(args);
       const base = { id, name, displayName: formatToolDisplayName(name), kind: "function", arguments: args, startedAt };
       writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } });
+      if (name === "create_presentation" && !lookAsked) {
+        if (!pick) offerDesigns();
+        const design = await pick!.wait(abort.signal, (s) => {
+          // The slides are ready to be made: the designs come to the front again.
+          writeSse(res, { type: "templates", id: pick!.id });
+          writeSse(res, { type: "tool_status", id, text: `Choose a design in the panel beside the chat. Without a choice, IDARA takes one itself in ${s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`}.` });
+        });
+        writeSse(res, { type: "templates", id: pick!.id, quiet: true });
+        pick = null;
+        if (design) {
+          const { accent: _a, ...rest } = args;
+          args = { ...rest, theme: design };
+        }
+        writeSse(res, { type: "tool_status", id, text: "Making the slides…" });
+      }
 
       // A page the user wants to see: its window opens (a hidden one is not drawn).
       if (CLI && (/^browser_(open|save)$/.test(name) || (name === "youtube" && args.action === "play"))) (globalThis as any).ordoShowBrowser?.();

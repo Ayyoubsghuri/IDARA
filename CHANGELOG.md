@@ -1,5 +1,14 @@
 # What changed in each version of IDARA (ORDO before 1.45)
 
+## 1.46.0 (2026-12-26)
+
+- **Choose the design of a PowerPoint.** When you ask for one, the panel beside the chat shows 30 designs as they really look. Click one: the slides are made with it. IDARA prepares the content meanwhile.
+- **Change it after, in one click.** The new tab "Designs" draws a finished presentation again in another design: same words, figures, pictures and notes, without asking the AI. Undo brings the old one back.
+- "Let IDARA choose" takes the design that fits the subject. Without an answer for 2 minutes, it does so by itself. A design named in your request ("dark theme") is used without asking.
+- **All presentations have a new, professional look.** Large clear figures, larger text, cards of one kind, open tables with thin lines, steps on one line, clean charts. Gone: the circles behind the figures, the ring logo, the ribbons, the titles in capitals, the loud coloured box on each slide and the figures piled on the title slide.
+- In an Arabic presentation, the drawing of the design is on the left: it no longer goes behind the title.
+- A presentation takes less space on the disk after a change of design: the same background is saved once.
+
 ## 1.45.0 (2026-12-26)
 
 - **ORDO is now called IDARA**: the window, the installer, the shortcuts, the right click in a folder, and the name it gives itself. Install over ORDO: it takes its place, and your files, conversations, settings and models stay.

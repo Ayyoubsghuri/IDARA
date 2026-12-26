@@ -90,7 +90,7 @@ export type AccentPreset = "ember" | "horizon" | "cobalt" | "emerald" | "slate" 
 export type ChatDensity = "comfortable" | "compact";
 export type ContentWidth = "focused" | "wide";
 export type ThinkingLevel = "minimal" | "low" | "medium" | "high";
-export type WorkspaceTab = "home" | "board" | "files" | "spreadsheet" | "charts" | "document" | "web" | "trace";
+export type WorkspaceTab = "home" | "board" | "files" | "spreadsheet" | "charts" | "document" | "web" | "templates" | "trace";
 
 export type StudioFileType = "spreadsheet" | "chart" | "document" | "web";
 export type ChartKind = "bar" | "line" | "area" | "pie";
@@ -232,6 +232,7 @@ export interface StreamEventPayload {
     | "done"
     | "error"
     | "board"
+    | "templates"
     | "transcript"
     | "confirm";
   /** confirm: the question, and what a yes for good covers */

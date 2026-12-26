@@ -32,6 +32,7 @@ import { EmptyState } from "@/src/components/chat/EmptyState";
 import { MessageItem } from "@/src/components/chat/MessageItem";
 import { Composer } from "@/src/components/chat/Composer";
 import { FileStudioPane } from "@/src/components/studio/FileStudioPane";
+import type { DesignPick } from "@/src/components/studio/TemplatesPane";
 import { AskUser, type Asked } from "@/src/components/chat/AskUser";
 import { SettingsSheet } from "@/src/components/chat/SettingsSheet";
 import { Sheet, SheetContent } from "@/src/components/ui/sheet";
@@ -154,6 +155,11 @@ export default function App() {
   const [isStreaming, setIsStreaming] = useState(false);
 
   const [asked, setAsked] = useState<Asked[]>([]);
+  /** The presentation that is being made waits for its design. */
+  const [pick, setPick] = useState<DesignPick | null>(null);
+  const pickHere = pick?.conv === boardOf ? pick : null;
+  const pickNow = useRef(pick);
+  pickNow.current = pick;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [mobileWorkspaceOpen, setMobileWorkspaceOpen] = useState(false);
@@ -245,6 +251,12 @@ export default function App() {
       setMobileWorkspaceOpen(true);
     }
   }, []);
+
+  // The slides drawn again in another design take the place of those shown.
+  const handleDeck = useCallback((file: StudioFile) => {
+    setStudioFiles((prev) => [file, ...prev.filter((f) => f.id !== file.id)]);
+    openFileInStudio(file);
+  }, [openFileInStudio]);
 
   // Generated files (chat links and file cards) open here in the side panel.
   useEffect(
@@ -659,11 +671,22 @@ export default function App() {
                 createdFile,
                 ...prev.filter((f) => f.id !== createdFile.id),
               ]);
-              openFileInStudio(createdFile);
+              // A page or a table found meanwhile does not take the designs away before the choice.
+              if (!pickNow.current || pickNow.current.choice) openFileInStudio(createdFile);
+            } else if (event.type === "templates" && event.id) {
+              if (event.quiet) setPick(null);
+              else {
+                setPick({ id: event.id, conv: convId, choice: event.text });
+                if (boardConv.current === convId) {
+                  setWorkspaceTab("templates");
+                  if (window.innerWidth >= 1024) setShowRightPane(true);
+                  else setMobileWorkspaceOpen(true);
+                }
+              }
             } else if (event.type === "board" && event.id) {
               chooseBoard(convId, event.id);
               // Another conversation is on screen: its board stays.
-              if (!event.quiet && boardConv.current === convId) {
+              if (!event.quiet && boardConv.current === convId && (!pickNow.current || pickNow.current.choice)) {
                 setWorkspaceTab("board");
                 if (window.innerWidth >= 1024) setShowRightPane(true);
                 else setMobileWorkspaceOpen(true);
@@ -728,6 +751,7 @@ export default function App() {
       } finally {
         setIsStreaming(false);
         setAsked((l) => l.filter((q) => q.conv !== convId));
+        setPick((p) => (p?.conv === convId ? null : p));
         abortRef.current = null;
       }
     },
@@ -1029,6 +1053,9 @@ export default function App() {
                 settings={settings}
                 onMake={handleMake}
                 conversation={{ id: boardOf, title: activeConversation?.title ?? "" }}
+                pick={pickHere}
+                onPicked={(choice) => setPick((p) => p && { ...p, choice })}
+                onDeck={handleDeck}
                 onCreateFile={handleCreateStudioFile}
                 onImportSheet={handleImportSheet}
                 onCreateChartFromSheet={handleCreateChartFromSheet}
@@ -1072,6 +1099,9 @@ export default function App() {
                 settings={settings}
                 onMake={handleMake}
                 conversation={{ id: boardOf, title: activeConversation?.title ?? "" }}
+                pick={pickHere}
+                onPicked={(choice) => setPick((p) => p && { ...p, choice })}
+                onDeck={handleDeck}
                 onCreateFile={handleCreateStudioFile}
                 onImportSheet={handleImportSheet}
                 onCreateChartFromSheet={handleCreateChartFromSheet}

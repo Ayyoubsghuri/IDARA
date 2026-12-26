@@ -13,6 +13,7 @@ import {
   Globe,
   Maximize2,
   Minimize2,
+  Palette,
   PanelRight,
   Plus,
   Trash2,
@@ -38,6 +39,7 @@ import { HomePane } from "./HomePane";
 import type { OrbMode } from "@/src/components/brand/Orb";
 import { useBlurIn } from "@/src/lib/useBlurIn";
 import { WebPreview } from "./WebPreview";
+import { TemplatesPane, type DesignPick } from "./TemplatesPane";
 
 const BoardPane = lazy(() => import("./BoardPane").then((m) => ({ default: m.BoardPane })));
 import { importSpreadsheetFile } from "./exporters";
@@ -65,6 +67,10 @@ interface FileStudioPaneProps {
   settings: WorkspaceSettings;
   /** A document asked from the cards of a board. */
   conversation: { id: string; title: string };
+  /** A presentation waits for its design. */
+  pick: DesignPick | null;
+  onPicked: (choice: string) => void;
+  onDeck: (file: StudioFile) => void;
   onMake: (prompt: string, board: { id: string; cards: string[] }) => void;
 }
 
@@ -89,6 +95,9 @@ export function FileStudioPane({
   settings,
   onMake,
   conversation,
+  pick,
+  onPicked,
+  onDeck,
 }: FileStudioPaneProps) {
   const pillId = useId();
   const canvasRef = useBlurIn<HTMLDivElement>(activeTab);
@@ -120,6 +129,8 @@ export function FileStudioPane({
 
   const currentWeb =
     activeFile?.type === "web" ? activeFile : webFiles[0] ?? null;
+
+  const currentDeck = currentWeb?.web?.kind === "pptx" ? currentWeb : webFiles.find((f) => f.web?.kind === "pptx") ?? null;
 
   const trace = useMemo(() => {
     const msgs = activeConversation?.messages ?? [];
@@ -173,6 +184,7 @@ export function FileStudioPane({
     { id: "charts", label: "Charts", icon: BarChart3, count: charts.length },
     { id: "document", label: "PDF", icon: FileText, count: documents.length },
     ...(webFiles.length ? [{ id: "web" as WorkspaceTab, label: "Preview", icon: Globe, count: webFiles.length }] : []),
+    ...(pick || currentDeck || activeTab === "templates" ? [{ id: "templates" as WorkspaceTab, label: "Designs", icon: Palette }] : []),
     {
       id: "trace",
       label: "Trace",
@@ -263,6 +275,7 @@ export function FileStudioPane({
         <Safe key={activeTab} what="This panel">
         {activeTab === "board" && <Suspense fallback={null}><BoardPane key={conversation.id} conversation={conversation} settings={settings} onMake={onMake} /></Suspense>}
         {activeTab === "home" && <HomePane mode={agentMode} level={level} doing={doing} />}
+        {activeTab === "templates" && <TemplatesPane pick={pick} deck={currentDeck} conv={conversation.id} onPicked={onPicked} onDeck={onDeck} />}
         {activeTab === "files" && (
           <div className="mx-auto max-w-3xl space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
