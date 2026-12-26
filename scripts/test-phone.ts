@@ -96,8 +96,8 @@ try {
   is("denied: no token", (await no).status === 403 && (await pc()).phones.length === 1);
 
   // Files
-  const sent = await ask("POST", `/upload?name=${encodeURIComponent("../../صورة.jpg")}`, { body: Buffer.from("picture") });
-  is("a file sent stays in the folder of uploads", sent.body.saved === "صورة.jpg" && fs.existsSync(path.join(box, "uploads", "صورة.jpg")), sent.body);
+  const sent = await ask("POST", `/upload?name=${encodeURIComponent("../../رسالة.txt")}`, { body: Buffer.from("picture") });
+  is("a file sent stays in the folder of uploads", sent.body.saved === "رسالة.txt" && fs.existsSync(path.join(box, "uploads", "رسالة.txt")), sent.body);
   fs.writeFileSync(path.join(box, "private.txt"), "no");
   fs.mkdirSync(path.join(box, ".ordo"), { recursive: true });
   fs.writeFileSync(path.join(box, ".ordo", "k.json"), "no");
@@ -108,13 +108,13 @@ try {
   // A request
   await fetch(`http://127.0.0.1:${port}/api/phone/prefs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: "fake:1b", planFirst: false, reviewWork: false }) });
   const now = (await ask("GET", "/hello")).body.now;
-  const told = ask("GET", `/wait?after=${now}`);
-  const chat = (await ask("POST", "/chat", { body: { text: "écris un fichier liste.txt avec lait et pain, puis ouvre la calculatrice windows", sent: ["صورة.jpg", "../private.txt"] } })).body.id;
+  const told = (async () => { let r = await ask("GET", `/wait?after=${now}`); for (let i = 0; i < 3 && !r.body.notes.length; i++) r = await ask("GET", `/wait?after=${now}`); return r; })(); // again after 50 s, as the app does
+  const chat = (await ask("POST", "/chat", { body: { text: "écris un fichier liste.txt avec lait et pain, puis ouvre la calculatrice windows", sent: ["رسالة.txt", "../private.txt"] } })).body.id;
   let v: any = { rev: -1 };
   for (let i = 0; i < 40 && (v.rev === -1 || v.working); i++) v = (await ask("GET", `/chat?id=${chat}&rev=${v.rev}`)).body;
   const a = v.messages[1];
   is("the request is done", a?.state === "done" && /liste\.txt/.test(a.text), v);
-  is("only the sent file is attached", JSON.stringify(v.messages[0].sent) === '["صورة.jpg"]', v.messages[0].sent);
+  is("only the sent file is attached", JSON.stringify(v.messages[0].sent) === '["رسالة.txt"]', v.messages[0].sent);
   is("its file is listed", a.files.includes("resultats/liste.txt"), a.files);
   is("the phone may not start programs", !tools.some((t) => /^(run_command|run_python|run_code|use_app|control_windows)$/.test(t)) && !fs.existsSync(path.join(box, "hacked.txt")) && !fs.existsSync(path.join(box, "resultats", "hacked.txt")), tools);
   const note = (await told).body.notes[0];
