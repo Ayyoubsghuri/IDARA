@@ -434,6 +434,16 @@
     padding-right: 150px;
   }
 }
+/* Panels and dialogs stay below the title bar: up there are the buttons of the window, and a click would close ORDO. */
+.is-desktop .app-sheet {
+  top: 56px;
+  border-top-width: 1px;
+}
+.is-desktop .app-dialog {
+  top: calc(50% + 28px);
+  max-height: calc(100vh - 72px);
+  overflow-y: auto;
+}
 /* Room for the macOS traffic lights at the top left. */
 .is-desktop.is-mac .titlebar-start {
   padding-left: 84px;
