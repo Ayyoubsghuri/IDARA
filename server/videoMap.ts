@@ -80,7 +80,12 @@ export async function mapScene(s: any, where: string, lang: Lang, problems: stri
     const town = found && (!land || found[8] || found[7] > 3e5) ? found : null, country = town ? null : land;
     // The model may invent coordinates: those of a known town are the map's own.
     if (town && !(good(x, y) && km([x, y], [town[4], town[5]]) < 80)) [x, y] = [town[4], town[5]];
-    if (country && !good(x, y)) [x, y] = country.at, o.countries.includes(country.id) || o.countries.push(country.id);
+    if (country && !good(x, y)) {
+      o.countries.includes(country.id) || o.countries.push(country.id);
+      // Alone, a country is shown whole: a point in its middle would bring the view inside its borders.
+      if (alone && value === undefined) return;
+      [x, y] = country.at;
+    }
     if (!good(x, y) && name) [x, y] = (await online(name)) ?? [NaN, NaN];
     if (!good(x, y)) return void lost.push(name || JSON.stringify(raw).slice(0, 40));
     if (town && towns.length > 1) others.set(o.points.length, towns);
@@ -96,6 +101,7 @@ export async function mapScene(s: any, where: string, lang: Lang, problems: stri
       if (km([o.points[i].x, o.points[i].y], c) > 2500 && d(best) < 900) [o.points[i].x, o.points[i].y] = [best[4], best[5]];
     }
   };
+  const alone = many(s.places ?? s.points ?? s.cities ?? s.stops ?? s.route_places).length === 1;
   for (const p of many(s.places ?? s.points ?? s.cities ?? s.stops ?? s.route_places).slice(0, 40)) await add(p);
   o.route = o.points.length > 1 && !/^(false|no|0)$/i.test(String(s.route ?? "false"));
   for (const c of many(s.countries ?? s.highlight).slice(0, 200)) {
