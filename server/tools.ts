@@ -15,7 +15,7 @@ import { mineFor, myDeclarations, runMine } from "./mine.ts";
 import { AUTOMATE_DECLARATION, automate_browser } from "./automate.ts";
 import { FFMPEG_DECLARATION, ffmpegTool } from "./ffmpegTool.ts";
 import { HTML_VIDEO_DECLARATION, html_video } from "./hyperframes.ts";
-import { CONTROL_ALIAS, CONTROL_DECLARATIONS, CONTROL_DISPLAY, controlTool } from "./control.ts";
+import { CONTROL_ALIAS, CONTROL_DECLARATIONS, CONTROL_DISPLAY, WINDOW_CONTROL, controlTool } from "./control.ts";
 import { ARCHIVE_RE, SMALLER_RE } from "./archiveWords.ts";
 import { ARCHIVE_DECLARATIONS, isReadOnly, FOLDER_DECLARATIONS, FOLDER_DISPLAY, FOLDER_TOOLS, FolderOutput, chartFile, folderTool } from "./folder.ts";
 import { stylesOf } from "./slides.ts";
@@ -611,7 +611,7 @@ export const TOOL_DECLARATIONS = [
     { expression: str("e.g. '(1250 * 0.18) + sqrt(144)'"), label: str("what is calculated") }, ["expression"]),
   fn("analyze_dataset", "Descriptive statistics (count, sum, mean, median, min, max, std dev, trend) for a list of numbers.",
     { name: str("dataset name"), values: { type: "array", items: { type: "number" }, description: "numbers" }, unit: str("unit") }, ["values"]),
-  ...(CLI ? [...FOLDER_DECLARATIONS, ...CONTROL_DECLARATIONS] : [...ARCHIVE_DECLARATIONS, ...FOLDER_DECLARATIONS.filter((t) => WINDOW_TOO.includes(t.function.name))]),
+  ...(CLI ? [...FOLDER_DECLARATIONS, ...CONTROL_DECLARATIONS] : [...ARCHIVE_DECLARATIONS, ...FOLDER_DECLARATIONS.filter((t) => WINDOW_TOO.includes(t.function.name)), ...(process.platform === "win32" ? WINDOW_CONTROL : [])]),
 ];
 
 /** What a terminal always offers: the work on the files of the folder. The rest comes when the request mentions it. */
@@ -978,7 +978,7 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
     if (done) return done;
   }
   if (/^my_/.test(name)) return runMine(name, a, toolSignal, toolStatus);
-  if (!CLI && (name === "use_service" || name === "skill")) return (await controlTool(name, a, toolSignal, toolStatus)) as ToolOutput;
+  if (!CLI && (name === "use_service" || name === "skill" || name === "control_windows")) return (await controlTool(name, a, toolSignal, toolStatus)) as ToolOutput;
   if (WINDOW_TOO.includes(name) || name === "zip_files" || name === "compress_files") return withStudio((await folderTool(name, a, toolSignal, toolStatus)) as ToolOutput);
   switch (name) {
     case "acronym": return { text: acronym({ query: String(a.query ?? a.acronym ?? "") }) };

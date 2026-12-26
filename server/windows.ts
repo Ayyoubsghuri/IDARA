@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { DATA_DIR, WORK, rel } from "./config.ts";
+import { CLI, DATA_DIR, OUT, WORK, rel } from "./config.ts";
 import { itemOf, programPath } from "./apps.ts";
 import { REFUSED, agreedFor, isReadOnly, type FolderOutput } from "./folder.ts";
 import { upTo } from "./room.ts";
@@ -179,7 +179,7 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
         send.push({ do: "wait", ms: Math.min(30, Math.max(0.1, Number(s.seconds) || 1)) * 1000 });
       } else if (s.do === "picture") {
         if (isReadOnly()) return { text: "ERROR: read-only mode is on: no picture is saved." };
-        let f = path.join(WORK, `window_${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.png`);
+        let f = path.join(CLI ? WORK : OUT, `window_${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "")}.png`);
         while (fs.existsSync(f) || pictures.includes(f)) f = f.replace(/\.png$/, "_.png");
         pictures.push(f);
         told.push("take a picture of it");

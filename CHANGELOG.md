@@ -1,18 +1,17 @@
-# What changed in each version of IDARA (ORDO before 1.45)
+# What changed in each version of IDARA (ORDO before 1.47)
 
-## 1.46.0 (2026-12-26)
+## 1.47.0 (2026-12-26)
 
+- **ORDO is now called IDARA**: the window, the installer, the shortcuts, the right click in a folder, and the name it gives itself. Install over ORDO: it takes its place, and your files, conversations, settings and models stay.
+- In cmd, type `idara`. `ordo` still works.
+- **The window can control your PC too, as cmd does.** Ask "open calculator and compute 125 * 48" or "which windows are open". IDARA asks you before it opens or uses a program.
+- "Can you control my Windows?" is answered yes, in the window and in cmd.
 - **Choose the design of a PowerPoint.** When you ask for one, the panel beside the chat shows 30 designs as they really look. Click one: the slides are made with it. IDARA prepares the content meanwhile.
 - **Change it after, in one click.** The new tab "Designs" draws a finished presentation again in another design: same words, figures, pictures and notes, without asking the AI. Undo brings the old one back.
 - "Let IDARA choose" takes the design that fits the subject. Without an answer for 2 minutes, it does so by itself. A design named in your request ("dark theme") is used without asking.
 - **All presentations have a new, professional look.** Large clear figures, larger text, cards of one kind, open tables with thin lines, steps on one line, clean charts. Gone: the circles behind the figures, the ring logo, the ribbons, the titles in capitals, the loud coloured box on each slide and the figures piled on the title slide.
 - In an Arabic presentation, the drawing of the design is on the left: it no longer goes behind the title.
 - A presentation takes less space on the disk after a change of design: the same background is saved once.
-
-## 1.45.0 (2026-12-26)
-
-- **ORDO is now called IDARA**: the window, the installer, the shortcuts, the right click in a folder, and the name it gives itself. Install over ORDO: it takes its place, and your files, conversations, settings and models stay.
-- In cmd, type `idara`. `ordo` still works.
 - **Scans are read faster, cell by cell too.** Only the words of each cell are given to the reader, without the empty paper around them. The letters stay as large as before. In our tests the reading took 25 to 40% less time, with no cell lost. On a graphics card, texts and second looks are read four at a time too.
 - **The words of a table taken from a PDF or a scan are never replaced by the AI.** It says which ones look wrong; you decide, with a click on the yellow cells or by writing which word becomes which.
 - **Videos show their figures.** What the voice says about a country ("$173 billion") is now written large on its map. When countries are compared, a chart puts them side by side, with how many times one is the other.
