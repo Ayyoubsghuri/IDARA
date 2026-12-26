@@ -15,7 +15,7 @@ const PAGES_WITHOUT_CARD = 6;
 export const SCAN_MODEL = "PaddleOCR-VL 1.8";
 
 let step = "", error = "", installing: Promise<void> | null = null, failedAt = 0;
-/** "Best accuracy": every text of every page is read by it, and each table cell by cell. Slower. */
+/** "Best accuracy": every text of every page is read by it, and each table cell by cell. Slower. Off: tables are always read whole. */
 export const scanBest = () => fs.existsSync(BEST);
 export function setBest(on: boolean) {
   fs.mkdirSync(STATE, { recursive: true });
@@ -245,8 +245,6 @@ export function addUp(b: PdfBlock) {
   }
 }
 
-/** With the processor, this many cells are read one by one at most (about 3 s each); with a graphics card, all. */
-const CELLS_WITHOUT_CARD = 120;
 /** Each cell alone, in its frame: it cannot invent or repeat a line of the table, and small letters are read as they are. False when it cannot be done. */
 async function readCells(b: PdfBlock, file: string, ask: Ask, atOnce: number, tell: (part: number) => void): Promise<boolean> {
   const old = b.rows ?? [], cells = (b.cells ?? []).filter(([r, c]) => old[r]?.[c] !== undefined), made: string[] = [];
@@ -368,7 +366,6 @@ export async function readScans(pages: PdfPage[], name: string, save: (pg: PdfPa
   for (const pg of pages) for (const b of pg.blocks) if (b.crop) of.set(b.crop, { b, pg });
   let asked = new Set<string>();
   const best = scanBest(), sizeOf = (b: PdfBlock) => (b.type === "table" && b.grid ? b.cells?.length ?? 0 : 0);
-  let alone = false;
   const finish = (pg: PdfPage) => {
     if (pg.blocks.some((b) => b.crop && asked.has(b.crop))) return;
     let part = false;
@@ -381,15 +378,18 @@ export async function readScans(pages: PdfPage[], name: string, save: (pg: PdfPa
   try {
     if (!scannerHere().here) await installScan((s) => onStatus?.(s));
     await readCrops((onCard) => {
-      alone = onCard || best || [...of.values()].reduce((n, { b }) => n + sizeOf(b), 0) <= CELLS_WITHOUT_CARD;
       const list: Crop[] = [...of].filter(([f, { b }]) => fs.existsSync(f) && (onCard || best || total <= PAGES_WITHOUT_CARD || b.type === "table")).map(([file, { b }]) => ({ file, table: b.type === "table", later: b.type === "table" }));
       asked = new Set(list.map((c) => c.file).filter((f) => of.get(f)!.b.crop));
       for (const pg of pages) if (waits(pg)) finish(pg);
       return list;
     }, (s) => onStatus?.(s), async (c, text, whole, done, all, ask, atOnce) => {
       const { b, pg } = of.get(c.file)!;
-      const at = (n: number) => onStatus?.(`${SCAN_MODEL} reads ${name}: ${Math.floor((100 * n) / all)}% (page ${pg.page})`);
-      if (alone && sizeOf(b) && await readCells(b, c.file, ask, atOnce, (x) => at(done - 1 + x * 0.98))) {
+      // What is really done with this table is said.
+      let how = b.type !== "table" ? "" : best && sizeOf(b) ? ", table cell by cell" : ", whole table";
+      const at = (n: number) => onStatus?.(`${SCAN_MODEL} reads ${name}: ${Math.floor((100 * n) / all)}% (page ${pg.page}${how})`);
+      const cells = best && sizeOf(b) && await readCells(b, c.file, ask, atOnce, (x) => at(done - 1 + x * 0.98));
+      if (!cells && how) how = ", whole table";
+      if (cells) {
         b.read = true;
         steady(b.rows!), addUp(b);
         await columnsAgain(b, c.file, ask, (r) => r);
