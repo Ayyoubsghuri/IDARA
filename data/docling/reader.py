@@ -535,7 +535,10 @@ def blocks_of(res, ocr, folder, looks, pdf, arabic, crops=False):
             return {}
         Path(folder).mkdir(parents=True, exist_ok=True)
         f = Path(folder) / f"c{no}_{len(out)}.png"
-        full.crop(at).save(f)
+        # A table is measured by its points: it is never made larger here.
+        im = full.crop(at)
+        k2 = larger(*im.size) if table is None else 1
+        (im.resize((round(im.width * k2), round(im.height * k2)), 3) if k2 > 1 else im).save(f)
         made = {"crop": str(f)}
         if table is not None:
             # Where each cell is on this piece: a figure that is not sure is looked at alone.
@@ -712,6 +715,37 @@ def flattened(pdf, scans):
     return out.getvalue()
 
 
+# PaddleOCR-VL enlarges a picture only up to 14112 points (server/darija.ts): the rest is done here.
+BEFORE = 56448
+
+
+def words_of(im):
+    """A cell without the empty paper around its words: the model takes as long for the paper as for the words. The size of the letters does not change."""
+    import numpy as np
+
+    g = np.asarray(im.convert("L")).astype(int)
+    h, w = g.shape
+    if h < 24 or w < 24:
+        return im
+    ink = g < np.median(g) - 30
+    # What is only at the edges is the frame. Letters that reach an edge come from further in: that side is kept whole.
+    room, box = 12, []
+    d = [min(8, max(3, n // 12)) for n in (h, w)]
+    inner = ink[d[0]:h - d[0], d[1]:w - d[1]]
+    for n, e, a in ((w, d[1], inner.any(axis=0)), (h, d[0], inner.any(axis=1))):
+        at = np.nonzero(a)[0]
+        if not len(at):
+            return im
+        box.append((max(0, at[0] + e - room), min(n, at[-1] + e + 1 + room)))
+    (l, r), (t, b) = box
+    return im.crop((int(l), int(t), int(r), int(b)))
+
+
+def larger(w, h):
+    """How many times a small piece is enlarged: small letters are read less well."""
+    return max(1, (BEFORE / max(1, w * h)) ** 0.5)
+
+
 def cut(job):
     """Small pieces of a picture, a little larger: one cell each."""
     from PIL import Image
@@ -720,6 +754,10 @@ def cut(job):
     for l, t, r, b, to, k in job["parts"]:
         p = im.crop((max(0, l), max(0, t), min(im.width, r), min(im.height, b))) if r else im
         k = k or max(1, min(3, 64 / max(1, p.height)))
+        # As large as the whole piece was made before: only the empty paper is less.
+        k *= larger(p.width * k, p.height * k)
+        if job.get("cells"):
+            p = words_of(p)
         p.resize((max(28, round(p.width * k)), max(28, round(p.height * k))), 3).save(to)
     say(id=job.get("id"), done=True)
 
