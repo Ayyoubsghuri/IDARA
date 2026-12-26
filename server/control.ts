@@ -42,6 +42,8 @@ export const CONTROL_DECLARATIONS: any[] = [
   fn("skill", "Ways of working that were saved: read the one that fits BEFORE doing such a work, and save a new one when the user asks to remember how something is done.", { action: str("what to do", { enum: ["list", "read", "save", "delete"] }), name: str("its name"), file: str("read: another file of the skill"), description: str("save: when to use it, one line"), text: str("save: the steps, in Markdown: when to use, what to do in order, mistakes to avoid, how to check") }, ["action"]),
   fn("search_past", "Search what was said in the earlier conversations of the terminal, in all the folders.", { words: str("words to find (empty = the latest conversations)"), count: num("how many (default 5)") }),
 ];
+/** The window has it too: the programs of the user are used from there as from cmd. */
+export const WINDOW_CONTROL = CONTROL_DECLARATIONS.filter((t) => t.function.name === "control_windows");
 export const CONTROL_TOOLS = new Set(CONTROL_DECLARATIONS.map((t) => t.function.name as string));
 export const CONTROL_DISPLAY: Record<string, string> = {
   find_app: "Find a program", app_help: "How a program works", use_app: "Use a program", use_service: "Use a service", call_api: "Request to a service", run_python: "Run Python", control_windows: "Use a window",
@@ -267,26 +269,30 @@ const START = /^\W*(please |can you |could you |peux-tu |svp )?(re)?(open|launch
 const MY_WINDOWS = /\b(which|what|list|show|see|quel(le)?s?)\b.{0,30}\b(windows?|programs?|apps?|fen[êe]tres?|programmes?)\b.{0,30}\b(open|running|ouvert\w*)\b|\b(open|running) (windows|programs|apps)\b|\bfen[êe]tres ouvertes\b|(ال)?نوافذ (ال)?مفتوحة/i;
 /** "open calculator and compute 125 * 48": the program itself is meant, not a file, a site or an answer without it. */
 export const usesProgram = (t: string) => MY_WINDOWS.test(t) || (START.test(t) && WITH_WINDOW.test(t.split(/\b(?:and|then|et|puis)\b| و/)[0]) && !/\b[\w-]+\.(docx?|xlsx?|pptx?|pdf|csv|txt|com|org|net|ma|fr)\b|\b(files?|document|table|report|fichier)\b/i.test(t.split(/\b(?:and|then|et|puis)\b/)[0]));
+/** "can you control my windows": a question about what IDARA can do. A small model says no by itself. */
+const CAN_CONTROL = /\b(can|could|do|are) (you|u|idara|it)\b.{0,20}\b(control|use|drive|manage|handle|access|operate)\b.{0,20}\b(wind\w*|pc|computer|laptop|desktop|screen|mouse|keyboard|programs?|apps?|software)\b|\b(peux[- ]tu|tu peux|pouvez[- ]vous|vous pouvez)\b.{0,20}\b(contr[ôo]ler|utiliser|piloter)\b.{0,20}\b(wind\w*|pc|ordinateur|[ée]cran|souris|programmes?|logiciels?)\b|(هل|واش|تقدر|يمكنك|تستطيع).{0,30}(تتحكم|التحكم|تحكم|تستعمل|استعمال).{0,20}(ويندوز|حاسوب|كمبيوتر|بيسي|pc|windows|البرامج|الشاشة)/iu;
+export const CAN = "you CAN control the programs of this Windows computer with control_windows: open a program, read its window, click, type, press keys, take its picture. The user is asked first, and passwords and the windows that protect the computer are never touched";
 /** For the models of this computer, whose tools are few and chosen: only when the request clearly asks for it. */
 export function controlPlan(t: string): { tools: string[]; steps: string[] } | null {
   const tools: string[] = [], steps: string[] = [];
   const use = (n: string[], s: string) => (tools.push(...n), steps.push(s));
-  const program = PROGRAMS.exec(t)?.[0], service = SERVICES.exec(t)?.[0];
+  const program = CLI && PROGRAMS.exec(t)?.[0], service = SERVICES.exec(t)?.[0];
   if (program && !/\b(what|who) is\b|c'est quoi|شنو هو|ما هو/i.test(t)) use(["app_help", "use_app", "find_app"], `do it with the program ${program}: app_help first (its exact commands), then use_app with the commands in order`);
-  if (service && /\b(use|connect|via|mcp|my|utilise[rz]?|connecte[rz]?|mes|mon|ma)\b|استعمل|ديالي/i.test(t) && !/https?:\/\/|\bgit (clone|push|pull|commit)\b/i.test(t) && itemOf(service)?.mcp) use(["use_service", "find_app"], `use the service ${service}: use_service without tool (its tools), then with tool and arguments`);
-  if (/\b(which|what|a|find|quel(le)?|trouve[rz]?) (app|program|software|logiciel|programme|service)\b|(شمن|أي|اي) (برنامج|تطبيق)/i.test(t)) use(["find_app"], "look for it with find_app");
-  if (WIN && MY_WINDOWS.test(t)) use(["control_windows"], "list them with control_windows, steps [{do: \"windows\"}]");
+  if (CLI && service && /\b(use|connect|via|mcp|my|utilise[rz]?|connecte[rz]?|mes|mon|ma)\b|استعمل|ديالي/i.test(t) && !/https?:\/\/|\bgit (clone|push|pull|commit)\b/i.test(t) && itemOf(service)?.mcp) use(["use_service", "find_app"], `use the service ${service}: use_service without tool (its tools), then with tool and arguments`);
+  if (CLI && /\b(which|what|a|find|quel(le)?|trouve[rz]?) (app|program|software|logiciel|programme|service)\b|(شمن|أي|اي) (برنامج|تطبيق)/i.test(t)) use(["find_app"], "look for it with find_app");
+  if (WIN && CAN_CONTROL.test(t)) use(["control_windows"], `${CAN}. If the user only asks whether you can: answer yes in one or two sentences with an example of what to ask, without calling it. If they also say what to do, do it`);
+  else if (WIN && MY_WINDOWS.test(t)) use(["control_windows"], "list them with control_windows, steps [{do: \"windows\"}]");
   else if (WIN && usesProgram(t)) use(["control_windows"], "the user wants the PROGRAM itself: open it with control_windows, steps [{do: \"open\", what: its name}] (the answer shows its window with [e…] numbers), then act in it (type in an element, click, or keys; in a calculator keys such as [\"125*48=\"]) and read the result in the window. Do not answer without opening it");
   else if (/\b(click|cliquer?|clique) (on|in|sur|dans)\b|\b(in|dans|use|utilise[rz]?) (the|la) (open )?(window|fen[êe]tre)\b|\bopen windows\b|كليكي|النافذة/i.test(t) && !/\b(site|page|web|browser|url|https?)\b|موقع|صفحة/i.test(t)) WIN && use(["control_windows"], "use the window with control_windows: read it first, then act with the [e…] numbers");
-  if (/\b(use|using|with|in|run|en|avec|utilise[rz]?)\s+python\b|(استعمل|بـ?|ب ?)(ال)?بايثون/i.test(t)) use(["run_python"], "do it with run_python: print what you need to see");
-  const own = skills();
-  if (own.length || /\bskills?\b/i.test(t)) {
+  if (CLI && /\b(use|using|with|in|run|en|avec|utilise[rz]?)\s+python\b|(استعمل|بـ?|ب ?)(ال)?بايثون/i.test(t)) use(["run_python"], "do it with run_python: print what you need to see");
+  const own = CLI ? skills() : [];
+  if (CLI && (own.length || /\bskills?\b/i.test(t))) {
     const words = new Set(plain(t).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 3));
     const fit = own.find((s) => plain(s.name).split("-").filter((w) => w.length > 3).some((w) => words.has(w)));
     if (fit) use(["skill"], `read the skill "${fit.name}" first (skill, action read), and follow it`);
     else if (/\bskills?\b/i.test(t)) use(["skill"], "use the tool skill");
   }
-  return CLI && tools.length ? { tools: [...new Set(tools)], steps } : null;
+  return tools.length ? { tools: [...new Set(tools)], steps } : null;
 }
 /** With what the folder asks for: these tools come first. */
 export function withControl(folder: { tools: string[]; steps: string[] } | null, t: string) {

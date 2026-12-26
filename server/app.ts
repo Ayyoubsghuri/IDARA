@@ -54,7 +54,7 @@ import { undoSlides } from "./slideEdit.ts";
 import { addMade, boardRoutes } from "./boardApi.ts";
 import { QUICK, RESEARCH, THERE, needsWeb } from "./research.ts";
 import { DETAILED, askedLength, askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
-import { usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
+import { CAN, usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
 import { FOLDER_PROMPT, type Question, type Reply, askIn, beginTurn, endTurn, folderPlan, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
 import { allowWebPictures } from "./pictures.ts";
@@ -839,8 +839,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // A model of this computer gets the tools for other programs only when the request names them: its list stays short.
       const asks = modelInfo.provider ? null : new Set(controlPlan(String([...(body.messages ?? [])].reverse().find((m) => m.role === "user")?.content ?? ""))?.tools);
       if (asks) for (const n of CONTROL_TOOLS) if (!asks.has(n)) off.add(n);
-      if (process.platform !== "win32") off.add("control_windows");
-    }
+    } else if (!modelInfo.provider && !controlPlan(String([...(body.messages ?? [])].reverse().find((m) => m.role === "user")?.content ?? ""))) off.add("control_windows");
+    if (process.platform !== "win32") off.add("control_windows");
     allowWebPictures(settings.browserTools !== false);
     const abort = new AbortController();
     res.on("close", () => {
@@ -1231,7 +1231,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         : name === "control_windows" && process.platform !== "win32"
           ? { ok: false, text: "ERROR: control_windows works only on Windows.", links: [] }
         // Not in the short list of a local model, but it asked for one by its name: done (the user is asked anyway).
-        : off.has(name) && !(CLI && CONTROL_TOOLS.has(name))
+        : off.has(name) && !((CLI || name === "control_windows") && CONTROL_TOOLS.has(name))
           ? { ok: false, text: `ERROR: ${name} is switched off in the settings (Customize). Tell the user they can switch it on there.`, links: [] }
           : await hereNow.run(here, () => askIn.run(askUser, () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text }))));
       after?.(result.links.map((l) => l.path));
@@ -1468,7 +1468,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const talk = String(body.session ?? "").slice(0, 100);
       const past = api && talk ? recall(talk, asks.slice(0, -1)) : null;
       // For an API the language goes with the request: instructions that stay the same are kept by the provider and cost less.
-      const instructions = (tools?: string[]) => buildSystemPrompt([CLI ? FOLDER_PROMPT : "", CLI && api ? controlPrompt() : "", settings.systemInstruction].filter(Boolean).join("\n\n"), lang && !api ? LANGUAGE_RULE[lang] : undefined, api, tools);
+      const instructions = (tools?: string[]) => buildSystemPrompt([CLI ? FOLDER_PROMPT : "", CLI && api ? controlPrompt() : "", !CLI && api && process.platform === "win32" ? `- ${CAN[0].toUpperCase()}${CAN.slice(1)}. Use it only when no other tool reaches the program: read before you act, check what changed, and do only what the user asked.` : "", settings.systemInstruction].filter(Boolean).join("\n\n"), lang && !api ? LANGUAGE_RULE[lang] : undefined, api, tools);
       const built = await buildMessages(past ? history.slice(-1) : history, instructions());
       const messages: OllamaMessage[] = past ? [built[0], ...(past as OllamaMessage[]), ...built.slice(1)] : built;
       for (const x of messages) if (typeof x.content === "string") x.content = forget(x.content);
