@@ -234,7 +234,7 @@ async function build(a: VideoArgs, spoken: number[] = []) {
   const all = scenes.reduce((n, s) => n + s.duration, 0);
   if (scenes.length && all < 3 * HALF - 0.01) scenes[scenes.length - 1].duration += 3 * HALF - all;
   const template = TEMPLATE_NAMES.includes(String(a.template)) ? String(a.template) : "ordo";
-  return { scenes, style: styleOf(a, template, problems), problems };
+  return { scenes, style: styleOf(a, template, problems), problems, lang };
 }
 /** The colours and the font: those of the template, or of the user. */
 function styleOf(a: VideoArgs, template: string, problems: string[]) {
@@ -255,7 +255,7 @@ async function pageOf(a: VideoArgs, stills?: number[], spoken?: number[]) {
   const template = String(a.template);
   const format = SIZES[String(a.format)] ? String(a.format) : VIDEO_TEMPLATES[template].format ?? "16:9";
   const [width, height] = SIZES[format];
-  const { scenes, style, problems } = await build({ ...a, format }, spoken);
+  const { scenes, style, problems, lang } = await build({ ...a, format }, spoken);
   if (!scenes.length) return { error: `ERROR: no scene to show. ${problems.join("; ") || `Give scenes: [{type: ${SCENE_TYPES.join(" | ")}, ...}]`}.` };
   const js = fs.readFileSync(path.join(DATA_DIR, "vendor", "video-renderer.js"), "utf-8").replace(/<\/script/gi, "<\\/script");
   // The news has its headlines in a tall narrow type, unless the user chose a font.
@@ -264,7 +264,7 @@ async function pageOf(a: VideoArgs, stills?: number[], spoken?: number[]) {
   const first = String(scenes.find((s) => s.title)?.title ?? "");
   const tag = /[\u0600-\u06ff]/.test(first) ? "أخبار" : /[éèàêçù]|\b(le|la|les|des|du|une?)\b/i.test(first) ? "INFOS" : "NEWS";
   const music = a.music === false ? undefined : musicFor(scenes.reduce((n, s) => n + s.duration, 0));
-  const spec = JSON.stringify({ width, height, fps: 30, scenes, style: { ...style, font: fonts.family, ...(narrow ? { head: '"ordo-condensed-latin", "ordo-condensed-arabic"' } : {}), ...(template === "data" ? { serif: '"ordo-amiri-latin", "ordo-amiri-arabic", Georgia, serif' } : {}) }, tag, about: first, stills, music }).replace(/</g, "\\u003c");
+  const spec = JSON.stringify({ width, height, fps: 30, lang, scenes, style: { ...style, font: fonts.family, ...(narrow ? { head: '"ordo-condensed-latin", "ordo-condensed-arabic"' } : {}), ...(template === "data" ? { serif: '"ordo-amiri-latin", "ordo-amiri-arabic", Georgia, serif' } : {}) }, tag, about: first, stills, music }).replace(/</g, "\\u003c");
   const world = scenes.some((s) => s.map) ? mapData().replace(/</g, "\\u003c") : "";
   /** The page with its spec; for a part of the video, only the pictures of its scenes. */
   const html = (part?: [number, number]) => {

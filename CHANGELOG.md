@@ -1,5 +1,10 @@
 # What changed in each version of IDARA (ORDO before 1.45)
 
+## 1.45.1 (2026-12-26)
+
+- **Large figures in videos are right in French.** "19,8 millions" was shown as "198 millions": the comma was lost. A figure now ends exactly as it was written.
+- The charts of a French video write 14,5, no longer 14.5.
+
 ## 1.45.0 (2026-12-26)
 
 - **ORDO is now called IDARA**: the window, the installer, the shortcuts, the right click in a folder, and the name it gives itself. Install over ORDO: it takes its place, and your files, conversations, settings and models stay.

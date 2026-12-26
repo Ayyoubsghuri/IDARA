@@ -29,7 +29,7 @@ const easeOut = (x: number) => 1 - (1 - clamp(x)) ** 3;
 const easeInOut = (x: number) => ((x = clamp(x)) < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
 const liquid = (t: number) => (t <= 0 ? 0 : 1 - Math.exp(-4.6 * t) * Math.cos(6.2 * t));
 const arabic = (s: string) => /[\u0590-\u08ff]/.test(s);
-const nice = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: Math.abs(v) < 10 ? 2 : 1 });
+import { nice } from "./figure.ts";
 const TAU = Math.PI * 2;
 
 /** "Water: 12 new wells" → its two parts. */
