@@ -1,5 +1,10 @@
 # What changed in each version of ORDO
 
+## 1.44.2 (2026-12-26)
+
+- **PDFs with tables are read much faster.** When the lines of a table are drawn, its rows and columns come straight from the lines. The slow model is asked only for the other tables.
+- Titles joined over several rows or columns are kept joined more often.
+
 ## 1.44.1 (2026-12-26)
 
 - **Closing the settings no longer closes ORDO.** The X of the settings was under the X of the window. Panels and dialogs now stay below the buttons of the window.

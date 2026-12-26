@@ -249,6 +249,7 @@ def beside(name):
 
 
 FIGURES = beside("figures")
+RULED = beside("ruled")
 KINDS = "docling-project--DocumentFigureClassifier-v2.5"
 CONVERTERS = {}
 
@@ -264,6 +265,7 @@ def converter(kind, device="cpu"):
     from docling.datamodel.pipeline_options import PdfPipelineOptions, RapidOcrOptions
     from docling.document_converter import DocumentConverter, PdfFormatOption
 
+    RULED.install()
     o = PdfPipelineOptions(artifacts_path=str(MODELS))
     o.accelerator_options = AcceleratorOptions(num_threads=max(2, min(8, (os.cpu_count() or 4) - 1)), device=device)
     o.do_table_structure = True
