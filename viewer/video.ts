@@ -9,6 +9,7 @@
 import { BufferTarget, CanvasSource, EncodedAudioPacketSource, EncodedPacket, Mp4OutputFormat, Output, QUALITY_HIGH, WebMOutputFormat, getFirstEncodableVideoCodec } from "mediabunny";
 
 import { dataTemplate } from "./videoData.ts";
+import { counted, nice, numbersOf } from "./figure.ts";
 import { MapScene, World, mapPainter } from "./videoMap.ts";
 
 interface Scene {
@@ -37,6 +38,7 @@ interface Spec {
   scenes: Scene[];
   style: { background: string; text_color: string; accent: string; second: string; font: string; head?: string; serif?: string; template: string };
   /** Word of the news bar, and what is written in it. */
+  lang?: string;
   tag: string;
   about: string;
   /** The countries of the map, when a scene shows one. */
@@ -69,7 +71,6 @@ const easeInOut = (x: number) => ((x = clamp(x)) < 0.5 ? 4 * x ** 3 : 1 - (-2 * 
 /** Liquid rise: goes a little over the level, then settles. */
 const liquid = (t: number) => (t <= 0 ? 0 : 1 - Math.exp(-4.6 * t) * Math.cos(6.2 * t));
 const arabic = (s: string) => /[\u0590-\u08ff]/.test(s);
-const nice = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: Math.abs(v) < 10 ? 2 : 1 });
 
 function mix(a: string, b: string, k: number): string {
   const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -99,6 +100,7 @@ async function play(sound: EncodedAudioPacketSource, m: NonNullable<Spec["music"
 
 async function render(spec: Spec): Promise<{ data: string; ext: string; seconds: number; codec: string }> {
   const { width: W, height: H, fps, style } = spec;
+  numbersOf(spec.lang);
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -1020,10 +1022,7 @@ async function render(spec: Spec): Promise<{ data: string; ext: string; seconds:
       titleScene(s, t);
     } else if (s.type === "number") {
       const y = heading(s, t);
-      const m = String(s.value ?? "").match(/^([^\d-]*)(-?[\d.,\s]*\d)(.*)$/s);
-      const raw = m ? Number(m[2].replace(/[,\s]/g, "")) : NaN;
-      const dec = m && /\.\d+$/.test(m[2]) ? m[2].split(".").pop()!.length : 0;
-      const shown = m && Number.isFinite(raw) && !/^0\d/.test(m[2]) ? `${m[1]}${(raw * easeOut((t - on(0.2)) / 1.3)).toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec, useGrouping: Math.abs(raw) >= 10000 || /[,\s]/.test(m[2]) })}${m[3]}` : String(s.value ?? "");
+      const { raw, shown } = counted(String(s.value ?? ""), easeOut((t - on(0.2)) / 1.3));
       if (T === "data") return figures.number(String(s.value ?? ""), shown, /%\s*$/.test(String(s.value ?? "")) && raw >= 0 && raw <= 100 ? raw : null, s.text ?? "", t, y);
       const f = fit(String(s.value ?? "") + " ", 330, 700, W - 2 * M, 1, 60);
       font(f.px, 700);
