@@ -19,6 +19,7 @@
 - **No more logo in videos.** The turning ring of the first and last pictures is gone, and the small one of the figures design too.
 - A map of one country shows all of it, no longer cut at the edges.
 - A video about GDP, the economy or inflation takes the figures design by itself. "End of Report" is no longer the last picture of a comparison.
+- **The Arabic voice no longer gives up on a slow computer.** A passage that took more than 5 minutes ended with "fetch failed". The same is fixed for transcripts and scans.
 
 ## 1.44.2 (2026-12-26)
 

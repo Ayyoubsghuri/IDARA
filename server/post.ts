@@ -6,8 +6,8 @@ import { Readable } from "stream";
 export function patientPost(url: string, body: string, signal: AbortSignal, headers: Record<string, string> = {}): Promise<Response> {
   return new Promise((done, fail) => {
     const req = (url.startsWith("https:") ? https : http).request(url, { method: "POST", signal, headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body), ...headers } }, (r) => {
-      const wait = r.headers["retry-after"];
-      done(new Response(Readable.toWeb(r) as ReadableStream, { status: r.statusCode ?? 500, statusText: r.statusMessage, headers: wait ? { "retry-after": wait } : {} }));
+      const wait = r.headers["retry-after"], type = r.headers["content-type"];
+      done(new Response(Readable.toWeb(r) as ReadableStream, { status: r.statusCode ?? 500, statusText: r.statusMessage, headers: { ...(wait ? { "retry-after": wait } : {}), ...(type ? { "content-type": type } : {}) } }));
     });
     req.on("error", fail);
     req.end(body);
