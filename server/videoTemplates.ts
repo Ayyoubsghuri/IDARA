@@ -1,4 +1,4 @@
-/** The designs of the videos, and how ORDO chooses one from what the user asks. The drawing is in viewer/video.ts. */
+/** The designs of the videos, and how IDARA chooses one from what the user asks. The drawing is in viewer/video.ts. */
 export interface VideoTemplate {
   /** When to use it: read by the model. */
   use: string;
@@ -70,7 +70,7 @@ export const VIDEO_TEMPLATES: Record<string, VideoTemplate> = {
     background: "#fbf9f3", text_color: "#14302a", accent: "#0b6b4f", second: "#b98f3a", font: "Cairo",
   },
   ordo: {
-    use: "anything else (ORDO's own look: sand and orange)",
+    use: "anything else (IDARA's own look: sand and orange)",
     scenes: "title, text, bullets, number, chart, image, title",
     re: /$^/,
     name: /\bordo\b|sand|default/i,

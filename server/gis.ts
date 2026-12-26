@@ -1,5 +1,5 @@
 /**
- * The map data the user gives ORDO, kept for later: each layer is one file in the state folder (.ordo/gis). A layer
+ * The map data the user gives IDARA, kept for later: each layer is one file in the state folder (.ordo/gis). A layer
  * is checked before it is saved, written whole or not at all, and the version it replaces is kept, so nothing the model
  * does can lose data. The user's own files are never changed.
  */

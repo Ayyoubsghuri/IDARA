@@ -1,5 +1,5 @@
 /**
- * Archives: zip, 7z, rar, tar, gz, xz, bz2, iso, cab… are opened by 7-Zip (7z-wasm: GNU LGPL + unRAR restriction), inside ORDO.
+ * Archives: zip, 7z, rar, tar, gz, xz, bz2, iso, cab… are opened by 7-Zip (7z-wasm: GNU LGPL + unRAR restriction), inside IDARA.
  * Its code for RAR may not be used to develop a RAR (WinRAR) compatible archiver: a .rar is made only by the WinRAR of the user.
  * Everything is unpacked in an empty folder of ours first, then put in its place: nothing can be written elsewhere.
  */
@@ -29,7 +29,7 @@ const WORKER = `const { workerData: d, parentPort } = require("worker_threads");
   parentPort.postMessage({ status, out: out.join("\\n") });
 })().catch((e) => parentPort.postMessage({ status: 2, out: "ERROR: " + (e?.message ?? e) }));`;
 
-/** Runs 7-Zip beside ORDO, so that the window goes on. */
+/** Runs 7-Zip beside IDARA, so that the window goes on. */
 function seven(args: string[], o: { mounts: Record<string, string>; cwd?: string; list?: string[]; signal?: AbortSignal }): Promise<{ status: number; out: string }> {
   const file = createRequire(import.meta.url).resolve("7z-wasm"), dir = path.dirname(file);
   return new Promise((ok, no) => {
@@ -167,7 +167,7 @@ async function make(a: Record<string, any>, given: string, word: string, o: Opts
   try {
     if (kind === "rar") {
       const rar = winrar();
-      if (!rar) return { text: "ERROR: a .rar can only be made by WinRAR, and WinRAR is not installed on this computer (ORDO opens .rar files without it). Call again with format zip: WinRAR and Windows open it. Tell the user why it is a zip." };
+      if (!rar) return { text: "ERROR: a .rar can only be made by WinRAR, and WinRAR is not installed on this computer (IDARA opens .rar files without it). Call again with format zip: WinRAR and Windows open it. Tell the user why it is a zip." };
       const names = path.join(tmp, "list.txt");
       fs.writeFileSync(names, "\ufeff" + list.join("\r\n"), "utf16le");
       const r = await runProgram(rar, ["a", "-idq", "-y", "-r-", "-m5", "-scul", ...(word ? [`-hp${word}`] : []), ...(part ? [`-v${Math.round(part * 1000)}k`] : []), path.join(tmp, target), `@${names}`], { cwd: base, env: cleanEnv(), signal: o.signal, seconds: 3600 });

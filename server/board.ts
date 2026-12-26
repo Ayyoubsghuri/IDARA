@@ -252,7 +252,7 @@ const pageOf = (url: string) => {
 interface Passage { card: Card; where: string; page?: number; text: string; key: string; whole?: boolean }
 const titleOf = (c: Card) => c.title || (c.path ? path.basename(c.path) : c.text?.split("\n")[0].slice(0, 60)) || c.url || c.kind;
 
-/** Totals worked out by ORDO, not by the model. */
+/** Totals worked out by IDARA, not by the model. */
 function tableFacts(c: Card): Passage[] {
   try {
     const f = loadFrame(c.path!);

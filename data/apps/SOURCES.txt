@@ -5,9 +5,9 @@ cli_anything/, guides/ and the programs of catalog.json
   CLI-Anything, HKUDS and its contributors, https://github.com/HKUDS/CLI-Anything
   Commit 34f519533bc175d2fe287ab8316b0dd99bb9cc43
   Apache License 2.0 (LICENSE-Apache-2.0.txt)
-  Changed by ORDO: the tests, readme files and setup files are not here; the packages that do not work on Windows, or need
+  Changed by IDARA: the tests, readme files and setup files are not here; the packages that do not work on Windows, or need
   large libraries of their own, are not here; the installation part of each guide is taken out. The code is as it was published.
-  Its hub ("cli-hub") is not used: ORDO sends no statistics.
+  Its hub ("cli-hub") is not used: IDARA sends no statistics.
 
 The online services of catalog.json
   Awesome Agent-Native Services, https://github.com/haoruilee/awesome-agent-native-services

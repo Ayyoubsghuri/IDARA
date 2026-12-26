@@ -173,7 +173,7 @@ export function MessageItem({
 
       {showWaiting && (
         <div className="flex items-center gap-2 py-1 text-[13px] text-muted-foreground">
-          <span className="thinking-shimmer">ORDO is thinking…</span>
+          <span className="thinking-shimmer">IDARA is thinking…</span>
         </div>
       )}
 

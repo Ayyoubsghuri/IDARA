@@ -109,7 +109,7 @@ function kindOf(s: any): string {
   return /intro|outro|end/.test(t) ? "title" : "text";
 }
 
-/** Fonts shipped with ORDO (data/fonts, SIL Open Font License): the same look on every computer, offline. */
+/** Fonts shipped with IDARA (data/fonts, SIL Open Font License): the same look on every computer, offline. */
 const FONTS: Record<string, RegExp> = {
   condensed: /condensed|ضيق/i,
   alexandria: /alexandria/i,
@@ -118,7 +118,7 @@ const FONTS: Record<string, RegExp> = {
   tajawal: /tajawal|تجوال/i,
   amiri: /amiri|أميري|naskh|نسخ/i,
 };
-/** The @font-face rules and the font list of the canvas, for the font asked (ORDO's own comes next). */
+/** The @font-face rules and the font list of the canvas, for the font asked (IDARA's own comes next). */
 function fontsFor(asked: string, also?: string): { css: string; family: string } {
   const dir = path.join(DATA_DIR, "fonts");
   const own = Object.keys(FONTS).find((k) => FONTS[k].test(asked));
@@ -207,7 +207,7 @@ async function build(a: VideoArgs, spoken: number[] = []) {
       const ext = path.extname(found.path).toLowerCase().slice(1);
       if (ext === "svg") {
         const r = await svgToPng(buf.toString("utf-8"));
-        if (!r) throw new Error("videos need the ORDO desktop app");
+        if (!r) throw new Error("videos need the IDARA desktop app");
         o.image = `data:image/png;base64,${r.png.toString("base64")}`;
       } else o.image = `data:image/${ext === "jpg" ? "jpeg" : ext};base64,${buf.toString("base64")}`;
       o.photo = /^(jpe?g|webp|avif)$/.test(ext);
@@ -227,7 +227,7 @@ async function build(a: VideoArgs, spoken: number[] = []) {
   if (total > MAX_SECONDS && spoken.some(Boolean)) problems.push(`it lasts ${Math.round(total / 60)} minutes: ${MAX_SECONDS / 60} are advised at most`);
   else if (total > MAX_SECONDS) {
     for (const s of scenes) s.duration = Math.max(1.5, (s.duration * MAX_SECONDS) / total);
-    problems.push(`shortened to ${MAX_SECONDS} seconds, the longest video ORDO makes`);
+    problems.push(`shortened to ${MAX_SECONDS} seconds, the longest video IDARA makes`);
   }
   onTheBeat(scenes.map((s) => s.duration)).forEach((d, i) => (scenes[i].duration = d));
   // The ending of the music takes 4 seconds.
@@ -316,7 +316,7 @@ export async function makeVideo(asked: VideoArgs, keep?: string, mapArgs?: objec
   let r: { ext: string; seconds: number; codec: string } | null = null, out = "", srt = "";
   if (!told.who && total <= PART * 2) {
     const one = await runInPage<Rendered>(p.html(), "window.renderVideo(window.SPEC)");
-    if (!one) return { text: "ERROR: videos need the ORDO desktop app." };
+    if (!one) return { text: "ERROR: videos need the IDARA desktop app." };
     r = one;
     out = path.join(OUT, `${base}.${one.ext}`);
     fs.writeFileSync(out, Buffer.from(one.data, "base64"));
@@ -333,7 +333,7 @@ export async function makeVideo(asked: VideoArgs, keep?: string, mapArgs?: objec
         for (let i = next++; i < parts.length; i = next++) {
           say?.(`drawing the video: ${Math.round((100 * ready) / parts.length)}%`);
           const one = await runInPage<Rendered>(p.html(parts[i]), "window.renderVideo(window.SPEC)");
-          if (!one) throw new Error("videos need the ORDO desktop app.");
+          if (!one) throw new Error("videos need the IDARA desktop app.");
           fs.writeFileSync(files[i], Buffer.from(one.data, "base64"));
           seconds[i] = one.seconds;
           r = one;
@@ -393,7 +393,7 @@ export async function edit_video(a: Record<string, any>, say?: (s: string) => vo
   const dir = path.join(FOLDER_STATE, "videos");
   const specs = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => path.join(dir, f)).sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs) : [];
   const wanted = a.path ? specFile(workPath(String(a.path).replace(/\?v=\d+$/, ""))) : specs[0];
-  if (!wanted || !fs.existsSync(wanted)) return { text: `ERROR: ${a.path ? `${a.path} is not a video made by ORDO` : "no video to edit yet"}. Make one with create_video.` };
+  if (!wanted || !fs.existsSync(wanted)) return { text: `ERROR: ${a.path ? `${a.path} is not a video made by IDARA` : "no video to edit yet"}. Make one with create_video.` };
   const spec = JSON.parse(fs.readFileSync(wanted, "utf-8"));
   let scenes: any[] = Array.isArray(spec.scenes) ? spec.scenes : [];
   const changed: string[] = [];

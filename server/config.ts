@@ -11,11 +11,11 @@ export const DATA_DIR = path.join(ROOT, "data");
 
 /** Work folder: uploads and generated files live here. Override with ORDO_WORK_DIR. */
 export const WORK = path.resolve(ROOT, process.env.ORDO_WORK_DIR || "travail");
-/** ORDO in a terminal ("ordo" typed in a folder): that folder is the work folder, and files are made directly in it. */
+/** IDARA in a terminal ("ordo" typed in a folder): that folder is the work folder, and files are made directly in it. */
 export const CLI = process.env.ORDO_TERMINAL === "1";
 export const UPLOADS = CLI ? WORK : path.join(WORK, "uploads");
 export const OUT = CLI ? WORK : path.join(WORK, "resultats");
-/** What ORDO keeps for itself (memory, models, news). In a terminal it stays in Documents\\ORDO, not in the user's folder. */
+/** What IDARA keeps for itself (memory, models, news). In a terminal it stays in Documents\\IDARA, not in the user's folder. */
 export const STATE = CLI && process.env.ORDO_STATE_DIR ? path.resolve(process.env.ORDO_STATE_DIR) : path.join(WORK, ".ordo");
 /** What it keeps about this work folder (videos made, changes to undo). */
 export const FOLDER_STATE = CLI ? path.join(STATE, "folders", crypto.createHash("sha1").update(process.platform === "win32" ? WORK.toLowerCase() : WORK).digest("hex").slice(0, 16)) : STATE;
@@ -32,7 +32,7 @@ export const OLLAMA_HOST = (process.env.OLLAMA_HOST_URL || process.env.OLLAMA_HO
   .replace(/\/+$/, "")
   // `ollama serve` accepts 0.0.0.0 as a bind address, but clients must use a real address.
   .replace("://0.0.0.0", "://127.0.0.1");
-/** The model to start with, if one is set in the settings file. Otherwise the user chooses: ORDO imposes none. */
+/** The model to start with, if one is set in the settings file. Otherwise the user chooses: IDARA imposes none. */
 export const MODEL = (process.env.ORDO_MODEL || "").trim();
 export const NUM_CTX = Number(process.env.ORDO_NUM_CTX || 32768);
 export const MAX_STEPS = Number(process.env.ORDO_MAX_STEPS || 20);

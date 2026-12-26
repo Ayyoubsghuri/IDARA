@@ -1,6 +1,6 @@
 /**
- * "My tools": the Python scripts the user puts in a folder of this computer. ORDO reads what each one says it does and what it
- * asks for, and uses it like its own tools. They stay here: nothing of them is in ORDO itself. A script can do anything on the
+ * "My tools": the Python scripts the user puts in a folder of this computer. IDARA reads what each one says it does and what it
+ * asks for, and uses it like its own tools. They stay here: nothing of them is in IDARA itself. A script can do anything on the
  * computer, so the user reads it and says yes before its first run, and again when it has changed.
  */
 import crypto from "node:crypto";
@@ -14,7 +14,7 @@ import { upTo } from "./room.ts";
 import { savedServers } from "./services.ts";
 import { cleanEnv, libraries, python, runProgram } from "./toolkit.ts";
 
-/** Beside the state folder, where the user finds it: Documents\ORDO\my-tools. */
+/** Beside the state folder, where the user finds it: Documents\IDARA\my-tools. */
 export const MY_TOOLS = process.env.ORDO_TOOLS_DIR || (CLI && !process.env.ORDO_STATE_DIR ? path.join(STATE, "my-tools") : path.join(path.dirname(STATE), "my-tools"));
 const CHOICES = path.join(STATE, "my-tools.json");
 type Choices = Record<string, { ok?: string; off?: boolean }>;
@@ -197,13 +197,13 @@ export async function runMine(name: string, a: Record<string, any>, signal?: Abo
   };
   const input = Object.fromEntries(Object.entries(a).filter(([k]) => (t.run ? t.params.some((p) => p.name === k) : k === "arguments")).map(([k, v]) => [k, whole(v)]));
   say?.(`${t.title}…`);
-  // What it writes without saying where lands with the other files ORDO makes.
+  // What it writes without saying where lands with the other files IDARA makes.
   const r = await watchedRun(JSON.stringify(input), () => runProgram(py, ["-I", "-B", "-X", "utf8", path.join(DATA_DIR, "python", "mine.py"), t.path, t.run ? "run" : "script", libs, /\.py$/i.test(t.file) ? "" : path.dirname(t.path)], {
     cwd: CLI ? WORK : OUT, env: cleanEnv({ MPLBACKEND: "Agg", MPLCONFIGDIR: path.join(STATE, "matplotlib") }), seconds: 1800, signal, input: JSON.stringify(input),
   }));
   const x = r.result, most = upTo(7000, 390_000), cut = (s: string) => (s.length > most ? `${s.slice(0, most)}\n… (${s.length - most} characters left out)` : s);
   const files = [...r.made, ...r.changed].filter((p) => !p.startsWith(MY_TOOLS + path.sep) && !p.startsWith(STATE + path.sep));
-  // Like the files of ORDO's own tools, the first one to look at opens in the side panel.
+  // Like the files of IDARA's own tools, the first one to look at opens in the side panel.
   const show = CLI || x.code !== 0 ? undefined : files.find((f) => /\.(html?|svg|png|jpe?g|webp|pdf|mp4|webm|xlsx|csv|docx|pptx)$/i.test(f));
   const studio = show ? await studioFileFor(rel(show)).catch(() => undefined) : undefined;
   const said = [x.out, x.code === 0 ? "" : x.err.replaceAll(t.path, t.file)].filter(Boolean).join("\n");
@@ -215,10 +215,10 @@ export const EXAMPLE = `"""Price with VAT, from a price without VAT.
 
 needs:
 """
-# The first line above tells ORDO when to use this tool: say it in your own words, in any language.
+# The first line above tells IDARA when to use this tool: say it in your own words, in any language.
 # After "needs:" write the libraries to download, if there are some:  needs: qrcode, pillow
-# After "names:" write other names you give it, so that ORDO knows it is asked for:  names: price with tax, prix TTC
-# Give this file another name without the _ at the beginning, and ORDO can use it.
+# After "names:" write other names you give it, so that IDARA knows it is asked for:  names: price with tax, prix TTC
+# Give this file another name without the _ at the beginning, and IDARA can use it.
 
 
 def run(price: float, rate: float = 20):

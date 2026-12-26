@@ -64,7 +64,7 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isConte
 async function api<T>(url: string, body?: unknown): Promise<T> {
   const r = await fetch(url, body === undefined ? undefined : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d?.error ?? `ORDO did not answer (${r.status})`);
+  if (!r.ok) throw new Error(d?.error ?? `IDARA did not answer (${r.status})`);
   return d as T;
 }
 const base64 = (f: Blob) => new Promise<string>((done, fail) => {
@@ -180,7 +180,7 @@ export function BoardPane({ settings, conversation, onMake }: { settings: Worksp
     pending.current = null;
     if (!p) return;
     await fetch(`/api/boards/${p.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(p.patch), keepalive: JSON.stringify(p.patch).length < 60_000 })
-      .then((r) => { if (!r.ok) throw new Error(); if (p.patch.name) void names().catch(() => {}); if (tables.current) (tables.current = false), window.dispatchEvent(new CustomEvent("ordo-board-tables", { detail: { board: p.id } })); }).catch(() => setNote("The last change could not be saved: is ORDO still running?"));
+      .then((r) => { if (!r.ok) throw new Error(); if (p.patch.name) void names().catch(() => {}); if (tables.current) (tables.current = false), window.dispatchEvent(new CustomEvent("ordo-board-tables", { detail: { board: p.id } })); }).catch(() => setNote("The last change could not be saved: is IDARA still running?"));
   }, []);
   const write = useCallback((id: string, p: Patch) => {
     const now = pending.current?.id === id ? pending.current.patch : {};
@@ -515,7 +515,7 @@ export function BoardPane({ settings, conversation, onMake }: { settings: Worksp
         method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
         body: JSON.stringify({ board: board.id, cards, question: q, before, settings: { model: settings.model || "" } }),
       });
-      if (!res.ok || !res.body) throw new Error(`ORDO did not answer (${res.status})`);
+      if (!res.ok || !res.body) throw new Error(`IDARA did not answer (${res.status})`);
       const reader = res.body.getReader(), dec = new TextDecoder();
       let rest = "", ended = false;
       for (;;) {
@@ -533,7 +533,7 @@ export function BoardPane({ settings, conversation, onMake }: { settings: Worksp
           else if (e.type === "error") throw new Error(e.error);
         }
       }
-      if (!ended) throw new Error("ORDO stopped before the end: try again");
+      if (!ended) throw new Error("IDARA stopped before the end: try again");
     } catch (e) {
       if (ctl.signal.aborted) setAnswer((a) => (a?.text ? { ...a, status: "" } : null));
       else now({ status: "", error: e instanceof Error ? e.message : String(e) });
@@ -785,7 +785,7 @@ export function BoardPane({ settings, conversation, onMake }: { settings: Worksp
                   <Item icon={Frame} onClick={() => addNote("group")}>{chosen.length ? "Group these cards" : "Group"}</Item>
                   <div className="my-1 h-px bg-border" />
                   <Item icon={Upload} onClick={() => (setMenu(""), picker.current?.click())}>From the computer</Item>
-                  <Item icon={Paperclip} onClick={async () => (setMenu("files"), setFiles((await api<{ items: Array<{ path: string }> }>("/api/board-files").catch(() => ({ items: [] }))).items))}>A file of ORDO</Item>
+                  <Item icon={Paperclip} onClick={async () => (setMenu("files"), setFiles((await api<{ items: Array<{ path: string }> }>("/api/board-files").catch(() => ({ items: [] }))).items))}>A file of IDARA</Item>
                 </div>
               )}
               {menu === "files" && (

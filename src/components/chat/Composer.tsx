@@ -239,7 +239,7 @@ export function Composer({
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setMicProblem({ text: "This browser cannot record here: open ORDO on this computer (localhost) or use the desktop app." });
+      setMicProblem({ text: "This browser cannot record here: open IDARA on this computer (localhost) or use the desktop app." });
       return;
     }
     await startRecording();
@@ -398,7 +398,7 @@ export function Composer({
             placeholder={
               isDragging
                 ? "Déposez vos fichiers Excel, CSV, Word ou PDF… / ضع ملفاتك هنا"
-                : "اسأل ORDO… / Posez votre question ou joignez un fichier Excel, Word, PDF"
+                : "اسأل IDARA… / Posez votre question ou joignez un fichier Excel, Word, PDF"
             }
             dir="auto"
             className="max-h-[160px] min-h-[26px] w-full resize-none bg-transparent text-[14.5px] leading-relaxed text-foreground placeholder:text-subtle-foreground focus:outline-none"

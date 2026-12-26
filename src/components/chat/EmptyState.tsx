@@ -70,12 +70,12 @@ interface Health {
 }
 
 interface EmptyStateProps {
-  /** The model chosen in the menu: ORDO is ready when it can answer. */
+  /** The model chosen in the menu: IDARA is ready when it can answer. */
   model?: string;
   onSelectStarter: (prompt: string) => void;
 }
 
-/** Shown while no model can answer: the ways to have one. ORDO downloads none by itself. */
+/** Shown while no model can answer: the ways to have one. IDARA downloads none by itself. */
 function ChooseModel({ health, chosen, onRefresh }: { health: Health; chosen: string; onRefresh: () => void }) {
   const button = "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-muted-foreground hover:text-foreground cursor-pointer";
   return (
@@ -136,7 +136,7 @@ export function EmptyState({ model = "", onSelectStarter }: EmptyStateProps) {
     return () => window.removeEventListener(MODELS_CHANGED, refresh);
   }, [refresh]);
 
-  // While ORDO is not ready, check again every few seconds (e.g. after installing Ollama).
+  // While IDARA is not ready, check again every few seconds (e.g. after installing Ollama).
   const ready = Boolean(health?.ready);
   useEffect(() => {
     if (!health || ready) return;
@@ -187,7 +187,7 @@ export function EmptyState({ model = "", onSelectStarter }: EmptyStateProps) {
           className="glass mt-2 inline-flex items-center gap-1.5 self-start rounded-full px-3 py-1.5 text-[12px] font-medium text-accent-text hover:underline cursor-pointer"
         >
           <FolderOpen className="h-3.5 w-3.5" />
-          Ouvrir le dossier ORDO (fichiers) · فتح مجلد الملفات
+          Ouvrir le dossier IDARA (fichiers) · فتح مجلد الملفات
         </button>
       )}
     </div>

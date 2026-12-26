@@ -1,5 +1,5 @@
 /**
- * Read a text aloud (the voices of Pocket TTS, those of Windows for Arabic), compare two documents, and requests that ORDO does by itself at a given time
+ * Read a text aloud (the voices of Pocket TTS, those of Windows for Arabic), compare two documents, and requests that IDARA does by itself at a given time
  * (Windows Task Scheduler + "ordo" in a terminal). Everything stays on this computer.
  */
 import { ChildProcess, execFile, spawn } from "child_process";
@@ -92,7 +92,7 @@ export async function speak(a: Record<string, any>, say?: (s: string) => void, s
   if (a.path) {
     const d = await read_document({ path: String(a.path), max_chars: 30000 });
     if (d.text.startsWith("ERROR")) return d;
-    // The notes of ORDO to the model are not part of the document.
+    // The notes of IDARA to the model are not part of the document.
     text = d.text.replace(/\n\.\.\. \[cut: [^\]]*\]\s*$/, () => ((part = " Only the first 30000 letters were read: the document is longer."), "")).replace(/\n*\[This document contains \d+ image\(s\)[\s\S]*$/, "");
   }
   text = plainSpeech(text);
@@ -331,10 +331,10 @@ export async function schedule_task(a: Record<string, any>): Promise<ToolOutput>
   if (action !== "create") return { text: "ERROR: action must be create, list or delete" };
   if (!wanted) return { text: "ERROR: not scheduled: the user did not ask for something at a given time in this message. Ask them." };
   const request = String(a.request ?? "").trim().slice(0, 2000);
-  if (!request) return { text: "ERROR: request = what ORDO must do at that time, as the user would write it." };
+  if (!request) return { text: "ERROR: request = what IDARA must do at that time, as the user would write it." };
   const w = whenOf(a);
   if (typeof w === "string") return { text: w };
-  if (!WIN || !fs.existsSync(node)) return { text: "ERROR: scheduled requests need ORDO installed on Windows with the Setup (not the portable version)." };
+  if (!WIN || !fs.existsSync(node)) return { text: "ERROR: scheduled requests need IDARA installed on Windows with the Setup (not the portable version)." };
   if (CLI && !(await agreed("SCHEDULE this request", `${w.text}\n${request}\nIn: ${WORK}`))) return { text: "ERROR: not done: the user said no." };
   const t: Task = { id: `t${crypto.randomBytes(3).toString("hex")}`, request, folder: WORK, when: w.text, open: a.open_result !== false, made: new Date().toISOString() };
   const file = path.join(TASKS, `${t.id}.json`);
@@ -352,5 +352,5 @@ Register-ScheduledTask -TaskPath '\\ORDO\\' -TaskName $env:ORDO_ID -Action $x -T
     fs.rmSync(file, { force: true });
     return { text: `ERROR: Windows did not accept the task: ${r.err || r.out}` };
   }
-  return { text: `Scheduled ${show(t)}. The computer must be on and the user signed in; if it was off, ORDO does it when it is back. A small window shows the work${t.open ? ", then the result opens" : ""}. What needs a yes (deleting, moving files, commands) is not done by itself. To stop it: "remove the task ${t.id}".` };
+  return { text: `Scheduled ${show(t)}. The computer must be on and the user signed in; if it was off, IDARA does it when it is back. A small window shows the work${t.open ? ", then the result opens" : ""}. What needs a yes (deleting, moving files, commands) is not done by itself. To stop it: "remove the task ${t.id}".` };
 }

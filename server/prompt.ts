@@ -6,7 +6,7 @@ import { memoryPrompt } from "./docTools.ts";
 import { layersPrompt } from "./gis.ts";
 import { rulesFor, splitRules } from "./toolbox.ts";
 
-/** The ORDO persona and reference tables: data/system_prompt.md (edit it to change what the agent knows). */
+/** The IDARA persona and reference tables: data/system_prompt.md (edit it to change what the agent knows). */
 function modelfileSystem(): string {
   try {
     return fs.readFileSync(path.join(DATA_DIR, "system_prompt.md"), "utf-8").trim();

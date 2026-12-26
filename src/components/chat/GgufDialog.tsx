@@ -28,7 +28,7 @@ export function GgufDialog({ onReady }: { onReady: (model: string) => void }) {
       const r = await fetch("/api/gguf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       setState((await r.json()).state);
     } catch {
-      setProblem("ORDO does not answer. Close it and open it again.");
+      setProblem("IDARA does not answer. Close it and open it again.");
     }
   }, []);
   const add = useCallback((source: string) => {

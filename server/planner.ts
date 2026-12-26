@@ -65,7 +65,7 @@ function toolCatalog(off: Set<string>): string {
 
 const LANGUAGES = { ar: "Arabic (Darija if the user writes Darija)", fr: "French", en: "English" };
 export function plannerSystem(files: string[], off: Set<string> = new Set(), tables: string[] = [], lang: "ar" | "fr" | "en" | null = null): string {
-  return `You are the PLANNER of ORDO, an AI agent for office work that works with tools on the user's files and on the web.
+  return `You are the PLANNER of IDARA, an AI agent for office work that works with tools on the user's files and on the web.
 You do not answer the user. You decide what the user wants and write the plan that the agent will then execute. Output a single JSON object only.
 
 RULES
@@ -103,7 +103,7 @@ ${files.length ? files.slice(0, upTo(60, 2000)).join("\n") : "(none)"}${tables.l
 export function plannerRequest(history: Array<{ role: string; content: string }>, latest: string): string {
   const past = history
     .slice(-upTo(7, 1e6), -1)
-    .map((m) => `${m.role === "user" ? "User" : "ORDO"}: ${m.content.length > upTo(700) ? m.content.slice(0, upTo(700)) + " …" : m.content}`)
+    .map((m) => `${m.role === "user" ? "User" : "IDARA"}: ${m.content.length > upTo(700) ? m.content.slice(0, upTo(700)) + " …" : m.content}`)
     .join("\n\n");
   return `${past ? `CONVERSATION SO FAR\n${past}\n\n` : ""}LATEST REQUEST\n${latest}\n\nWrite the JSON plan.`;
 }

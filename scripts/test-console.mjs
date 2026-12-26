@@ -67,7 +67,7 @@ type("سلام عليكم\r");
 // In the order in which it is seen, when the window does not do it.
 await wait(/(سلام|م\ufefcس).*Finished.*›/, "Arabic");
 check(true, "Arabic from the keyboard");
-check(/ORDO.*normalmode/.test(plain(all).replace(/\s+/g, "")), "the name at the top");
+check(/IDARA.*normalmode/.test(plain(all).replace(/\s+/g, "")), "the name at the top");
 type("/models\r");
 await wait(/Choosethemodel/, "the list of models");
 type("\x1b[B");

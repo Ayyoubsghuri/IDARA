@@ -1,7 +1,7 @@
 {
   "name": "ordo",
   "private": true,
-  "version": "1.44.3",
+  "version": "1.45.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -75,13 +75,13 @@
     "vite": "^8.3.0",
     "xlsx": "^0.18.5"
   },
-  "description": "ORDO — local AI agent for office work (Ollama + React)",
+  "description": "IDARA — local AI agent for office work (Ollama + React)",
   "main": "electron/main.mjs",
-  "author": "ORDO",
+  "author": "IDARA",
   "build": {
     "appId": "ma.ordo.app",
-    "productName": "ORDO",
-    "copyright": "ORDO",
+    "productName": "IDARA",
+    "copyright": "IDARA",
     "directories": {
       "output": "release",
       "buildResources": "build-res"
@@ -136,12 +136,12 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "ORDO",
+      "shortcutName": "IDARA",
       "include": "build-res/installer.nsh",
-      "artifactName": "ORDO-Setup-${version}.exe"
+      "artifactName": "IDARA-Setup-${version}.exe"
     },
     "portable": {
-      "artifactName": "ORDO-${version}-portable.exe"
+      "artifactName": "IDARA-${version}-portable.exe"
     },
     "mac": {
       "target": "dmg",

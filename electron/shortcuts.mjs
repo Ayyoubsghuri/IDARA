@@ -1,4 +1,4 @@
-/** The icon of ORDO's own shortcuts (desktop, Start menu, pinned on the taskbar) in the colour of the theme. Windows only. */
+/** The icon of IDARA's own shortcuts (desktop, Start menu, pinned on the taskbar) in the colour of the theme. Windows only. */
 import fs from "node:fs";
 import path from "node:path";
 

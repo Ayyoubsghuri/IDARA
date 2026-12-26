@@ -60,6 +60,6 @@ export function showFigures(given: any[], compare = true): { scenes: any[]; note
   // "End of report" says nothing: the comparison is the ending.
   if (end && !end.countries && !end.places && LAST.test(String(end.title ?? "").trim())) scenes[last] = { ...chart, ...(end.say ? { say: end.say } : {}) };
   else scenes.splice(end && (end.type === "title" || !end.type) && !end.countries ? last : last + 1, 0, chart);
-  notes.push(`ORDO added a chart that compares ${found.map((x) => `${x.label} ${x.f.shown}`).join(", ")}, the figures of the maps`);
+  notes.push(`IDARA added a chart that compares ${found.map((x) => `${x.label} ${x.f.shown}`).join(", ")}, the figures of the maps`);
   return { scenes, notes };
 }

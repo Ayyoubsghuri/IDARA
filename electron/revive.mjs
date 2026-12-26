@@ -21,7 +21,7 @@ export function keepAlive(win, { url, folder }) {
     try {
       fs.mkdirSync(folder, { recursive: true });
       if ((fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0) > 300_000) fs.renameSync(file, `${file}.old`);
-      fs.appendFileSync(file, `${new Date().toISOString()} ORDO ${app.getVersion()}: ${String(text).slice(0, 1500)}\n`);
+      fs.appendFileSync(file, `${new Date().toISOString()} IDARA ${app.getVersion()}: ${String(text).slice(0, 1500)}\n`);
     } catch {
       /* no log */
     }
@@ -35,7 +35,7 @@ export function keepAlive(win, { url, folder }) {
       // It stops each time: not for ever, the user decides.
       if (asking) return;
       asking = true;
-      const { response } = await dialog.showMessageBox(win, { type: "warning", message: "ORDO's window stopped several times.", detail: `Reason: ${why}\nThe details are in ${file}`, buttons: ["Try again", "Close ORDO"], defaultId: 0, cancelId: 0 });
+      const { response } = await dialog.showMessageBox(win, { type: "warning", message: "IDARA's window stopped several times.", detail: `Reason: ${why}\nThe details are in ${file}`, buttons: ["Try again", "Close IDARA"], defaultId: 0, cancelId: 0 });
       asking = false;
       if (response === 1) return app.quit();
       times = [];

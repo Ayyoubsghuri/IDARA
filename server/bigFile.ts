@@ -20,7 +20,7 @@ export const RETELLS = /\b(summar\w*|sum up|overview|points?|r[ée]sum\w*|synth[
 const plain = (t: string) => t.replace(/[\uFB50-\uFDFF\uFE70-\uFEFC]+/g, (x) => x.normalize("NFKC"));
 const seen = new Map<string, Transcript | null>();
 const key = (file: string) => { const p = workPath(file), s = fs.statSync(p); return `${p} ${s.size} ${s.mtimeMs}`; };
-/** Read before in this session of ORDO: its notes serve every later question. */
+/** Read before in this session of IDARA: its notes serve every later question. */
 export function knownBig(file: string): Transcript | null {
   try { const t = seen.get(key(file)); return t && alreadyRead(t) ? t : null; } catch { return null; }
 }

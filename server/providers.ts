@@ -1,6 +1,6 @@
 /**
  * Models used through an API, with the user's own key: Claude (Anthropic), ChatGPT (OpenAI) and Grok (xAI).
- * The rest of ORDO speaks the language of Ollama: the messages, the tools and the answers are translated here.
+ * The rest of IDARA speaks the language of Ollama: the messages, the tools and the answers are translated here.
  * A model is written "claude:claude-opus-5-6", "openai:…" or "xai:…"; any other name is a local model.
  */
 import Anthropic from "@anthropic-ai/sdk";
@@ -224,7 +224,7 @@ type Turn =
 
 /**
  * The answers exactly as the provider gave them, thinking included: it wants them back like that while the work goes on.
- * Kept with the list of calls itself: when ORDO shortens or changes that list, it is a new one, and the answer is written again.
+ * Kept with the list of calls itself: when IDARA shortens or changes that list, it is a new one, and the answer is written again.
  */
 const answers = new WeakMap<object, { model: string; blocks: any[]; ids: string[] }>();
 
@@ -238,7 +238,7 @@ const argsOf = (a: unknown): Record<string, unknown> => {
   }
 };
 
-/** The messages of ORDO in turns: each call with its result, whatever its order in the list. */
+/** The messages of IDARA in turns: each call with its result, whatever its order in the list. */
 export function turnsOf(messages: Message[], model: string): { system: string; turns: Turn[] } {
   let system = "", n = 0;
   const turns: Turn[] = [];
@@ -326,7 +326,7 @@ function anthropic(key: string): Anthropic {
 }
 /** When these decline a request, Anthropic can pass it to another Claude model in the same call. */
 const PASSES_ON = /^claude-(fable-5-[12]|opus-5(-[56])?|sonnet-5-[56])$/;
-/** These check that their earlier thinking comes back in an unchanged conversation. ORDO shortens old results: that thinking is then left out. */
+/** These check that their earlier thinking comes back in an unchanged conversation. IDARA shortens old results: that thinking is then left out. */
 const CHECKS = /^claude-(fable-5-[12]|opus-5-[56]|sonnet-5-[56]|haiku-5-5)$/;
 
 /** These can be told of all the tools and read only those they fetch: the list stays the same, and so does the cache. */

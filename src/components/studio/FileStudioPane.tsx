@@ -323,7 +323,7 @@ export function FileStudioPane({
                 <FolderOpen className="mx-auto mb-2.5 h-6 w-6 text-subtle-foreground/60" />
                 <p className="text-sm font-medium text-foreground">No files yet</p>
                 <p className="mt-1 text-xs text-subtle-foreground">
-                  Ask ORDO in chat to generate a spreadsheet, chart, or PDF—or create one above.
+                  Ask IDARA in chat to generate a spreadsheet, chart, or PDF—or create one above.
                 </p>
               </div>
             ) : (

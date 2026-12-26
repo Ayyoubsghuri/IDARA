@@ -1,9 +1,9 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title ORDO
+title IDARA
 if not exist node_modules (
-  echo [ORDO] First launch: installing dependencies...
+  echo [IDARA] First launch: installing dependencies...
   call npm install
 )
 rem Open the browser a few seconds after the server starts.

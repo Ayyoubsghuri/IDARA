@@ -2,7 +2,7 @@
  * Arabic words that look wrong in a table that was read or typed, each with what it could be. Nothing is changed here: the user decides.
  * The words, their number of uses and the way to look for near words are those of ar-corrector (Bassel Kassem, MIT). Added for scans:
  * the letters a reader takes for one another, two words written as one, spaces in the wrong places, the other words of the same table,
- * and the names of Morocco (ma.txt: its places from GeoNames, CC BY 4.0; the names of persons written for ORDO).
+ * and the names of Morocco (ma.txt: its places from GeoNames, CC BY 4.0; the names of persons written for IDARA).
  */
 import fs from "node:fs";
 import path from "node:path";

@@ -66,7 +66,7 @@ function baseLook(theme?: string, accent?: string): Look {
     : { page: "F5F5F5", ink: "0B0B0B", soft: "9A9A9A", line: "C4C4C4", blue, card: "FFFFFF", dark: false };
 }
 
-/** For a model of this computer, ORDO chooses the look from the subject, as the guide of the styles says. Only clear subjects: all others get the green one. */
+/** For a model of this computer, IDARA chooses the look from the subject, as the guide of the styles says. Only clear subjects: all others get the green one. */
 const SUBJECTS: Array<[string, RegExp]> = [
   ["medical_pulse", /\b(medic(al|ine)|m[ée]decine|m[ée]dical\w*|hospitals?|h[ôo]pital|patients?|diabet\w*|cancer|vaccin\w*|disease|maladies?|nurs(e|ing)|pharmac\w*)\b|طب|مستشفى|مرض|الصحة/i],
   ["kindergarten_pop", /\b(kindergarten|for (kids|children)|kids|preschool|maternelle|pour (les )?enfants)\b|للأطفال|روضة/i],

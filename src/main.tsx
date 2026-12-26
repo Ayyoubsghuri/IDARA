@@ -4,7 +4,7 @@ import { Safe } from './components/Safe.tsx';
 import './index.css';
 import { endSplash } from './splash.ts';
 
-// Desktop app (Electron): the window has no title bar, ORDO's top bar replaces it.
+// Desktop app (Electron): the window has no title bar, IDARA's top bar replaces it.
 if (window.ordoDesktop) {
   document.documentElement.classList.add('is-desktop');
   if (window.ordoDesktop.platform === 'darwin') document.documentElement.classList.add('is-mac');

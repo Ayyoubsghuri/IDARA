@@ -1,4 +1,4 @@
-// Bridge between the ORDO window and the desktop shell (no Node access is given to the page).
+// Bridge between the IDARA window and the desktop shell (no Node access is given to the page).
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 contextBridge.exposeInMainWorld("ordoDesktop", {

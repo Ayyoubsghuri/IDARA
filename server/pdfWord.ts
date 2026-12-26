@@ -113,7 +113,7 @@ export async function tablesToWord(tables: string[][][], title: string): Promise
     wordTable({ type: "table", box: null, rows, size: rows[0].length > 10 ? 7.5 : rows[0].length > 6 ? 9 : 10, heads: rows.length > 1 && !rows[0].some((c) => /^\s*\d+([/.-]\d+)*\s*$/.test(c)) ? [0] : [] }, width, 11, true),
   ])];
   const [w, h] = [595 * TW, 842 * TW], m = 36 * TW;
-  return Packer.toBuffer(new Document({ creator: "ORDO", styles: { default: { document: { run: { font: "Arial" } } } }, sections: [{ properties: { page: { size: { width: w, height: h, orientation: lying ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: { top: m, bottom: m, left: m, right: m } } }, children: [...children, new Paragraph({ children: [] })] }] }));
+  return Packer.toBuffer(new Document({ creator: "IDARA", styles: { default: { document: { run: { font: "Arial" } } } }, sections: [{ properties: { page: { size: { width: w, height: h, orientation: lying ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: { top: m, bottom: m, left: m, right: m } } }, children: [...children, new Paragraph({ children: [] })] }] }));
 }
 
 export async function pdfToWord(pages: PdfPage[]): Promise<{ data: Buffer; pages: number; tables: number; pictures: number } | null> {
@@ -213,6 +213,6 @@ export async function pdfToWord(pages: PdfPage[]): Promise<{ data: Buffer; pages
     };
     });
   });
-  const doc = new Document({ creator: "ORDO", styles: { default: { document: { run: { font: "Arial" } } } }, sections });
+  const doc = new Document({ creator: "IDARA", styles: { default: { document: { run: { font: "Arial" } } } }, sections });
   return { data: await Packer.toBuffer(doc), pages: pages.length, tables, pictures };
 }

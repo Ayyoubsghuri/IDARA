@@ -1,4 +1,4 @@
-/** What ORDO says to Claude, ChatGPT and Grok while they work: little, and only what they cannot know. */
+/** What IDARA says to Claude, ChatGPT and Grok while they work: little, and only what they cannot know. */
 import path from "path";
 import { WORK, rel } from "./config.ts";
 import { walkFolder } from "./folder.ts";
@@ -20,9 +20,9 @@ export const asksLeave = (answer: string, later = false) => (later ? OFFER : LEA
 /** Before the user sees it: the model looks at what it made with fresh eyes. */
 export function checkMessage(request: string, files: string[], problems: string[]): string {
   const deck = files.some((f) => /\.pptx$/i.test(f)), page = files.some((f) => /\.(docx|pdf|html?)$/i.test(f));
-  return `(Automatic check of ORDO before the user sees anything. This is not a message of the user.
+  return `(Automatic check of IDARA before the user sees anything. This is not a message of the user.
 Their request, word for word: « ${request.slice(0, 4000)} »
-Made: ${files.slice(-20).join(", ")}${problems.length ? `\nProblems found by ORDO:\n${problems.slice(0, 10).map((p) => `- ${p}`).join("\n")}` : ""}
+Made: ${files.slice(-20).join(", ")}${problems.length ? `\nProblems found by IDARA:\n${problems.slice(0, 10).map((p) => `- ${p}`).join("\n")}` : ""}
 Judge it as a demanding person who has to use it tomorrow:
 - Is everything they asked for there, from their own material, with its real names and figures?${deck ? "\n- Look again at the slides (look_at_image on the file): words cut or too small to read, empty halves, the same page again and again, a title that says nothing, a slide of plain lines where a chart, a drawing or large figures would show it." : page ? "\n- Look at its pages (look_at_image on the file): tables cut, empty pages, titles without text under them, a placeholder left." : ""}
 - What would make it clearly better? Do that now, in the same file.

@@ -1,7 +1,7 @@
 /**
- * Browser control: ORDO opens web pages in its side panel and uses them as a person would
+ * Browser control: IDARA opens web pages in its side panel and uses them as a person would
  * (read, click, type, scroll). The idea is the one of browser-use (numbered elements given to the model);
- * the code is ORDO's own and needs no Python: the desktop app's Chromium is driven through the DevTools
+ * the code is IDARA's own and needs no Python: the desktop app's Chromium is driven through the DevTools
  * protocol, or Playwright's when the server runs outside the desktop app.
  */
 import fs from "fs";
@@ -80,7 +80,7 @@ function savePath(name: string): string {
 }
 
 /**
- * Desktop app: the page is a live view laid inside ORDO's own window, over the place kept for it in the side
+ * Desktop app: the page is a live view laid inside IDARA's own window, over the place kept for it in the side
  * panel (LiveBrowser in WebPreview.tsx). No second window: the user sees it work and can use it too.
  * When the panel shows something else, the view waits in the corner of the window (one pixel) and keeps working.
  */
@@ -149,7 +149,7 @@ function listenToPanel(e: any) {
 
 async function electronDriver(e: any): Promise<Driver> {
   const win = mainWindow();
-  if (!win) throw new Error("the ORDO window is closed");
+  if (!win) throw new Error("the IDARA window is closed");
   listenToPanel(e);
   const view = new e.WebContentsView({
     webPreferences: { partition: "persist:ordo-browser", sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
@@ -192,7 +192,7 @@ async function electronDriver(e: any): Promise<Driver> {
   wc.on("leave-html-full-screen", full(false));
   const onResize = () => (me.full || !place) && layout();
   win.on("resize", onResize);
-  // ORDO's own page reloaded: its panel has to ask for the place again.
+  // IDARA's own page reloaded: its panel has to ask for the place again.
   const onReload = (_ev: any, _url: string, inPage: boolean, isMain: boolean) => {
     if (isMain && !inPage) {
       place = null;
@@ -302,7 +302,7 @@ async function newTab(): Promise<Driver> {
   if (e) d = await electronDriver(e);
   else {
     const pw = await playwright();
-    if (!pw) throw new Error("browser control needs the ORDO desktop app (or Playwright when ORDO runs from its source code)");
+    if (!pw) throw new Error("browser control needs the IDARA desktop app (or Playwright when IDARA runs from its source code)");
     d = await playwrightDriver(pw);
   }
   tabs.push(d);
@@ -608,7 +608,7 @@ async function download(d: Driver, url: string): Promise<{ path?: string; error?
       /* kept as written */
     }
     if (EXT[type] && !/\.[a-z0-9]{2,5}$/i.test(name)) name += EXT[type];
-    if (PROGRAM.test(name) || r.body.subarray(0, 2).toString("latin1") === "MZ") return { error: `${name} is a program: ORDO does not download programs` };
+    if (PROGRAM.test(name) || r.body.subarray(0, 2).toString("latin1") === "MZ") return { error: `${name} is a program: IDARA does not download programs` };
     const p = savePath(name);
     fs.writeFileSync(p, r.body);
     return { path: p };
@@ -765,7 +765,7 @@ async function click(d: Driver, el: Found, button: "left" | "right" = "left", ti
 }
 
 async function typeIn(d: Driver, el: Found, text: string, enter: boolean) {
-  if (el.type === "password" || el.type === "file") throw new Stop(`ERROR: ORDO does not fill ${el.type} fields. ${el.type === "file" ? "Use do: upload." : "Ask the user to do it themselves in the page in the side panel, then continue."}`);
+  if (el.type === "password" || el.type === "file") throw new Stop(`ERROR: IDARA does not fill ${el.type} fields. ${el.type === "file" ? "Use do: upload." : "Ask the user to do it themselves in the page in the side panel, then continue."}`);
   if (!el.editable) throw new Error(`"${el.name}" is not a text field (it is a ${el.tag})`);
   if (enter && /post/i.test(el.form) && !HARMLESS.test(el.form) && el.tag !== "textarea" && !allowRisky) throw new Stop(askFirst("sending this form"));
   // Dates, times, colours and sliders take their value directly.
@@ -1494,7 +1494,7 @@ async function savePage(a: Record<string, any>): Promise<BrowserResult> {
       how = { ...how, captureBeyondViewport: true, clip: { x: 0, y: 0, width: c.width, height: Math.min(c.height, 12000), scale: 1 } };
     }
     const shot = await capture(d, how).catch(() => null);
-    if (!shot) return { text: "ERROR: no picture of the page could be taken: it did not open, or the ORDO window is minimised." };
+    if (!shot) return { text: "ERROR: no picture of the page could be taken: it did not open, or the IDARA window is minimised." };
     fs.writeFileSync(out, Buffer.from(shot.data, "base64"));
   }
   return { text: `The page is saved: ${rel(out)}${kind === "png" ? " (it is displayed to the user)" : ""}.`, files: [out], image: kind === "png" };

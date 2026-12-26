@@ -3,7 +3,7 @@
  *
  * In the desktop app, darija.ts: fihrIA, which is quick and writes French, Arabic and Darija as they follow each other;
  * Voxtral (Mistral AI), about ten times slower, when the user asks for it. Whisper (OpenAI, Apache 2.0) only where the
- * engine of the app is missing (ORDO started from its source): it invents words where nobody speaks.
+ * engine of the app is missing (IDARA started from its source): it invents words where nobody speaks.
  * The models are downloaded once into the work folder; transcripts are cached by audio hash, because
  * every chat request sends the whole conversation again.
  */

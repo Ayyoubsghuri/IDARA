@@ -79,7 +79,7 @@ console.log("not in GeoNames:", missing.join(", ") || "none");
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, "countries.json"), JSON.stringify({ steps: P, countries }));
 fs.writeFileSync(path.join(out, "towns.json"), `[\n${towns.map((t) => JSON.stringify(t)).join(",\n")}\n]\n`);
-fs.writeFileSync(path.join(out, "SOURCES.txt"), `The map of ORDO's videos.
+fs.writeFileSync(path.join(out, "SOURCES.txt"), `The map of IDARA's videos.
 
 countries.json, towns.json: made with Natural Earth (naturalearthdata.com), which is in the public domain. The borders
 are those of its edition for Morocco. Simplified and packed by scripts/build-map.mjs.

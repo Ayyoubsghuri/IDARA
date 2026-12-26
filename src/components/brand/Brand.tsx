@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { cn } from "@/src/lib/utils";
 
-/** The logo: the O of ORDO, a ring of fire, open to the day in light mode, in eclipse in dark mode. The same drawing as public/logo.svg (scripts/build-logo.mjs), light enough for small sizes. */
+/** The logo: the O of IDARA, a ring of fire, open to the day in light mode, in eclipse in dark mode. The same drawing as public/logo.svg (scripts/build-logo.mjs), light enough for small sizes. */
 export function BrandMark({ className }: { className?: string }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const u = (n: string) => `url(#${id}${n})`;

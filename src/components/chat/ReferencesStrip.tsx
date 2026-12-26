@@ -9,7 +9,7 @@ interface ReferencesStripProps {
   onPreviewReference?: (ref: ReferenceItem) => void;
 }
 
-/** Files are served by the ORDO server under /files/ (work folder). */
+/** Files are served by the IDARA server under /files/ (work folder). */
 const isLocalFile = (url: string) => url.startsWith("/files/");
 const opensInTab = (url: string) => /\.(svg|html|png|jpe?g|pdf)$/i.test(decodeURIComponent(url));
 

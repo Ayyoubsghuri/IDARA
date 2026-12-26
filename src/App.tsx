@@ -911,7 +911,7 @@ export default function App() {
                 <span className="glass inline-flex h-9 min-w-0 items-center gap-2 rounded-full pe-3.5 ps-1.5">
                   <BrandMark className="h-6 w-6" />
                   <span dir="auto" className="truncate font-display text-[13px] font-semibold tracking-tight text-foreground">
-                    {activeConversation?.title ?? "ORDO"}
+                    {activeConversation?.title ?? "IDARA"}
                   </span>
                 </span>
               </div>

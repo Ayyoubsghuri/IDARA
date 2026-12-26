@@ -1,13 +1,14 @@
 /**
- * ORDO desktop app (Electron).
- * Starts the ORDO server inside the app, then shows it in a frameless window: there is no Windows title bar
- * or menu; ORDO's own top bar is the draggable title bar and the native minimise / maximise / close buttons
+ * IDARA desktop app (Electron).
+ * Starts the IDARA server inside the app, then shows it in a frameless window: there is no Windows title bar
+ * or menu; IDARA's own top bar is the draggable title bar and the native minimise / maximise / close buttons
  * are drawn over its right end.
  */
 import { BrowserWindow, Menu, app, dialog, ipcMain, nativeImage, session, shell, systemPreferences } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { homeIn } from "./home.mjs";
 import { keepAlive } from "./revive.mjs";
 import { colourShortcuts, placesOf } from "./shortcuts.mjs";
 
@@ -30,6 +31,8 @@ const GROUNDS = {
   slate: { dark: "#050506", light: "#f4f4f6" },
 };
 const themeOf = (look) => (Object.hasOwn(GROUNDS, look) ? look : "ember");
+// The conversations stay where they were when the app was called ORDO.
+app.setPath("userData", path.join(app.getPath("appData"), "ordo"));
 const LOOK_FILE = path.join(app.getPath("userData"), "look.txt");
 const lastLook = () => {
   try {
@@ -42,7 +45,7 @@ const lastLook = () => {
 const groundOf = ({ look, dark }) => GROUNDS[look][dark ? "dark" : "light"];
 /** The icon of the window and the taskbar, in the colour of the theme (here, not in build-res: that folder is not installed). */
 const iconOf = ({ look }) => path.join(here, "icons", `${look}.png`);
-/** The shortcuts too, when ORDO is installed (the portable version has none). */
+/** The shortcuts too, when IDARA is installed (the portable version has none). */
 const colourLinks = ({ look }) => {
   if (process.platform !== "win32" || !app.isPackaged || process.env.PORTABLE_EXECUTABLE_DIR) return;
   try {
@@ -52,17 +55,17 @@ const colourLinks = ({ look }) => {
   }
 };
 const buttonsOf = ({ look, dark }) => (dark || look === "horizon" ? THEMES.dark : THEMES.light);
-const TITLEBAR_HEIGHT = 55; // ORDO's top bar is 56px
+const TITLEBAR_HEIGHT = 55; // IDARA's top bar is 56px
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
-// Where uploads and generated files go: Documents\ORDO (easy to find), unless ORDO_WORK_DIR is set.
-const workDir = process.env.ORDO_WORK_DIR || path.join(app.getPath("documents"), "ORDO");
+// Where uploads and generated files go: Documents\IDARA (easy to find; Documents\ORDO for who had it), unless ORDO_WORK_DIR is set.
+const workDir = process.env.ORDO_WORK_DIR || homeIn(app.getPath("documents"));
 process.env.ORDO_ROOT = ROOT;
 process.env.ORDO_WORK_DIR = workDir;
 process.env.NODE_ENV = "production";
 
-// Optional settings file: Documents\ORDO\ordo.env (same keys as .env.example).
+// Optional settings file: Documents\IDARA\ordo.env (same keys as .env.example).
 for (const envFile of [path.join(workDir, "ordo.env"), path.join(ROOT, ".env")]) {
   if (fs.existsSync(envFile)) {
     for (const line of fs.readFileSync(envFile, "utf-8").split(/\r?\n/)) {
@@ -105,7 +108,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     show: false,
-    title: "ORDO",
+    title: "IDARA",
     backgroundColor: groundOf(lastLook()),
     icon: iconOf(lastLook()),
     titleBarStyle: "hidden",
@@ -124,7 +127,7 @@ function createWindow() {
 
   win.on("closed", () => {
     win = null;
-    // Hidden windows (PDF, video) must not keep ORDO running.
+    // Hidden windows (PDF, video) must not keep IDARA running.
     if (!isMac) app.quit();
   });
   win.once("ready-to-show", () => win.show());
@@ -210,7 +213,7 @@ app.on("second-instance", () => {
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
-  // ORDO's own page may use the microphone; nothing else opened in this session may.
+  // IDARA's own page may use the microphone; nothing else opened in this session may.
   const ours = (url) => Boolean(baseUrl) && String(url ?? "").startsWith(baseUrl);
   session.defaultSession.setPermissionRequestHandler((wc, permission, done, d) => done(permission !== "media" || ours(d?.requestingUrl ?? wc?.getURL())));
   session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => permission !== "media" || ours(origin));
@@ -221,17 +224,17 @@ app.whenReady().then(async () => {
   } catch (err) {
     const missing = /ERR_MODULE_NOT_FOUND|Cannot find (package|module)/.test(String(err));
     dialog.showErrorBox(
-      "ORDO could not start",
+      "IDARA could not start",
       (missing
         ? "Some program files are missing: the files were not all unpacked (an antivirus can block them).\n" +
-          "Install ORDO with ORDO-Setup.exe, or add the ORDO folder to the antivirus exceptions, then start it again.\n\n"
+          "Install IDARA with IDARA-Setup.exe, or add the IDARA folder to the antivirus exceptions, then start it again.\n\n"
         : "") + String(err?.stack || err)
     );
     app.quit();
     return;
   }
   void wakeOllama();
-  // An update of ORDO, or a shortcut made since, brings the usual icon back.
+  // An update of IDARA, or a shortcut made since, brings the usual icon back.
   colourLinks(lastLook());
   // "ordo" in cmd. The portable version runs from a temporary folder: no command for it.
   if (app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR) {

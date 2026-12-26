@@ -19,7 +19,7 @@ function saved(): Record<string, string | undefined> {
   }
 }
 
-/** The key saved in ORDO first, else the one of the environment. */
+/** The key saved in IDARA first, else the one of the environment. */
 export function keyOf(id: ProviderId): { key: string; from: "saved" | "env" } | null {
   const mine = saved()[id];
   if (typeof mine === "string" && mine) return { key: mine, from: "saved" };

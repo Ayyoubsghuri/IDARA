@@ -52,7 +52,7 @@ export async function explainMic(e: unknown): Promise<MicProblem> {
   if (status === "denied" || status === "restricted" || (name === "NotAllowedError" && desktop))
     return {
       text: mac
-        ? "macOS blocks the microphone for ORDO. Allow it in the settings, then start ORDO again."
+        ? "macOS blocks the microphone for IDARA. Allow it in the settings, then start IDARA again."
         : 'Windows blocks the microphone. Turn on "Microphone access" and "Let desktop apps access your microphone", then try again.',
       settings: true,
     };

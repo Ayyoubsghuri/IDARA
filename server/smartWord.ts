@@ -327,7 +327,7 @@ export async function smartWord(p: string): Promise<Understood | null> {
   const foot = new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT, " / ", PageNumber.TOTAL_PAGES], size: 16, color: "6B7570", font: "Arial" })] })] });
   const margin = 1150;
   const doc = new Document({
-    creator: "ORDO", title: main?.text, styles: { default: { document: { run: { font: "Arial", size } } } },
+    creator: "IDARA", title: main?.text, styles: { default: { document: { run: { font: "Arial", size } } } },
     sections: (sections.length ? sections : [{ wide: false, children: [new Paragraph({ children: [] })] }]).map((s, i) => ({
       properties: { type: i ? SectionType.NEXT_PAGE : undefined, page: { size: { width: 11906, height: 16838, orientation: s.wide ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: { top: margin, bottom: margin, left: margin, right: margin } } },
       ...(header ? { headers: { default: new Header({ children: [para(header, { alignment: AlignmentType.CENTER }, { size: 16, color: "6B7570" })] }) } } : {}),

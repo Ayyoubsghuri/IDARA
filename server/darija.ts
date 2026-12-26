@@ -100,7 +100,7 @@ let engine: Promise<Engine> | null = null;
 let loaded: Model | null = null;
 let idle: NodeJS.Timeout | undefined;
 let busy = 0;
-/** A card that failed since ORDO was opened is left alone, until it is turned on again. */
+/** A card that failed since IDARA was opened is left alone, until it is turned on again. */
 const failed = new Set<string>();
 export const forgetFailed = () => failed.clear();
 
@@ -516,7 +516,7 @@ async function cardFor(bin: string, m: Model, onStatus: (s: string) => void): Pr
   onStatus(`trying the graphics card (${card.name}), one time…`);
   let bad: string;
   const e = await launch(bin, m, card, 1).catch((err) => String(err?.message ?? err).slice(0, 200));
-  // It did not take the model (its memory, its driver): tried again the next time ORDO is opened.
+  // It did not take the model (its memory, its driver): tried again the next time IDARA is opened.
   if (typeof e === "string") return failed.add(card.name), { card: null, why: `${card.name}: ${e}` };
   try {
     const on = e;
@@ -532,7 +532,7 @@ async function cardFor(bin: string, m: Model, onStatus: (s: string) => void): Pr
 /** The engine with this model: started when it is not, kept for the next minutes. Long work goes to the graphics card when it can. */
 async function withEngine<T>(m: Model, onStatus: (s: string) => void, long: boolean, work: (e: Engine) => Promise<T>): Promise<T> {
   const bin = llamaServer();
-  if (!bin) throw new Error("the engine of the speech models is not here (it comes with the ORDO app)");
+  if (!bin) throw new Error("the engine of the speech models is not here (it comes with the IDARA app)");
   await ensureModel(m, onStatus);
   // One model at a time: a sound that is being heard is finished before the voice speaks.
   while (busy && loaded !== m) await new Promise((ok) => setTimeout(ok, 300));

@@ -7,7 +7,7 @@ const BTN = "grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-fore
 
 /**
  * The page the agent is using, live. The page itself is a native view that the desktop app lays exactly over the
- * box below; it is moved away while something of ORDO (a dialog, the transition) is over the box.
+ * box below; it is moved away while something of IDARA (a dialog, the transition) is over the box.
  */
 export function LiveBrowser({ picture }: { picture: string }) {
   const box = useRef<HTMLDivElement>(null);

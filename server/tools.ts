@@ -1,5 +1,5 @@
 /**
- * ORDO agent tools: declarations (Ollama / OpenAI function format) and the server-side executor.
+ * IDARA agent tools: declarations (Ollama / OpenAI function format) and the server-side executor.
  *  - Administration: acronyms and official letters.
  *  - File tools: read / split / filter / transform / merge Excel, statistics, charts, read Word/PDF, write Word.
  *  - File Studio tools: create live spreadsheets, charts and documents beside the chat.
@@ -108,7 +108,7 @@ export const SCENE_PROPS: Props = {
   chart: str("chart: bar, line or pie", { enum: ["bar", "line", "pie"] }),
   data: { type: "array", items: { type: "object", properties: { label: { type: "string" }, value: { type: "number" } } }, description: "chart: [{label, value}] from a tool or a file; map: label = country or town, coloured by its value" },
   image: str('image: file of the work folder, e.g. "resultats/diagramme.svg"'),
-  places: { type: "array", items: { type: "string" }, description: 'map: towns or countries in order, e.g. ["Casablanca", "Paris", "Istanbul"]; ORDO knows where they are ("Tripoli, Lebanon" when two have the name; "Name 34.02, -6.84" for a spot)' },
+  places: { type: "array", items: { type: "string" }, description: 'map: towns or countries in order, e.g. ["Casablanca", "Paris", "Istanbul"]; IDARA knows where they are ("Tripoli, Lebanon" when two have the name; "Name 34.02, -6.84" for a spot)' },
   route: { type: "boolean", description: "map: true = a line that travels from place to place (trip, flight, journey)" },
   countries: { type: "array", items: { type: "string" }, description: "map: countries to light up one after the other" },
   area: str('map: what is seen: "world", "Africa", "Europe", a country… (empty = what the scene shows)'),
@@ -353,7 +353,7 @@ export const TOOL_DECLARATIONS = [
       path: str("the PDF file (not for merge / images_to_pdf)"),
       paths: { type: "array", items: { type: "string" }, description: "for merge: PDF files in order (the same path twice to have it twice); for images_to_pdf: images" },
       pages: str('pages, e.g. "1-3,5", "4-end", or the new order "3,1,2"'),
-      degrees: num("rotate: leave it out and ORDO looks at each page and turns it the right way up. Only when the user says how much: 90, 180 or 270, clockwise"),
+      degrees: num("rotate: leave it out and IDARA looks at each page and turns it the right way up. Only when the user says how much: 90, 180 or 270, clockwise"),
       every: num("split: pages per file (default 1)"),
       text: str('watermark text, or page number format like "Page {n} / {total}"'),
       output: str("output file name"),
@@ -391,7 +391,7 @@ export const TOOL_DECLARATIONS = [
     }, ["slides"]),
   fn("edit_slide", "Change ONE slide of a PowerPoint (.pptx): its data (chart, table, figures), words, picture, layout, colours, size of the texts; or add a slide after it, or delete it. The other slides stay as they are. Give ONLY what changes: what is not given is kept. Real numbers only: read them first with the data tools or in the file of the user.",
     { path: FILE, slide: num("number of the slide, 1 = the title slide"), ...SLIDE_FIELDS }, ["path", "slide"]),
-  fn("board", "The Board beside the chat: cards (notes, ideas, questions, claims, evidence, decisions, files, web pages) joined by links. For a mind map, to gather and connect the material of a subject, to put a result or a file on the board, or to read what the user put on it. Cards are placed by ORDO.",
+  fn("board", "The Board beside the chat: cards (notes, ideas, questions, claims, evidence, decisions, files, web pages) joined by links. For a mind map, to gather and connect the material of a subject, to put a result or a file on the board, or to read what the user put on it. Cards are placed by IDARA.",
     {
       action: str("add (default), read = what is on the board, new = another board, list = which board this is", { enum: ["add", "read", "new", "list"] }),
       board: str("another board, only when the user names it; empty = the one of this conversation"),
@@ -605,7 +605,7 @@ export const TOOL_DECLARATIONS = [
   fn("compare_documents", "Compare two versions of a Word, PDF, PowerPoint or text document: paragraphs changed (word by word), added, removed; also a Word table of the differences. For Excel: compare_excel.",
     { old_file: str("the first / older document"), new_file: str("the second / newer document") }, ["old_file", "new_file"]),
   fn("schedule_task", "Do a request by itself at a given time: every day, some days, or once (e.g. the newspaper PDF every morning at 8). List or remove the scheduled requests.",
-    { action: str("what to do", { enum: ["create", "list", "delete"] }), request: str('create: what ORDO must do then, in the user\'s words, without the time: "make the newspaper PDF of today"'), every: str("day, workday, once, or days: monday,thursday"), time: str("HH:MM, 24 hours"), date: str("once: YYYY-MM-DD"), open_result: { type: "boolean", description: "open the file made (default true)" }, id: str("delete: its id, or all") }, ["action"]),
+    { action: str("what to do", { enum: ["create", "list", "delete"] }), request: str('create: what IDARA must do then, in the user\'s words, without the time: "make the newspaper PDF of today"'), every: str("day, workday, once, or days: monday,thursday"), time: str("HH:MM, 24 hours"), date: str("once: YYYY-MM-DD"), open_result: { type: "boolean", description: "open the file made (default true)" }, id: str("delete: its id, or all") }, ["action"]),
   fn("current_time", "Today's date and the current time in Morocco (Gregorian and Hijri, Arabic and French).", {}),
   fn("evaluate_expression", "Evaluate a math expression exactly (+ - * / ^ %, parentheses, sqrt, round, min, max, pow, log...).",
     { expression: str("e.g. '(1250 * 0.18) + sqrt(144)'"), label: str("what is calculated") }, ["expression"]),
@@ -708,7 +708,7 @@ const API_WORDS: Record<string, { is?: string; [field: string]: string | undefin
 /** The presentation of a model that can design: every look, more kinds of slides, a real story. */
 const forDeck = (t: (typeof TOOL_DECLARATIONS)[number]) => {
   const p = structuredClone(t.function.parameters) as { properties: Record<string, any> }, styles = Object.values(stylesOf());
-  p.properties.theme = { type: "string", enum: ["green", "blue", "dark", ...styles.map((s) => s.id)], description: `the look. What the user asks for comes first; else the one that fits the subject and the audience: ${styles.map((s) => `${s.id} = ${s.for}`).join("; ")}; green = plain office document in the green design of ORDO` };
+  p.properties.theme = { type: "string", enum: ["green", "blue", "dark", ...styles.map((s) => s.id)], description: `the look. What the user asks for comes first; else the one that fits the subject and the audience: ${styles.map((s) => `${s.id} = ${s.for}`).join("; ")}; green = plain office document in the green design of IDARA` };
   p.properties.accent = { type: "string", description: "another main colour, e.g. #1f9d78 (a brand colour of the user)" };
   p.properties.slides.description = "The slides in the order of the story. Vary them: no two alike in a row.";
   const s = p.properties.slides.items.properties;
@@ -1333,7 +1333,7 @@ export async function executeTool(name: string, args: Record<string, unknown>, s
   toolStatus = onStatus;
   try {
     name = TOOL_ALIAS[name] ?? name;
-    // ffmpeg asked for as a command: the one of ORDO does it, it need not be installed on the computer.
+    // ffmpeg asked for as a command: the one of IDARA does it, it need not be installed on the computer.
     if (name === "run_command" && FF_LINE.test(String(args?.command ?? "").trim())) (name = "ffmpeg"), (args = { command: args.command });
     ({ name, args } = webCall(name, args ?? {}));
     const said = TOOL_DECLARATIONS.find((t) => t.function.name === name) ;

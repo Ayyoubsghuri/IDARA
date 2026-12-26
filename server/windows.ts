@@ -1,7 +1,7 @@
 /**
  * The windows of this computer: read what a program shows, click, type, press keys, take its picture (Windows only).
  * data/apps/pc.ps1 does it with Windows UI Automation; here is what is allowed: the user is asked for each program, never a
- * password field, never the terminal ORDO runs in, nor the windows that protect the computer.
+ * password field, never the terminal IDARA runs in, nor the windows that protect the computer.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -35,7 +35,7 @@ let possible = WIN;
 export const setPc = (f: Pc) => ((pc = f), (possible = true));
 
 // ------------------------------------------------------------------ what is never touched, what is asked every time
-const NEVER = /^(consent|credentialuibroker|logonui|lockapp|sechealthui|securityhealth\w*|winlogon|ordo|electron|windowsterminal|openconsole|conhost|cmd|powershell|powershell_ise|pwsh|wezterm-gui|alacritty|mintty|conemu\w*|hyper|keepass\w*|1password|bitwarden|dashlane|lastpass)$/i;
+const NEVER = /^(consent|credentialuibroker|logonui|lockapp|sechealthui|securityhealth\w*|winlogon|ordo|idara|electron|windowsterminal|openconsole|conhost|cmd|powershell|powershell_ise|pwsh|wezterm-gui|alacritty|mintty|conemu\w*|hyper|keepass\w*|1password|bitwarden|dashlane|lastpass)$/i;
 const STRONG_PROGRAMS = /^(systemsettings|regedit|mmc|taskmgr|control|msiexec|setup\w*)$/i;
 /** The apps of the Store all run in one program: there the title says which. */
 const NEVER_TITLE = /^(windows security|s[ée]curit[ée] windows|أمان windows|user account control|contr[ôo]le de compte d'utilisateur)$/i;

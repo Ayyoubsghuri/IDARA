@@ -1587,7 +1587,7 @@
 "kind": "mcp",
 "name": "container-use",
 "title": "Container Use",
-"what": "Integrate container workflows with ORDO using the Container-Use MCP",
+"what": "Integrate container workflows with IDARA using the Container-Use MCP",
 "category": "mcp",
 "site": "https://container-use.com",
 "mcp": {

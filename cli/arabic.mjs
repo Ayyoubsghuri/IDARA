@@ -10,7 +10,7 @@ const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 // eslint-disable-next-line no-control-regex
 const SGR = /\x1b\[[0-9;]*m/y;
 const STRONG = /\p{L}/u;
-/** The borders of a table and the marks ORDO puts before a line: they stay in their place. */
+/** The borders of a table and the marks IDARA puts before a line: they stay in their place. */
 const FIXED = /[│|\t▌›❯└●]/;
 let bidi;
 export const hasArabic = (s) => RTL.test(s);

@@ -33,7 +33,7 @@ async function post(body: Record<string, string>) {
     else stopFollowing();
     tell(s);
   } catch {
-    tell({ status: "error", model: "", label: "Atlas-Chat-9B", step: "", done: 0, total: 0, note: "", works: false, error: "ORDO does not answer. Close it and open it again." });
+    tell({ status: "error", model: "", label: "Atlas-Chat-9B", step: "", done: 0, total: 0, note: "", works: false, error: "IDARA does not answer. Close it and open it again." });
   }
 }
 

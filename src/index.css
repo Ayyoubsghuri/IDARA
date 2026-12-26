@@ -363,7 +363,7 @@
   border: 1px solid var(--border);
 }
 
-/* ORDO: Arabic / French / English mixed content — each paragraph picks its own direction. */
+/* IDARA: Arabic / French / English mixed content — each paragraph picks its own direction. */
 .relay-prose p,
 .relay-prose li,
 .relay-prose h1,
@@ -413,7 +413,7 @@
   border-color: #e4e4e7;
 }
 
-/* ---- Desktop app (Electron): no Windows title bar; ORDO's top bars are the draggable title bar. ---- */
+/* ---- Desktop app (Electron): no Windows title bar; IDARA's top bars are the draggable title bar. ---- */
 .is-desktop .app-titlebar {
   -webkit-app-region: drag;
   user-select: none;
@@ -434,7 +434,7 @@
     padding-right: 150px;
   }
 }
-/* Panels and dialogs stay below the title bar: up there are the buttons of the window, and a click would close ORDO. */
+/* Panels and dialogs stay below the title bar: up there are the buttons of the window, and a click would close IDARA. */
 .is-desktop .app-sheet {
   top: 56px;
   border-top-width: 1px;

@@ -206,7 +206,7 @@ async function addFile(file: string, signal: AbortSignal): Promise<string> {
   const arch = String(head["general.architecture"] ?? "");
   if (kind === "adapter") throw new Error("This file is only an adapter (LoRA): it needs its full model. Give the complete model in GGUF.");
   if (kind === "mmproj" || arch === "clip") throw new Error("This is only the part that sees pictures (mmproj). Choose the file of the model: this one is added with it when it is in the same folder.");
-  if (/bert|embed|whisper|^t5encoder$/i.test(arch)) throw new Error(`This model (${arch}) does not chat: ORDO cannot talk with it.`);
+  if (/bert|embed|whisper|^t5encoder$/i.test(arch)) throw new Error(`This model (${arch}) does not chat: IDARA cannot talk with it.`);
   const eyes = picturesOf(file);
   const all = [...partsOf(file), ...(eyes ? [eyes] : [])];
   const sizes = all.map((f) => fs.statSync(f).size);
@@ -306,9 +306,9 @@ export function addGguf(typed: string): GgufState {
       const name = "file" in source ? await addFile(source.file, own.signal) : await pull(source.pull, own.signal);
       state.model = name;
       const info = (await listModels()).find((m) => m.name === name || m.name === `${name}:latest`);
-      if (!info) throw new Error("This model does not chat: ORDO cannot talk with it.");
+      if (!info) throw new Error("This model does not chat: IDARA cannot talk with it.");
       state.model = info.name;
-      if (info.tools === false) state.note = "It does not know how to use tools by itself: ORDO guides it, and simple requests work best.";
+      if (info.tools === false) state.note = "It does not know how to use tools by itself: IDARA guides it, and simple requests work best.";
       await tryIt(info.name, own.signal);
       if (own.signal.aborted) {
         // Stopped when it was already in the list: it stays there.

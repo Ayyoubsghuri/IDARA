@@ -41,7 +41,7 @@ let step = "", failed = "", working: Promise<void> | null = null, last = "", bro
 const wanted = () => String(process.env.ORDO_SPEECH_GPU ?? "").toLowerCase() !== "off";
 /** The folder to read with, when the card can be used. */
 export const cardFolder = (home: string) => (!broken && wanted() && note(home).version === VERSION && (note(home).good || process.env.ORDO_DOCLING_CARD_TEST) ? dirOf(home) : "");
-/** It made the reader stop: not again until ORDO is opened again. */
+/** It made the reader stop: not again until IDARA is opened again. */
 export const cardBroke = (why: string) => { broken = why, last = `on the processor: ${why}`; };
 export const setCardLast = (s: string) => { last = s; };
 
