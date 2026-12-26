@@ -74,11 +74,9 @@ const specOf = (d: Slide, more: Partial<Spec>): Spec => {
 };
 export async function rememberDeck(buf: Buffer, o: { title: string; subtitle: string; label?: string; pages: Slide[]; theme: string; accent?: string; front?: Picture | null }): Promise<void> {
   tidy();
-  const { figureOf } = await import("./slides.ts");
   const zip = await JSZip.loadAsync(buf), files = await slideFiles(zip);
   const own = { theme: o.theme, accent: o.accent };
-  const figures = o.pages.flatMap((d) => d.bullets).filter((b) => { const q = figureOf(b); return q && q.text.length <= 48 && q.value.length <= 11; }).filter((b, i, all) => all.findIndex((x) => figureOf(x)!.value === figureOf(b)!.value) === i).slice(0, 3);
-  const specs: Spec[] = [{ cover: true, title: o.title, subtitle: o.subtitle, label: o.label, bullets: figures, ...own, ...(o.front ? { picture: keepPicture(o.front) } : {}) }, ...o.pages.map((d) => specOf({ ...d, label: d.label ?? o.label }, own))];
+  const specs: Spec[] = [{ cover: true, title: o.title, subtitle: o.subtitle, label: o.label, bullets: [], ...own, ...(o.front ? { picture: keepPicture(o.front) } : {}) }, ...o.pages.map((d) => specOf({ ...d, label: d.label ?? o.label }, own))];
   for (const [i, f] of files.entries()) if (specs[i]) store(await zip.file(f.file)!.async("string"), specs[i]);
 }
 
@@ -209,7 +207,7 @@ const scaled = (xml: string, k: number) => (Math.abs(k - 1) < 0.005 ? xml : xml
   .replace(/ sz="(\d+)"/g, (_m, v) => ` sz="${Math.max(100, Math.round((Number(v) * k) / 50) * 50)}"`));
 
 /** Put a slide drawn alone in the place of slide `ref`. */
-async function splice(zip: JSZip, ref: Ref, donorBuf: Buffer, o: { ours: boolean; scale: number; notes?: string }): Promise<string[]> {
+async function splice(zip: JSZip, ref: Ref, donorBuf: Buffer, o: { ours: boolean; scale: number; notes?: string; shared?: Map<string, string> }): Promise<string[]> {
   const donor = await JSZip.loadAsync(donorBuf), from = (await slideFiles(donor))[0].file, warn: string[] = [];
   let xml = await read(donor, from), types = await read(zip, "[Content_Types].xml");
   const oldRels = relations(await read(zip, relsOf(ref.file)));
@@ -221,8 +219,14 @@ async function splice(zip: JSZip, ref: Ref, donorBuf: Buffer, o: { ours: boolean
   for (const r of relations(await read(donor, relsOf(from)))) {
     const f = full(from, r.target);
     if (r.type === "image") {
-      const ext = path.extname(f).slice(1).toLowerCase(), to = free("ppt/media", "ordo", ext);
-      zip.file(to, await donor.file(f)!.async("nodebuffer"));
+      const ext = path.extname(f).slice(1).toLowerCase(), bytes = await donor.file(f)!.async("nodebuffer");
+      // The same background on every slide is one file.
+      let to = o.shared?.get(sha(bytes));
+      if (!to) {
+        to = free("ppt/media", "ordo", ext);
+        zip.file(to, bytes);
+        o.shared?.set(sha(bytes), to);
+      }
       kind(ext, `image/${ext === "jpg" ? "jpeg" : ext === "svg" ? "svg+xml" : ext}`);
       link(r.id, "image", `../media/${path.posix.basename(to)}`);
     } else if (r.type === "chart") {
@@ -414,6 +418,35 @@ export async function edit_slide(args: SlideArgs): Promise<ToolOutput> {
   if (adding) await renumber(rel(out));
   const has = [next.bullets.length && `${next.bullets.length} point(s)`, next.chart && `${next.chart.type} chart of ${next.chart.data.length} values`, next.table && `table of ${next.table.rows.length} rows`, next.picture && "picture"].filter(Boolean).join(", ");
   return { text: `Slide ${n} ${adding ? "added" : "changed"} in ${rel(out)}: "${next.title}"${has ? ` (${has})` : ""}. The other slides are as before.${notes.length ? `\nNOTE: ${notes.join("; ")}` : ""}`, links: [out] };
+}
+
+/** The design of a presentation: one of ours can take another. */
+export async function designOf(file: string): Promise<{ ours: boolean; theme?: string }> {
+  const d = await openDeck(file);
+  return { ours: d.ours, ...(d.ours ? { theme: (await slideSpecOf(d, 1)).theme ?? "green" } : {}) };
+}
+/** Every slide drawn again in another design: the same words, figures, pictures and notes, without the model. */
+export async function restyle(file: string, theme: string): Promise<{ path: string; slides: number; again: number }> {
+  let again = 0, slides = 0, out = "";
+  await versioned(file, async () => {
+    const deck = await openDeck(file);
+    if (!deck.ours) throw new Error("this presentation was not made by IDARA: its own design stays");
+    out = targetOf(deck.path);
+    slides = deck.refs.length;
+    const specs = await Promise.all(deck.refs.map((_r, i) => slideSpecOf(deck, i + 1))), rtl = AR.test(JSON.stringify(specs.map((s) => [s.title, s.bullets, s.table, s.chart, s.subtitle])));
+    const shared = new Map<string, string>(), made: Array<[string, Spec]> = [];
+    for (const [i, ref] of deck.refs.entries()) {
+      // A slide changed in PowerPoint: what it holds is read from the file.
+      if (!recall(await read(deck.zip, ref.file))) again++;
+      const { accent: _a, background: _b, title_color: _t, text_color: _c, ...kept } = specs[i], spec: Spec = { ...kept, theme }, { picture: _p, theme: _h, text_size: _s, cover, ...words } = spec;
+      const buf = await deckBuffer({ title: spec.title, subtitle: spec.subtitle ?? "", slides: [{ ...words, img: pictureOf(spec) }], look: lookOf(theme, undefined, inks(spec)), rtl, label: spec.label, only: cover ? "cover" : "page", at: Math.max(1, i), total: slides - 1 });
+      await splice(deck.zip, ref, buf, { ours: true, scale: 1, shared });
+      made.push([ref.file, spec]);
+    }
+    save(out, await deck.zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+    for (const [f, spec] of made) store(await read(deck.zip, f), spec);
+  });
+  return { path: rel(out), slides, again };
 }
 
 /** The page and its words in other colours. Words on a coloured shape keep theirs. */

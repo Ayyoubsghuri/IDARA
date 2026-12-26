@@ -7,7 +7,7 @@
 import { paperCss } from "./paper.ts";
 import { isLong, wordMarkdown, wordPlain, wordText } from "./docxText.ts";
 import { getPicture } from "./pictures.ts";
-import { blend, drawSlides, lookOf, ribbons, type Picture, type Slide } from "./slides.ts";
+import { blend, drawSlides, houseGround, lookOf, type Picture, type Slide } from "./slides.ts";
 import { hexColor } from "./colors.ts";
 import fs from "fs";
 import path from "path";
@@ -858,32 +858,36 @@ export async function deckBuffer(o: Omit<Parameters<typeof drawSlides>[1], "back
   if (o.rtl) pres.rtlMode = true;
   const { svgToPng } = await import("./render.ts");
   const { look } = o;
+  const drawn = async (png: Buffer) => {
+    const { createCanvas, loadImage } = (await import("@napi-rs/canvas")) as any;
+    const c = createCanvas(1920, 1080), g = c.getContext("2d");
+    // An Arabic title is on the right: what is drawn behind goes to the left.
+    if (o.rtl) (g.translate(1920, 0), g.scale(-1, 1));
+    g.drawImage(await loadImage(png), 0, 0, 1920, 1080);
+    return `data:image/jpeg;base64,${(await c.encode("jpeg", 90)).toString("base64")}`;
+  };
   const styled = async (cover: boolean) => {
-    const st = look.style!, key = `${st.id}${st.accent}${cover}`, known = grounds.get(key);
+    const st = look.style!, key = `${st.id}${st.accent}${cover}${Boolean(o.rtl)}`, known = grounds.get(key);
     if (known) return known;
     const { styleGround } = await import("./slides.ts");
     const r = await svgToPng(styleGround(st, cover)).catch(() => null);
-    if (r) {
-      const { createCanvas, loadImage } = (await import("@napi-rs/canvas")) as any;
-      const c = createCanvas(1920, 1080);
-      c.getContext("2d").drawImage(await loadImage(r.png), 0, 0, 1920, 1080);
-      grounds.set(key, `data:image/jpeg;base64,${(await c.encode("jpeg", 90)).toString("base64")}`);
-    }
+    if (r) grounds.set(key, await drawn(r.png));
     return grounds.get(key);
   };
-  const picture = async (a: string, b: string) => {
-    if (!look.green || look.plain) return undefined;
-    const known = grounds.get(a + b);
+  const house = async () => {
+    if (look.plain) return undefined;
+    const ground = look.dark ? look.page : look.blue, key = `${ground}${look.blue}${Boolean(o.rtl)}`, known = grounds.get(key);
     if (known) return known;
-    const r = await svgToPng(ribbons(a, b)).catch(() => null);
+    const r = await svgToPng(houseGround(ground, look.dark, look.blue)).catch(() => null);
     if (!r) return undefined;
     if (grounds.size > 20) grounds.clear();
-    grounds.set(a + b, `data:image/png;base64,${r.png.toString("base64")}`);
-    return grounds.get(a + b);
+    grounds.set(key, await drawn(r.png));
+    return grounds.get(key);
   };
+  const front = o.only !== "page" || o.slides.some((d) => /^(section|divider|chapter)/i.test(d.layout ?? "")), art = look.style && !look.plain;
   const back = {
-    cover: look.style && !look.plain ? (o.only !== "page" || o.slides.some((d) => /^(section|divider|chapter)/i.test(d.layout ?? "")) ? await styled(true) : undefined) : o.only === "page" && !o.slides.some((d) => /^(section|divider|chapter)/i.test(d.layout ?? "")) ? undefined : await picture(look.blue, blend(look.blue, "FFFFFF", 0.06)),
-    page: o.only === "cover" ? undefined : look.style && !look.plain ? await styled(false) : await picture(look.page, blend(look.page, look.blue, look.dark ? 0.14 : 0.075)),
+    cover: !front ? undefined : art ? await styled(true) : await house(),
+    page: o.only === "cover" || !art ? undefined : await styled(false),
   };
   drawSlides(pres, { ...o, back });
   return (await pres.write({ outputType: "nodebuffer" })) as Buffer;
