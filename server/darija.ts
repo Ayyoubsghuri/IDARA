@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { OLLAMA_HOST, ROOT, STATE } from "./config.ts";
 import { fetchFiles } from "./downloads.ts";
+import { patientPost } from "./post.ts";
 import { type Card, cardLoad, findCard, isReal, judge, pace, setLast, tryCard, verdict, wantsCard } from "./gpu.ts";
 
 interface Model { name: string; dir: string; repo: string; files: Array<{ name: string; from?: string; size: number; sha256: string }> }
@@ -243,19 +244,15 @@ const LABEL = /^\s*language\s+(?:None|Darija|Arabic|French|English|Spanish|Germa
 
 const listen = (e: Engine, audio: Float32Array, stop?: AbortSignal) => hear(e, wav(audio), "wav", audio.length / RATE, stop);
 async function hear(e: Engine, sound: Buffer, format: "wav" | "mp3", seconds: number, stop?: AbortSignal): Promise<string> {
-  const r = await fetch(`${e.url}/v1/chat/completions`, {
-    method: "POST",
-    signal: AbortSignal.any([AbortSignal.timeout(Math.round(60_000 + seconds * 15_000)), ...(stop ? [stop] : [])]),
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${e.key}` },
-    body: JSON.stringify({
-      temperature: 0,
-      max_tokens: Math.min(512, Math.ceil(40 + seconds * 14)),
-      messages: [
-        { role: "system", content: "" },
-        { role: "user", content: [{ type: "input_audio", input_audio: { data: sound.toString("base64"), format } }] },
-      ],
-    }),
-  });
+  // Not fetch: it gives up after 5 minutes without an answer, and a slow processor needs longer.
+  const r = await patientPost(`${e.url}/v1/chat/completions`, JSON.stringify({
+    temperature: 0,
+    max_tokens: Math.min(512, Math.ceil(40 + seconds * 14)),
+    messages: [
+      { role: "system", content: "" },
+      { role: "user", content: [{ type: "input_audio", input_audio: { data: sound.toString("base64"), format } }] },
+    ],
+  }), AbortSignal.any([AbortSignal.timeout(Math.round(60_000 + seconds * 15_000)), ...(stop ? [stop] : [])]), { Authorization: `Bearer ${e.key}` });
   if (!r.ok) throw new Error(`the speech engine answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const raw = String(((await r.json()) as any).choices?.[0]?.message?.content ?? "");
   return raw
@@ -363,10 +360,7 @@ export async function sayArabic(text: string, clip: string, onStatus: (s: string
       let best: Buffer | null = null, far = Infinity;
       for (const seed of [7, 21, 42]) {
         const late = AbortSignal.timeout(Math.round(120_000 + normal * 60_000));
-        const r = await fetch(`${e.url}/tts`, {
-          method: "POST", signal: more.signal ? AbortSignal.any([late, more.signal]) : late, headers: { "Content-Type": "application/json", Authorization: `Bearer ${e.key}` },
-          body: JSON.stringify({ input: p.text, speaker_ref_b64: ref, seed, response_format: "pcm16" }),
-        }).catch((err) => { if (more.signal?.aborted) return null; throw err; });
+        const r = await patientPost(`${e.url}/tts`, JSON.stringify({ input: p.text, speaker_ref_b64: ref, seed, response_format: "pcm16" }), more.signal ? AbortSignal.any([late, more.signal]) : late, { Authorization: `Bearer ${e.key}` }).catch((err) => { if (more.signal?.aborted) return null; throw err; });
         // Not an error of the card.
         if (!r) break;
         if (!r.ok) throw new Error(`the Arabic voice could not speak: ${(await r.text()).slice(0, 200)}`);
@@ -430,13 +424,10 @@ export async function readCrops(pick: (onCard: boolean) => Crop[], onStatus: (s:
     const list = pick(Boolean(e.card));
     const ask = async (c: Crop) => {
       const late = AbortSignal.timeout(10 * 60_000);
-      const r = await fetch(`${e.url}/v1/chat/completions`, {
-        method: "POST", signal: signal ? AbortSignal.any([late, signal]) : late, headers: { "Content-Type": "application/json", Authorization: `Bearer ${e.key}` },
-        body: JSON.stringify({ stream: true, temperature: 0, max_tokens: c.table ? 6000 : 1500, messages: [{ role: "user", content: [
+      const r = await patientPost(`${e.url}/v1/chat/completions`, JSON.stringify({ stream: true, temperature: 0, max_tokens: c.table ? 6000 : 1500, messages: [{ role: "user", content: [
           { type: "image_url", image_url: { url: `data:image/png;base64,${fs.readFileSync(c.file).toString("base64")}` } },
           { type: "text", text: c.table ? "Table Recognition:" : "OCR:" },
-        ] }] }),
-      }).catch((err) => { if (signal?.aborted) return null; throw err; });
+        ] }] }), signal ? AbortSignal.any([late, signal]) : late, { Authorization: `Bearer ${e.key}` }).catch((err) => { if (signal?.aborted) return null; throw err; });
       if (!r) return null;
       if (!r.ok) throw new Error(`the reader of scans answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
       let text = "", whole = true, rest = "", seen = 0;
