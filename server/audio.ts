@@ -6,6 +6,7 @@ import { numbersInArabic } from "./arabicNumbers.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { SONG_RATE, SPEECH_RATE, voiceAndMusic, withoutNoise } from "./restore.ts";
 import { CLI, DATA_DIR, FOLDER_STATE, OUT, rel, safeName, workPath } from "./config.ts";
 import { fetchFiles, type Wanted } from "./downloads.ts";
 import { writeDocx, type ToolOutput } from "./files.ts";
@@ -280,7 +281,7 @@ const tempo = (k: number) => {
   return [...f, k].map((x) => `atempo=${x.toFixed(4)}`).join(",");
 };
 
-export async function edit_audio(a: Record<string, any>, say?: Say): Promise<ToolOutput> {
+export async function edit_audio(a: Record<string, any>, say?: Say, signal?: AbortSignal): Promise<ToolOutput> {
   const action = String(a.action ?? "");
   const files = (Array.isArray(a.paths) ? a.paths : [a.paths ?? a.path]).filter(Boolean).map((p: unknown) => workPath(String(p)));
   const bad = files.find((p) => !fs.existsSync(p));
@@ -291,6 +292,18 @@ export async function edit_audio(a: Record<string, any>, say?: Say): Promise<Too
   const ext = [a.format, named, own].map((x) => String(x ?? "").toLowerCase().replace(/^\./, "")).find((x) => CODEC[x]) ?? "mp3";
   const target = (what: string) => fresh(`${String(a.filename || `${base}_${what}`).replace(/\.\w{2,4}$/, "")}.${ext}`);
   const made: string[] = [];
+  let note = "";
+  /** A raw sound made here, saved as the user wants it; for a video, a copy of the video with this sound too. */
+  const sound = async (raw: string, rate: number, channels: number, what: string, af = "") => {
+    const out = target(what), from = ["-f", "f32le", "-ar", String(rate), "-ac", String(channels), "-i", raw], how = af ? ["-af", af, "-ar", String(rate)] : [];
+    await run([...from, ...how, ...CODEC[ext], out], say);
+    made.push(out);
+    if (/^(mp4|mov|m4v|mkv|webm|avi)$/.test(own) && what !== "music") {
+      const film = fresh(`${String(a.filename || `${base}_${what}`).replace(/\.\w{2,4}$/, "")}.${own === "avi" || own === "webm" ? "mkv" : own}`);
+      await run(["-i", first, ...from, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", ...how, "-c:a", "aac", "-b:a", "192k", film], say);
+      made.push(film);
+    }
+  };
   /** One file in, one out, with this filter. */
   const filter = async (what: string, af: string, more: string[] = []) => {
     const out = target(what);
@@ -367,8 +380,34 @@ export async function edit_audio(a: Record<string, any>, say?: Say): Promise<Too
         break;
       }
       case "clean": // hum and hiss away, then the loudness of a podcast
-        await filter("clean", "highpass=f=80,afftdn=nr=12:nf=-35:tn=1,loudnorm=I=-16:TP=-1.5:LRA=11", ["-ar", "44100"]);
+        {
+          const raw = path.join(HOME, `clean_${process.pid}_${Date.now()}`);
+          try {
+            await run(["-v", "error", "-i", first, "-map", "0:a:0", "-ac", "1", "-ar", String(SPEECH_RATE), "-f", "f32le", `${raw}.in`], say);
+            await withoutNoise(`${raw}.in`, `${raw}.out`, (s) => say?.(s), signal);
+            await sound(`${raw}.out`, SPEECH_RATE, 1, "clean", "loudnorm=I=-16:TP=-1.5:LRA=11");
+          } catch (e: any) {
+            if (signal?.aborted) throw e;
+            // Without the internet the first time: the simple filter.
+            note = `\nTell the user: done with the simple filter, because the better one could not be used (${String(e?.message ?? e).slice(0, 160)}).`;
+            await filter("clean", "highpass=f=80,afftdn=nr=12:nf=-35:tn=1,loudnorm=I=-16:TP=-1.5:LRA=11", ["-ar", "44100"]);
+          } finally {
+            for (const x of ["in", "out"]) fs.rmSync(`${raw}.${x}`, { force: true });
+          }
+        }
         break;
+      case "separate": {
+        const raw = path.join(HOME, `song_${process.pid}_${Date.now()}`);
+        try {
+          await run(["-v", "error", "-i", first, "-map", "0:a:0", "-ac", "2", "-ar", String(SONG_RATE), "-f", "f32le", `${raw}.in`], say);
+          await voiceAndMusic(`${raw}.in`, `${raw}.voice`, `${raw}.music`, (s) => say?.(s), signal);
+          await sound(`${raw}.voice`, SONG_RATE, 2, "voice");
+          await sound(`${raw}.music`, SONG_RATE, 2, "music");
+        } finally {
+          for (const x of ["in", "voice", "music"]) fs.rmSync(`${raw}.${x}`, { force: true });
+        }
+        break;
+      }
       case "remove_silence":
         await filter("no_silence", "silenceremove=start_periods=1:start_threshold=-42dB:stop_periods=-1:stop_duration=0.7:stop_threshold=-42dB");
         break;
@@ -377,7 +416,7 @@ export async function edit_audio(a: Record<string, any>, say?: Say): Promise<Too
     }
     const rows = [];
     for (const p of made) rows.push(`${rel(p)} (${clock((await facts(p)).length)})`);
-    return { text: `Made:\n${rows.join("\n")}\nThe first file${files.length > 1 ? "s are" : " is"} unchanged (${clock(info.length)}).`, links: made };
+    return { text: `Made:\n${rows.join("\n")}\nThe first file${files.length > 1 ? "s are" : " is"} unchanged (${clock(info.length)}).${note}`, links: made };
   } catch (e: any) {
     return { text: `ERROR: ${e?.message ?? e}` };
   }
@@ -524,10 +563,10 @@ const fn = (name: string, description: string, properties: Record<string, unknow
 export const AUDIO_DECLARATIONS: any[] = [
   fn("transcribe_audio", "Write what is said in audio or video files, with the times (Arabic, Darija, French, English, Spanish). Can save it as text, Word or subtitles.",
     { paths: PATHS, pattern: str("or a pattern: *.mp3"), speakers: str("only if the user wants to know who speaks: true, or how many persons there are"), names: { type: "object", description: 'the names of the voices, once you know them from what is SAID in the recording, e.g. {"1": "…", "3": "…"}; the others keep their number (the recording is not heard again)' }, language: str("only if the user says that ALL of it is in one language; never when there are two (default: heard by itself, passage by passage)", { enum: ["arabic", "darija", "french", "english", "spanish"] }), voxtral: str("true only if the user asks for Voxtral (much slower)"), again: str("true only if the user says that the transcript is wrong and wants the recording heard again; without it a recording already heard is given at once"), save_as: str("also save: txt, docx (Word), srt or vtt (subtitles)", { enum: ["txt", "docx", "srt", "vtt"] }) }),
-  fn("edit_audio", "Change sound files, or take the sound of a video: cut = keep a part, remove = take a part out, split, join, mix = music under a voice, convert, volume, speed, clean = less noise, remove_silence, info. Makes a new file.",
-    { action: str("what to do", { enum: ["info", "cut", "remove", "split", "join", "mix", "convert", "volume", "speed", "clean", "remove_silence"] }), paths: PATHS, start: str('cut, remove: from, e.g. "1:30"'), end: str("cut, remove: to"), minutes: num("split: length of each part"), format: str("mp3, wav, m4a, ogg, opus, flac"), volume: num("percent: 150 = louder; mix: that of the music (20)"), speed: num("1.5 = faster"), filename: str("name of the new file") }, ["action", "paths"]),
+  fn("edit_audio", "Change sound files, or take the sound of a video: cut = keep a part, remove = take a part out, split, join, mix = music under a voice, convert, volume, speed, clean = the noise around a voice goes (speech, not music), separate = the voice and the music of a song in two files, remove_silence, info. Makes a new file.",
+    { action: str("what to do", { enum: ["info", "cut", "remove", "split", "join", "mix", "convert", "volume", "speed", "clean", "separate", "remove_silence"] }), paths: PATHS, start: str('cut, remove: from, e.g. "1:30"'), end: str("cut, remove: to"), minutes: num("split: length of each part"), format: str("mp3, wav, m4a, ogg, opus, flac"), volume: num("percent: 150 = louder; mix: that of the music (20)"), speed: num("1.5 = faster"), filename: str("name of the new file") }, ["action", "paths"]),
 ];
 export const AUDIO_TOOLS = AUDIO_DECLARATIONS.map((t) => t.function.name as string);
 export const AUDIO_DISPLAY: Record<string, string> = { transcribe_audio: "Transcribe audio", edit_audio: "Edit audio" };
 /** A request about sound (not one to hear a text). */
-export const AUDIO_RE = /\b(transcri\w*|retranscri\w*|subtitles?|sous[- ]titres?|audios?|podcasts?|recordings?|enregistrements?|voice (note|message|over)s?|mp3|wav|m4a|ogg|opus|flac)\b|تسجيل|مقطع صوتي|ملف صوتي|الصوت|أوديو|اوديو|فرّ?غ|تفريغ/i;
+export const AUDIO_RE = /\b(vocals?|karaoke|instrumentals?|transcri\w*|retranscri\w*|subtitles?|sous[- ]titres?|audios?|podcasts?|recordings?|enregistrements?|voice (note|message|over)s?|mp3|wav|m4a|ogg|opus|flac)\b|تسجيل|كاريوكي|مقطع صوتي|ملف صوتي|الصوت|أوديو|اوديو|فرّ?غ|تفريغ/i;

@@ -225,6 +225,8 @@ From source: `npm run build:app`, then `node <IDARA folder>/cli/ordo.mjs` in any
   the chat fills it ("make a mind map of the water programme"). Opens and saves `.canvas` files. Idea from [Knovum](https://github.com/madebyzan/knovum).
 
 - **Photos** (`edit_picture`): background off or replaced by a colour, identity photo, larger and sharper, crop, resize, light, black and white, on your computer
+  An object erased, grain or blur taken away, old photos in colours, voice and music of a song in two files, a recording without its noise: how the models are used comes from [NextGenUp](https://github.com/riponcm/nextgenUp) (Ripon Chandra Malo, MIT);
+  models downloaded the first time: [LaMa](https://github.com/advimman/lama), [SCUNet](https://github.com/cszn/SCUNet), [DDColor](https://github.com/piddnad/DDColor) (Apache-2.0), [NAFNet](https://github.com/megvii-research/NAFNet), [DeepFilterNet](https://github.com/Rikorose/DeepFilterNet), [Demucs](https://github.com/facebookresearch/demucs) (MIT).
   ([ISNet](https://github.com/xuebinqin/DIS), Apache-2.0, downloaded the first time; [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN), BSD-3).
 - **Files and memory**: search a text inside all the files (Excel cells, Word paragraphs, PDF pages), find, write, edit,
   copy, rename or delete files in the work folder; « تذكر أنني أفضل الأجوبة القصيرة » keeps a note for the next conversations.
