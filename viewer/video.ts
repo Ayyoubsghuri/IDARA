@@ -1026,7 +1026,8 @@ async function render(spec: Spec): Promise<{ data: string; ext: string; seconds:
       if (T === "data") return figures.number(String(s.value ?? ""), shown, /%\s*$/.test(String(s.value ?? "")) && raw >= 0 && raw <= 100 ? raw : null, s.text ?? "", t, y);
       const f = fit(String(s.value ?? "") + " ", 330, 700, W - 2 * M, 1, 60);
       font(f.px, 700);
-      g.direction = "ltr";
+      // "19,8 مليون": the figure is on the right, the word after it.
+      g.direction = arabic(shown) ? "rtl" : "ltr";
       g.textAlign = centred ? "center" : arabic(`${s.title ?? ""}${s.text ?? ""}`) ? "right" : "left";
       g.textBaseline = "middle";
       g.fillStyle = style.accent;

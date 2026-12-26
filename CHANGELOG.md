@@ -1,10 +1,5 @@
 # What changed in each version of IDARA (ORDO before 1.45)
 
-## 1.45.1 (2026-12-26)
-
-- **Large figures in videos are right in French.** "19,8 millions" was shown as "198 millions": the comma was lost. A figure now ends exactly as it was written.
-- The charts of a French video write 14,5, no longer 14.5.
-
 ## 1.45.0 (2026-12-26)
 
 - **ORDO is now called IDARA**: the window, the installer, the shortcuts, the right click in a folder, and the name it gives itself. Install over ORDO: it takes its place, and your files, conversations, settings and models stay.
@@ -12,6 +7,7 @@
 - **Scans are read faster, cell by cell too.** Only the words of each cell are given to the reader, without the empty paper around them. The letters stay as large as before. In our tests the reading took 25 to 40% less time, with no cell lost. On a graphics card, texts and second looks are read four at a time too.
 - **The words of a table taken from a PDF or a scan are never replaced by the AI.** It says which ones look wrong; you decide, with a click on the yellow cells or by writing which word becomes which.
 - **Videos show their figures.** What the voice says about a country ("$173 billion") is now written large on its map. When countries are compared, a chart puts them side by side, with how many times one is the other.
+- **Large figures in videos are written right.** "19,8 millions" was shown as "198 millions", and in Arabic the word stood on the wrong side of the figure. The charts of a French video write 14,5.
 - **No more logo in videos.** The turning ring of the first and last pictures is gone, and the small one of the figures design too.
 - A map of one country shows all of it, no longer cut at the edges.
 - A video about GDP, the economy or inflation takes the figures design by itself. "End of Report" is no longer the last picture of a comparison.
