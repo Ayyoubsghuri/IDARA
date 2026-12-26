@@ -24,6 +24,7 @@ import { MyTools } from "./MyTools";
 import { DarijaModel } from "./DarijaModel";
 import { DoclingSetting } from "./DoclingSetting";
 import { NetSearch } from "./NetSearch";
+import { DeskSettings, PhoneSettings } from "./PhoneSettings";
 import { SpeechSetting } from "./SpeechSetting";
 import { ApiKeys, LocalTip } from "./ModelsDialog";
 
@@ -339,6 +340,11 @@ export function SettingsSheet({
             <DoclingSetting open={open} />
             <SpeechSetting open={open} />
           </section>
+
+          <Separator />
+
+          <PhoneSettings open={open} />
+          {window.ordoDesktop?.desk && <><Separator /><DeskSettings open={open} /></>}
 
           <Separator />
 

@@ -2,6 +2,7 @@
  * "Start over": what IDARA remembers is removed (conversations are in the window, the rest is here). The user's files, the keys and
  * the engines that took long to download stay, unless the user ticks them. Files go to the recycle bin, never straight away.
  */
+import { phoneClear } from "./phone/phone.ts";
 import fs from "fs";
 import path from "path";
 import { CLI, OUT, STATE, UPLOADS, ensureWorkDirs } from "./config.ts";
@@ -67,6 +68,7 @@ export async function clearAll(o: { files?: boolean; keys?: boolean; engines?: b
   await attempt("the browser of the automations", closeAutomation);
   await gone(path.join(HOME, "automation-profile"));
   for (const p of inside(STATE)) if (!KEEP.includes(path.basename(p)) && !(planned && path.basename(p) === "schedule")) await gone(p);
+  await attempt("the phones", phoneClear);
   forgetNews();
   forgetKept();
   if (o.engines) for (const p of engines()) await gone(p);

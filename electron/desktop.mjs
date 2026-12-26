@@ -8,6 +8,7 @@ import { BrowserWindow, Menu, app, dialog, ipcMain, nativeImage, session, shell,
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { desk } from "./desk.mjs";
 import { homeIn } from "./home.mjs";
 import { keepAlive } from "./revive.mjs";
 import { colourShortcuts, placesOf } from "./shortcuts.mjs";
@@ -77,6 +78,7 @@ for (const envFile of [path.join(workDir, "ordo.env"), path.join(ROOT, ".env")])
 
 let win = null;
 let baseUrl = "";
+const extras = desk({ window: () => (win && !win.isDestroyed() ? win : null), url: () => baseUrl, icon: () => iconOf(lastLook()), folder: app.getPath("userData") });
 // The agent's web page is laid inside this window (server/browser.ts).
 globalThis.ordoMainWindow = () => (win && !win.isDestroyed() ? win : null);
 
@@ -125,6 +127,7 @@ function createWindow() {
     },
   });
 
+  win.on("close", (e) => extras.closing(e));
   win.on("closed", () => {
     win = null;
     // Hidden windows (PDF, video) must not keep IDARA running.
@@ -204,12 +207,7 @@ ipcMain.on("mic:settings", () => {
   if (url) shell.openExternal(url).catch(() => {});
 });
 
-app.on("second-instance", () => {
-  if (win) {
-    if (win.isMinimized()) win.restore();
-    win.focus();
-  }
-});
+app.on("second-instance", () => extras.show());
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
@@ -234,6 +232,7 @@ app.whenReady().then(async () => {
     return;
   }
   void wakeOllama();
+  extras.start();
   // An update of IDARA, or a shortcut made since, brings the usual icon back.
   colourLinks(lastLook());
   // "ordo" in cmd. The portable version runs from a temporary folder: no command for it.

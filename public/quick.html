@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'">
+<title>IDARA</title>
+<style>
+  :root { --bg:#fdf8f2; --card:#fff; --line:#7834103a; --text:#2a1207; --soft:#7a5f50; --a:#c9480a; --b:#a53204; }
+  :root.dark { --bg:#14100d; --card:#201a15; --line:#ffffff24; --text:#fbf1e8; --soft:#b7a294; --a:#e2560a; --b:#b93c06; }
+  * { box-sizing:border-box; margin:0 }
+  html,body { height:100% }
+  body { background:var(--bg); color:var(--text); font:13.5px/1.55 "Segoe UI",system-ui,"Noto Sans Arabic",sans-serif; display:flex; flex-direction:column; gap:10px; padding:12px; border:1px solid var(--line); overflow:hidden }
+  header { display:flex; align-items:center; gap:8px; -webkit-app-region:drag; font-weight:600 }
+  header img { width:20px; height:20px }
+  header span { flex:1 }
+  button,select,textarea { font:inherit; color:inherit; -webkit-app-region:no-drag }
+  button { border:1px solid var(--line); background:var(--card); border-radius:9px; padding:5px 11px; cursor:pointer }
+  button:hover { border-color:var(--a) }
+  button:disabled { opacity:.45; cursor:default }
+  button:focus-visible,select:focus-visible,textarea:focus-visible { outline:2px solid var(--a); outline-offset:1px }
+  .main { background:linear-gradient(100deg,var(--b),var(--a)); color:#fff; border-color:transparent }
+  .x { border:0; background:none; padding:2px 8px; font-size:16px }
+  select { border:1px solid var(--line); background:var(--card); border-radius:9px; padding:5px 8px }
+  #given { max-height:66px; overflow:auto; color:var(--soft); font-size:12.5px; white-space:pre-wrap; overflow-wrap:anywhere; border-inline-start:3px solid var(--a); padding-inline-start:9px }
+  .row { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+  #ask { width:100%; resize:none; height:38px; border:1px solid var(--line); background:var(--card); border-radius:10px; padding:8px 11px }
+  #out { flex:1; min-height:0; overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text }
+  #out:empty::before { content:attr(data-empty); color:var(--soft) }
+  #out.bad { color:#c0341d }
+  [hidden] { display:none!important }
+</style>
+</head>
+<body>
+<header><img src="logo.svg" alt=""><span>IDARA</span><button class="x" id="close" aria-label="Close">×</button></header>
+<div id="given" dir="auto" hidden></div>
+<div class="row" id="does" hidden>
+  <button data-do="translate">Translate</button>
+  <select id="to" aria-label="Language"><option value="Arabic">العربية</option><option value="French">Français</option><option value="English">English</option><option value="Spanish">Español</option></select>
+  <button data-do="correct">Correct</button><button data-do="improve">Improve</button><button data-do="summarize">Summarise</button><button data-do="explain">Explain</button>
+</div>
+<textarea id="ask" dir="auto" rows="1" placeholder="Ask something, then Enter"></textarea>
+<div id="out" dir="auto" aria-live="polite"></div>
+<div class="row"><button class="main" id="put" hidden disabled>Replace the text</button><button id="copy" disabled>Copy</button><button id="stop" hidden>Stop</button><span style="flex:1"></span><button id="open">Open in IDARA</button></div>
+<script src="quick.js"></script>
+</body>
+</html>

@@ -2,6 +2,7 @@ import { Safe } from "@/src/components/Safe";
 import { chooseBoard, chosenBoard } from "./lib/boards";
 import { useStickToBottom } from "@/src/lib/useStickToBottom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FromPhone } from "@/src/components/chat/FromPhone";
 import { onOpenFileRequest, workPathOf } from "@/src/lib/openFile";
 import { MotionConfig } from "framer-motion";
 import {
@@ -249,6 +250,17 @@ export default function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
+
+  // The phone and the quick window work with the model and the settings of this window.
+  const { model, darijaModel, thinkingLevel, planFirst, reviewWork, browserTools, videoTools, enableFunctionTools, systemInstruction } = settings as WorkspaceSettings & { darijaModel?: string };
+  useEffect(() => {
+    void fetch("/api/phone/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, darijaModel, thinkingLevel, planFirst, reviewWork, browserTools, videoTools, enableFunctionTools, systemInstruction }) }).catch(() => {});
+  }, [model, darijaModel, thinkingLevel, planFirst, reviewWork, browserTools, videoTools, enableFunctionTools, systemInstruction]);
+  // "Open in IDARA" of the quick window: a new conversation, with the text ready to be sent.
+  useEffect(() => window.ordoDesktop?.desk?.onAsk((text) => {
+    if (!isStreaming) handleNewChat();
+    setInputValue(text);
+  }));
 
   // The chat follows new text by itself (useStickToBottom); a new message or another
   // conversation always goes to the end, even if the user had scrolled up.
@@ -1038,6 +1050,7 @@ export default function App() {
             </div>
 
             <div className="shrink-0 px-3.5 pb-3.5 pt-2">
+              <FromPhone />
               <Composer
                 value={inputValue}
                 onChange={setInputValue}

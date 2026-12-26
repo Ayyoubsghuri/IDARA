@@ -1,0 +1,203 @@
+/**
+ * What IDARA does outside its window: the notifications ("it is done"), the small window of the quick key,
+ * and the icon near the clock when it goes on with its window closed.
+ */
+import { BrowserWindow, Menu, Notification, Tray, app, clipboard, globalShortcut, ipcMain, nativeImage, powerSaveBlocker, screen } from "electron";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const KEYS = ["Control+Shift+Space", "Control+Alt+Space", "Alt+Shift+I", "Control+Shift+Y"];
+const FIRST = { keep: false, notify: true, quick: true, key: KEYS[0] };
+
+/** Takes the selected text of the program in front, and writes in it: a small PowerShell that stays ready (Windows). */
+export function hands() {
+  let child = null, waiting = null, buf = "";
+  const stop = () => { child?.kill(); child = null; waiting?.(null); waiting = null; };
+  const start = () => {
+    if (child || process.platform !== "win32") return;
+    const exe = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    const c = (child = spawn(exe, ["-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass", "-File", path.join(here, "hands.ps1")], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] }));
+    buf = "";
+    c.stdin.on("error", () => {});
+    c.stdout.on("data", (d) => {
+      buf += d;
+      for (let i; (i = buf.indexOf("\n")) >= 0; ) {
+        const l = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (l === "ready") continue;
+        waiting?.(l);
+        waiting = null;
+      }
+    });
+    c.on("error", () => { if (child === c) stop(); });
+    c.on("exit", () => { if (child === c) stop(); });
+  };
+  /** One order at a time; null = no answer. */
+  const ask = (order, ms) => {
+    start();
+    if (!child || waiting) return Promise.resolve(null);
+    return new Promise((ok) => {
+      const t = setTimeout(() => { if (waiting === got) waiting = null; ok(null); }, ms);
+      const got = (l) => { clearTimeout(t); ok(l); };
+      waiting = got;
+      child.stdin.write(`${order}\n`);
+    });
+  };
+  const text = (l) => (l?.startsWith("text ") ? Buffer.from(l.slice(5), "base64").toString("utf-8") : "");
+  return { start, stop, take: async () => text(await ask("take", 6000)), put: async (t) => (await ask(`put ${Buffer.from(t, "utf-8").toString("base64")}`, 6000)) === "ok" };
+}
+
+export function desk({ window, url, icon, folder }) {
+  const FILE = path.join(folder, "desk.json");
+  let set = { ...FIRST }, problem = "", tray = null, small = null, leaving = false, block = -1, awake = 0;
+  try {
+    set = { ...FIRST, ...JSON.parse(fs.readFileSync(FILE, "utf-8")) };
+  } catch {
+    /* the first time */
+  }
+  const own = hands(), shown = new Set();
+  const state = () => ({ ...set, keys: KEYS, problem, select: process.platform === "win32" });
+
+  const show = () => {
+    const w = window();
+    if (!w) return;
+    if (w.isMinimized()) w.restore();
+    w.show();
+    w.focus();
+  };
+  const quit = () => { leaving = true; app.quit(); };
+  app.on("before-quit", () => (leaving = true));
+  app.on("will-quit", () => { globalShortcut.unregisterAll(); own.stop(); tray?.destroy(); });
+
+  const drawTray = () => {
+    if (!set.keep) return void (tray?.destroy(), (tray = null));
+    if (tray) return;
+    tray = new Tray(nativeImage.createFromPath(icon()).resize({ width: 32, height: 32, quality: "best" }));
+    tray.setToolTip("IDARA");
+    tray.setContextMenu(Menu.buildFromTemplate([{ label: "Open IDARA", click: show }, ...(set.quick ? [{ label: "Quick window", click: () => void openSmall("") }] : []), { type: "separator" }, { label: "Quit", click: quit }]));
+    tray.on("click", show);
+  };
+
+  // ---- the small window
+  const make = () => {
+    const w = new BrowserWindow({
+      width: 520, height: 420, show: false, frame: false, resizable: true, minWidth: 380, minHeight: 300, alwaysOnTop: true, skipTaskbar: true, fullscreenable: false, maximizable: false, minimizable: false, title: "IDARA", icon: icon(), backgroundColor: "#14100d",
+      webPreferences: { preload: path.join(here, "quick.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+    });
+    w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    w.webContents.on("will-navigate", (e) => e.preventDefault());
+    w.on("close", (e) => { if (!leaving) e.preventDefault(), w.hide(); });
+    w.on("closed", () => (small = null));
+    w.loadURL(`${url()}/quick.html`);
+    return w;
+  };
+  const openSmall = async (text) => {
+    if (!url()) return;
+    if (!small) small = make();
+    const w = small, at = screen.getCursorScreenPoint(), area = screen.getDisplayNearestPoint(at).workArea, [wide, high] = w.getSize();
+    if (w.webContents.isLoading()) await new Promise((ok) => { w.webContents.once("did-finish-load", ok); w.webContents.once("did-fail-load", ok); });
+    if (w.isDestroyed()) return;
+    w.setPosition(Math.round(Math.min(Math.max(at.x - 60, area.x + 8), area.x + area.width - wide - 8)), Math.round(Math.min(Math.max(at.y + 18, area.y + 8), area.y + area.height - high - 8)));
+    w.webContents.send("quick:text", text);
+    w.show();
+    w.focus();
+  };
+  let pressing = false;
+  const pressed = async () => {
+    if (pressing) return;
+    if (small?.isVisible() && small.isFocused()) return small.hide();
+    pressing = true;
+    try {
+      // In IDARA itself nothing is copied from outside.
+      await openSmall(BrowserWindow.getFocusedWindow() ? "" : (await own.take()).trim());
+    } finally {
+      pressing = false;
+    }
+  };
+  const listenKey = () => {
+    globalShortcut.unregisterAll();
+    problem = "";
+    if (!set.quick) return void (own.stop(), small?.destroy());
+    let ok = false;
+    try {
+      ok = globalShortcut.register(set.key, () => void pressed());
+    } catch {
+      /* not taken */
+    }
+    if (ok) own.start();
+    else problem = "Another program already uses this shortcut. Choose another one.";
+  };
+  const mine = (e) => small && e.sender === small.webContents;
+  ipcMain.on("quick:hide", (e) => mine(e) && small.hide());
+  ipcMain.on("quick:copy", (e, t) => mine(e) && clipboard.writeText(String(t)));
+  ipcMain.on("quick:open", (e, t) => { if (mine(e)) small.hide(), show(), window()?.webContents.send("desk:ask", String(t).slice(0, 100_000)); });
+  ipcMain.handle("quick:put", async (e, t) => {
+    if (!mine(e)) return false;
+    small.hide();
+    // Never lost: when it cannot be written in the program, it is in the clipboard.
+    const ok = await own.put(String(t));
+    if (!ok) clipboard.writeText(String(t)), (small?.show(), small?.focus());
+    return ok;
+  });
+
+  // ---- notifications
+  const news = ({ title, text, always }) => {
+    const w = window();
+    if (!set.notify || (!always && w?.isVisible() && w.isFocused())) return;
+    if (w?.isVisible() && !w.isFocused()) w.flashFrame(true), w.once("focus", () => w.flashFrame(false));
+    if (!Notification.isSupported()) return;
+    const n = new Notification({ title: String(title).slice(0, 120), body: String(text ?? "").slice(0, 240), icon: icon() });
+    // Kept while it is on the screen: a notification that is forgotten no longer answers a click.
+    shown.add(n);
+    const gone = () => shown.delete(n);
+    n.on("click", () => { gone(); show(); });
+    n.on("close", gone);
+    n.on("failed", gone);
+    n.show();
+    if (shown.size > 20) shown.delete(shown.values().next().value);
+  };
+  globalThis.ordoDesk = {
+    news: (n) => { try { news(n); } catch { /* the work is done all the same */ } },
+    /** The computer does not fall asleep while the phone waits for an answer. */
+    awake: (on) => {
+      awake = Math.max(0, awake + (on ? 1 : -1));
+      if (awake && block < 0) block = powerSaveBlocker.start("prevent-app-suspension");
+      else if (!awake && block >= 0) powerSaveBlocker.stop(block), (block = -1);
+    },
+  };
+
+  const fromWindow = (e) => e.sender === window()?.webContents;
+  ipcMain.handle("desk:get", (e) => (fromWindow(e) ? state() : null));
+  ipcMain.handle("desk:set", (e, patch) => {
+    if (!fromWindow(e)) return null;
+    for (const k of ["keep", "notify", "quick"]) if (typeof patch?.[k] === "boolean") set[k] = patch[k];
+    if (KEYS.includes(patch?.key)) set.key = patch.key;
+    try {
+      fs.writeFileSync(FILE, JSON.stringify(set));
+    } catch {
+      /* until it is closed */
+    }
+    if ("quick" in patch || "key" in patch) listenKey(), tray?.destroy(), (tray = null);
+    drawTray();
+    return state();
+  });
+
+  return {
+    show,
+    /** The window is closed: IDARA goes on near the clock, when the user chose it. */
+    closing: (e) => {
+      if (leaving || !set.keep || !tray || !url()) return;
+      e.preventDefault();
+      window()?.hide();
+    },
+    start: () => {
+      // Windows shows the notifications of a program under the name of its shortcut.
+      if (process.platform === "win32" && app.isPackaged && !process.env.PORTABLE_EXECUTABLE_DIR) app.setAppUserModelId("ma.ordo.app");
+      listenKey();
+      drawTray();
+    },
+  };
+}

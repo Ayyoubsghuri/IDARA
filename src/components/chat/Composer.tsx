@@ -320,6 +320,13 @@ export function Composer({
     }
   };
 
+  // A file that came from the phone.
+  useEffect(() => {
+    const take = (e: Event) => void processFiles([(e as CustomEvent<File>).detail]);
+    window.addEventListener("ordo:add-file", take);
+    return () => window.removeEventListener("ordo:add-file", take);
+  });
+
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
