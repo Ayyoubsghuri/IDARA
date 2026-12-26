@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { ChatMessage, ReferenceItem, TokensUsed, WorkspaceSettings } from "@/src/types/chat";
 import { BrandMark, OrbSpinner } from "@/src/components/brand/Brand";
 import { cn } from "@/src/lib/utils";
+import { useSmoothText, wholeMarkdown } from "@/src/lib/useSmoothText";
 import { MarkdownContent } from "./MarkdownContent";
 import { ReasoningPanel } from "./ReasoningPanel";
 import { ToolCallCard } from "./ToolCallCard";
@@ -15,6 +16,14 @@ const thousands = (n: number) =>
   n < 1000 ? String(n) : n < 99_500 ? `${(n / 1000).toFixed(1)}k` : n < 1e6 ? `${Math.round(n / 1000)}k` : `${(n / 1e6).toFixed(1)}M`;
 const tokensTitle = (u: TokensUsed) =>
   `${u.read.toLocaleString("en-US")} read${u.cached ? `, ${Math.round((100 * u.cached) / u.read)}% of them from the provider's cache (much cheaper)` : ""}\n${u.wrote.toLocaleString("en-US")} written\n${u.calls} call${u.calls > 1 ? "s" : ""} to the model`;
+
+/** The answer while it is written: only this part is drawn again at each step. */
+function Answer({ text, compact, live }: { text: string; compact: boolean; live: boolean }) {
+  const shown = useSmoothText(text, live);
+  if (!shown) return null;
+  const running = live || shown.length < text.length;
+  return <MarkdownContent content={running ? wholeMarkdown(shown) : shown} compact={compact} isStreaming={running} />;
+}
 
 interface MessageItemProps {
   message: ChatMessage;
@@ -177,13 +186,7 @@ export function MessageItem({
         </div>
       )}
 
-      {message.content && (
-        <MarkdownContent
-          content={message.content}
-          compact={isCompact}
-          isStreaming={isStreaming}
-        />
-      )}
+      {(message.content || isStreaming) && <Answer text={message.content} compact={isCompact} live={isStreaming} />}
 
       {message.status === "error" && message.error && (
         <div className="mt-3 flex items-start gap-2 rounded-xl border border-danger/30 bg-danger/5 px-3.5 py-2.5 text-[13px] text-danger">

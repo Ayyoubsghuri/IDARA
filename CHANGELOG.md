@@ -1,5 +1,10 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.48.1 (2026-12-26)
+
+- **Text runs smoothly** in the window, in the thinking and in the answer: no more two words, then three, then a whole sentence at once.
+- A long history of conversations no longer slows the text down while IDARA writes.
+
 ## 1.48.0 (2026-12-26)
 
 - **Erase an object from a photo**: "remove the man on the left from this photo". What was behind is filled in; the rest of the photo does not change.

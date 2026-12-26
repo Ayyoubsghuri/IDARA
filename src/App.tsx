@@ -203,9 +203,32 @@ export default function App() {
     }
   }, [settings]);
 
+  // While an answer is written they are saved every 2 seconds, not at each word: with a long history that made the text jump.
+  const unsaved = useRef<{ list: Conversation[]; timer: number } | null>(null);
   useEffect(() => {
+    if (isStreaming) {
+      if (unsaved.current) unsaved.current.list = conversations;
+      else
+        unsaved.current = {
+          list: conversations,
+          timer: window.setTimeout(() => {
+            const u = unsaved.current;
+            unsaved.current = null;
+            if (u) saveConversationsSafely(u.list);
+          }, 2000),
+        };
+      return;
+    }
+    if (unsaved.current) window.clearTimeout(unsaved.current.timer);
+    unsaved.current = null;
     saveConversationsSafely(conversations);
-  }, [conversations]);
+  }, [conversations, isStreaming]);
+  useEffect(() => {
+    // The window is closed in the middle of an answer: what is written so far stays.
+    const now = () => unsaved.current && saveConversationsSafely(unsaved.current.list);
+    window.addEventListener("pagehide", now);
+    return () => window.removeEventListener("pagehide", now);
+  }, []);
 
   useEffect(() => {
     try {

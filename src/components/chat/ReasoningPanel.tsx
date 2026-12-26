@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ReasoningStep } from "@/src/types/chat";
 import { cn, formatDuration } from "@/src/lib/utils";
+import { useSmoothText } from "@/src/lib/useSmoothText";
 import { useStickToBottom } from "@/src/lib/useStickToBottom";
 import {
   Collapsible,
@@ -31,14 +32,15 @@ export function ReasoningPanel({ steps, defaultOpen = false, live = false }: Rea
     return () => window.clearInterval(t);
   }, [live]);
 
-  if (steps.length === 0) return null;
-
   const isThinking = steps.some((step) => step.status === "thinking");
   const totalDuration = steps.reduce((sum, s) => sum + (s.durationMs ?? 0), 0);
   const combinedText = steps
     .map((s) => s.text.trim())
     .filter(Boolean)
     .join("\n\n");
+  const shown = useSmoothText(combinedText, live);
+
+  if (steps.length === 0) return null;
 
   const label = live || isThinking
     ? `${isThinking ? "Thinking" : "Working"}…${seconds > 0 ? ` ${seconds}s` : ""}`
@@ -76,7 +78,7 @@ export function ReasoningPanel({ steps, defaultOpen = false, live = false }: Rea
               <div ref={contentRef}>
               {combinedText ? (
                 <p className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-muted-foreground">
-                  {combinedText}
+                  {shown}
                   {live && <span className="thinking-caret" aria-hidden="true" />}
                 </p>
               ) : (
