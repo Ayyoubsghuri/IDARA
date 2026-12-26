@@ -6,7 +6,7 @@ if ($Source) { node cli/install.mjs }
 else {
   # Over ORDO, the name before 1.45: it is replaced, the files of the user and the scheduled requests stay.
   $programs = "$env:LOCALAPPDATA\Programs"; $docs = [Environment]::GetFolderPath('MyDocuments')
-  Invoke-WebRequest 'https://github.com/Ayyoubsghuri/IDARA/releases/download/v1.44.1/ORDO-Setup-1.44.1.exe' -OutFile "$env:RUNNER_TEMP\before.exe"
+  if (-not (Test-Path "$env:RUNNER_TEMP\before.exe")) { throw 'the installer of the earlier version is missing' }
   Start-Process "$env:RUNNER_TEMP\before.exe" -ArgumentList '/S' -Wait
   if (-not (Test-Path "$programs\ORDO\ORDO.exe")) { throw 'ORDO was not installed for the test' }
   New-Item -ItemType Directory -Force "$docs\ORDO" | Out-Null; Set-Content "$docs\ORDO\mine.txt" 'mine'

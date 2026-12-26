@@ -25,6 +25,15 @@ jobs:
           node-version: 22
           cache: npm
 
+      # With the access of this build: the repository can be private. First, so that a problem is seen at once.
+      - name: Get the earlier version, for the test of the installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.44.1 --repo $env:GITHUB_REPOSITORY --pattern ORDO-Setup-1.44.1.exe --output "$env:RUNNER_TEMP\before.exe" --clobber
+          if ($LASTEXITCODE) { throw 'the earlier version could not be downloaded' }
+
       - name: Install dependencies
         run: npm ci
 
