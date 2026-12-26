@@ -13,6 +13,8 @@ import JSZip from "jszip";
 import { CLI, OUT, rel, safeName, workPath } from "./config.ts";
 import { ToolOutput, normValue, toNum } from "./files.ts";
 import { replaceInXml } from "./docTools.ts";
+import { hereNow } from "./board.ts";
+import { NOT_YOURS, copyOfPaper, fromPaper, userWrote } from "./tables.ts";
 import { moveSpec } from "./slideEdit.ts";
 import { Side, getPicture, placePicture } from "./pictures.ts";
 
@@ -117,6 +119,15 @@ export async function edit_excel(args: { path: string; sheet?: string; operation
   let ws = args.sheet ? wb.getWorksheet(args.sheet) : wb.worksheets[0];
   if (!ws) return { text: `ERROR: sheet '${args.sheet}' not found. Sheets: ${wb.worksheets.map((w: any) => w.name).join(", ")}` };
   const ops: Op[] = Array.isArray(args.operations) ? args.operations : [];
+  const paper = fromPaper(p), asked = hereNow.getStore()?.asked ?? "";
+  if (paper && !ops.length) return { text: NOT_YOURS };
+  /** A cell of a table taken from a document: a word that is there is changed only for what the user wrote. */
+  const mayWrite = (cell: any, v: unknown) => {
+    const was = cellValue(cell.value), old = normValue(was);
+    if (!paper || old === "" || old === normValue(v)) return;
+    if (userWrote(asked, v) || (normValue(v) === "" && (userWrote(asked, was) || userWrote(asked, cell.address)))) return;
+    throw new Error(NOT_YOURS.replace(/^ERROR: /, ""));
+  };
   if (!ops.length) return { text: "ERROR: give operations, e.g. [{\"op\": \"update\", \"where_column\": \"المصلحة\", \"where_value\": \"الصيانة\", \"set\": {\"الميزانية\": 1500000}}]" };
   const log: string[] = [];
 
@@ -210,6 +221,7 @@ export async function edit_excel(args: { path: string; sheet?: string; operation
     const { hr, cols } = headerInfo();
     switch (String(o.op)) {
       case "set": {
+        mayWrite(ws.getCell(String(o.cell)), o.value);
         ws.getCell(String(o.cell)).value = toCell(o.value);
         log.push(`${ws.name}!${o.cell} = ${o.value}`);
         break;
@@ -219,6 +231,7 @@ export async function edit_excel(args: { path: string; sheet?: string; operation
         const set = (o.set && typeof o.set === "object" ? o.set : o.column && o.value !== undefined ? { [String(o.column)]: o.value } : {}) as Record<string, unknown>;
         if (!Object.keys(set).length) throw new Error('update needs set: {"column": new value}');
         for (const [k, v] of Object.entries(set)) if (!colIndex(cols, k)) throw new Error(`column '${k}' not found. Columns: ${[...cols.keys()].join(", ")}`);
+        for (const r of rows) for (const [k, v] of Object.entries(set)) mayWrite(ws.getRow(r).getCell(colIndex(cols, k)), v);
         for (const r of rows) for (const [k, v] of Object.entries(set)) ws.getRow(r).getCell(colIndex(cols, k)).value = toCell(v);
         log.push(`${rows.length} row(s) where ${o.where_column} ${o.operator ?? "="} ${o.where_value}: ${Object.entries(set).map(([k, v]) => `${k} = ${v}`).join(", ")}`);
         if (!rows.length) log.push(`WARNING: no row has ${o.where_column} = ${o.where_value}`);
@@ -298,11 +311,13 @@ export async function edit_excel(args: { path: string; sheet?: string; operation
       case "rename_column": {
         const c = colIndex(cols, o.column);
         if (!c) throw new Error(`column '${o.column}' not found`);
+        if (!/renam|renomm|translat|tradui|ترجم|سمي|سمّ|تسمية/i.test(asked)) mayWrite(ws.getRow(hr).getCell(c), o.to);
         ws.getRow(hr).getCell(c).value = String(o.to);
         log.push(`column '${o.column}' renamed '${o.to}'`);
         break;
       }
       case "formula": {
+        mayWrite(ws.getCell(String(o.cell)), o.formula);
         ws.getCell(String(o.cell)).value = { formula: String(o.formula).replace(/^=/, "") };
         log.push(`${o.cell} = ${o.formula}`);
         break;
@@ -430,6 +445,7 @@ export async function edit_excel(args: { path: string; sheet?: string; operation
   const out = targetPath(p, args.output, ".xlsx");
   fs.mkdirSync(path.dirname(out), { recursive: true });
   await wb.xlsx.writeFile(out);
+  copyOfPaper(p, out);
   return { text: `Excel file saved: ${rel(out)} (formatting kept).\n${log.join("\n")}`, links: [out] };
 }
 

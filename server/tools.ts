@@ -1340,7 +1340,13 @@ export async function executeTool(name: string, args: Record<string, unknown>, s
     const params: any = (said && whole() ? forApi(said) : said)?.function.parameters;
     args = (fixArgs(params, spelling(params, args ?? {})) ?? {}) as Record<string, unknown>;
     const strange = params ? Object.keys(args).filter((k) => k !== "set_paragraphs" && !(k in (params.properties ?? {}))) : [];
+    // The words of a table taken from a document are not the model's to correct, with a script either.
+    const script = /^(run_code|run_python|run_command)$/.test(name);
+    const paper = script ? await import("./tables.ts") : null, asked = script ? (await import("./board.ts")).hereNow.getStore()?.asked ?? "" : "";
+    if (paper?.swapsWords(String(args.code ?? args.command ?? ""), asked)) return { ok: false, text: paper.NOT_YOURS, links: [] };
+    const back = paper?.guardPaper();
     const out = await run(name, args);
+    if (back?.()) out.text = `${paper!.NOT_YOURS}\n(The table was put back as it was. To compute with it, save the result in another file.)`;
     // Say what was not understood instead of ignoring it in silence.
     if (strange.length) out.text += `\nNOTE: ${name} has no parameter ${strange.join(", ")} (ignored unless it is another spelling). Its parameters: ${Object.keys(params.properties ?? {}).join(", ")}.`;
     // No side panel in a terminal: a chart becomes a picture in the folder.

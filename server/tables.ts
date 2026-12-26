@@ -12,7 +12,7 @@ import { doclingPages, readFor, reads } from "./docling.ts";
 import { pdfBlocks } from "./pdfText.ts";
 import { type Block, asGrid, isLabel, tableReader } from "./tableShape.ts";
 import type { Twice } from "./columns.ts";
-import { Cell, saveExcel, studioSheets } from "./files.ts";
+import { Cell, normValue, saveExcel, studioSheets } from "./files.ts";
 
 export type Grid = string[][];
 
@@ -260,6 +260,26 @@ const setMade = (file: string, m: Made) => {
   fs.mkdirSync(STATE, { recursive: true });
   fs.writeFileSync(LIST, JSON.stringify(Object.fromEntries([...Object.entries(by).slice(-2000), [file, m]])));
 };
+/** A table taken from a document, or a copy of one: its words are the ones of the paper, only the user changes them. */
+export const fromPaper = (p: string): boolean => Boolean(made()[rel(p)]?.source);
+export const copyOfPaper = (from: string, to: string) => { const m = made()[rel(from)]; if (m?.source && rel(from) !== rel(to)) setMade(rel(to), { ...m, board: "", at: 0 }); };
+export const NOT_YOURS = "ERROR: nothing was changed. The words and figures of a table taken from a document are never corrected or replaced by you, not with another tool or a script either: only the user decides. Tell the user the words that look wrong and what you would write, and that they can change them with a click on the yellow cells of the table, or by writing here which word becomes which.";
+/** Did the user write this value? */
+export const userWrote = (asked: string, v: unknown): boolean => {
+  const s = normValue(v), t = normValue(asked), edge = (c: string | undefined) => !c || !/[\p{L}\p{N}]/u.test(c);
+  for (let i = s ? t.indexOf(s) : -1; i >= 0; i = t.indexOf(s, i + 1)) if (edge(t[i - 1]) && edge(t[i + s.length])) return true;
+  return false;
+};
+/** A script that replaces words in such a table. */
+export const swapsWords = (code: string, asked: string): boolean =>
+  Object.entries(made()).some(([f, m]) => m.source && code.includes(path.basename(f))) &&
+  ([...code.matchAll(/replace\w*\(\s*r?(["'`])(?:(?!\1).)*\1\s*,\s*(["'`])((?:(?!\2).)*)\2/g)].some((x) => /[\p{L}\p{N}]/u.test(x[3]) && !userWrote(asked, x[3])) ||
+    [...code.matchAll(/(["'`])((?:(?!\1).)*\p{Script=Arabic}(?:(?!\1).)*)\1\s*:\s*(["'`])((?:(?!\3).)*)\3/gu)].some((x) => /replace/.test(code) && !userWrote(asked, x[4])));
+/** The tables taken from documents stay as they are while a script runs. */
+export function guardPaper(): () => boolean {
+  const list = Object.entries(made()).filter(([f, m]) => m.source && fs.existsSync(workPath(f))).slice(-40).map(([f]) => ({ p: workPath(f), was: fs.readFileSync(workPath(f)), at: fs.statSync(workPath(f)).mtimeMs / 1000 }));
+  return () => list.filter(({ p, was, at }) => { if (fs.existsSync(p) && fs.readFileSync(p).equals(was)) return false; fs.writeFileSync(p, was); fs.utimesSync(p, at, at); return true; }).length > 0;
+}
 /** The file another conversation made is not written over: this one gets "NAME 2". */
 function ownFile(file: string): string {
   const by = made(), { dir, name, ext } = path.parse(file);

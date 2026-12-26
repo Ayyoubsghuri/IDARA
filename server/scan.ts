@@ -252,7 +252,7 @@ async function readCells(b: PdfBlock, file: string, ask: Ask, atOnce: number, te
   const cut = async (list: number[][], k: number, tag: string) => {
     const files = list.map(([r, c]) => `${file}.${tag}${r}-${c}.png`);
     made.push(...files);
-    await readerOnce({ cut: file, parts: list.map(([, , l, t, r, z], i) => [l, t, r, z, files[i], k]) });
+    await readerOnce({ cut: file, cells: true, parts: list.map(([, , l, t, r, z], i) => [l, t, r, z, files[i], k]) });
     return files;
   };
   const one = async (f: string) => { const got = await ask({ file: f, table: false }); return got?.whole && !loops(got.text) ? plain(got.text).replace(/\s*\n\s*/g, " ").replace(/ {2,}/g, " ").trim() : ""; };
@@ -298,8 +298,16 @@ async function readCells(b: PdfBlock, file: string, ask: Ask, atOnce: number, te
   }
 }
 
+/** The pieces are read a few at the same time on a graphics card; the answers come in their order. */
+async function askAll(files: string[], ask: Ask, atOnce: number) {
+  const out: Awaited<ReturnType<Ask>>[] = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(atOnce, files.length) }, async () => { for (let i = next++; i < files.length; i = next++) out[i] = await ask({ file: files[i], table: false }); }));
+  return out;
+}
+
 /** Each figure that is not sure is looked at again, alone and larger; with best accuracy the whole table is read twice. */
-async function lookAgain(b: PdfBlock, file: string, ask: Ask, best: boolean, words: Array<[number, number, string]>) {
+async function lookAgain(b: PdfBlock, file: string, ask: Ask, atOnce: number, best: boolean, words: Array<[number, number, string]>) {
   const made: string[] = [], piece = (n: string) => { const f = `${file}.${n}.png`; made.push(f); return f; };
   try {
     if (best) {
@@ -319,8 +327,9 @@ async function lookAgain(b: PdfBlock, file: string, ask: Ask, best: boolean, wor
       .flatMap((x) => { const c = at.get(`${pairs[x.d[0]]} ${x.d[1]}`); return c ? [{ ...x, c, f: piece(`${x.d[0]}-${x.d[1]}${x.all ? "w" : ""}`) }] : []; });
     if (list.length) {
       await readerOnce({ cut: file, parts: list.map(({ c, f }) => [c[2], c[3], c[4], c[5], f, 0]) });
-      for (const { d, all, f } of list) {
-        const got = await ask({ file: f, table: false }), alone = got?.whole ? plain(got.text) : "", now = rows[d[0]][d[1]];
+      const read = await askAll(list.map((x) => x.f), ask, atOnce);
+      for (const [i, { d, all }] of list.entries()) {
+        const got = read[i], alone = got?.whole ? plain(got.text) : "", now = rows[d[0]][d[1]];
         // Three readings: two that say the same are believed.
         if (all) {
           if (letters(alone) === letters(d[2])) for (const [r, c, was] of all) rows[r][c] = was;
@@ -335,7 +344,7 @@ async function lookAgain(b: PdfBlock, file: string, ask: Ask, best: boolean, wor
 }
 
 /** A cell that does not fit its column is looked at once more, larger. Another reading that fits is only suggested: nothing is changed. */
-async function columnsAgain(b: PdfBlock, file: string, ask: Ask, rowOf: (r: number) => number | undefined) {
+async function columnsAgain(b: PdfBlock, file: string, ask: Ask, atOnce: number, rowOf: (r: number) => number | undefined) {
   const rows = b.rows ?? [], from = Math.max(0, ...(b.heads ?? [0])), at = new Map((b.cells ?? []).map((c) => [`${c[0]} ${c[1]}`, c])), end = rows.length - 1;
   const list = oddCells(rows.slice(from)).flatMap((o) => {
     const r = o.r + from, c = at.get(`${rowOf(r)} ${o.c}`);
@@ -344,8 +353,9 @@ async function columnsAgain(b: PdfBlock, file: string, ask: Ask, rowOf: (r: numb
   if (!list.length) return;
   try {
     await readerOnce({ cut: file, parts: list.map(({ c, f }) => [c[2], c[3], c[4], c[5], f, 1.6]) });
-    for (const { r, k, f } of list) {
-      const got = await ask({ file: f, table: false }), now = got?.whole && !loops(got.text) ? plain(got.text).replace(/\s+/g, " ").trim() : "";
+    const read = await askAll(list.map((x) => x.f), ask, atOnce);
+    for (const [i, { r, k }] of list.entries()) {
+      const got = read[i], now = got?.whole && !loops(got.text) ? plain(got.text).replace(/\s+/g, " ").trim() : "";
       if (!now || digits(now) + letters(now) === digits(rows[r][k]) + letters(rows[r][k])) continue;
       // Written with a sign that no other cell of the column has: it is not a better reading.
       const signs = new Set(rows.slice(from + 1).flatMap((x, i) => (i + from + 1 === r ? [] : [...(x[k] ?? "")]))), odd = [...now].some((x) => !/[\p{L}\p{N}\s]/u.test(x) && !signs.has(x));
@@ -392,11 +402,11 @@ export async function readScans(pages: PdfPage[], name: string, save: (pg: PdfPa
       if (cells) {
         b.read = true;
         steady(b.rows!), addUp(b);
-        await columnsAgain(b, c.file, ask, (r) => r);
+        await columnsAgain(b, c.file, ask, atOnce, (r) => r);
       }
       else if (b.type === "table" ? await readTable(b, c.file, ask, best, (x) => at(done - 1 + x * 0.9)) : take(b, text, whole)) {
         b.read = true;
-        if (b.rows) await lookAgain(b, c.file, ask, best, other), steady(b.rows), addUp(b), await columnsAgain(b, c.file, ask, (r) => pairs[r]);
+        if (b.rows) await lookAgain(b, c.file, ask, atOnce, best, other), steady(b.rows), addUp(b), await columnsAgain(b, c.file, ask, atOnce, (r) => pairs[r]);
       }
       asked.delete(c.file);
       finish(pg);

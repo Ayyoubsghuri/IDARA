@@ -133,9 +133,10 @@ const freePort = () =>
 
 /**
  * PaddleOCR-VL enlarges every picture to 336 × 336 points at least: a small cell of a table takes as long as half a page.
+ * What needs to be larger is enlarged by reader.py (larger).
  * The smallest size is written in its file (the engine has no working setting for it): there it is made smaller, once.
  */
-const SMALLEST = 56448;
+const SMALLEST = 14112;
 function smallPieces(file: string) {
   try {
     const f = fs.openSync(file, "r+");
@@ -144,7 +145,7 @@ function smallPieces(file: string) {
       fs.readSync(f, head, 0, head.length, 0);
       const at = head.indexOf(key) + key.length;
       // 4: a whole number of 32 bits.
-      if (at < key.length || head.readUInt32LE(at) !== 4 || head.readUInt32LE(at + 4) !== 112896) return;
+      if (at < key.length || head.readUInt32LE(at) !== 4 || ![112896, 56448].includes(head.readUInt32LE(at + 4))) return;
       const n = Buffer.alloc(4);
       n.writeUInt32LE(SMALLEST);
       fs.writeSync(f, n, 0, 4, at + 4);
@@ -181,13 +182,14 @@ async function launch(bin: string, m: Model, card: Card | null, slots = slotsOn(
   process.once("exit", kill);
   proc.once("exit", () => process.removeListener("exit", kill));
   const url = `http://127.0.0.1:${port}`;
-  for (const end = Date.now() + 90_000; Date.now() < end; ) {
+  // A slow disk takes minutes for the 3.6 GB of the Arabic voice.
+  for (const end = Date.now() + 90_000 + m.files.reduce((n, f) => n + f.size, 0) / 15_000; Date.now() < end; ) {
     if (dead) throw new Error(`the speech engine did not start: ${dead} ${log.trim().split("\n").slice(-2).join(" ").slice(0, 300)}`);
     if (await fetch(`${url}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false)) return { proc, url, key, card, slots };
     await new Promise((ok) => setTimeout(ok, 150));
   }
   proc.kill();
-  throw new Error("the speech engine did not start in time");
+  throw new Error(`the speech engine did not start in time: ${log.trim().split("\n").slice(-3).join(" ").slice(0, 400)}`);
 }
 
 // ---------------------------------------------------------------- audio
@@ -462,11 +464,16 @@ export async function readCrops(pick: (onCard: boolean) => Crop[], onStatus: (s:
       }
       return { text, whole };
     };
-    for (const c of list) {
+    // The texts between two tables are read a few at the same time on a card.
+    const ahead = new Map<string, Promise<{ got: Awaited<ReturnType<typeof ask>> } | { err: unknown }>>();
+    for (const [i, c] of list.entries()) {
       if (signal?.aborted) return;
       if (read.has(c.file)) continue;
+      for (let k = i; e.slots > 1 && k < Math.min(list.length, i + e.slots) && !list[k].later; k++) if (!read.has(list[k].file) && !ahead.has(list[k].file)) ahead.set(list[k].file, ask(list[k]).then((got) => ({ got }), (err) => ({ err })));
+      const first = await ahead.get(c.file);
+      if (first && "err" in first) throw first.err;
       // A table is asked for by scan.ts, in one or more pieces.
-      const got = c.later ? { text: "", whole: true } : await ask(c);
+      const got = c.later ? { text: "", whole: true } : first ? first.got : await ask(c);
       if (!got) return;
       read.add(c.file);
       await each(c, got.text, got.whole, read.size, list.length, ask, e.slots);

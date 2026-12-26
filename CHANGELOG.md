@@ -4,6 +4,8 @@
 
 - **ORDO is now called IDARA**: the window, the installer, the shortcuts, the right click in a folder, and the name it gives itself. Install over ORDO: it takes its place, and your files, conversations, settings and models stay.
 - In cmd, type `idara`. `ordo` still works.
+- **Scans are read faster, cell by cell too.** Only the words of each cell are given to the reader, without the empty paper around them. The letters stay as large as before. In our tests the reading took 25 to 40% less time, with no cell lost. On a graphics card, texts and second looks are read four at a time too.
+- **The words of a table taken from a PDF or a scan are never replaced by the AI.** It says which ones look wrong; you decide, with a click on the yellow cells or by writing which word becomes which.
 - **Videos show their figures.** What the voice says about a country ("$173 billion") is now written large on its map. When countries are compared, a chart puts them side by side, with how many times one is the other.
 - **No more logo in videos.** The turning ring of the first and last pictures is gone, and the small one of the figures design too.
 - A map of one country shows all of it, no longer cut at the edges.
