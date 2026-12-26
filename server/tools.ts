@@ -534,10 +534,12 @@ export const TOOL_DECLARATIONS = [
     }, ["what"]),
   fn("web_download", "Save files of the web (PDF, Excel, pictures…) in uploads/.",
     { url: { type: "array", items: { type: "string" }, description: "addresses of the files" }, match: str('every link of the page that matches: "pdf", "xlsx", "2021"; "images" = its pictures'), page: str("with match: the page that has the links (empty = the page now open)"), target: str("or: words or number of one link of the open page") }),
-  fn("edit_picture", "Work on a photo of the user, on this computer: take the background off, put a plain colour behind (identity photo: white), make a small or blurred picture larger and sharper, crop, resize, turn, light, black and white, change the format. Several changes in ONE call. The original stays as it is.",
+  fn("edit_picture", "Work on a photo of the user, on this computer: erase an object, take grain or blur away, put colours in an old black and white photo, take the background off, put a plain colour behind (identity photo: white), make a small or blurred picture larger and sharper, crop, resize, turn, light, black and white, change the format. Several changes in ONE call. The original stays as it is.",
     {
       image: str('the picture, e.g. "uploads/photo.jpg"'), images: { type: "array", items: { type: "string" }, description: "several pictures, the same work on each" },
       remove_background: { type: "boolean", description: "true = the subject alone on a transparent background" }, background: str('a colour behind the subject, e.g. "white", "#1F6B5B" (the old background goes)'),
+      erase: { type: "array", items: { type: "string" }, description: 'the objects to erase, each as "left, top, width, height" in % of the picture: "62%, 40%, 15%, 30%". Look at the picture first to find the place; take all of the object, with its shadow' },
+      denoise: { type: "boolean", description: "take the grain of a dark or old photo away" }, deblur: { type: "boolean", description: "take the blur of a moved photo away" }, colorize: { type: "boolean", description: "colours for a black and white photo (guessed: say so)" },
       enlarge: { type: "number", description: "2, 3 or 4 = that many times larger, and sharper" },
       crop: str('"square", "id" (identity photo 35×45), "portrait", "landscape", "wide", "16:9", "subject" (around the subject), or "left, top, width, height" in pixels or %'),
       width: { type: "number" }, height: { type: "number" }, rotate: { type: "number", description: "degrees, clockwise" }, flip: str("turn it over", { enum: ["horizontal", "vertical"] }),
@@ -1161,7 +1163,7 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
       return { ...r, ...(web ? { studio: { id: newId(), name: path.basename(web.path), type: "web" as const, updatedAt: Date.now(), web } } : {}) } as ToolOutput;
     }
     case "edit_audio":
-      return edit_audio(a, toolStatus);
+      return edit_audio(a, toolStatus, toolSignal);
     case "compare_documents":
       return compare_documents(a);
     case "schedule_task":

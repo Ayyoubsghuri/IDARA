@@ -1,5 +1,6 @@
 /**
  * Work on photos, on this computer: take the background off, make a small picture larger and sharper, crop, turn, resize, light and colours.
+ * Grain, blur, colours, an object erased: restore.ts.
  * Background: ISNet (Apache-2.0), downloaded the first time. Larger: Real-ESRGAN general (BSD-3), in data/vendor.
  */
 import crypto from "crypto";
@@ -9,6 +10,7 @@ import { DATA_DIR, OUT, STATE, rel, safeName } from "./config.ts";
 import { findImage } from "./files.ts";
 import { hexColor } from "./colors.ts";
 import { svgToPng } from "./render.ts";
+import { type Restore, restore } from "./restore.ts";
 
 const CUT = { url: "https://github.com/danielgatis/rembg/releases/download/v0.0.0/isnet-general-use.onnx", sha: "60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a", size: 178_648_008 };
 const cutFile = () => process.env.ORDO_CUTOUT_MODEL || path.join(STATE, "models", "isnet-general-use.onnx");
@@ -17,11 +19,11 @@ type Canvas = any;
 
 const open = new Map<string, { s: Promise<any>; close: NodeJS.Timeout }>();
 /** A model stays ready for two minutes, then gives its memory back to the language model. */
-async function session(file: string): Promise<{ ort: any; s: any }> {
+export async function session(file: string): Promise<{ ort: any; s: any }> {
   const ort = ((m) => m.default ?? m)((await import("onnxruntime-node")) as any);
   const was = open.get(file);
   if (was) clearTimeout(was.close);
-  const s = was?.s ?? ort.InferenceSession.create(file, { enableCpuMemArena: false });
+  const s = was?.s ?? ort.InferenceSession.create(file, { enableCpuMemArena: false, logSeverityLevel: 3 });
   const close = setTimeout(() => { open.delete(file); void s.then((x: any) => x.release?.()).catch(() => {}); }, 120_000);
   close.unref();
   open.set(file, { s, close });
@@ -114,7 +116,7 @@ async function larger(c: Canvas, say: (s: string) => void, signal?: AbortSignal)
   return out;
 }
 
-export interface EditPicture {
+export interface EditPicture extends Restore {
   image?: string; images?: string[]; remove_background?: boolean; background?: string; enlarge?: number; crop?: string; width?: number; height?: number; rotate?: number; flip?: string;
   brightness?: number; contrast?: number; grayscale?: boolean; format?: string; file_name?: string;
 }
@@ -126,7 +128,8 @@ export async function editPicture(a: EditPicture, say: (s: string) => void = () 
   const backdrop = a.background && !/^(none|transparent)$/i.test(a.background) ? hexColor(a.background) : undefined;
   if (a.background && !backdrop && !/^(none|transparent)$/i.test(a.background)) return { text: `ERROR: "${a.background}" is not a colour (white, #1F6B5B, ...). For another picture behind, use remove_background, then place both on a slide or a page.` };
   const cut = a.remove_background || Boolean(a.background);
-  if (!cut && !a.enlarge && !a.crop && !a.width && !a.height && !a.rotate && !a.flip && !a.brightness && !a.contrast && !a.grayscale && !a.format) return { text: "ERROR: say what to do: remove_background, background, enlarge, crop, width, height, rotate, flip, brightness, contrast, grayscale or format" };
+  const mend = Boolean(a.denoise || a.deblur || a.colorize || a.erase?.length);
+  if (!cut && !mend && !a.enlarge && !a.crop && !a.width && !a.height && !a.rotate && !a.flip && !a.brightness && !a.contrast && !a.grayscale && !a.format) return { text: "ERROR: say what to do: erase, denoise, deblur, colorize, remove_background, background, enlarge, crop, width, height, rotate, flip, brightness, contrast, grayscale or format" };
   const { createCanvas, loadImage } = await draw(), done: string[] = [], lines: string[] = [];
   fs.mkdirSync(OUT, { recursive: true });
   for (const [n, name] of names.slice(0, 60).entries()) try {
@@ -146,6 +149,7 @@ export async function editPicture(a: EditPicture, say: (s: string) => void = () 
       f(x);
       c = d;
     };
+    if (mend) await restore(c, createCanvas, a, tell, signal);
     if (a.rotate) {
       const t = (Number(a.rotate) * Math.PI) / 180, old = c, w = Math.abs(Math.cos(t)) * c.width + Math.abs(Math.sin(t)) * c.height, h = Math.abs(Math.sin(t)) * c.width + Math.abs(Math.cos(t)) * c.height;
       redraw(w, h, (x) => (x.translate(w / 2, h / 2), x.rotate(t), x.drawImage(old, -old.width / 2, -old.height / 2)));
@@ -204,7 +208,7 @@ export async function editPicture(a: EditPicture, say: (s: string) => void = () 
     }
     const was = /\.jpe?g$/i.test(found.path), clear = cut && !backdrop, ext = !clear && /jpe?g/i.test(a.format ?? "") ? "jpg" : /webp/i.test(a.format ?? "") ? "webp" : clear || !was || /png/i.test(a.format ?? "") ? "png" : "jpg";
     if (backdrop || ext === "jpg") { const old = c; redraw(c.width, c.height, (x) => ((x.fillStyle = backdrop ?? "#ffffff"), x.fillRect(0, 0, old.width, old.height), x.drawImage(old, 0, 0))); }
-    const base = a.file_name && names.length === 1 ? path.parse(safeName(a.file_name)).name : `${path.parse(found.path).name}${cut ? (backdrop ? "_background" : "_cutout") : a.enlarge ? "_large" : "_edited"}`;
+    const base = a.file_name && names.length === 1 ? path.parse(safeName(a.file_name)).name : `${path.parse(found.path).name}${cut ? (backdrop ? "_background" : "_cutout") : a.enlarge ? "_large" : a.colorize ? "_colour" : a.erase?.length ? "_erased" : a.denoise || a.deblur ? "_clear" : "_edited"}`;
     let to = path.join(OUT, safeName(`${base}.${ext}`));
     // The picture it comes from is never written over.
     for (let i = 2; fs.existsSync(to); i++) to = path.join(OUT, safeName(`${base}_${i}.${ext}`));

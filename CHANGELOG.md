@@ -1,5 +1,13 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.48.0 (2026-12-26)
+
+- **Erase an object from a photo**: "remove the man on the left from this photo". What was behind is filled in; the rest of the photo does not change.
+- **Old and bad photos put right**: colours for a black and white photo, grain taken away, the blur of a moved photo made sharper.
+- **Voice and music of a song in two files**: "make a karaoke of this song.mp3".
+- **Recordings cleaned better.** The noise around a voice goes and the voice changes less. For a video, you also get the video with its clean sound.
+- All of it stays on your computer. Each tool is downloaded the first time you use it (8 to 208 MB).
+
 ## 1.47.0 (2026-12-26)
 
 - **ORDO is now called IDARA**: the window, the installer, the shortcuts, the right click in a folder, and the name it gives itself. Install over ORDO: it takes its place, and your files, conversations, settings and models stay.
