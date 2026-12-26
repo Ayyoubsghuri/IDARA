@@ -4,7 +4,7 @@
 
 ppt-agent-skill (MIT, © 2025 sunbigfly), https://github.com/Akxan/ppt-agent-skill, references/styles/*.md
 Taken: the colours, the corners, the backgrounds and what each style is for. The words are written again in English, and
-the fonts are replaced by those of Windows. "ember" is ORDO's own.
+the fonts are replaced by those of Windows. "ember" is IDARA's own.
 """
 import json
 import re

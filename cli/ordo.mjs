@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ORDO in a terminal: open a folder, type "ordo", and talk to it. It works on the files of that folder.
+ * IDARA in a terminal: open a folder, type "idara", and talk to it. It works on the files of that folder.
  * This program only draws and reads the keyboard; the work is done by the engine (electron/engine.mjs), started in the background.
  */
 import { spawn } from "node:child_process";
@@ -23,7 +23,7 @@ const COLOR = out.isTTY && !process.env.NO_COLOR;
 const paint = (code) => (s) => (COLOR ? `\x1b[${code}m${s}\x1b[0m` : String(s));
 const orange = paint("38;2;255;122;20");
 const sand = paint("38;2;255;205;160");
-/** The colours of the ball of ORDO, from its light to its dark side. */
+/** The colours of the ball of IDARA, from its light to its dark side. */
 const FIRE = [[255, 236, 205], [255, 178, 92], [255, 122, 20], [226, 74, 8], [150, 32, 4]];
 const fire = (x) => {
   const at = Math.max(0, Math.min(0.9999, x)) * (FIRE.length - 1);
@@ -32,7 +32,7 @@ const fire = (x) => {
 };
 /** Letters that go from one colour of the fire to the other. */
 const burning = (s, from = 0, to = 1) => [...s].map((c, i, all) => fire(from + ((to - from) * i) / Math.max(1, all.length - 1))(c)).join("");
-/** The logo: the O of ORDO, a ball of fire lit from the left. */
+/** The logo: the O of IDARA, a ball of fire lit from the left. */
 const LOGO = [burning("▄▀▀▄", 0, 0.75), burning("▀▄▄▀", 0.2, 1)];
 /** The line under the name: fire that goes out. A few steps only, it is drawn again with every line of the text. */
 const embers = (n) => Array.from({ length: 16 }, (_, i) => fire(0.25 + (0.75 * i) / 15)("─".repeat(Math.floor(((i + 1) * n) / 16) - Math.floor((i * n) / 16)))).join("");
@@ -59,7 +59,7 @@ const cut = (s, n) => (width(s) > n ? `${[...s].slice(0, Math.max(1, n - 1)).joi
 const top = { folder: "", model: "" };
 /** The name, the model and the folder: they stay at the top of the window. */
 const screen = new Screen(out, width, (n) => [
-  cut2(`  ${LOGO[0]}  ${bold(burning("ORDO", 0, 0.6))} ${dim(VERSION)}`, top.model ? `${dim("   ")}${top.model} ${dim(`· ${state.fast ? "fast" : "normal"} mode${state.more ? " · work more" : ""}${state.readonly ? " · read-only" : ""}${state.yes ? " · auto-yes" : ""}`)}` : "", n),
+  cut2(`  ${LOGO[0]}  ${bold(burning("IDARA", 0, 0.6))} ${dim(VERSION)}`, top.model ? `${dim("   ")}${top.model} ${dim(`· ${state.fast ? "fast" : "normal"} mode${state.more ? " · work more" : ""}${state.readonly ? " · read-only" : ""}${state.yes ? " · auto-yes" : ""}`)}` : "", n),
   cut2(`  ${LOGO[1]}  `, sand(cut(top.folder, n - 9)), n),
   embers(n),
 ]);
@@ -161,8 +161,8 @@ const COMMANDS = {
   "/model": "choose the model with the arrow keys (/models is the same)",
   "/darija": "another model that puts the Darija of a recording into standard Arabic: /darija, /darija install (Atlas-Chat 9B), /darija off",
   "/key": "use Claude, ChatGPT or Grok with your API key (/key claude, /key claude remove); /key notion: the key of a service",
-  "/apps": "the programs and services ORDO can use: /apps edit video looks for one, /apps remove notion",
-  "/skills": "the ways of working ORDO has saved (/skills remove <name>)",
+  "/apps": "the programs and services IDARA can use: /apps edit video looks for one, /apps remove notion",
+  "/skills": "the ways of working IDARA has saved (/skills remove <name>)",
   "/tools": "your own Python tools: /tools shows them, /tools off <name>, /tools on <name>",
   "/learn": "save how this work was done, to do it the same way next time",
   "/gguf": "add a model from a .gguf file or a page of Hugging Face",
@@ -175,7 +175,7 @@ const COMMANDS = {
   "/docling": "the exact reader of PDF files: install it, /docling card (on the graphics card), or /docling remove",
   "/gpu": "the graphics card for transcriptions and the Arabic voice: /gpu, /gpu on, /gpu off",
   "/open": "open the folder, or a file: /open report.docx",
-  "/browser": "show ORDO's browser window",
+  "/browser": "show IDARA's browser window",
   "/resume": "continue the last conversation of this folder",
   "/new": "start a new conversation",
   "/clear": "clear the screen",
@@ -272,7 +272,7 @@ function readLine(prompt, keep = true) {
     rl.prompt();
   });
 }
-/** Keys pressed while ORDO works. */
+/** Keys pressed while IDARA works. */
 let onKey = null;
 function keys(on) {
   if (!TTY) return;
@@ -299,8 +299,8 @@ const readyFile = path.join(readyDir, "ready.json");
 
 function program() {
   if (process.env.ORDO_ENGINE) return [process.env.ORDO_ENGINE, [ROOT]];
-  // Installed: <folder>\ORDO.exe with this file in <folder>\resources\app\cli.
-  const exe = path.resolve(ROOT, "..", "..", process.platform === "win32" ? "ORDO.exe" : "ordo");
+  // Installed: <folder>\IDARA.exe with this file in <folder>\resources\app\cli.
+  const exe = path.resolve(ROOT, "..", "..", process.platform === "win32" ? "IDARA.exe" : "ordo");
   if (path.basename(ROOT) === "app" && fs.existsSync(exe)) return [exe, []];
   // From source.
   try {
@@ -320,10 +320,10 @@ async function revive() {
   const code = endedWith;
   try {
     await startEngine(engineFolder);
-    print(`  ${dim(`ORDO's engine had stopped (code ${code}); it is started again. Ask again. Details: ${LOG}`)}`);
+    print(`  ${dim(`IDARA's engine had stopped (code ${code}); it is started again. Ask again. Details: ${LOG}`)}`);
     return true;
   } catch (e) {
-    print(`  ${red("✖")} ORDO's engine stopped (code ${code}) and does not start again: ${e?.message ?? e}`);
+    print(`  ${red("✖")} IDARA's engine stopped (code ${code}) and does not start again: ${e?.message ?? e}`);
     return false;
   }
 }
@@ -354,10 +354,10 @@ async function startEngine(folder) {
       port = r.port;
       return;
     }
-    if (failed || engineEnded) throw new Error(failed ?? "ORDO's engine stopped at once");
+    if (failed || engineEnded) throw new Error(failed ?? "IDARA's engine stopped at once");
     await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error("ORDO's engine did not answer in a minute");
+  throw new Error("IDARA's engine did not answer in a minute");
 }
 function leave(code = 0) {
   spin.stop();
@@ -408,9 +408,9 @@ async function confirm(q) {
   for (const l of clean(q.detail).split("\n")) print(`${c("▌")}   ${l}`);
   if (state.yes && !q.danger) return print(`${c("▌")} ${dim("yes · auto")}`), { ok: true };
   if (state.task) return print(`${c("▌")} ${dim("not done: a scheduled request cannot be given a yes")}`), { ok: false };
-  if (!TTY) return print(`${c("▌")} ${dim("not done: nobody can answer here (run ordo without a pipe)")}`), { ok: false };
+  if (!TTY) return print(`${c("▌")} ${dim("not done: nobody can answer here (run idara without a pipe)")}`), { ok: false };
   const all = q.always && !q.danger ? clean(q.always) : "";
-  put(`${c("▌")} Do it? ${bold("y")} = yes, ${bold("n")} = no${all ? `, ${bold("a")} = always for ${cut(all, 50)} (until ORDO is closed)` : ""}  `);
+  put(`${c("▌")} Do it? ${bold("y")} = yes, ${bold("n")} = no${all ? `, ${bold("a")} = always for ${cut(all, 50)} (until IDARA is closed)` : ""}  `);
   const said = await new Promise((done) => {
     onKey = (k) => {
       // Only a key pressed now counts, not text pasted before.
@@ -422,11 +422,11 @@ async function confirm(q) {
   print(said === "no" ? red("no") : green(said));
   return { ok: said !== "no", always: said === "always" };
 }
-/** A question of ORDO in the middle of the work: an answer of the list, or the user's own words. */
+/** A question of IDARA in the middle of the work: an answer of the list, or the user's own words. */
 async function question(q) {
   spin.stop();
   print(`\n${orange("▌")} ${bold(clean(q.title))}`);
-  if (state.task || !TTY) return print(`${orange("▌")} ${dim("nobody can answer here: ORDO decides")}`), { ok: false };
+  if (state.task || !TTY) return print(`${orange("▌")} ${dim("nobody can answer here: IDARA decides")}`), { ok: false };
   const choices = (q.choices ?? []).map(clean);
   if (choices.length) {
     const i = await pick("Your answer", [...choices, dim("Something else…")]);
@@ -542,7 +542,7 @@ async function request(text) {
   } catch (e) {
     // The connection breaks a moment before the end of the engine is known.
     if (!stop.signal.aborted && /terminated|fetch failed|ECONN|socket/i.test(`${e?.message} ${e?.cause?.code}`)) for (let i = 0; i < 20 && !engineEnded; i++) await new Promise((r) => setTimeout(r, 100));
-    if (!stop.signal.aborted) problem = engineEnded ? "ORDO's engine stopped during this request." : e?.message ?? String(e);
+    if (!stop.signal.aborted) problem = engineEnded ? "IDARA's engine stopped during this request." : e?.message ?? String(e);
   }
   to("");
   spin.stop();
@@ -665,7 +665,7 @@ async function apiKey(arg) {
     await call("/api/keys", { provider: p.id, action: "remove" });
     return print(`  The ${p.name} key is removed.`);
   }
-  print(`  ${dim(`A key is made at ${p.keyPage}`)}\n  ${dim(`Your messages and what ORDO reads in your files are then sent to ${p.company}, which bills your key.`)}`);
+  print(`  ${dim(`A key is made at ${p.keyPage}`)}\n  ${dim(`Your messages and what IDARA reads in your files are then sent to ${p.company}, which bills your key.`)}`);
   const key = await secret(`${p.name} API key`);
   if (!key) return print(dim("  Nothing changed."));
   spin.start("Trying the key");
@@ -687,14 +687,14 @@ async function appKey(who, what) {
     return print(`  The key of ${title} is removed.`);
   }
   if (!TTY) return print(`  ${title}: ${s.has ? "has a key" : "no key"}`);
-  if (!s.known) print(`  ${yellow(`${title} is not in ORDO's list.`)} ${dim("Its key is kept under this name; you are asked each time before it is sent anywhere.")}`);
+  if (!s.known) print(`  ${yellow(`${title} is not in IDARA's list.`)} ${dim("Its key is kept under this name; you are asked each time before it is sent anywhere.")}`);
   else print(dim(`  ${title}${s.site ? `  ${clean(s.site)}` : ""}\n  The key stays on this computer and is only given to this program or service. The model does not see it.`));
   const key = await secret(`Key of ${title}`);
   if (!key) return print(dim("  Nothing changed."));
   const r = await folder("app_key", { name: who, key }).catch((e) => ({ error: e.message }));
   print(r.error ? `  ${red(r.error)}` : `  ${green(`The key of ${title} is saved.`)} ${dim(`/key ${who} remove takes it away.`)}`);
 }
-/** /apps: the programs and services ORDO can use. */
+/** /apps: the programs and services IDARA can use. */
 async function apps(arg) {
   const [, remove] = /^remove\s+(.+)$/i.exec(arg) ?? [];
   if (remove) {
@@ -703,13 +703,13 @@ async function apps(arg) {
   }
   if (arg) return print((await folder("apps", { words: arg })).text.split("\n").map((l) => `  ${/^\s*→/.test(l) ? dim(clean(l)) : clean(l)}`).join("\n"));
   const { services, here, known } = await folder("apps");
-  print(`  ${bold("Programs ORDO can drive on this computer")}\n  ${here.length ? here.map(clean).join(", ") : dim("none found yet")}`);
+  print(`  ${bold("Programs IDARA can drive on this computer")}\n  ${here.length ? here.map(clean).join(", ") : dim("none found yet")}`);
   print(`\n  ${bold("Online services and others you connected")}`);
   for (const s of services) print(`  ${s.connected ? orange("●") : " "} ${clean(s.name)}  ${dim(cut(clean(s.what), columns() - 30))}${s.key ? dim("  key") : ""}${s.signed ? dim("  signed in") : ""}`);
   if (!services.length) print(dim("  none yet: say for example \"connect to notion\""));
   print(dim(`\n  ${known} are known: ${bare(orange("/apps edit video"))} looks for one, /key <name> gives its key, /apps remove <name> takes it away.`));
 }
-/** /skills: the ways of working ORDO has saved. */
+/** /skills: the ways of working IDARA has saved. */
 async function skillList(arg) {
   const [, remove] = /^remove\s+(.+)$/i.exec(arg) ?? [];
   const r = await folder("skills", remove ? { remove } : {});
@@ -825,20 +825,20 @@ async function command(line) {
       state.yes = !state.yes;
       saveConfig();
       screen.top3();
-      print(state.yes ? "  Auto-yes: safe steps run by themselves; delete, send, pay or a risky command still ask. /yes to stop." : "  Auto-yes off: ORDO asks before each step again.");
+      print(state.yes ? "  Auto-yes: safe steps run by themselves; delete, send, pay or a risky command still ask. /yes to stop." : "  Auto-yes off: IDARA asks before each step again.");
       return true;
     case "/readonly":
       if (state.system) return print("  This is a folder of Windows: it stays read-only."), true;
       state.readonly = !state.readonly;
       await folder("readonly", { on: state.readonly });
       screen.top3();
-      print(state.readonly ? "  Read-only: ORDO looks, and changes nothing." : "  ORDO can change files again.");
+      print(state.readonly ? "  Read-only: IDARA looks, and changes nothing." : "  IDARA can change files again.");
       return true;
     case "/model":
     case "/models": {
       if (/\.gguf["']?$|^(https?:\/\/)?(huggingface|hf)\.co\//i.test(arg)) return await addGguf(arg), true;
       const { models = [], default: def, providers = [] } = await (await call("/api/models")).json();
-      const kind = (m) => `${m.provider ? dim(`  ${providers.find((p) => p.id === m.provider)?.name ?? m.provider}, API${m.older ? `, older (${m.older.year})` : ""}`) : m.vision ? dim("  sees pictures") : ""}${m.tools === false ? dim("  simple model: ORDO guides it") : ""}`;
+      const kind = (m) => `${m.provider ? dim(`  ${providers.find((p) => p.id === m.provider)?.name ?? m.provider}, API${m.older ? `, older (${m.older.year})` : ""}`) : m.vision ? dim("  sees pictures") : ""}${m.tools === false ? dim("  simple model: IDARA guides it") : ""}`;
       if (arg) {
         const m = models.find((x) => x.name === arg) ?? models.find((x) => x.name.startsWith(arg) || x.label.startsWith(arg) || x.name.split(":").slice(1).join(":").startsWith(arg));
         const id = /^(claude|openai|xai):\S+$/.exec(arg)?.[1];
@@ -1002,12 +1002,12 @@ async function command(line) {
 }
 
 // ------------------------------------------------------------------ start
-const HELP = `ORDO ${VERSION} in a terminal: open a folder, type ordo, say what you want.
+const HELP = `IDARA ${VERSION} in a terminal: open a folder, type idara, say what you want.
 
-  ordo                       talk to ORDO about the files of this folder
-  ordo "organize by type"    one request, then leave
-  ordo -c                    continue the last conversation of this folder
-  type notes.txt | ordo "summarize"
+  idara                      talk to IDARA about the files of this folder
+  idara "organize by type"   one request, then leave
+  idara -c                   continue the last conversation of this folder
+  type notes.txt | idara "summarize"
 
   --folder <path>   another folder        --model <name>   another model
   --fast            no plan, no review    --yes            agree to moves and renames (never to deletions or risky commands)
@@ -1045,7 +1045,7 @@ async function main() {
     else if (/^--/.test(a)) return print(red(`${a} is not an option.`)), print(HELP), leave(2);
     else words.push(a);
   }
-  // "ordo ." and "ordo C:\Work": the folder to work in.
+  // "idara ." and "idara C:\Work": the folder to work in.
   if (words.length === 1 && (words[0] === "." || /^([a-z]:)?[\\/]|^\.\.?[\\/]/i.test(words[0])) && fs.existsSync(words[0]) && fs.statSync(words[0]).isDirectory()) where = path.resolve(words.shift());
   if (!fs.existsSync(where) || !fs.statSync(where).isDirectory()) return print(red(`No such folder: ${where}`)), leave(2);
   where = fs.realpathSync(where);
@@ -1077,7 +1077,7 @@ async function main() {
     if (TTY && COLOR && process.env.TERM !== "dumb") screen.start();
     if (!screen.on) {
       print();
-      print(`  ${LOGO[0]}  ${bold(burning("ORDO", 0, 0.6))} ${dim(VERSION)}`);
+      print(`  ${LOGO[0]}  ${bold(burning("IDARA", 0, 0.6))} ${dim(VERSION)}`);
       print(`  ${LOGO[1]}  ${sand(where)}`);
       print();
     }
@@ -1102,7 +1102,7 @@ async function main() {
     if (state.model && !health.ollama && !/^(claude|openai|xai):/.test(state.model)) print(`  ${red("Ollama is not running.")} ${health.ollamaInstalled ? "Start the Ollama app, then ask again." : `Install it: ${health.ollamaDownload}`} ${dim("Or /model to choose another model.")}`);
     else print(`  ${yellow(model ? `The model ${model} cannot be used now.` : "No model yet.")} ${orange("/key")} to use Claude, ChatGPT or Grok with your API key, ${health.ollama ? `or install one: ${orange("ollama pull <name>")}` : `or a free model on this computer with Ollama: ${health.ollamaDownload}`}\n  ${dim("Tip for local use, with 24 GB of graphics memory: ollama pull qwen3.6:35b-a3b")}`);
   }
-  if (system) print(`  ${yellow("This is a folder of Windows: ORDO only looks here, it changes nothing.")}`);
+  if (system) print(`  ${yellow("This is a folder of Windows: IDARA only looks here, it changes nothing.")}`);
   if (resume) await command("/resume");
   if (health.ollama && (isModelPath(ask ?? "") || /^\/gguf\s+\S/i.test(ask ?? ""))) return leave((await addGguf(ask.replace(/^\/gguf\s+/i, ""))) ? 0 : 1);
   if (ask) {
@@ -1111,7 +1111,7 @@ async function main() {
   }
   if (health.ready) print(`  ${dim(`${files.length} file${files.length === 1 ? "" : "s"} here${state.fast ? " · fast (/normal to leave it)" : ""} · /help`)}`);
   if (health.ready && health.older) await aged(model, health.older);
-  if (wide) print(`  ${yellow("This is a very large folder. Better: open the folder of your work, then type ordo there.")}`);
+  if (wide) print(`  ${yellow("This is a very large folder. Better: open the folder of your work, then type idara there.")}`);
   for (;;) {
     print();
     const line = await readLine(`${orange("›")} `);
@@ -1124,7 +1124,7 @@ async function main() {
       } else if (/^(exit|quit)$/i.test(line)) break;
       else await request(line);
     } catch (e) {
-      print(`  ${red("✖")} ${engineEnded ? "ORDO's engine stopped." : e?.message ?? e}`);
+      print(`  ${red("✖")} ${engineEnded ? "IDARA's engine stopped." : e?.message ?? e}`);
     }
     if (engineEnded && !(await revive())) return leave(1);
   }
@@ -1137,7 +1137,7 @@ process.on("SIGTERM", () => leave(143));
 process.on("SIGHUP", () => leave(129));
 main().catch(async (e) => {
   spin.stop();
-  print(`${red("✖ ORDO could not start.")} ${e?.message ?? e}`);
+  print(`${red("✖ IDARA could not start.")} ${e?.message ?? e}`);
   if (state.window && TTY) await readLine(dim("Press Enter to close. "));
   leave(1);
 });

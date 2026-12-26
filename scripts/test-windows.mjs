@@ -5,6 +5,6 @@ const t = pty.spawn("cmd.exe", [], { name: "xterm-256color", cols: 110, rows: 40
 t.onData((d) => (b += d)); const plain = () => b.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07/g, "").replace(/\s+/g, "");
 const wait = async (re) => { for (let i = 0; i < 900; i++) { if (re.test(plain())) return void (b = ""); await new Promise((r) => setTimeout(r, 100)); } console.log("TIMEOUT", re, plain().slice(-600)); process.exit(1); };
 const say = (s) => fs.appendFileSync(log, `${new Date().toTimeString().slice(0, 8)}.0 --- ${s}\n`);
-say("ordo"); await wait(/>/); t.write("ordo --fast\r"); await wait(/ORDO.*›/); await new Promise((r) => setTimeout(r, 6000));
+say("ordo"); await wait(/>/); t.write("ordo --fast\r"); await wait(/IDARA.*›/); await new Promise((r) => setTimeout(r, 6000));
 for (const m of ["qwen2.5:0.5b", "second"]) { say(`select ${m}`); t.write(`/model ${m}\r`); await wait(/Model:.*›/); say("ask"); t.write("who is Q159421 in gg.txt\r"); await wait(/writteninthefile[\s\S]*›|✖/); await new Promise((r) => setTimeout(r, 3000)); }
 console.log(plain().slice(-300)); process.exit(0);

@@ -1,4 +1,4 @@
-"""Reads PDF files with Docling (MIT) for ORDO: titles, paragraphs, lists, tables, pictures, page by page.
+"""Reads PDF files with Docling (MIT) for IDARA: titles, paragraphs, lists, tables, pictures, page by page.
 
 One line of JSON in, lines of JSON out. Started by server/docling.ts with `python -I`; nothing goes to the internet:
 the models are already in the folder given by ORDO_DOCLING_MODELS.

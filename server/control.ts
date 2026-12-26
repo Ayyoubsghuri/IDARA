@@ -1,5 +1,5 @@
 /**
- * ORDO in a terminal can use the other programs and services of the user: which tools there are, when a request needs them, and the
+ * IDARA in a terminal can use the other programs and services of the user: which tools there are, when a request needs them, and the
  * smaller ones: a question to the user, a plan the user sees, commands that go on in the background, saved ways of working
  * (SKILL.md, the format the other assistants use) and what was said in earlier conversations.
  */
@@ -26,7 +26,7 @@ const fn = (name: string, description: string, properties: Record<string, unknow
 export const CONTROL_DECLARATIONS: any[] = [
   fn("find_app", "Find the program or online service that can do something: more than 500 are known (drawing, 3D, sound, video, notes, mail, calendars, CRM, code, databases, phone calls, payments…). Says if it is installed here and which tool drives it.",
     { need: str("what must be done or the name, in a few words (English finds most): \"edit a picture\", \"Blender\", \"send invoices\""), kind: str("only these", { enum: ["program", "command", "service"] }), installed: bool("only what can be used here now"), count: num("how many (default 8)") }, ["need"]),
-  fn("app_help", "The exact commands of a program that ORDO drives (LibreOffice, Blender, GIMP, Inkscape, Audacity, OBS, Draw.io…). Read it before use_app.", { app: str("name of the program"), command: str("only this command, with all its options, e.g. \"export render\"") }, ["app"]),
+  fn("app_help", "The exact commands of a program that IDARA drives (LibreOffice, Blender, GIMP, Inkscape, Audacity, OBS, Draw.io…). Read it before use_app.", { app: str("name of the program"), command: str("only this command, with all its options, e.g. \"export render\"") }, ["app"]),
   fn("use_app", "Drive a program through its command line: give the commands in order, they run one after the other and stop at the first error. The user is asked first; files made can be undone.",
     { app: str("name of the program, as in find_app"), commands: { type: "array", items: { type: "string" }, description: "the commands, each on its own, without the name of the program: [\"document new -o a.json\", \"--project a.json export render a.pdf\"]" }, timeout_s: num("time limit of each (default 300)") }, ["app", "commands"]),
   fn("use_service", "Use an online service or a program that speaks MCP (Notion, GitHub, Slack, Linear, Stripe, a database…). Without tool: connects and lists its tools. With tool: does it. The user is asked, and signs in or gives the key themselves.",
@@ -123,7 +123,7 @@ async function inBackground(a: Record<string, any>): Promise<FolderOutput> {
   p.on("close", (c) => (j.code ??= c));
   // An error at the start is seen at once.
   await new Promise((ok) => setTimeout(ok, 1500));
-  return { text: `${j.code ? "ERROR: " : ""}Command ${j.id} ${j.code === undefined ? "is running in the background: command_output shows what it writes. It stops when ORDO is closed" : `ended, exit code ${j.code}`}.\n${news(j)}` };
+  return { text: `${j.code ? "ERROR: " : ""}Command ${j.id} ${j.code === undefined ? "is running in the background: command_output shows what it writes. It stops when IDARA is closed" : `ended, exit code ${j.code}`}.\n${news(j)}` };
 }
 function news(j: Job) {
   const t = j.out.slice(j.read).trim(), most = upTo(5000, 390_000);
@@ -200,7 +200,7 @@ async function skill(a: Record<string, any>): Promise<FolderOutput> {
   if (/\b(sk-[\w-]{16,}|ghp_\w{20,}|xox[bp]-[\w-]{10,}|AKIA[0-9A-Z]{12,})/.test(text)) return { text: "ERROR: a key is written in this text: leave it out (the user gives keys with /key)." };
   const about = String(a.description ?? s?.about ?? text.replace(/^#+.*$/m, "").trim().split("\n")[0]).replace(/\s+/g, " ").slice(0, 300);
   // It will be followed in later conversations: the user reads it whole before it is kept.
-  if (!(await agreed(`${s ? "CHANGE" : "SAVE"} the skill "${a.name}": ORDO will follow it next times`, `${about}\n\n${text}`))) return { text: REFUSED };
+  if (!(await agreed(`${s ? "CHANGE" : "SAVE"} the skill "${a.name}": IDARA will follow it next times`, `${about}\n\n${text}`))) return { text: REFUSED };
   const dir = s?.dir ?? path.join(SKILLS, slug(String(a.name)));
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "SKILL.md"), `---\nname: ${s?.name ?? slug(String(a.name))}\ndescription: ${JSON.stringify(about)}\n---\n\n${text}\n`);
@@ -252,7 +252,7 @@ async function search_past(a: Record<string, any>): Promise<FolderOutput> {
       const at = words.length ? Math.max(0, Math.min(...words.map((w) => plain(t).indexOf(w)).filter((n) => n >= 0), t.length) - each / 3) : 0;
       return `${at ? "…" : ""}${t.slice(at, at + each)}${t.length > at + each ? "…" : ""}`;
     };
-    return `=== ${new Date(c.at).toLocaleString()}, in ${c.folder}\n${(words.length ? hits.slice(0, upTo(4, 40)) : c.messages.slice(0, 2).map((m, i) => ({ m, i }))).map(({ m }) => `${m.role === "user" ? "User" : "ORDO"}: ${cut(m.content)}`).join("\n")}`;
+    return `=== ${new Date(c.at).toLocaleString()}, in ${c.folder}\n${(words.length ? hits.slice(0, upTo(4, 40)) : c.messages.slice(0, 2).map((m, i) => ({ m, i }))).map(({ m }) => `${m.role === "user" ? "User" : "IDARA"}: ${cut(m.content)}`).join("\n")}`;
   };
   return { text: (found.map((x) => show(x.c)).join("\n\n") + note).slice(0, upTo(7000, 390_000)).trim() };
 }
@@ -296,7 +296,7 @@ export function withControl(folder: { tools: string[]; steps: string[] } | null,
 /** The rules of these tools, for the models that get them all. */
 export function controlPrompt(): string {
   const own = skills();
-  return `- You can use the other programs and online services of the user. Choose in this order: one of your own tools; a program ORDO drives (find_app, app_help, use_app); a service (use_service, else call_api after reading its documentation); run_python or run_command; a web page (browser_open); and last control_windows, for a program that nothing else reaches. Not sure what exists: find_app.
+  return `- You can use the other programs and online services of the user. Choose in this order: one of your own tools; a program IDARA drives (find_app, app_help, use_app); a service (use_service, else call_api after reading its documentation); run_python or run_command; a web page (browser_open); and last control_windows, for a program that nothing else reaches. Not sure what exists: find_app.
 - A program that is not installed: say so and offer to install it (run_command with winget, if find_app gives it). Never create an account, give an e-mail address or a phone number, accept conditions, pay or buy without the user saying so for this case.
 - A key: the user types it with /key <name>. A password, a code or a card number: the user types it in the program or page. Never ask for them, never write them, never look for them in files.
 - control_windows: read before you act, act with the numbers of the latest read, and check what changed after each action before you say it is done. Never answer a window of Windows that asks for a permission. Deleting, sending, publishing or buying in a program: only what the user asked for.

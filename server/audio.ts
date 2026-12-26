@@ -1,6 +1,6 @@
 /**
  * Sound files: write what is said in them (transcribe.ts), change them (ffmpeg), and the voices of Pocket TTS.
- * ffmpeg and Pocket TTS are fetched once, when first needed, into ORDO's own folder. Nothing of the user leaves the computer.
+ * ffmpeg and Pocket TTS are fetched once, when first needed, into IDARA's own folder. Nothing of the user leaves the computer.
  */
 import { numbersInArabic } from "./arabicNumbers.ts";
 import crypto from "node:crypto";
@@ -37,7 +37,7 @@ export async function ffmpeg(say?: Say): Promise<string> {
   if (there) return there;
   const pack = FFMPEG[`${process.platform}-${process.arch}`];
   if (!pack) throw new Error("ffmpeg is not available for this computer");
-  if (!fetching && !(await mayInstall("INSTALL ffmpeg for ORDO, one time (about 40 MB to download)", `It reads and changes sound and video files.\nIn ORDO's own folder: ${HOME}`))) throw new Error("not done: the user does not want to install ffmpeg. Ask what they want instead.");
+  if (!fetching && !(await mayInstall("INSTALL ffmpeg for IDARA, one time (about 40 MB to download)", `It reads and changes sound and video files.\nIn IDARA's own folder: ${HOME}`))) throw new Error("not done: the user does not want to install ffmpeg. Ask what they want instead.");
   fetching ??= (async () => {
     const dir = path.join(HOME, "ffmpeg");
     let last = -1;
@@ -160,7 +160,7 @@ export function nameVoices(said: Said[], language: string, names: Record<string,
   for (const x of said) if (x.who) x.who = String(names[x.who] ?? names[`${SPEAKER[language] ?? "Speaker"} ${x.who}`] ?? "").trim().slice(0, 80) || `${SPEAKER[language] ?? "Speaker"} ${x.who}`;
 }
 async function tellApart(sound: Float32Array, people: number, say?: Say): Promise<Turn[]> {
-  const py = await ownPython("speakers", path.join(DATA_DIR, "python", "speakers.txt"), 5e8, say, () => mayInstall("INSTALL the tool that tells who speaks, one time (about 100 MB)", `In ORDO's own folder: ${HOME}`));
+  const py = await ownPython("speakers", path.join(DATA_DIR, "python", "speakers.txt"), 5e8, say, () => mayInstall("INSTALL the tool that tells who speaks, one time (about 100 MB)", `In IDARA's own folder: ${HOME}`));
   const dir = path.join(HOME, "speakers-models"), stem = path.join(HOME, `speakers_${process.pid}_${Date.now()}`);
   await fetchFiles(VOICE_FILES, dir, "the voices", () => {});
   say?.("telling the voices apart…");
@@ -407,7 +407,7 @@ function wavBytes(rate: number, pcm: Buffer): Buffer {
 export interface Live { dir: string; count: number; ready: (n: number) => void }
 async function arabicSays(items: Array<{ text: string; out: string }>, voice: string, say?: Say, live?: Live, signal?: AbortSignal): Promise<string> {
   const { arabicVoice, sayArabic } = await import("./darija.ts"), name = voiceOf("ar", voice), can = arabicVoice();
-  if (!can.possible) throw new Error("the Arabic voice needs the ORDO app and 8 GB of memory");
+  if (!can.possible) throw new Error("the Arabic voice needs the IDARA app and 8 GB of memory");
   if (!can.here && !(await mayInstall("DOWNLOAD the Arabic voice, one time (3.6 GB)", "It reads Arabic texts aloud on this computer, without the internet afterwards."))) throw new Error("not done: the user does not want to download the Arabic voice. Ask what they want instead.");
   for (const [i, x] of items.entries()) {
     const { rate, pcm } = await sayArabic(numbersInArabic(x.text), path.join(DATA_DIR, "voices", `arabic-${name}.mp3`), (t) => say?.(t), (seconds, share) => say?.(`${live?.count ? "you are hearing it, the rest is being made" : "the voice is speaking"}${items.length > 1 ? ` (${i + 1}/${items.length})` : ""}: ${clock(seconds)}, ${Math.round(share * 100)}% of the text`), {
@@ -423,7 +423,7 @@ async function pocketSays(items: Array<{ text: string; out: string }>, language:
   const own = POCKET[language];
   if (!own) throw new Error("Pocket TTS does not speak this language");
   if (language === "ar") return arabicSays(items, voice, say, live, signal);
-  const py = await ownPython("voice", path.join(DATA_DIR, "python", "voice.txt"), 2.5e9, say, () => mayInstall("INSTALL the voices of Pocket TTS, one time (about 250 MB to download, 1 GB on the disk)", `They read texts aloud on this computer.\nIn ORDO's own folder: ${HOME}`));
+  const py = await ownPython("voice", path.join(DATA_DIR, "python", "voice.txt"), 2.5e9, say, () => mayInstall("INSTALL the voices of Pocket TTS, one time (about 250 MB to download, 1 GB on the disk)", `They read texts aloud on this computer.\nIn IDARA's own folder: ${HOME}`));
   const name = voiceOf(language, voice);
   // Plain downloads: the other way of Hugging Face is closed on many office networks.
   const env = cleanEnv({ HF_HOME: path.join(HOME, "voice-models"), HF_HUB_DISABLE_XET: "1", HF_HUB_DISABLE_TELEMETRY: "1", HF_HUB_DISABLE_SYMLINKS_WARNING: "1", PYTHONUTF8: "1" });

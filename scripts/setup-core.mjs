@@ -44,7 +44,7 @@ export async function ollamaUp() {
 }
 
 /**
- * An Ollama started by ORDO 1.10.1 or older goes on after the update, without a console: every model it loads opens a black window.
+ * An Ollama started by IDARA 1.10.1 or older goes on after the update, without a console: every model it loads opens a black window.
  * It is stopped here, once per start of Windows, and started again hidden. The Ollama app, or one started by the user, is left alone.
  */
 export async function stopOldOllama() {
@@ -61,7 +61,7 @@ $all = Get-CimInstance Win32_Process
 foreach ($p in $all | Where-Object { $_.Name -eq 'ollama.exe' -and $_.CommandLine -match '\\bserve\\b' }) {
   $console = $all | Where-Object { $_.ParentProcessId -eq $p.ProcessId -and $_.Name -match '^(conhost|OpenConsole)' }
   $parent = $all | Where-Object { $_.ProcessId -eq $p.ParentProcessId -and $_.CreationDate -le $p.CreationDate }
-  if (-not $console -and (-not $parent -or $parent.Name -match '^(ORDO|electron|node)')) {
+  if (-not $console -and (-not $parent -or $parent.Name -match '^(IDARA|electron|node)')) {
     $all | Where-Object { $_.ParentProcessId -eq $p.ProcessId -and $_.Name -match '^(ollama|llama)' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
     'stopped'
@@ -83,7 +83,7 @@ export async function ensureOllamaRunning(ollama, log = () => {}) {
   if (!ollama) return false;
   log("Ollama is not running: starting it in the background…");
   // On Windows a detached program has no console: each program Ollama starts would then open (and close) a black window.
-  // Started this way it has a hidden one that they share, and it goes on when ORDO is closed.
+  // Started this way it has a hidden one that they share, and it goes on when IDARA is closed.
   const child = process.platform === "win32"
     ? spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Start-Process -FilePath $env:ORDO_OLLAMA -ArgumentList serve -WindowStyle Hidden"], { stdio: "ignore", windowsHide: true, env: { ...process.env, ORDO_OLLAMA: ollama } })
     : spawn(ollama, ["serve"], { detached: true, stdio: "ignore", windowsHide: true });

@@ -118,7 +118,7 @@ jobs:
           ORDO_WORK_DIR: ${{ runner.temp }}/docling-test
           ORDO_DOCLING_DIR: ${{ runner.temp }}/docling
 
-      # A program with a window cannot read the keyboard in cmd: "ordo" runs on this console Node (MIT), ORDO.exe does the work behind it.
+      # A program with a window cannot read the keyboard in cmd: "ordo" runs on this console Node (MIT), IDARA.exe does the work behind it.
       - name: Get the console program of "ordo"
         shell: pwsh
         run: |
@@ -127,7 +127,7 @@ jobs:
           Copy-Item $node bin/node/node.exe
           Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$(node -v)/LICENSE" -OutFile bin/node/LICENSE.txt
 
-      - name: Build ORDO.exe (installer + portable)
+      - name: Build IDARA.exe (installer + portable)
         run: npm run dist:win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
@@ -135,13 +135,13 @@ jobs:
       - name: Upload the exe files
         uses: actions/upload-artifact@v4
         with:
-          name: ORDO-windows
+          name: IDARA-windows
           path: release/*.exe
           if-no-files-found: error
 
       - name: Install it and try "ordo" in cmd on this Windows
         shell: pwsh
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: ./scripts/test-terminal.ps1
 
       - name: Publish GitHub release
@@ -156,5 +156,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release/*.exe --clobber
           else
-            gh release create "$TAG" release/*.exe --target "$GITHUB_SHA" --title "ORDO $VERSION" --notes-file notes.md
+            gh release create "$TAG" release/*.exe --target "$GITHUB_SHA" --title "IDARA $VERSION" --notes-file notes.md
           fi

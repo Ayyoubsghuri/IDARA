@@ -10,7 +10,7 @@ const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 app.whenReady().then(async () => {
   let loads = 0, bad = 0, black = false;
   const is = (what, ok, saw = "") => { console.log(`${ok ? "ok  " : "BAD "} ${what} ${saw}`); if (!ok) bad++; };
-  const server = http.createServer((q, r) => { if (q.url === "/") loads++; r.setHeader("content-type", "text/html"); r.end(black ? "<body style='background:#050506'>" : "<body style='background:#050506;color:#fff;font:60px sans-serif'>ORDO is here"); }).listen(0);
+  const server = http.createServer((q, r) => { if (q.url === "/") loads++; r.setHeader("content-type", "text/html"); r.end(black ? "<body style='background:#050506'>" : "<body style='background:#050506;color:#fff;font:60px sans-serif'>IDARA is here"); }).listen(0);
   await new Promise((ok) => server.once("listening", ok));
   const url = `http://localhost:${server.address().port}`, folder = fs.mkdtempSync(path.join(os.tmpdir(), "ordo window "));
   const win = new BrowserWindow({ width: 900, height: 600, backgroundColor: "#050506" });

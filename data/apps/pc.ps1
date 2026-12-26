@@ -1,7 +1,7 @@
 # Uses the programs of this computer through Windows UI Automation: lists the windows, reads one, clicks, types, presses keys,
 # takes its picture. Started by server/windows.ts, which asks the user and decides what is allowed; the steps come in ORDO_STEPS
 # (JSON), the answer is JSON. ASCII only: Windows PowerShell 5.1 reads this file in the code page of the computer.
-# Adapted for ORDO from Agent S, app/windows/scripts/pc-tools/pc.ps1 (https://github.com/simular-ai/Agent-S, Copyright Simular,
+# Adapted for IDARA from Agent S, app/windows/scripts/pc-tools/pc.ps1 (https://github.com/simular-ai/Agent-S, Copyright Simular,
 # Apache License 2.0, see LICENSE-Apache-2.0.txt). Changed: several steps in one call, elements found again by their own id
 # instead of their position, only the window that was agreed, never a password field, answers in JSON.
 $ErrorActionPreference = 'Stop'
@@ -48,7 +48,7 @@ function Windows {
     }
     return , $all
 }
-# The programs ORDO itself runs in (its terminal): never controlled, or it could answer its own questions.
+# The programs IDARA itself runs in (its terminal): never controlled, or it could answer its own questions.
 function Own {
     $names = New-Object System.Collections.ArrayList
     $id = $PID

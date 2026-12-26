@@ -1,5 +1,5 @@
 /**
- * ORDO in a terminal ("ordo" typed in a folder): the tools that work on that folder, the journal that makes every change
+ * IDARA in a terminal ("ordo" typed in a folder): the tools that work on that folder, the journal that makes every change
  * undoable, and the questions asked before deleting files, moving many of them, running a command or opening a program.
  */
 import { ARCHIVE_RE, SMALLER_RE } from "./archiveWords.ts";
@@ -28,9 +28,9 @@ export const askIn = new AsyncLocalStorage<Ask>();
 const asker = () => askIn.getStore() ?? terminal;
 export const REFUSED = "ERROR: not done: the user said no. Do not try it another way; ask what they want instead.";
 export const agreed = async (title: string, detail: string, danger = false) => (await asker()?.({ title, detail, danger }))?.ok ?? false;
-/** What the user said yes to until ORDO is closed: a program, a service. */
+/** What the user said yes to until IDARA is closed: a program, a service. */
 const trusted = new Set<string>();
-/** Like agreed; the user can also say yes for all the time ORDO is open. A dangerous thing is asked every time. */
+/** Like agreed; the user can also say yes for all the time IDARA is open. A dangerous thing is asked every time. */
 export async function agreedFor(key: string, name: string, title: string, detail: string, danger = false) {
   if (!danger && trusted.has(key)) return true;
   const ask = asker();

@@ -37,7 +37,7 @@ function saveLater(data: SpreadsheetData, say: (s: string) => void) {
       if (!r.ok) throw new Error(d.error);
       say(`saved in ${file.split("/").pop()}`);
       if (d.board) window.dispatchEvent(new CustomEvent("ordo-tables", { detail: { board: d.board } }));
-    }).catch((e) => say(`Not saved: ${e?.message || "ORDO did not answer"}`));
+    }).catch((e) => say(`Not saved: ${e?.message || "IDARA did not answer"}`));
   };
   waiting.set(file, { timer: window.setTimeout(send, 700), send });
 }

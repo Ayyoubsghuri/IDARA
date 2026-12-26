@@ -597,7 +597,7 @@ export function newspaperHtml(list: Article[], o: { title: string; slogan: strin
   const take = (want: (a: Article) => boolean) => left.splice(Math.max(0, left.findIndex(want)), 1)[0];
   const cards = Array.from({ length: Math.min(3, left.length) }, () => take(has));
   const bar = (n: number) => `<header><span>${esc(o.slogan)}</span><strong>${esc(o.title)}</strong><span class="r">${n === 1 ? `العدد ${issue}` : n}</span></header>`;
-  const foot = `<footer><span>${esc(o.title)} · ${date}</span><span dir="ltr">ORDO · Delon</span></footer>`;
+  const foot = `<footer><span>${esc(o.title)} · ${date}</span><span dir="ltr">IDARA · Delon</span></footer>`;
   const card = (a: Article, h: string, lines: number, size = 15) => `<article>${photo(a, h) || `<div class="no" style="height:${h}"><em>${esc(a.category)}</em></div>`}${meta(a)}${head(a, size, 4)}${words(a, lines)}${by(a)}</article>`;
 
   const pages: string[] = [];
@@ -770,7 +770,7 @@ export async function news_pdf(a: NewsArgs & { editorial?: string }): Promise<Ne
     photos,
   });
   const pdf = await htmlToPdf(html, false, true);
-  if (!pdf) return { text: "ERROR: the newspaper needs the ORDO desktop app." };
+  if (!pdf) return { text: "ERROR: the newspaper needs the IDARA desktop app." };
   fs.mkdirSync(OUT, { recursive: true });
   const out = path.join(OUT, `${safeName(title).replace(/\s+/g, "_")}_${day(new Date())}.pdf`);
   fs.writeFileSync(out, pdf);

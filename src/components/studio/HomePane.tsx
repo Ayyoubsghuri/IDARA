@@ -2,11 +2,11 @@ import { Orb, type OrbMode } from "@/src/components/brand/Orb";
 import { Words } from "@/src/components/brand/Words";
 
 const STATUS: Record<OrbMode, string> = {
-  idle: "ORDO is ready · جاهز",
-  listening: "ORDO is listening… · يستمع",
-  thinking: "ORDO is thinking… · يفكر",
-  working: "ORDO is working… · ينجز",
-  writing: "ORDO is writing… · يكتب",
+  idle: "IDARA is ready · جاهز",
+  listening: "IDARA is listening… · يستمع",
+  thinking: "IDARA is thinking… · يفكر",
+  working: "IDARA is working… · ينجز",
+  writing: "IDARA is writing… · يكتب",
 };
 
 /** The main page: a ball of light, quiet at rest, that flows faster and grows while the agent works. */

@@ -47,13 +47,13 @@ export function MyTools({ open }: { open: boolean }) {
     <section className="space-y-3">
       <div>
         <h3 className="font-display text-xs font-semibold text-foreground">My tools · أدواتي</h3>
-        <p className="text-[11px] text-subtle-foreground">Your own Python scripts and connected tools. They stay on this computer. ORDO asks you before it runs a script for the first time.</p>
+        <p className="text-[11px] text-subtle-foreground">Your own Python scripts and connected tools. They stay on this computer. IDARA asks you before it runs a script for the first time.</p>
       </div>
       {state.tools.map((t) => (
         <div key={t.file} className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p dir="auto" className="text-xs font-medium text-foreground">{t.title}</p>
-            <p dir="auto" className="line-clamp-2 text-[11px] text-subtle-foreground">{t.about || "It does not say what it does: write it in the first line of the file, so that ORDO knows when to use it"}</p>
+            <p dir="auto" className="line-clamp-2 text-[11px] text-subtle-foreground">{t.about || "It does not say what it does: write it in the first line of the file, so that IDARA knows when to use it"}</p>
           </div>
           <Switch aria-label={t.title} checked={t.on} onCheckedChange={(on) => void send({ action: "switch", name: t.file, on })} />
         </div>

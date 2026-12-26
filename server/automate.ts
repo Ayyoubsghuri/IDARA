@@ -2,7 +2,7 @@
  * Playwright for the web work that step by step tools do badly: loops over pages, waiting for something, many forms.
  * The model writes the steps in JavaScript. They run in the closed box of run_code (no require, no files, no network): each call
  * on the page is sent here, checked, then done by Playwright in the browser of the computer (Edge or Chrome), with a profile of its own.
- * The rules are those of the browser of ORDO: no page of this computer, no password, no program downloaded, and the user
+ * The rules are those of the browser of IDARA: no page of this computer, no password, no program downloaded, and the user
  * is asked before something is sent, paid, published or deleted.
  */
 import fs from "node:fs";
@@ -99,7 +99,7 @@ async function perform(steps: any[], st: { hands: Map<number, any>; files: strin
   const site = () => { try { return new URL(open!.page.url()).host || "this page"; } catch { return "this page"; } };
   const sure = async (what: string) => {
     if (mayRisk() || st.agreed.has(what)) return;
-    if (!(await agreed(`On ${site()}: ${what}?`, "The automation of ORDO is about to do this on the website.", true))) throw new Error(`the user did not agree to this: ${what}. Stop there and tell them.`);
+    if (!(await agreed(`On ${site()}: ${what}?`, "The automation of IDARA is about to do this on the website.", true))) throw new Error(`the user did not agree to this: ${what}. Stop there and tell them.`);
     st.agreed.add(what);
   };
   const isPage = typeof on.goto === "function";
@@ -188,7 +188,7 @@ export async function automate_browser(a: Record<string, any>, say: Say, signal?
     const o = await browser(a.show === true || a.show === "true");
     clearTimeout(o.timer);
     const st = { hands: new Map<number, any>(), files: [] as string[], signal, agreed: new Set<string>(), at: [0, 0] };
-    asks = async (host) => mayRisk() || st.agreed.size > 0 || agreed(`Send a form to ${host}?`, "The automation of ORDO is about to do this on the website.", true);
+    asks = async (host) => mayRisk() || st.agreed.size > 0 || agreed(`Send a form to ${host}?`, "The automation of IDARA is about to do this on the website.", true);
     let n = 0;
     try {
       const r = await runBox({ code, timeout_s: Math.min(Math.max(Number(a.timeout_s) || 300, 10), 1800) }, {

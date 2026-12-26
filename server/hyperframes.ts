@@ -27,7 +27,7 @@ async function engine(say: Say): Promise<string> {
   const dir = path.join(HOME, `hyperframes-${version}`), ready = path.join(dir, "ready 2"), mods = path.join(dir, "node_modules");
   if (fs.existsSync(ready)) return path.join(mods, "hyperframes");
   if (process.arch !== "x64" || !["win32", "linux"].includes(process.platform)) throw new Error("this is not available for this computer. Use create_video.");
-  if (!installing && CLI && !(await agreed("INSTALL HyperFrames for ORDO, one time (about 65 MB to download)", `It makes videos from HTML pages.\nIn ORDO's own folder: ${HOME}`))) throw new Error("not done: the user does not want to install it. Use create_video.");
+  if (!installing && CLI && !(await agreed("INSTALL HyperFrames for IDARA, one time (about 65 MB to download)", `It makes videos from HTML pages.\nIn IDARA's own folder: ${HOME}`))) throw new Error("not done: the user does not want to install it. Use create_video.");
   installing ??= (async () => {
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
@@ -60,7 +60,7 @@ async function engine(say: Say): Promise<string> {
   return installing;
 }
 
-/** The fonts of ORDO, Arabic too, beside the page. */
+/** The fonts of IDARA, Arabic too, beside the page. */
 function fonts(dir: string, html: string) {
   const from = path.join(DATA_DIR, "fonts"), css: string[] = [], names = new Set<string>();
   fs.mkdirSync(path.join(dir, "fonts"), { recursive: true });
@@ -75,7 +75,7 @@ function fonts(dir: string, html: string) {
   }
   return { css: css.join("\n"), names: [...names] };
 }
-const MARK = "/* fonts of ORDO */";
+const MARK = "/* fonts of IDARA */";
 const REMOTE = /(?:\bsrc|\bhref|\bposter|data-composition-src)\s*=\s*["']?\s*(?:https?:)?\/\/[^"'\s>]+|url\(\s*["']?(?:https?:)?\/\/[^)]+|@import\s+["'][^"']+|\b(?:fetch|import)\s*\(\s*["'`](?:https?:)?\/\/[^"'`]+/gi;
 
 export async function html_video(a: Record<string, any>, say: Say, signal?: AbortSignal): Promise<ToolOutput & { images?: string[]; web?: { url: string; path: string; kind: string } }> {
@@ -83,7 +83,7 @@ export async function html_video(a: Record<string, any>, say: Say, signal?: Abor
   if (a.read) {
     const dir = path.join(await engine(say), "dist", "skills", "hyperframes", "references");
     const pages = fs.readdirSync(dir).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)), page = pages.find((p) => p === String(a.read).trim());
-    return page ? { text: `${fs.readFileSync(path.join(dir, `${page}.md`), "utf-8")}\n\n(In ORDO there is no command line, no Studio and no npx: this tool renders. Media and scripts are files given in media.)` } : { text: `ERROR: read is one of ${pages.join(", ")}` };
+    return page ? { text: `${fs.readFileSync(path.join(dir, `${page}.md`), "utf-8")}\n\n(In IDARA there is no command line, no Studio and no npx: this tool renders. Media and scripts are files given in media.)` } : { text: `ERROR: read is one of ${pages.join(", ")}` };
   }
   const exe = localBrowser();
   if (!exe) return { text: "ERROR: this needs Microsoft Edge or Google Chrome on the computer. Use create_video." };
@@ -110,7 +110,7 @@ export async function html_video(a: Record<string, any>, say: Say, signal?: Abor
   if (lost) return { text: `ERROR: not found: ${rel(lost)}` };
 
   const own = await engine(say), tool = await ffmpeg(say);
-  // The ffmpeg of ORDO comes without its ffprobe.
+  // The ffmpeg of IDARA comes without its ffprobe.
   const probe = path.join(own, "..", "@ffprobe-installer", `${process.platform}-x64`, process.platform === "win32" ? "ffprobe.exe" : "ffprobe");
   if (process.platform !== "win32") fs.chmodSync(probe, 0o755);
   fs.mkdirSync(KEPT, { recursive: true });

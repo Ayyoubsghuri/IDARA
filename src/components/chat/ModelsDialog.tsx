@@ -12,7 +12,7 @@ export const MODELS_CHANGED = "ordo:models-changed";
 const LOCAL_TIP = "ollama pull qwen3.6:35b-a3b";
 const FIELD = "h-8 min-w-0 flex-1 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground placeholder:text-subtle-foreground focus:border-accent focus:outline-none focus:ring-2 focus:ring-ring/20";
 
-/** A suggestion for those who want a model on their own computer: nothing is downloaded by ORDO. */
+/** A suggestion for those who want a model on their own computer: nothing is downloaded by IDARA. */
 export function LocalTip() {
   const [copied, setCopied] = useState(false);
   const copy = () => void navigator.clipboard?.writeText(LOCAL_TIP).then(() => {
@@ -24,7 +24,7 @@ export function LocalTip() {
       <p>
         <span className="font-semibold text-foreground">Tip for local use:</span> any model of{" "}
         <a className="text-accent-text hover:underline" href="https://ollama.com/library" target="_blank" rel="noopener noreferrer">Ollama</a>{" "}
-        works. A good one for ORDO, if your computer has 24 GB of graphics memory (about 24 GB to download):
+        works. A good one for IDARA, if your computer has 24 GB of graphics memory (about 24 GB to download):
       </p>
       <div className="flex items-center gap-1.5 rounded-lg bg-surface-muted py-1 pe-1 ps-2.5">
         <code dir="ltr" className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground">{LOCAL_TIP}</code>
@@ -83,7 +83,7 @@ function ProviderRow({ p, onModel, onChanged }: { p: ModelProvider; onModel: (mo
         )}
       </div>
       {p.key ? (
-        <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); if (other.trim()) { onModel(`${p.id}:${other.trim()}`); setNote({ text: `ORDO now uses ${other.trim()}.`, bad: false }); setOther(""); } }}>
+        <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); if (other.trim()) { onModel(`${p.id}:${other.trim()}`); setNote({ text: `IDARA now uses ${other.trim()}.`, bad: false }); setOther(""); } }}>
           <input value={other} onChange={(e) => setOther(e.target.value)} dir="ltr" spellCheck={false} aria-label={`Name of another ${p.name} model`} placeholder="Another model, by its name (optional)" className={FIELD} />
           <Button type="submit" size="sm" variant="outline" disabled={!/^\S+$/.test(other.trim())}>Use</Button>
         </form>

@@ -355,7 +355,7 @@ export function SettingsSheet({
               Extra instructions (optional)
             </label>
             <p className="text-[11px] text-subtle-foreground">
-              Added to ORDO's built-in instructions (data/system_prompt.md).
+              Added to IDARA's built-in instructions (data/system_prompt.md).
             </p>
             <textarea
               id="system-instruction-input"

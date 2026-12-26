@@ -14,7 +14,7 @@ const DOCLING = {
   no: "Reads scanned pages and tables more exactly. 1.8 GB, installed with the first scan",
   off: "Removed: scans are read by Docling alone",
 };
-/** The exact reader of PDF files, and the one of scans: installed once, in ORDO's own folder. */
+/** The exact reader of PDF files, and the one of scans: installed once, in IDARA's own folder. */
 export const DoclingSetting = ({ open }: { open: boolean }) => <><Reader open={open} of={DOCLING} /><OnCard open={open} /><Reader open={open} of={SCANS} /></>;
 function Reader({ open, of }: { open: boolean; of: typeof DOCLING }) {
   const [state, setState] = useState<DoclingState | null>(null);

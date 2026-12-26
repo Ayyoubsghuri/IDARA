@@ -1,5 +1,5 @@
 /**
- * Reads documents in a separate process: a damaged or gigantic file can then only stop this reader, never ORDO.
+ * Reads documents in a separate process: a damaged or gigantic file can then only stop this reader, never IDARA.
  * build/reader.mjs is this file as the process; from source without a build, the reading is done here directly.
  */
 import { withoutKeys } from "./keys.ts";

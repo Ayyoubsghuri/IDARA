@@ -1,11 +1,12 @@
 /**
- * The engine of ORDO in a terminal: the same server and tools as the desktop app, without its window, for one folder.
+ * The engine of IDARA in a terminal: the same server and tools as the desktop app, without its window, for one folder.
  * cli/ordo.mjs starts it and talks to it; it stops with it. A window opens only for a web page the user asked to see.
  * It also runs under plain Node (from source): then what needs a browser (PDF, web pages) uses Playwright if it is there.
  */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { homeIn } from "./home.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,10 +34,10 @@ setInterval(() => {
 // Not awaited at the top: Electron only becomes ready once this file has been read.
 async function boot() {
   const documents = app ? app.getPath("documents") : path.join(os.homedir(), "Documents");
-  const home = path.join(documents, "ORDO");
+  const home = homeIn(documents);
   process.env.NODE_ENV = "production";
   process.env.ORDO_ROOT = ROOT;
-  // The settings of the desktop app: Documents\ORDO\ordo.env.
+  // The settings of the desktop app: Documents\IDARA\ordo.env.
   const env = path.join(home, "ordo.env");
   let base = home;
   if (fs.existsSync(env)) {
@@ -58,13 +59,13 @@ async function boot() {
     let win = null;
     const window = () => {
       if (win && !win.isDestroyed()) return win;
-      win = new electron.BrowserWindow({ show: false, width: 1180, height: 800, title: "ORDO", backgroundColor: "#080201", icon: path.join(ROOT, "build-res", "icon.png"), webPreferences: { sandbox: true, backgroundThrottling: false } });
+      win = new electron.BrowserWindow({ show: false, width: 1180, height: 800, title: "IDARA", backgroundColor: "#080201", icon: path.join(ROOT, "build-res", "icon.png"), webPreferences: { sandbox: true, backgroundThrottling: false } });
       // Closing it only puts it away: the page stays open for the next request.
       win.on("close", (e) => {
         e.preventDefault();
         win.hide();
       });
-      win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent('<body style="margin:0;background:#080201;color:#fff3e8;font:16px Segoe UI,sans-serif;display:grid;place-items:center;height:100vh">ORDO: no page open'));
+      win.loadURL("data:text/html;charset=utf-8," + encodeURIComponent('<body style="margin:0;background:#080201;color:#fff3e8;font:16px Segoe UI,sans-serif;display:grid;place-items:center;height:100vh">IDARA: no page open'));
       return win;
     };
     globalThis.ordoMainWindow = window;

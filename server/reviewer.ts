@@ -99,7 +99,7 @@ export async function inspectFiles(paths: string[], log: ToolLogEntry[] = []): P
   return { text: parts.join("\n\n"), auto };
 }
 
-/** Tools whose result is right as soon as they succeed: their numbers come from ORDO's own data, not from the model. */
+/** Tools whose result is right as soon as they succeed: their numbers come from IDARA's own data, not from the model. */
 const SURE = /^(gis_|make_chart|edit_video|news_video|news_pdf|search_news|open_|browser_|youtube|weather|current_|drive_|split_excel|acronym|evaluate_|find_files|file_outline|search_files|read_|list_|extract_tables|convert_file|filter_excel|group_stats|describe_excel|memory)/;
 
 /** Nothing the model could have written badly: its own quick check is enough, no second reading by the model. */
@@ -128,7 +128,7 @@ export function jsonIn(text: string, key: string): string | null {
 }
 
 export function reviewerSystem(): string {
-  return `You are the REVIEWER of ORDO, an AI agent for office work. The agent says it has finished a task.
+  return `You are the REVIEWER of IDARA, an AI agent for office work. The agent says it has finished a task.
 Check the work strictly and honestly against what the user asked. Judge the REAL results below (file contents, tool outputs), not the agent's claims.
 
 Check:

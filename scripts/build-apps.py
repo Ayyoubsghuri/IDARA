@@ -1,4 +1,4 @@
-"""Builds data/apps: what "ordo" in cmd can control. Run by hand when the sources change, never by ORDO:
+"""Builds data/apps: what "ordo" in cmd can control. Run by hand when the sources change, never by IDARA:
 
     python -I scripts/build-apps.py <CLI-Anything> <awesome-agent-native-services> <goose>
 
@@ -20,8 +20,8 @@ CLI, SERVICES, GOOSE = (Path(p).resolve() for p in sys.argv[1:4])
 OUT = Path(__file__).resolve().parent.parent / "data" / "apps"
 
 # Not for Windows, or useless here: macOS only (iterm2, safari, nslogger, quietshrink), Linux servers (eth2-quickstart),
-# a browser through another program (ORDO has its own), the keys of other assistants (cc-switch), a screen recorder for Linux
-# (macrocli: ORDO has control_windows), a package that is not complete by itself (mubu), and those that need big libraries of their own.
+# a browser through another program (IDARA has its own), the keys of other assistants (cc-switch), a screen recorder for Linux
+# (macrocli: IDARA has control_windows), a package that is not complete by itself (mubu), and those that need big libraries of their own.
 LEFT_OUT = {"iterm2", "safari", "nslogger", "quietshrink", "eth2-quickstart", "browser", "cc-switch", "macrocli", "sketch",
             "unimol_tools", "cloudanalyzer", "videocaptioner", "web-yu-pri", "exa", "ueatelier", "ve-twini", "mubu"}
 # Written to get past the protections of websites.
@@ -107,7 +107,7 @@ def short(s, n=300):
 
 
 def clean_guide(s):
-    """The guide without its installation part: ORDO brings the command line with it."""
+    """The guide without its installation part: IDARA brings the command line with it."""
     s = re.sub(r"\n#{2,3} (Installation|Install|Prerequisites)\b.*?(?=\n#{1,3} |\Z)", "\n", s, flags=re.S)
     return re.sub(r"\n{3,}", "\n\n", s).strip() + "\n"
 
@@ -167,9 +167,9 @@ def servers():
     for x in json.loads(text(GOOSE / "documentation/static/servers.json")):
         if x.get("is_builtin") or not (x.get("command") or x.get("url")) or x["id"] in ("goose-docs", "playwright", "selenium-mcp", "fetch"):
             continue
-        e = {"kind": "mcp", "name": re.sub(r"-mcp(-app)?$", "", x["id"]).lower(), "title": x["name"], "what": short(re.sub(r"\bgoose\b", "ORDO", x["description"])), "category": "mcp", "site": x.get("link") or ""}
+        e = {"kind": "mcp", "name": re.sub(r"-mcp(-app)?$", "", x["id"]).lower(), "title": x["name"], "what": short(re.sub(r"\bgoose\b", "IDARA", x["description"])), "category": "mcp", "site": x.get("link") or ""}
         c = split(x.get("command") or "")
-        # A program that only passes the messages on to an address: ORDO speaks to the address itself.
+        # A program that only passes the messages on to an address: IDARA speaks to the address itself.
         remote = next((a for a in c if a.startswith("http")), None) if "mcp-remote" in c else None
         if x.get("url") or remote:
             e["mcp"] = {"url": x.get("url") or remote}
@@ -273,9 +273,9 @@ cli_anything/, guides/ and the programs of catalog.json
   CLI-Anything, HKUDS and its contributors, https://github.com/HKUDS/CLI-Anything
   Commit {commit(CLI)}
   Apache License 2.0 (LICENSE-Apache-2.0.txt)
-  Changed by ORDO: the tests, readme files and setup files are not here; the packages that do not work on Windows, or need
+  Changed by IDARA: the tests, readme files and setup files are not here; the packages that do not work on Windows, or need
   large libraries of their own, are not here; the installation part of each guide is taken out. The code is as it was published.
-  Its hub ("cli-hub") is not used: ORDO sends no statistics.
+  Its hub ("cli-hub") is not used: IDARA sends no statistics.
 
 The online services of catalog.json
   Awesome Agent-Native Services, https://github.com/haoruilee/awesome-agent-native-services

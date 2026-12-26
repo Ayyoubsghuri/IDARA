@@ -1,5 +1,5 @@
 /**
- * The screen of the terminal with the name of ORDO fixed at the top. The text goes under it, and what leaves the screen
+ * The screen of the terminal with the name of IDARA fixed at the top. The text goes under it, and what leaves the screen
  * goes to the normal history of the window: the mouse wheel, selecting and copying work as usual.
  */
 import { hasArabic, sideOf, turned } from "./arabic.mjs";

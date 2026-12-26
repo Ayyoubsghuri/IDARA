@@ -3,7 +3,7 @@
  *
  *     node scripts/build-logo.mjs
  *
- * The mark is the O of ORDO: a ring of fire around a light heart. (In dark mode the window draws it in eclipse: src/components/brand/Brand.tsx.)
+ * The mark is the O of IDARA: a ring of fire around a light heart. (In dark mode the window draws it in eclipse: src/components/brand/Brand.tsx.)
  * Needs a Chromium for the PNG (playwright, or the browser given in CHROME).
  */
 import fs from "node:fs";

@@ -1,6 +1,6 @@
 /**
  * Change one slide of a PowerPoint: its words, its data (chart, table, figures), its picture, its layout, its colours.
- * What each slide made by ORDO holds is remembered beside the file (found by the content of the slide itself, so a slide changed in
+ * What each slide made by IDARA holds is remembered beside the file (found by the content of the slide itself, so a slide changed in
  * PowerPoint is read again instead). The slide is drawn alone, then put in the place of the old one: the others are not touched.
  */
 import crypto from "crypto";
@@ -110,7 +110,7 @@ async function readSlide(zip: JSZip, ref: Ref, cover: boolean): Promise<Spec> {
   const tbl = /<a:tbl>[\s\S]*?<\/a:tbl>/.exec(xml)?.[0];
   if (tbl) {
     const rows = (tbl.match(/<a:tr\b[\s\S]*?<\/a:tr>/g) ?? []).map((r) => (r.match(/<a:tc\b[\s\S]*?<\/a:tc>/g) ?? []).map((c) => paragraphs(c).join(" ")));
-    // The columns of an Arabic table made by ORDO are written from the right.
+    // The columns of an Arabic table made by IDARA are written from the right.
     if (/pptxgen/i.test(await read(zip, "docProps/app.xml")) && AR.test(tbl)) rows.forEach((r) => r.reverse());
     if (rows.length) out.table = { columns: rows[0], rows: rows.slice(1) };
   }
@@ -389,7 +389,7 @@ export async function edit_slide(args: SlideArgs): Promise<ToolOutput> {
   const next = specOf(d, { ...(spec.cover ? { cover: true } : {}), theme: spec.theme, accent: spec.accent, background: spec.background, title_color: spec.title_color, text_color: spec.text_color, text_size: spec.text_size });
   if (!next.picture) delete next.picture;
 
-  // The look of the presentation: ORDO's, or the colours of the user's own file.
+  // The look of the presentation: IDARA's, or the colours of the user's own file.
   const sizeTag = /<p:sldSz\b[^>]*>/.exec(await read(deck.zip, "ppt/presentation.xml"))?.[0] ?? "";
   const cx = Number(attr(sizeTag, "cx")) || 12192000, cy = Number(attr(sizeTag, "cy")) || 6858000;
   const width = deck.ours && Math.abs(cx / cy - 16 / 9) < 0.01 ? undefined : (7.5 * cx) / cy;

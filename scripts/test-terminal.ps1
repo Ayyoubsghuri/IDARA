@@ -3,11 +3,31 @@ param([switch]$Source)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 if ($Source) { node cli/install.mjs }
-else { Start-Process (Get-Item release/ORDO-Setup-*.exe).FullName -ArgumentList '/S' -Wait }
-$cmdFile = "$env:LOCALAPPDATA\Microsoft\WindowsApps\ordo.cmd"
-if (-not (Test-Path $cmdFile)) { throw 'ordo.cmd was not installed' }
-Get-Content $cmdFile
-if (-not $Source) { Get-ItemProperty 'HKCU:\Software\Classes\Directory\Background\shell\ORDO\command' | Format-List '(default)' }
+else {
+  # Over ORDO, the name before 1.45: it is replaced, the files of the user and the scheduled requests stay.
+  $programs = "$env:LOCALAPPDATA\Programs"; $docs = [Environment]::GetFolderPath('MyDocuments')
+  Invoke-WebRequest 'https://github.com/Ayyoubsghuri/IDARA/releases/download/v1.44.1/ORDO-Setup-1.44.1.exe' -OutFile "$env:RUNNER_TEMP\before.exe"
+  Start-Process "$env:RUNNER_TEMP\before.exe" -ArgumentList '/S' -Wait
+  if (-not (Test-Path "$programs\ORDO\ORDO.exe")) { throw 'ORDO was not installed for the test' }
+  New-Item -ItemType Directory -Force "$docs\ORDO" | Out-Null; Set-Content "$docs\ORDO\mine.txt" 'mine'
+  $was = "$programs\ORDO\resources\app"
+  Register-ScheduledTask -TaskPath '\ORDO\' -TaskName 'moved' -Action (New-ScheduledTaskAction -Execute "$was\bin\node\node.exe" -Argument "`"$was\cli\ordo.mjs`" --task `"x.json`"") -Trigger (New-ScheduledTaskTrigger -Once -At '2099-01-01') | Out-Null
+  Start-Process (Get-Item release/IDARA-Setup-*.exe).FullName -ArgumentList '/S' -Wait
+  if (-not (Test-Path "$programs\IDARA\IDARA.exe")) { throw 'IDARA is not in its folder' }
+  if (Test-Path "$programs\ORDO\ORDO.exe") { throw 'ORDO is still there' }
+  if (-not (Test-Path "$docs\ORDO\mine.txt")) { throw 'the files of the user are gone' }
+  foreach ($d in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
+    if (-not (Test-Path "$d\IDARA.lnk") -or (Test-Path "$d\ORDO.lnk")) { throw "the shortcut in $d has the wrong name" }
+  }
+  if (Test-Path 'HKCU:\Software\Classes\Directory\shell\ORDO') { throw 'the right click still says ORDO' }
+  $a = (Get-ScheduledTask -TaskPath '\ORDO\' -TaskName 'moved').Actions[0]
+  if ($a.Execute -ne "$programs\IDARA\resources\app\bin\node\node.exe" -or $a.Arguments -notmatch 'Programs\\IDARA\\') { throw "the scheduled request was not moved: $($a.Execute) $($a.Arguments)" }
+  Unregister-ScheduledTask -TaskPath '\ORDO\' -TaskName 'moved' -Confirm:$false
+  Write-Host 'IDARA took the place of ORDO'
+}
+foreach ($n in 'idara', 'ordo') { if (-not (Test-Path "$env:LOCALAPPDATA\Microsoft\WindowsApps\$n.cmd")) { throw "$n.cmd was not installed" } }
+Get-Content "$env:LOCALAPPDATA\Microsoft\WindowsApps\idara.cmd"
+if (-not $Source) { Get-ItemProperty 'HKCU:\Software\Classes\Directory\Background\shell\IDARA\command' | Format-List '(default)' }
 $env:Path += ";$env:LOCALAPPDATA\Microsoft\WindowsApps"
 
 $dir = Join-Path $env:RUNNER_TEMP 'my work ملفات'
@@ -23,7 +43,7 @@ Start-Sleep 2
 function Ask($text, $calls, $extra = '') {
   @{ calls = $calls } | ConvertTo-Json -Depth 9 | Set-Content $plan -Encoding utf8
   Push-Location $dir
-  $out = '' | cmd /d /c "ordo --fast $extra `"$text`"" | Out-String
+  $out = '' | cmd /d /c "idara --fast $extra `"$text`"" | Out-String
   Pop-Location
   Write-Host "----- $text`n$out"
   return $out
@@ -40,10 +60,10 @@ try {
   $o = Ask 'convert all the csv files to pdf' @(@{ name = 'convert_files'; arguments = @{ pattern = '*.csv'; to = 'pdf' } })
   if (-not (Test-Path "$dir\data.pdf")) { throw 'no PDF was made' }
   if ($o -notmatch 'تم') { throw 'the Arabic of the answer is garbled' }
-  # An Excel file that claims 17 billion cells must not stop ORDO (the reference is looked for in every file).
+  # An Excel file that claims 17 billion cells must not stop IDARA (the reference is looked for in every file).
   node scripts/stray-sheet.mjs "$dir\liste.xlsx" "$dir\gg.docx"
   $o = Ask 'tell me using data file who is Q777777' @()
-  if ($o -match 'stopped|terminated' -or $o -notmatch 'data\.csv') { throw 'a gigantic sheet stops ORDO' }
+  if ($o -match 'stopped|terminated' -or $o -notmatch 'data\.csv') { throw 'a gigantic sheet stops IDARA' }
   $o = Ask 'read liste.xlsx who is Q777777' @()
   if ($o -notmatch 'Search in files' -or $o -notmatch 'CIN = Q777777') { throw 'the gigantic sheet was not read' }
   # A Word table of 10,000 lines: the person asked for is on line 9,421.
@@ -71,7 +91,7 @@ try {
   Ask 'remove the scheduled task' @(@{ name = 'schedule_task'; arguments = @{ action = 'delete'; id = 'all' } }) | Out-Null
   if (Get-ScheduledTask -TaskPath '\ORDO\' -ErrorAction SilentlyContinue) { throw 'the scheduled request is still there' }
 
-  # Other programs: the list, Python (ORDO installs its own the first time), and the window of a program.
+  # Other programs: the list, Python (IDARA installs its own the first time), and the window of a program.
   $o = Ask 'which program can edit a video' @(@{ name = 'find_app'; arguments = @{ need = 'edit video' } })
   if ($o -notmatch 'kdenlive') { throw 'the list of programs does not work' }
   $o = Ask 'use python to add 40 and 2' @(@{ name = 'run_python'; arguments = @{ code = "import sys, pandas`nprint('sum', 40 + 2, sys.platform)" } }) '--yes'
@@ -81,7 +101,7 @@ try {
   Stop-Process -Name notepad -ErrorAction SilentlyContinue
 
   # The voices of Windows (without a yes, those of Pocket TTS are not installed).
-  $o = Ask 'read this aloud: good morning' @(@{ name = 'speak'; arguments = @{ text = 'Good morning. This is ORDO.'; language = 'en'; play = $false; filename = 'hello' } })
+  $o = Ask 'read this aloud: good morning' @(@{ name = 'speak'; arguments = @{ text = 'Good morning. This is IDARA.'; language = 'en'; play = $false; filename = 'hello' } })
   if (Test-Path "$dir\hello.wav") { Write-Host "voice: $((Get-Item "$dir\hello.wav").Length) bytes" }
   elseif ($o -notmatch 'has no English') { throw 'reading aloud does not work' }
 
@@ -99,7 +119,7 @@ try {
   node scripts/test-console.mjs "$dir" "$plan"
   if ($LASTEXITCODE) { throw 'the conversation in a console failed' }
   Start-Sleep 4
-  if (Get-Process ORDO, electron -ErrorAction SilentlyContinue) { throw 'the engine is still running' }
+  if (Get-Process IDARA, electron -ErrorAction SilentlyContinue) { throw 'the engine is still running' }
   Write-Host 'ordo in cmd: all right'
 } finally {
   Stop-Process $fake -ErrorAction SilentlyContinue

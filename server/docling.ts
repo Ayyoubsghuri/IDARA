@@ -1,7 +1,7 @@
 /**
  * Docling (docling-project, MIT) reads PDF files as they are laid out: titles, paragraphs in their real order, lists,
  * tables with merged cells, pictures, and scanned pages in Arabic or French.
- * It is installed once in ORDO's own folder (its own Python, about 0.8 GB to download); the PDF files stay on the computer.
+ * It is installed once in IDARA's own folder (its own Python, about 0.8 GB to download); the PDF files stay on the computer.
  * What was read is kept, page by page: a page that was not read by Docling is read by pdfText.ts.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -109,7 +109,7 @@ export function doclingState() {
   return { status: !supported ? "unsupported" : fs.existsSync(OFF) ? "off" : isReady() ? "ready" : installing ? "installing" : "no", step, error: failed, folder: HOME };
 }
 
-/** The environment of the Python of ORDO: nothing of another Python of the computer, nothing from the internet while reading. */
+/** The environment of the Python of IDARA: nothing of another Python of the computer, nothing from the internet while reading. */
 function env(more: Record<string, string> = {}) {
   const e: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(withoutKeys())) if (!/^(PYTHON|VIRTUAL_ENV|CONDA|UV_|PIP_|HF_|TRANSFORMERS_)/i.test(k)) e[k] = v;
@@ -138,11 +138,11 @@ const size = (dir: string): number => {
 
 async function doInstall() {
   fs.mkdirSync(HOME, { recursive: true });
-  // One installation at a time, also when ORDO is open in the desktop app and in a terminal.
+  // One installation at a time, also when IDARA is open in the desktop app and in a terminal.
   const lock = path.join(HOME, "installing");
   const other = Number(fs.existsSync(lock) && fs.readFileSync(lock, "utf-8"));
   if (other && other !== process.pid && alive(other)) {
-    tell("being installed by another ORDO window…");
+    tell("being installed by another IDARA window…");
     while (alive(other) && fs.existsSync(lock)) await new Promise((r) => setTimeout(r, 1500));
     if (isReady()) return;
   }
@@ -197,7 +197,7 @@ export function installDocling(onStatus?: Status): Promise<void> {
       throw e;
     })
     .finally(() => (installing = null));
-  // Also when nobody waits for it, a failure must not stop ORDO.
+  // Also when nobody waits for it, a failure must not stop IDARA.
   installing.catch(() => {});
   return installing.finally(() => onStatus && listeners.delete(onStatus));
 }

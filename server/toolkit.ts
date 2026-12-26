@@ -1,5 +1,5 @@
 /**
- * What ORDO needs to drive other programs, installed once in its own folder when it is first used, after the user's yes:
+ * What IDARA needs to drive other programs, installed once in its own folder when it is first used, after the user's yes:
  * its own Python (with the libraries of data/python/requirements.txt), and its own Node.js when the computer has none.
  * Nothing of the Python or Node.js of the computer is used or changed.
  */
@@ -34,13 +34,13 @@ const percent = (say: Status, what: string) => {
   return (p: number) => p !== last && say?.(`${what}: ${(last = p)}%`);
 };
 
-/** The environment of the programs ORDO starts: without the keys of the user, and without what is ORDO's own. */
+/** The environment of the programs IDARA starts: without the keys of the user, and without what is IDARA's own. */
 export function cleanEnv(more: Record<string, string> = {}): Record<string, string> {
   const e: Record<string, string> = {};
   for (const [k, v] of Object.entries(withoutKeys())) if (v !== undefined && !/^(ORDO_|ELECTRON_|NODE_ENV$|PORT$|PYTHON|VIRTUAL_ENV|CONDA|UV_|PIP_)/i.test(k)) e[k] = v;
   return { ...e, ...more };
 }
-/** For programs that are not ORDO's (npx, uvx): only what a program needs to run. The other variables of the user may hold secrets. */
+/** For programs that are not IDARA's (npx, uvx): only what a program needs to run. The other variables of the user may hold secrets. */
 export function smallEnv(more: Record<string, string> = {}): Record<string, string> {
   const need = /^(PATH|PATHEXT|HOME|USER|USERNAME|LOGNAME|SHELL|TERM|LANG|LC_\w+|TMP|TEMP|TMPDIR|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|APPDATA|LOCALAPPDATA|PROGRAMDATA|PROGRAMFILES|PROGRAMFILES\(X86\)|PROGRAMW6432|USERPROFILE|HOMEDRIVE|HOMEPATH|PROCESSOR_ARCHITECTURE|NUMBER_OF_PROCESSORS|OS|DISPLAY|WAYLAND_DISPLAY|XDG_\w+|DBUS_SESSION_BUS_ADDRESS|(HTTPS?|ALL|NO)_PROXY|SSL_CERT_(FILE|DIR)|NODE_EXTRA_CA_CERTS|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE)$/i;
   return { ...Object.fromEntries(Object.entries(cleanEnv()).filter(([k]) => need.test(k))), ...more };
@@ -120,19 +120,19 @@ export async function unpack(file: string, dir: string, strip: boolean) {
 async function uv(say: Status) {
   if (fs.existsSync(UV_EXE)) return;
   const pack = UV[`${process.platform}-${process.arch}`];
-  await fetchFiles([pack], TOOLS, "Python", percent(say, "Python for ORDO, step 1 of 2"));
+  await fetchFiles([pack], TOOLS, "Python", percent(say, "Python for IDARA, step 1 of 2"));
   await unpack(path.join(TOOLS, pack.name), TOOLS, !WIN);
 }
 let installing: Promise<void> | null = null;
 async function installPython(say: Status) {
   const free = (fs.mkdirSync(HOME, { recursive: true }), fs.statfsSync(HOME));
-  if (free.bavail * free.bsize < 1.5e9) throw new Error("Python for ORDO needs 1.5 GB of free disk space");
+  if (free.bavail * free.bsize < 1.5e9) throw new Error("Python for IDARA needs 1.5 GB of free disk space");
   await uv(say);
   const step = async (args: string[]) => {
     const r = await runProgram(UV_EXE, args, { cwd: HOME, env: uvEnv(), seconds: 1800 });
-    if (r.code !== 0) throw new Error(`Python for ORDO could not be installed: ${(r.err || r.why).split("\n").slice(-4).join(" ").slice(0, 500)}`);
+    if (r.code !== 0) throw new Error(`Python for IDARA could not be installed: ${(r.err || r.why).split("\n").slice(-4).join(" ").slice(0, 500)}`);
   };
-  say?.("Python for ORDO, step 2 of 2: Python and its libraries (about 150 MB)…");
+  say?.("Python for IDARA, step 2 of 2: Python and its libraries (about 150 MB)…");
   await step(["venv", "--python", "3.12", "--allow-existing", ENV]);
   await step(["pip", "install", "--python", PY, "--require-hashes", "--only-binary", ":all:", "-r", path.join(DATA_DIR, "python", "requirements.txt")]);
   fs.writeFileSync(READY, JSON.stringify({ version: VERSION }));
@@ -156,25 +156,25 @@ export async function libraries(names: string[], say: Status): Promise<string> {
   fs.writeFileSync(done, "");
   return dir;
 }
-/** The Python of ORDO; installed the first time, after a yes. An error is what to tell the model. */
+/** The Python of IDARA; installed the first time, after a yes. An error is what to tell the model. */
 export async function python(say: Status): Promise<string> {
   if (pythonReady()) return PY;
-  if (!supported()) throw new Error("the Python of ORDO is not available for this computer");
-  if (!installing && !(await agreed("INSTALL Python for ORDO, one time (about 150 MB to download, 500 MB on the disk)", `It drives the other programs and runs Python code.\nIn ORDO's own folder: ${HOME}`))) throw new Error("not done: the user does not want to install the Python of ORDO. Do it another way, or ask what they want instead.");
+  if (!supported()) throw new Error("the Python of IDARA is not available for this computer");
+  if (!installing && !(await agreed("INSTALL Python for IDARA, one time (about 150 MB to download, 500 MB on the disk)", `It drives the other programs and runs Python code.\nIn IDARA's own folder: ${HOME}`))) throw new Error("not done: the user does not want to install the Python of IDARA. Do it another way, or ask what they want instead.");
   installing ??= installPython(say).finally(() => (installing = null));
   await installing;
   return PY;
 }
 
 const others = new Map<string, Promise<string>>();
-/** Another Python of ORDO, with the libraries of one list: they do not mix with those of run_python. may: asks the user. */
+/** Another Python of IDARA, with the libraries of one list: they do not mix with those of run_python. may: asks the user. */
 export function ownPython(name: string, list: string, room: number, say: Status, may: () => Promise<boolean>): Promise<string> {
   const dir = path.join(HOME, name), ready = path.join(dir, "ready.txt"), exe = path.join(dir, ...(WIN ? ["Scripts", "python.exe"] : ["bin", "python"]));
   const wanted = crypto.createHash("sha1").update(fs.readFileSync(list)).digest("hex");
   if (fs.existsSync(exe) && fs.existsSync(ready) && fs.readFileSync(ready, "utf-8") === wanted) return Promise.resolve(exe);
   let work = others.get(name);
   if (!work) others.set(name, (work = (async () => {
-    if (!supported()) throw new Error("the Python of ORDO is not available for this computer");
+    if (!supported()) throw new Error("the Python of IDARA is not available for this computer");
     if (!(await may())) throw new Error("not done: the user does not want to install it");
     fs.mkdirSync(HOME, { recursive: true });
     const free = fs.statfsSync(HOME);
@@ -200,22 +200,22 @@ const nodeAt = (dir: string) => {
   return npx && fs.existsSync(exe) ? { exe, npx, dir } : null;
 };
 const ownNode = () => nodeAt(WIN ? nodeDir : path.join(nodeDir, "bin"));
-/** Node.js of the computer, else the one of ORDO (after a yes). */
+/** Node.js of the computer, else the one of IDARA (after a yes). */
 async function node(say: Status) {
   const real = (d: string) => { try { return path.dirname(fs.realpathSync(path.join(d, WIN ? "node.exe" : "node"))); } catch { return d; } };
   const there = (process.env.PATH ?? process.env.Path ?? "").split(path.delimiter).filter(Boolean).map((d) => nodeAt(d) ?? nodeAt(real(d))).find(Boolean) ?? ownNode();
   if (there) return there;
   const pack = NODE[`${process.platform}-${process.arch}`];
   if (!pack) throw new Error("Node.js is needed: the user can install it from https://nodejs.org");
-  if (!(await agreed("INSTALL Node.js for ORDO, one time (about 40 MB to download)", `It runs this service.\nIn ORDO's own folder: ${HOME}`))) throw new Error("not done: the user does not want to install Node.js. Ask what they want instead.");
-  await fetchFiles([pack], TOOLS, "Node.js", percent(say, "Node.js for ORDO"));
+  if (!(await agreed("INSTALL Node.js for IDARA, one time (about 40 MB to download)", `It runs this service.\nIn IDARA's own folder: ${HOME}`))) throw new Error("not done: the user does not want to install Node.js. Ask what they want instead.");
+  await fetchFiles([pack], TOOLS, "Node.js", percent(say, "Node.js for IDARA"));
   const next = `${nodeDir}.new`;
   fs.rmSync(next, { recursive: true, force: true });
   fs.mkdirSync(next, { recursive: true });
   await unpack(path.join(TOOLS, pack.name), next, true);
   fs.renameSync(next, nodeDir);
   const own = ownNode();
-  if (!own) throw new Error("Node.js for ORDO is not complete: try again");
+  if (!own) throw new Error("Node.js for IDARA is not complete: try again");
   return own;
 }
 /** The program and arguments that really start "npx …" or "uvx …"; another command is started as it is. */

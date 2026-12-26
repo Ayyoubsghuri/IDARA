@@ -34,7 +34,7 @@ function useSlideBoxes(file: StudioFile, settings: WorkspaceSettings, onUpdateFi
             settings: { model: settings.model || "", browserTools: settings.browserTools ?? true },
           }),
         });
-        if (!res.ok || !res.body) throw new Error(`ORDO did not answer (${res.status})`);
+        if (!res.ok || !res.body) throw new Error(`IDARA did not answer (${res.status})`);
         const reader = res.body.getReader(), text = new TextDecoder();
         let rest = "", ended = false;
         for (;;) {
@@ -55,7 +55,7 @@ function useSlideBoxes(file: StudioFile, settings: WorkspaceSettings, onUpdateFi
             }
           }
         }
-        if (!ended) throw new Error("ORDO stopped before the end: try again");
+        if (!ended) throw new Error("IDARA stopped before the end: try again");
       } catch (err) {
         post({ id, error: ctl.signal.aborted ? "Stopped: the slide is as before." : err instanceof Error ? err.message : String(err) });
       } finally {

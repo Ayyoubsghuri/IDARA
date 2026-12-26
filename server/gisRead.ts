@@ -588,7 +588,7 @@ async function fromGpkg(file: string, want = ""): Promise<{ raw: Array<{ g: any;
     process.emitWarning = (() => {}) as typeof warn;
     sqlite = await import("node:sqlite");
   } catch {
-    throw new Error("GeoPackage files need the ORDO desktop app. Export the layer as GeoJSON or a Shapefile");
+    throw new Error("GeoPackage files need the IDARA desktop app. Export the layer as GeoJSON or a Shapefile");
   } finally {
     process.emitWarning = warn;
   }

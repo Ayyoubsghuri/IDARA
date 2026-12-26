@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# ORDO setup for macOS / Linux: installs the app dependencies. No model is downloaded: you choose it in the app.
+# IDARA setup for macOS / Linux: installs the app dependencies. No model is downloaded: you choose it in the app.
 set -e
 cd "$(dirname "$0")"
-command -v node >/dev/null || { echo "[ORDO] Node.js 20.19+ is required: https://nodejs.org"; exit 1; }
+command -v node >/dev/null || { echo "[IDARA] Node.js 20.19+ is required: https://nodejs.org"; exit 1; }
 npm install
-echo "[ORDO] Setup complete. Run ./start.sh to launch ORDO, then choose a model in the app:"
+echo "[IDARA] Setup complete. Run ./start.sh to launch IDARA, then choose a model in the app:"
 echo "        - Claude, ChatGPT or Grok with your API key, or"
 echo "        - any model of Ollama on this computer (free): https://ollama.com/download"
 echo "          Tip, with 24 GB of graphics memory: ollama pull qwen3.6:35b-a3b"

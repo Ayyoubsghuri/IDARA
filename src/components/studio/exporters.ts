@@ -9,7 +9,7 @@ function sanitizeFileName(name: string, fallbackExt: string): string {
     .trim()
     .replace(/[<>:"/\\|?*]+/g, "-")
     .replace(/\s+/g, "-");
-  if (!cleaned) return `ordo-file.${fallbackExt}`;
+  if (!cleaned) return `idara-file.${fallbackExt}`;
   return cleaned.toLowerCase().endsWith(`.${fallbackExt}`)
     ? cleaned
     : `${cleaned.replace(/\.(xlsx|csv|pdf|md|svg|docx)$/i, "")}.${fallbackExt}`;
@@ -73,7 +73,7 @@ async function printAsPdf(title: string, bodyHtml: string) {
     alert("Allow pop-ups to export the PDF.");
     return;
   }
-  // The window is opened first (a click may do that), then the look comes from ORDO's server.
+  // The window is opened first (a click may do that), then the look comes from IDARA's server.
   const css = await fetch(`/api/paper.css?rtl=${rtl ? 1 : 0}`).then((r) => (r.ok ? r.text() : ""), () => "") || "body{font-family:Arial,sans-serif;line-height:1.7}";
   w.document.write(`<!doctype html><html lang="${rtl ? "ar" : "fr"}" dir="${rtl ? "rtl" : "ltr"}"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
 <style>${css}
@@ -81,7 +81,7 @@ p,li,td,th{unicode-bidi:plaintext;text-align:start}@page{size:A4;margin:16mm 12m
   w.document.close();
 }
 
-/** Ask the ORDO server to build a right-to-left aware Word file from Markdown. */
+/** Ask the IDARA server to build a right-to-left aware Word file from Markdown. */
 export async function exportDocumentToDocx(name: string, docData: DocumentData) {
   let body = docData.body;
   if (docData.tableColumns?.length && docData.tableRows?.length) {
@@ -111,7 +111,7 @@ export const allSheets = (d: SpreadsheetData): SpreadsheetData[] => {
   return sheets?.length ? sheets.map((s, i) => (i === at ? now : s)) : [now];
 };
 
-/** ORDO's server gives the file its look; without it, the plain one. */
+/** IDARA's server gives the file its look; without it, the plain one. */
 export async function exportSpreadsheetToXlsx(name: string, data: SpreadsheetData) {
   const all = allSheets(data);
   const r = await fetch("/api/export/xlsx", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, sheet: data.sheetName, columns: data.columns, rows: data.rows, keep: data.keep, twice: data.twice, sheets: all.length > 1 ? all : undefined }) }).catch(() => null);

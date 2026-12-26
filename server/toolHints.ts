@@ -207,7 +207,7 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
     // A recording attached to the message is written out in it already: again only for a file.
     if (opts.heard ? /subtitle|sous[- ]titre|\b(srt|vtt|docx|word)\b|ترجمة الفيديو/i.test(t) : /transcri|subtitle|sous[- ]titre|text|texte|write|[ée]cri|said|says|summar|r[ée]sum|minutes|translat|tradui|فرغ|فرّغ|تفريغ|كتب|لخص|ترجم|نص|شنو (قال|كيقول)/i.test(t)) use(["transcribe_audio"], "write what is said with transcribe_audio (save_as srt for subtitles, docx for Word; speakers = true to know who speaks), then do the rest from that text");
   }
-  /** The user's own video: ffmpeg, not the tools that make one. "Cut the video" just made by ORDO is edit_video. */
+  /** The user's own video: ffmpeg, not the tools that make one. "Cut the video" just made by IDARA is edit_video. */
   const film = on("ffmpeg") && filmWork(question) && !(opts.hasVideo && !FFMPEG_RE.test(t) && !FILM_FILE.test(question));
   if (film && !tools.has("transcribe_audio") && /\b(subtitles?|captions?|sous[- ]titres?)\b|ترجمة/i.test(t) && !/\.(srt|vtt|ass)\b/i.test(question)) use(["transcribe_audio"], "make its subtitles with transcribe_audio, save_as = srt, then burn them with ffmpeg (-vf subtitles=resultats/NAME.srt)");
   if (film && !tools.has("edit_audio")) use(["ffmpeg"], "work on the video with ffmpeg: first ffmpeg -i FILE to know its length and size when it matters, then ONE command for all of it; the name of the new file last");
@@ -258,7 +258,7 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
   const packed = !CLI && !geoDone && !film && has(ARCHIVE_RE, t) && !/\b(news|web|site)\b/i.test(t);
   if (packed) use(["zip_files"], "use zip_files: list or extract the archive (rar, 7z, zip…), or create one; then work on its files if the user asks for more");
   else if (!CLI && !film && has(SMALLER_RE, t) && (opts.hasFiles || /\b(pdf|files?|fichiers?|images?|photos?|pictures?|docx|pptx|xlsx)\b|ملف|صور/i.test(t))) use(["compress_files"], "make it smaller with ONE call of compress_files (target_mb when the user gives a size); do not read the file");
-  else if (!film && /\.pdf\b|\bpdf\b/i.test(t) && has(TURN_RE, t) && !has(CONVERT, t)) use(["pdf_tools"], "turn the pages with ONE call of pdf_tools, action rotate, WITHOUT degrees unless the user gave them: ORDO looks at each page. Do not read the file first");
+  else if (!film && /\.pdf\b|\bpdf\b/i.test(t) && has(TURN_RE, t) && !has(CONVERT, t)) use(["pdf_tools"], "turn the pages with ONE call of pdf_tools, action rotate, WITHOUT degrees unless the user gave them: IDARA looks at each page. Do not read the file first");
   else if (fileTask) {
     use(["read_excel", "read_document", "describe_excel", "list_files"], "first read the attached file with read_excel (Excel/CSV/Word/PDF tables) or read_document (Word/PDF text) to see its exact columns or text");
     const parts = splitInto(t);
@@ -300,7 +300,7 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
   if (has(DASH_RE, t)) use(["create_dashboard"], fileTask ? "make the dashboard with create_dashboard (excel_path, label_column, value_columns)" : "make the dashboard with create_dashboard, using numbers from a tool");
   if (video) {
     if (opts.hasVideo && (music || has(EDITWORD, t) || (namedTemplate(t) && /\b(it|this|that|same|use|with)\b|هاد|هذا|نفس|بقالب/i.test(t) && t.length < 90)) && !/\b(new|nouvelle|nouveau|another video)\b|جديد/i.test(t)) use(["edit_video", "create_video"], `change the video already made with edit_video, only what the user asked${namedTemplate(t) ? ` (template = "${namedTemplate(t)}")` : ""}`);
-    else if (mapped) use(["create_video"], `make the video with ONE call of create_video, template = "${chooseTemplate(t)}": a title scene, then scenes of type "map" (a trip = places in order with route true, e.g. places ["Rabat", "Paris"]; countries = the countries to light up; data = [{label: country, value}] for figures, taken from a tool or the user's file${layer ? `; layer = "${layer}" for the user's places` : files.length ? `; layer = "${files[0]}" for the user's places` : ""}), then a title. ORDO draws the map and knows where the places are: no picture, no coordinates to look for`);
+    else if (mapped) use(["create_video"], `make the video with ONE call of create_video, template = "${chooseTemplate(t)}": a title scene, then scenes of type "map" (a trip = places in order with route true, e.g. places ["Rabat", "Paris"]; countries = the countries to light up; data = [{label: country, value}] for figures, taken from a tool or the user's file${layer ? `; layer = "${layer}" for the user's places` : files.length ? `; layer = "${files[0]}" for the user's places` : ""}), then a title. IDARA draws the map and knows where the places are: no picture, no coordinates to look for`);
     else use(["create_video"], `make the video with create_video, template = "${chooseTemplate(t)}" (its scenes: ${VIDEO_TEMPLATES[chooseTemplate(t)].scenes}). Facts, numbers and chart data come from a tool or the user's file${chooseTemplate(t) === "news" ? ". Images = photos of the news" : ""}`);
   }
 

@@ -7,7 +7,7 @@ import { Switch } from "@/src/components/ui/switch";
 interface Size { n: number; bytes: number }
 const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
 
-/** Start over: what ORDO remembers is removed. The files, the keys and the engines only when they are ticked. */
+/** Start over: what IDARA remembers is removed. The files, the keys and the engines only when they are ticked. */
 export function ClearData({ onBefore }: { onBefore: () => void }) {
   const [open, setOpen] = useState(false);
   const [has, setHas] = useState<{ files: Size; engines: Size; tools: Size } | null>(null);
@@ -23,7 +23,7 @@ export function ClearData({ onBefore }: { onBefore: () => void }) {
     fetch("/api/clear").then((r) => r.json()).then(setHas).catch(() => setHas(null));
   }, [open]);
 
-  /** The window forgets too, then opens as new. No example conversations: the user asked for an empty ORDO. */
+  /** The window forgets too, then opens as new. No example conversations: the user asked for an empty IDARA. */
   const fresh = () => {
     for (const k of Object.keys(localStorage)) if (/^ordo/i.test(k)) localStorage.removeItem(k);
     localStorage.setItem("ordo_seeded_v1", "1");
@@ -48,8 +48,8 @@ export function ClearData({ onBefore }: { onBefore: () => void }) {
   };
 
   const choices = [
-    { id: "files", name: "My files", about: has?.files.n ? `${has.files.n} files, ${size(has.files.bytes)}: what you gave ORDO and what it made. They go to the recycle bin` : "None in ORDO's folder", none: !has?.files.n },
-    { id: "tools", name: "My tools and skills", about: has?.tools.n ? `${has.tools.n}: the scripts you added and the ways of working ORDO saved` : "None yet", none: !has?.tools.n },
+    { id: "files", name: "My files", about: has?.files.n ? `${has.files.n} files, ${size(has.files.bytes)}: what you gave IDARA and what it made. They go to the recycle bin` : "None in IDARA's folder", none: !has?.files.n },
+    { id: "tools", name: "My tools and skills", about: has?.tools.n ? `${has.tools.n}: the scripts you added and the ways of working IDARA saved` : "None yet", none: !has?.tools.n },
     { id: "keys", name: "API keys and connections", about: "Claude, ChatGPT, Grok, and the services you connected", none: false },
     { id: "engines", name: "Downloaded engines", about: has?.engines.n ? `${size(has.engines.bytes)}: transcription, voices, PDF reader. They would be downloaded again` : "None downloaded", none: !has?.engines.n },
   ] as const;
@@ -58,7 +58,7 @@ export function ClearData({ onBefore }: { onBefore: () => void }) {
     <section className="space-y-2">
       <h3 className="font-display text-xs font-semibold text-foreground">Start over</h3>
       <div className="flex items-center justify-between gap-3">
-        <p className="text-[11px] text-subtle-foreground">Clear what ORDO remembers and begin with an empty one.</p>
+        <p className="text-[11px] text-subtle-foreground">Clear what IDARA remembers and begin with an empty one.</p>
         <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Clear data…</Button>
       </div>
       <Dialog open={open} onOpenChange={(o) => !busy && (o || !left ? setOpen(o) : fresh())}>
@@ -68,14 +68,14 @@ export function ClearData({ onBefore }: { onBefore: () => void }) {
               <DialogTitle>Cleared, except this</DialogTitle>
               <DialogDescription>These could not be removed. A program may be using them.</DialogDescription>
               <ul className="mt-3 max-h-48 space-y-1 overflow-y-auto text-xs text-foreground">{left.map((x) => <li key={x} className="break-words">{x}</li>)}</ul>
-              <div className="mt-4 flex justify-end"><Button size="sm" onClick={fresh}>Open ORDO</Button></div>
+              <div className="mt-4 flex justify-end"><Button size="sm" onClick={fresh}>Open IDARA</Button></div>
             </>
           ) : (
             <>
-              <DialogTitle>Clear ORDO's data?</DialogTitle>
+              <DialogTitle>Clear IDARA's data?</DialogTitle>
               <DialogDescription>
-                All conversations, boards, what ORDO remembers about you, transcripts, saved map layers, scheduled requests, sign-ins of
-                its browser, undo of changed files and settings are removed, also for ordo in cmd. This cannot be undone.
+                All conversations, boards, what IDARA remembers about you, transcripts, saved map layers, scheduled requests, sign-ins of
+                its browser, undo of changed files and settings are removed, also for idara in cmd. This cannot be undone.
               </DialogDescription>
               <div className="mt-3 space-y-3">
                 <p className="text-xs font-medium text-foreground">Remove these too? They stay if you leave them off.</p>

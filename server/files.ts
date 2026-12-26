@@ -1,5 +1,5 @@
 /**
- * File tools for ORDO.
+ * File tools for IDARA.
  * Everything happens inside the work folder (default ./travail); results go to ./travail/resultats.
  */
 import fs from "fs";
@@ -864,7 +864,7 @@ export async function writeDocx(filename: string, title: string, content: string
     children.push(mdTable(md));
   }
   const doc = new Document({
-    creator: "ORDO",
+    creator: "IDARA",
     title,
     styles: {
       default: {

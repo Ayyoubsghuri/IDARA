@@ -1,4 +1,4 @@
-/** The look of the Excel files ORDO makes: names of the columns, borders, widths, numbers, printing; from the right when they are in Arabic. The data stays as it is, from cell A1. */
+/** The look of the Excel files IDARA makes: names of the columns, borders, widths, numbers, printing; from the right when they are in Arabic. The data stays as it is, from cell A1. */
 import fs from "node:fs";
 import { rawExcel } from "./files.ts";
 import { type Suspect } from "./spelling.ts";

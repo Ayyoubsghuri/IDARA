@@ -315,14 +315,14 @@ const inside = async <T>(m: Made, work: () => Promise<T>): Promise<T> => {
 const written = async (file: string, m: Made, tables: Grid[], keep: string[][]) => {
   const p = workPath(file);
   // Changed in Excel since: that work is not lost.
-  if (fs.existsSync(p) && m.at && Math.abs(fs.statSync(p).mtimeMs - m.at) > 2) throw new Error(`${path.basename(file)} was changed outside ORDO: it is not written over`);
+  if (fs.existsSync(p) && m.at && Math.abs(fs.statSync(p).mtimeMs - m.at) > 2) throw new Error(`${path.basename(file)} was changed outside IDARA: it is not written over`);
   await writeTables(p, tables, keep, await twiceOf(m.source)).catch((e) => { throw /EBUSY|EPERM|EACCES/.test(String(e?.code)) ? new Error(`${path.basename(file)} is open in Excel: close it there, then change the word again`) : e; });
   setMade(file, { ...m, at: fs.statSync(p).mtimeMs });
 };
 /** What the user changed in the Excel panel goes into the file, and on the cards of the board. */
 export async function saveTables(file: string, sheets: Sheet[]): Promise<{ board: string }> {
   const m = made()[file];
-  if (!m?.source) throw new Error("this table is not one that ORDO took from a document");
+  if (!m?.source) throw new Error("this table is not one that IDARA took from a document");
   return inside(m, async () => {
     const base = await tablesOf(m.source);
     if (base.length !== sheets.length) throw new Error("the tables of the board are no longer the same: extract them again");

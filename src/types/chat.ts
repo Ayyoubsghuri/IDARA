@@ -10,7 +10,7 @@ export interface ChatAttachment {
   size: number;
   /** Raw base64 data without the data: URI prefix */
   data: string;
-  /** A big recording: its name in ORDO's folder of uploads (data is then empty) */
+  /** A big recording: its name in IDARA's folder of uploads (data is then empty) */
   saved?: string;
   /** Data URL or object URL for inline rendering */
   previewUrl?: string;

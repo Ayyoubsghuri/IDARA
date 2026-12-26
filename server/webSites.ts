@@ -36,7 +36,7 @@ const MORE = (want: number, pages: number) => `(async () => { ${YT}
   } catch {}
   return out; })()`;
 
-/** The videos played since ORDO started: "another one" is never one of them. */
+/** The videos played since IDARA started: "another one" is never one of them. */
 const played = new Set<string>(), playedSongs = new Set<string>();
 /** The song of a video, whatever the version: "The Weeknd - Less Than Zero (Official Lyric Video)" and "Less Than Zero - The Weeknd (Lyrics)" → "less than zero". */
 export function songOf(title: string, artist = ""): string {

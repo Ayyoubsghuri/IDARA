@@ -131,7 +131,7 @@ export async function replaceInXlsx(p: string, find: string, to: string): Promis
   let n = 0;
   for (const name of Object.keys(zip.files).filter((f) => /^xl\/(sharedStrings|worksheets\/sheet\d+)\.xml$/.test(f))) {
     const xml = await zip.file(name)!.async("string");
-    // Texts are in <t>, or straight in the cell (files made by ORDO). Results of formulas are left alone.
+    // Texts are in <t>, or straight in the cell (files made by IDARA). Results of formulas are left alone.
     const out = xml.replace(/(<t(?:\s[^>]*)?>|<c [^>]*t="str"[^>]*><v>)([^<]*)(<\/t>|<\/v>)/g, (all, a, t, b) => {
       const parts = xmlUnesc(t).split(find);
       if (parts.length < 2) return all;
@@ -206,7 +206,7 @@ function setParagraph(p: string, to: string): string {
 }
 
 export async function edit_word(args: {
-  /** From ORDO itself, not from a model: paragraphs by number, null takes one out. */
+  /** From IDARA itself, not from a model: paragraphs by number, null takes one out. */
   set_paragraphs?: Record<number, string | null>;
   path: string; replacements?: Array<{ find: string; replace: string }> | Record<string, string>; append?: string[] | string;
   delete_paragraphs_containing?: string[]; match_case?: boolean; output?: string;
@@ -511,7 +511,7 @@ export async function pdf_tools(args: {
       const { isReady, pagesLying } = await import("./docling.ts");
       if (!fixed) {
         // Each page is looked at: a guess would put a good page on its side.
-        if (!isReady()) return { text: "ERROR: ORDO finds the direction of each page only with Docling (Settings, Docling: Install). Without it, ask the user which way the pages must turn, then give degrees: 90, 180 or 270 (clockwise)." };
+        if (!isReady()) return { text: "ERROR: IDARA finds the direction of each page only with Docling (Settings, Docling: Install). Without it, ask the user which way the pages must turn, then give degrees: 90, 180 or 270 (clockwise)." };
         const turns = await pagesLying(exists(args.path), chosen.map((i) => i + 1), o.onStatus);
         const wrong = chosen.filter((i) => turns[i + 1]), unsure = chosen.filter((i) => turns[i + 1] == null).map((i) => i + 1);
         const doubt = unsure.length ? ` Not sure for page(s) ${unsure.join(", ")} (too little text): left as they are.` : "";
@@ -530,7 +530,7 @@ export async function pdf_tools(args: {
       }
       const out = await save(src, `${base}_rotation.pdf`);
       const now = isReady() && chosen.length ? (await pagesLying(out, chosen.slice(0, 1).map((i) => i + 1), o.onStatus).catch(() => ({} as Record<number, number | null>)))[chosen[0] + 1] : null;
-      return { text: `Rotated ${chosen.length} page(s) by ${deg}° → ${rel(out)}${now ? `\nWARNING: page ${chosen[0] + 1} is now NOT the right way up. Unless the user asked for exactly ${deg}°, call rotate again on ${args.path} WITHOUT degrees: ORDO finds the direction of each page.` : ""}`, links: [out] };
+      return { text: `Rotated ${chosen.length} page(s) by ${deg}° → ${rel(out)}${now ? `\nWARNING: page ${chosen[0] + 1} is now NOT the right way up. Unless the user asked for exactly ${deg}°, call rotate again on ${args.path} WITHOUT degrees: IDARA finds the direction of each page.` : ""}`, links: [out] };
     }
     case "page_numbers":
     case "watermark": {
@@ -599,7 +599,7 @@ export async function convert_file(args: { path: string; to: string; output?: st
   const base = args.output ? path.parse(args.output).name : path.parse(p).name;
   const tableExt = [".xlsx", ".xls", ".xlsm", ".csv", ".ods", ".tsv"];
   const { htmlToPdf, svgToPng, htmlToPng } = await import("./render.ts");
-  const noRenderer = "ERROR: PDF and PNG conversion needs the ORDO desktop app (it uses its built-in browser). In the browser version, open the document in the File Studio and use its PDF export.";
+  const noRenderer = "ERROR: PDF and PNG conversion needs the IDARA desktop app (it uses its built-in browser). In the browser version, open the document in the File Studio and use its PDF export.";
   const writeOut = (ext2: string, data: Buffer | string) => {
     const out = outFile(base, base, ext2);
     fs.mkdirSync(OUT, { recursive: true });
@@ -1151,7 +1151,7 @@ export function memory_tool(args: { action?: string; text?: string; id?: number 
   return { text: m.length ? m.slice(-upTo(100, 1000)).map((x) => `#${x.id} (${x.at}): ${x.text}`).join("\n") : "Memory is empty." };
 }
 
-/** Notes the user asked ORDO to remember, for the system prompt. */
+/** Notes the user asked IDARA to remember, for the system prompt. */
 export function memoryPrompt(): string {
   const m = readMemory().slice(-upTo(100, 1000));
   return m.length ? `ما طلب المستخدم تذكره / Notes the user asked you to remember (use them when relevant):\n${m.map((x) => `- ${x.text.slice(0, upTo(500, 4000))}`).join("\n")}` : "";

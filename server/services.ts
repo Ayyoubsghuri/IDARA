@@ -51,7 +51,7 @@ class SignIn implements OAuthClientProvider {
   }
   private save() { saveKey(`sign:${this.name}`, JSON.stringify(this.kept)); }
   get clientMetadata() {
-    return { client_name: "ORDO", redirect_uris: [this.redirectUrl], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" };
+    return { client_name: "IDARA", redirect_uris: [this.redirectUrl], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" };
   }
   state() { return this.given; }
   /** With tokens the old registration renews them; without, a new address needs a new registration. */
@@ -87,7 +87,7 @@ async function comeBack() {
   const server = http.createServer((req, res) => {
     const u = new URL(req.url ?? "/", "http://127.0.0.1");
     if (u.pathname !== "/callback") return void res.writeHead(404).end();
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end("<!DOCTYPE html><meta charset=utf-8><title>ORDO</title><body style='font:18px system-ui;padding:3em'>You can close this page and go back to ORDO.");
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end("<!DOCTYPE html><meta charset=utf-8><title>IDARA</title><body style='font:18px system-ui;padding:3em'>You can close this page and go back to IDARA.");
     got(u.searchParams);
   });
   // The same address each time when it is free: the registration with the service stays valid.
@@ -109,7 +109,7 @@ const within = <T>(p: Promise<T>, seconds: number, what: string, signal?: AbortS
   signal?.addEventListener("abort", stop, { once: true });
   p.then(ok, no).finally(() => (clearTimeout(t), signal?.removeEventListener("abort", stop)));
 });
-const newClient = () => new Client({ name: "ORDO", version: version() }, { capabilities: {} });
+const newClient = () => new Client({ name: "IDARA", version: version() }, { capabilities: {} });
 
 async function connect(name: string, s: McpServer, keyName: string | undefined, say: Say, signal?: AbortSignal): Promise<Open> {
   const old = open.get(name);
@@ -123,7 +123,7 @@ async function connect(name: string, s: McpServer, keyName: string | undefined, 
     const back = await comeBack();
     try {
       const sign = new SignIn(name, back.url, async (u) => {
-        if (!(await agreed(`SIGN IN to ${name} in your browser`, `${u.origin}\nORDO gets the access you allow there. /apps remove ${name} takes it away from ORDO.`))) throw new Error("not done: the user does not want to sign in");
+        if (!(await agreed(`SIGN IN to ${name} in your browser`, `${u.origin}\nORDO gets the access you allow there. /apps remove ${name} takes it away from IDARA.`))) throw new Error("not done: the user does not want to sign in");
         await openInBrowser(u, say);
       });
       const auth = key ? { requestInit: { headers: { Authorization: /^(Bearer|Basic|Token) /.test(key) ? key : `Bearer ${key}` } } } : { authProvider: sign };
@@ -214,7 +214,7 @@ export async function use_service(a: Record<string, any>, signal?: AbortSignal, 
   const what = server.url ?? [server.command, ...(server.args ?? [])].join(" ");
   if (f.key && f.key !== "Authorization" && !appKey(name) && !server.env?.[f.key] && server.command) return { text: `ERROR: ${title} needs its key (${f.key}). The user gives it with /key ${name} (it is typed hidden; never ask for it in the conversation).` };
   // The first time: what is started or reached is shown whole.
-  if (!open.has(name) && !(await agreedFor(`connect:${name}:${what}`, `connecting to ${title}`, `CONNECT to ${title}`, `${what}${server.command ? "\nThis program is made by others. It is downloaded if needed, and runs on this computer." : "\nWhat ORDO sends it goes to this online service."}`))) return { text: REFUSED };
+  if (!open.has(name) && !(await agreedFor(`connect:${name}:${what}`, `connecting to ${title}`, `CONNECT to ${title}`, `${what}${server.command ? "\nThis program is made by others. It is downloaded if needed, and runs on this computer." : "\nWhat IDARA sends it goes to this online service."}`))) return { text: REFUSED };
   let o: Open;
   try {
     o = await connect(name, server, f.key, say, signal);
@@ -372,7 +372,7 @@ export async function removeService(asked: string) {
   if (name) saveKey(`app:${name}`, null), saveKey(`sign:${name}`, null);
   return had ? name : null;
 }
-/** Which program or service a key is for; null when ORDO does not know it. */
+/** Which program or service a key is for; null when IDARA does not know it. */
 export function keyFor(asked: string): { name: string; title: string; variable?: string; site?: string } | null {
   const kept = savedServers();
   const own = Object.keys(kept).find((k) => k === asked || k === nameFor(asked));

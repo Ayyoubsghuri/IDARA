@@ -1,4 +1,4 @@
-"""Starts one command line of CLI-Anything for ORDO:
+"""Starts one command line of CLI-Anything for IDARA:
 
     python -I -B -X utf8 run.py <module> <function> <name shown> [arguments]
 

@@ -23,7 +23,7 @@ export function VoiceStage({ level, startedAt, beside, onClose, onDone }: { leve
       </button>
       <Orb mode="listening" level={level} className={cn("aspect-square w-[min(74%,320px)] min-w-0 shrink", beside && "lg:hidden")} />
       <p className="text-[12px] text-muted-foreground tabular-nums" role="status">
-        ORDO is listening… {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+        IDARA is listening… {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
       </p>
       <Words text={SPEAK[lang]} className="max-w-[19rem] font-display text-[19px] font-medium leading-snug tracking-tight text-foreground" />
       <button type="button" onClick={onDone} className="fire-button mt-1 inline-flex h-12 items-center gap-2 rounded-full px-6 text-[13.5px] font-semibold cursor-pointer">

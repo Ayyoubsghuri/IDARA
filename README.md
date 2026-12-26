@@ -1,6 +1,6 @@
-# ORDO
+# IDARA
 
-**[Download for Windows](https://github.com/Ayyoubsghuri/Ordo/releases/latest)** (once a release is published)
+**[Download for Windows](https://github.com/Ayyoubsghuri/IDARA/releases/latest)** (once a release is published)
 
 AI agent for **office and administrative work** in Morocco. You choose the model: any model of
 [Ollama](https://ollama.com) on your own computer, or **Claude**, **ChatGPT** and **Grok** with your API key.
@@ -13,29 +13,29 @@ It answers in Arabic, Darija, French or English and can:
 - **understand your files**: Excel, CSV, Word (.docx), PDF (scans too, read with [Docling](https://github.com/docling-project/docling)), attached with the **+** button;
 - **manipulate Excel**: split by a column (one Excel with a sheet per value, or separate files), filter, sort, select/rename columns, remove duplicates, merge files, statistics per group;
 - create **charts** (interactive, exportable), **spreadsheets** (.xlsx) and **Word reports** (.docx, right-to-left for Arabic);
-- in cmd, **use your other programs and online services** (`ordo`, see [below](#other-programs-and-online-services));
+- in cmd, **use your other programs and online services** (`idara`, see [below](#other-programs-and-online-services));
 - show everything in the **File Studio** beside the chat, where you can edit and export (Excel, CSV, Word, PDF, Markdown, SVG).
 
 Every generated file appears as a download link under the answer and is saved in the `travail/resultats` folder.
 
 ## Desktop app (Windows .exe)
 
-ORDO is also a normal Windows program: its own window, no browser, no Windows title bar or menu (ORDO's top bar is
+IDARA (called ORDO before 1.45; `ordo` in cmd still works, and who has `Documents\ORDO` keeps it) is also a normal Windows program: its own window, no browser, no Windows title bar or menu (IDARA's top bar is
 the title bar; drag it to move the window, the minimise / maximise / close buttons are at its right end).
 
 **Get the exe**, either way:
 
 - **From GitHub**: every push builds it on a Windows machine (*Actions* tab → *Build Windows exe* → latest run →
-  *Artifacts* → `ORDO-windows`). The zip contains:
-  - `ORDO-Setup-….exe`: installer (Start menu + desktop shortcut, no admin rights needed)
-  - `ORDO-1.0.0-portable.exe`: a single file to run without installing
+  *Artifacts* → `IDARA-windows`). The zip contains:
+  - `IDARA-Setup-….exe`: installer (Start menu + desktop shortcut, no admin rights needed)
+  - `IDARA-1.0.0-portable.exe`: a single file to run without installing
 - **On your PC**: double-click **`build-exe.bat`** (needs Node.js). The files appear in `release\`.
 
-**First launch**: choose a model (see [Choose the model](#choose-the-model)). ORDO downloads none by itself. The app starts
+**First launch**: choose a model (see [Choose the model](#choose-the-model)). IDARA downloads none by itself. The app starts
 Ollama when it is installed but not running.
 
-Your uploaded and generated files are in **Documents\ORDO** (button *Ouvrir le dossier ORDO* on the start screen).
-To change settings in the desktop app, create `Documents\ORDO\ordo.env` with the keys of `.env.example`.
+Your uploaded and generated files are in **Documents\IDARA** (button *Ouvrir le dossier IDARA* on the start screen).
+To change settings in the desktop app, create `Documents\IDARA\ordo.env` with the keys of `.env.example`.
 
 Windows may show "Windows protected your PC" the first time because the exe is not code-signed: click
 *More info* → *Run anyway*.
@@ -53,19 +53,19 @@ The model menu is under the message box. In cmd: `/model`.
 | Grok (xAI) | <https://console.x.ai> | `XAI_API_KEY` |
 
 - The menu lists the models your key can use. Another one can be written by its name (`claude:<name>`, `openai:<name>`, `xai:<name>` with `/model`).
-- Your messages, and what ORDO reads in your files to answer, are **sent to the provider**, and it bills your key. One request makes several calls:
+- Your messages, and what IDARA reads in your files to answer, are **sent to the provider**, and it bills your key. One request makes several calls:
   one for each round of tools, and one to check what was made (*Check the work* in the settings, `/fast` in cmd without it).
   A ChatGPT Plus, Claude Pro or SuperGrok subscription is not an API key.
-- The keys stay in `.ordo-keys.json` in your user folder, readable by you only. ORDO sends each one to its provider and nowhere else;
+- The keys stay in `.ordo-keys.json` in your user folder, readable by you only. IDARA sends each one to its provider and nowhere else;
   the page, the model and the commands it runs do not see them.
-- ORDO never goes to an online model by itself: when Ollama is closed, it says so.
+- IDARA never goes to an online model by itself: when Ollama is closed, it says so.
 - **They can read all of your files, tables and pages, in parts**: first about 25 pages of a long document or the first rows of a long table, then the rest when the work
   needs it (up to about 100,000 tokens in one piece). Every word is paid for again at each step, so what is not needed is not sent. What holds for every model: the keys,
   the questions before deleting, running or sending, and no file of yours to a website without your request.
 - They plan by themselves, see the pictures, pages and slides they make, check their work once before you see it, and keep in mind what they read and made in the conversation
-  (until ORDO is closed; after that, the text of the conversation).
+  (until IDARA is closed; after that, the text of the conversation).
 - **Take a recent model for real work.** The menu shows the year of an old one (`gpt-4o` is from 2024) and names a newer one of the same key.
-- These models have **all the tools of ORDO**. A request starts with about 20 of them, chosen from your words; the model fetches the others by name when it needs them.
+- These models have **all the tools of IDARA**. A request starts with about 20 of them, chosen from your words; the model fetches the others by name when it needs them.
 - **The tokens of each answer** are shown under it, in the window and in cmd, with the part that came from the provider's cache, which costs much less.
 - Five small helpers for local models (acronym lookup, calculator, simple statistics, current time, *create document*) stay out of the list:
   they do the same with the other tools.
@@ -75,22 +75,22 @@ The model menu is under the message box. In cmd: `/model`.
 **On your computer (Ollama, free, nothing leaves it).** Install [Ollama](https://ollama.com/download), then any model of
 [its library](https://ollama.com/library), or a GGUF file (model menu → **Add a GGUF model…**).
 
-> **Tip for local use:** `ollama pull qwen3.6:35b-a3b` works well with ORDO (about 24 GB; a GPU with 24 GB of memory, or 32 GB+ of RAM, slower).
+> **Tip for local use:** `ollama pull qwen3.6:35b-a3b` works well with IDARA (about 24 GB; a GPU with 24 GB of memory, or 32 GB+ of RAM, slower).
 > With less memory, a smaller one: `ollama pull qwen3:8b`.
 
-## ORDO in the terminal (cmd)
+## IDARA in the terminal (cmd)
 
-Say the name of a file as you like ("the file gg", "الملف gg"): ORDO finds it and opens it itself. A model that refuses, only says that it made
+Say the name of a file as you like ("the file gg", "الملف gg"): IDARA finds it and opens it itself. A model that refuses, only says that it made
 the file, or has no tool calling is led step by step (`server/drive.ts`), and a file that was not made is never announced.
 
 Open a folder, open cmd there (type `cmd` in the address bar of the folder), and type:
 
 ```
-ordo
+idara
 ```
 
-ORDO starts in that folder and works on its files: say what you want, in Arabic, Darija, French or English.
-The Setup adds the command (type it in a cmd opened after the installation), and **Open ORDO here** on a right click in a
+IDARA starts in that folder and works on its files: say what you want, in Arabic, Darija, French or English.
+The Setup adds the command (type it in a cmd opened after the installation), and **Open IDARA here** on a right click in a
 folder (Windows 11: *Show more options*). The portable exe has no command.
 
 - *"organize these files by type"*, *"rename the photos to visit_{n}"*, *"delete the duplicate files"*, *"zip the reports"*
@@ -109,7 +109,7 @@ It never leaves the folder, except through a command you accepted; in the folder
 | `/gguf` | add a model from a `.gguf` file or a page of Hugging Face |
 | `/model gemma4:e4b` | another model; `/model` alone: choose it with the arrow keys; `/fast` fast mode, `/normal` leaves it, `/workmore` each page planned, written and checked one by one; `/think` show or hide the thinking; `/arabic` when Arabic is shown backwards |
 | `/key claude` | use Claude, ChatGPT or Grok with your API key (it is not shown); `/key claude remove` |
-| `/apps` `/apps edit video` | the programs and services ORDO can use; `/key notion` gives it the key of a service, `/apps remove notion` takes it away |
+| `/apps` `/apps edit video` | the programs and services IDARA can use; `/key notion` gives it the key of a service, `/apps remove notion` takes it away |
 | `/tools` | your own Python tools; `/tools off <name>`, `/tools on <name>` |
 | `/skills` | the ways of working it has kept; `/skills remove <name>` |
 | `/readonly` | look only, change nothing |
@@ -119,11 +119,11 @@ It never leaves the folder, except through a command you accepted; in the folder
 
 ### Other programs and online services
 
-Ask in your words, in cmd: *"take the sound out of this video with Audacity"*, *"put these tasks in my Notion"*, *"draw the plan in Blender"*. ORDO looks in its list
+Ask in your words, in cmd: *"take the sound out of this video with Audacity"*, *"put these tasks in my Notion"*, *"draw the plan in Blender"*. IDARA looks in its list
 (542 entries: 54 programs it drives by command, 32 command lines, the others online services, 183 of them with a direct connection), says what is not installed, and uses what is there.
 A program that is not in the list is used through its window, like a person does (Windows only).
 
-- It asks (`y` / `n`, or `a` = always for this one, until ORDO is closed) before it runs a program, connects to a service, sends something or clicks in a window, and shows exactly what.
+- It asks (`y` / `n`, or `a` = always for this one, until IDARA is closed) before it runs a program, connects to a service, sends something or clicks in a window, and shows exactly what.
 - A service opens its own sign-in page in your browser, or takes a key: `/key <service>`. The key stays on your computer, goes only to that service, and the model never sees it.
 - What you send to a service goes to its maker, under its conditions. The descriptions of the list are the words of the makers.
 - Local models get these tools only when the request names a program or a service: their list stays short.
@@ -132,8 +132,8 @@ A program that is not in the list is used through its window, like a person does
 The programs come from [CLI-Anything](https://github.com/HKUDS/CLI-Anything), the services from
 [Awesome Agent-Native Services](https://github.com/haoruilee/awesome-agent-native-services) and [goose](https://github.com/aaif-goose/goose).
 
-One request without a conversation: `ordo "organize by type"`; `type notes.txt | ordo "summarize"`; `ordo --help` for the options.
-From source: `npm run build:app`, then `node <ORDO folder>/cli/ordo.mjs` in any folder.
+One request without a conversation: `idara "organize by type"`; `type notes.txt | idara "summarize"`; `idara --help` for the options.
+From source: `npm run build:app`, then `node <IDARA folder>/cli/ordo.mjs` in any folder.
 
 ## Web version (install once)
 
@@ -185,14 +185,14 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
 - **Plan first** (local models): for each request the agent first writes a JSON plan in the thinking panel (intent, constraints,
   missing information, decision, steps, stop condition). It then executes those steps, asks you for what is missing
   (*clarify*), or explains why it cannot do it (*abstain*). Turn it off in Settings → *Plan before acting*.
-- **Checked work**: an online model looks once more at what it made, then answers. With a local model, when the agent says it is done, ORDO reviews the real results (the text of the Word file, the rows of
+- **Checked work**: an online model looks once more at what it made, then answers. With a local model, when the agent says it is done, IDARA reviews the real results (the text of the Word file, the rows of
   the Excel file, the tool outputs) against your request, your files and quality standards (e.g. a letter must
   have all its parts). Problems send it back to fix them, up to twice, before you see the answer.
   Turn it off in Settings → *Check the work*.
 - **Any other task**: the agent writes and runs JavaScript (tool *Run code*) on your files, reads the result,
   fixes its own errors and tries again. Examples: « compare ces deux fichiers et liste les bénéficiaires en double »,
   « زيد عمود نسبة كل مصلحة من المجموع ورتب المصالح ». The code runs isolated in a worker: no internet, no
-  system access, only the ORDO folder, 60 s limit. Click the tool card to see the code it ran.
+  system access, only the IDARA folder, 60 s limit. Click the tool card to see the code it ran.
 - **GGUF models**: model menu → **Add a GGUF model…** Choose a `.gguf` file of the computer (those of Downloads, Documents and LM Studio are listed), or paste its page
   on Hugging Face. A model in several files, or with its picture part (`mmproj`) in the same folder, is added whole. In cmd: `/gguf`, `/gguf C:\models\model.gguf`,
   `/gguf huggingface.co/unsloth/Qwen3-8B-GGUF`. Ollama keeps its own copy: the `.gguf` file can be deleted afterwards.
@@ -210,7 +210,7 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   - *Live information*: weather, exchange rates, prayer times, places, Wikipedia
   - *Download* and *Save page* (PDF, picture, text)
 
-  Clear orders (« open hespress.com », « scroll down », « play … on youtube ») are done at once, without a planning step. ORDO never types
+  Clear orders (« open hespress.com », « scroll down », « play … on youtube ») are done at once, without a planning step. IDARA never types
   passwords (sign in yourself in the page), and asks before paying, sending, publishing, deleting or giving one of your files to a site.
   Can be switched off in the settings.
 - **By itself, at a given time** (*Schedule*): "make the newspaper PDF every morning at 8", "كل صباح…", "chaque lundi…". Uses the Windows Task
@@ -219,14 +219,14 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   installed the first time) and, for Arabic, of VoxCPM2 (a man or a woman; 3.6 GB, the first time; 8 GB of memory; without a graphics card about 4 minutes for one minute of speech), also saved as WAV or MP3. **Compare documents**: two versions of a
   Word / PDF / PowerPoint / text file, word by word, with a Word table of the differences
 - **News** (*Search news*, *Read article*, *Newspaper PDF*, *News video*, *News sites*): the 63 news sites and the classifier of
-  [Delon](https://github.com/Ayyoubsghuri/Delon-News-Feed-Classifier). ORDO reads their feeds, uses their own search and Google News for
+  [Delon](https://github.com/Ayyoubsghuri/Delon-News-Feed-Classifier). IDARA reads their feeds, uses their own search and Google News for
   older news, reads the articles and keeps the same story once (same link, copied text, or told again under another title), and prints the newspaper أخبار اليوم (or any topic) as an A4 PDF: laid out as a magazine with the photos of the articles: the news of **today**, or of the period you name ("this week", "3 أيام", "hier"). Needs internet
   « دير ليا فيديو ديال الأخبار », "news video of this week", "put them in a video": the same news as an **MP4 instead of the newspaper**,
   with the headline, photo, summary and source of each ("reel" = tall, for the phone).
 - **Map videos**: « a map video of a trip from Rabat to Paris », countries lit up or coloured by a figure, your own places.
   The map (`data/map`) is made with Natural Earth, public domain, in its edition for Morocco; some towns of Morocco come from
   [GeoNames](https://www.geonames.org) (CC BY 4.0)
-- **My tools**: your own Python scripts (`Documents\ORDO\my-tools`) and connected tools (MCP), used like the others and kept on
+- **My tools**: your own Python scripts (`Documents\IDARA\my-tools`) and connected tools (MCP), used like the others and kept on
   your computer. The first line says what the script does; `def run(price: float, rate: float = 20)` says what it asks for; `needs: qrcode`
   names the libraries to download, `names: price with tax, prix TTC` other names for it. A script without `run` gets its arguments like on a command line
 - **Start over**: Settings → *Clear data…*
@@ -260,7 +260,7 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   template (`{{name}}` or `«name»`), mail merge (one letter per Excel row), merge Word files, pictures and charts inside
   Word reports; PDF merge / split / extract / delete / reorder / rotate / page numbers / watermark / images to PDF;
   conversions (Excel ↔ CSV / JSON / PDF / Word, Word → PDF / text, PowerPoint → PDF, PDF → Word (see below) / text / Excel tables, SVG → PNG…);
-  PowerPoint presentations (right-to-left, with pictures, figures, steps, real charts, tables and notes, in the green design below; "in blue", "dark" or one of 27 other styles if you name it; else ORDO picks one for a clear subject such as medicine or AI, and an online model chooses the one that fits), shown slide by slide beside the chat and full screen (*Present*); flowcharts of procedures.
+  PowerPoint presentations (right-to-left, with pictures, figures, steps, real charts, tables and notes, in the green design below; "in blue", "dark" or one of 27 other styles if you name it; else IDARA picks one for a clear subject such as medicine or AI, and an online model chooses the one that fits), shown slide by slide beside the chat and full screen (*Present*); flowcharts of procedures.
 
   **A small box above each slide** changes that slide only, its design or its data ("the five biggest services as a pie", "dark background", "add a slide after this one"), with a paperclip for your Excel or picture, and Undo.
 
@@ -273,11 +273,11 @@ Then open <http://localhost:3000> and [choose the model](#choose-the-model).
   what is not understood stays the original picture. Maps and schemas get a few words of explanation.
   Optional small model made for charts (IBM Granite Vision, 3.3 GB): `ollama pull hf.co/ibm-granite/granite-vision-4.1-4b-GGUF:Q4_K_M`.
   *"with the same layout"* gives an exact copy of the pages instead.
-- **Work more** (the switch under the chat box, `/workmore` in cmd; off by default): for Word, PowerPoint, PDF and videos. ORDO reads all your files, writes
+- **Work more** (the switch under the chat box, `/workmore` in cmd; off by default): for Word, PowerPoint, PDF and videos. IDARA reads all your files, writes
   what each page, slide or scene will say, then makes them one at a time: it takes the data that page needs, writes it, checks every figure against your files,
   reads it again and improves it. At the end it reads the whole, and only then makes the file. It takes several times longer and gives much better documents.
   With a model of your computer, a presentation, and a report on a subject, are always made this way, also with the switch off (write "quick" for a fast draft).
-- **Research before writing**: for a subject without a file ("make a PowerPoint about …", "do a research on …") ORDO first reads the web from several sides, writes each fact
+- **Research before writing**: for a subject without a file ("make a PowerPoint about …", "do a research on …") IDARA first reads the web from several sides, writes each fact
   down with its source, searches again for what is missing, and puts the sources on the slides, at the end of the report or under the answer.
 - **Board**: a tab beside the chat where files, web pages, notes, claims, questions and decisions are cards joined by links. Ask some of them or all: each
   sentence of the answer has a number that opens the page, slide or row it comes from. **Make** turns the chosen cards into a Word, PowerPoint, PDF, Excel, chart or video;
@@ -318,7 +318,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/docTools.ts` | Word editing / templates / mail merge, PDF tools, conversions, PowerPoint, diagrams, file tools, memory |
 | `server/officeEdit.ts` | Edit existing Excel (exceljs) and PowerPoint files keeping their formatting |
 | `server/pictures.ts` | Pictures for slides and documents: files, web addresses, free pictures of Wikimedia Commons; their place on a slide |
-| `server/reader.ts` | Reads documents in a separate process, so that a damaged or gigantic file cannot stop ORDO |
+| `server/reader.ts` | Reads documents in a separate process, so that a damaged or gigantic file cannot stop IDARA |
 | `server/search.ts` | Search inside files before reading them (Word, Excel, PDF, PowerPoint, text), and what a file holds |
 | `server/tableShape.ts` | What a table means (list, form, one person per column, cards): each value stays with its name and its person |
 | `server/docling.ts`, `data/docling/` | Docling (MIT): installed the first time a PDF is used, reads layout, tables, pictures and scans on the computer |
@@ -339,7 +339,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/shopAsk.ts`, `server/shops.ts` | Shopping and "search 10 websites": what is asked, then each site opened, its products and their pages |
 | `server/columns.ts` | The columns of a scanned table checked by what they hold: dates, card and telephone numbers, row numbers, totals |
 | `server/netSearch.ts` | The web search made for models (Parallel, free, no key; can be switched off), and the products with prices in its texts |
-| `server/webKnow.ts` | What a website really has (its addresses), and when ORDO must look further before it answers |
+| `server/webKnow.ts` | What a website really has (its addresses), and when IDARA must look further before it answers |
 | `server/undo.ts` | "Undo" in the window: the results of the last request |
 | `server/archive.ts`, `server/compress.ts` | Archives with 7-Zip (and WinRAR to make a .rar); smaller PDF, pictures and Office files |
 | `server/ffmpegTool.ts` | Any ffmpeg command on the files of the user: checked, run without a shell in a folder of its own |
@@ -371,7 +371,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/models.ts`, `server/providers.ts`, `server/keys.ts` | The models of Ollama; Claude, ChatGPT and Grok through their API; the keys |
 | `scripts/setup-core.mjs` | Finds and starts Ollama |
 | `electron/` | Desktop app: frameless window, starts the server inside the app; `engine.mjs` = the same without a window, for the terminal |
-| `cli/`, `server/folder.ts` | `ordo` in a terminal: the conversation, the Windows command; the tools of the folder, the questions and the undo |
+| `cli/`, `server/folder.ts` | `idara` in a terminal: the conversation, the Windows command; the tools of the folder, the questions and the undo |
 | `build-res/` | App icon; `.github/workflows/build-exe.yml` builds the Windows exe |
 | `travail/` | Work folder: `uploads/` (your files) and `resultats/` (generated files) |
 
@@ -389,12 +389,12 @@ The instructions sent to the model with every request are in `data/system_prompt
 - [CLI-Anything](https://github.com/HKUDS/CLI-Anything) (Apache-2.0): the programs driven by command. [goose](https://github.com/aaif-goose/goose) (Apache-2.0) and
   [Awesome Agent-Native Services](https://github.com/haoruilee/awesome-agent-native-services) (CC0): the services. Details in `data/apps/SOURCES.txt`.
 - [ppt-agent-skill](https://github.com/Akxan/ppt-agent-skill) (MIT, © 2025 sunbigfly): the styles of the presentations and their method (`data/design/LICENSE-ppt-agent-skill.txt`).
-- [Agent S](https://github.com/simular-ai/agent-s) (Apache-2.0, Simular): the script that works in the window of a program (`data/apps/pc.ps1`), adapted for ORDO.
+- [Agent S](https://github.com/simular-ai/agent-s) (Apache-2.0, Simular): the script that works in the window of a program (`data/apps/pc.ps1`), adapted for IDARA.
 - [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (code MIT; model and voices by Kyutai, [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)): the voices that read aloud.
 - [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) (Apache-2.0, OpenBMB), as converted by [ggml-org](https://huggingface.co/ggml-org/VoxCPM2-GGUF): the voices that read Arabic. The clips in `data/voices` were made with it.
 - [Voxtral Mini 4B Realtime](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602) and its [Arabic version](https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-Arabic) (Apache-2.0, Mistral AI), as converted by [ggml-org](https://huggingface.co/ggml-org/Voxtral-Mini-4B-Realtime-2602-GGUF) and [mradermacher](https://huggingface.co/mradermacher/Voxtral-Mini-4B-Realtime-Arabic-GGUF): what is said in recordings, when asked for.
 - [PaddleOCR-VL 1.8](https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF) (Apache-2.0, PaddlePaddle): the reader of scans, downloaded from their page.
-- [Whisper large-v3](https://huggingface.co/openai/whisper-large-v3) (Apache-2.0, OpenAI), as [converted by onnx-community](https://huggingface.co/onnx-community/whisper-large-v3-ONNX): the same, when ORDO is started from its source without llama.cpp.
+- [Whisper large-v3](https://huggingface.co/openai/whisper-large-v3) (Apache-2.0, OpenAI), as [converted by onnx-community](https://huggingface.co/onnx-community/whisper-large-v3-ONNX): the same, when IDARA is started from its source without llama.cpp.
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0), with the segmentation model of [pyannote](https://github.com/pyannote/pyannote-audio) (MIT) and a voice print of [WeSpeaker](https://github.com/wenet-e2e/wespeaker) ([CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)): who speaks in recordings.
 - [FFmpeg](https://ffmpeg.org) (GPL), downloaded as a separate program from [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg): reads and changes sounds and videos.
 - [7-Zip](https://www.7-zip.org) (GNU LGPL 2.1 with the unRAR restriction, © Igor Pavlov; RAR code © Alexander Roshal), as compiled in [7z-wasm](https://github.com/use-strict/7z-wasm): opens and makes archives. Its RAR code may not be used to develop a RAR (WinRAR) compatible archiver.

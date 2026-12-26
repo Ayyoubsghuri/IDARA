@@ -72,7 +72,7 @@ const SIGNS: Array<[RegExp | ((t: string) => boolean), string[]]> = [
   [AUTOMATE_RE, ["automate_browser"]],
 ];
 const declared = () => TOOL_DECLARATIONS.map((t) => t.function.name as string);
-/** The tools of the request itself, by its words. `needed` = those ORDO knows it needs. */
+/** The tools of the request itself, by its words. `needed` = those IDARA knows it needs. */
 export const wantedTools = (question: string, needed: string[] = []) =>
   [...new Set([...needed, ...SIGNS.flatMap(([re, names]) => ((typeof re === "function" ? re(question) : re.test(question)) ? names : [])), ...(controlPlan(question)?.tools ?? []), ...mineFor(question, declared()), ...(CLI ? [] : declared().filter((n) => n === "use_service" || n === "skill"))])];
 
@@ -91,7 +91,7 @@ const FOR: Record<string, string> = {
 
 const declare = (name: string, description: string, properties: Record<string, unknown>, required: string[]): Tool => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
 const moreTool = (names: string[]) => declare(MORE,
-  `Get other tools of ORDO: they are yours for the asking. When the ones you have are not made for the work, name here all those you need, in one call; you can use them in your next step. Never say that something cannot be done, and never do by code what one of them does, before looking at this list: ${names.map((n) => (FOR[n] ? `${n} (${FOR[n]})` : n)).join(", ")}.`,
+  `Get other tools of IDARA: they are yours for the asking. When the ones you have are not made for the work, name here all those you need, in one call; you can use them in your next step. Never say that something cannot be done, and never do by code what one of them does, before looking at this list: ${names.map((n) => (FOR[n] ? `${n} (${FOR[n]})` : n)).join(", ")}.`,
   { names: { type: "array", items: { type: "string" }, description: 'e.g. ["edit_word", "convert_file"]' } }, ["names"]);
 const restTool = declare(REST, "Read on in a result that was cut: its next part, or only the lines about some words. The mark at the cut gives its id.",
   { id: { type: "string" }, from: { type: "number", description: "the character to start from" }, find: { type: "string", description: "only the parts that hold these words" } }, ["id"]);

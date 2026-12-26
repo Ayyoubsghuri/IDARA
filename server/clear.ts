@@ -1,5 +1,5 @@
 /**
- * "Start over": what ORDO remembers is removed (conversations are in the window, the rest is here). The user's files, the keys and
+ * "Start over": what IDARA remembers is removed (conversations are in the window, the rest is here). The user's files, the keys and
  * the engines that took long to download stay, unless the user ticks them. Files go to the recycle bin, never straight away.
  */
 import fs from "fs";
@@ -40,7 +40,7 @@ function sizeOf(list: string[]) {
 export const whatThereIs = () => ({ files: sizeOf(files()), engines: sizeOf(engines()), tools: { n: listMine().tools.length + skills().length, bytes: 0 } });
 
 export async function clearAll(o: { files?: boolean; keys?: boolean; engines?: boolean; tools?: boolean }): Promise<{ left: string[] }> {
-  if (CLI) throw new Error("this is done in the settings of the ORDO window");
+  if (CLI) throw new Error("this is done in the settings of the IDARA window");
   const left: string[] = [];
   const attempt = async (what: string, f: () => unknown) => {
     try {

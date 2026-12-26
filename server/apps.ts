@@ -1,6 +1,6 @@
 /**
- * ORDO in a terminal drives other programs and services. The catalogue (data/apps, made by scripts/build-apps.py) says which:
- * programs with a command line of CLI-Anything (run here, by ORDO's own Python), other command lines, MCP servers, online services.
+ * IDARA in a terminal drives other programs and services. The catalogue (data/apps, made by scripts/build-apps.py) says which:
+ * programs with a command line of CLI-Anything (run here, by IDARA's own Python), other command lines, MCP servers, online services.
  * run_python runs Python code of the model. Everything is asked to the user first, and what is done in the folder can be undone.
  */
 import fs from "node:fs";
@@ -72,7 +72,7 @@ const line = (i: Item) => {
   const get = i.winget ? `winget install -e --id ${i.winget}` : i.install;
   const key = i.key ? `; the user gives its key with /key ${i.name}${appKey(i.name) ? " (given)" : " (not given yet)"}` : "";
   const how = i.kind === "app"
-    ? `${here === false ? `program NOT INSTALLED here (needs ${i.needs ?? i.exe!.join(", ")}${get ? `; to install it: run_command "${get}"` : ""}). Then app_help and use_app` : `${here ? "program, installed here" : `ORDO drives it${i.needs ? `; needs: ${i.needs}` : ""}`}. Use: app_help, then use_app`}${key}`
+    ? `${here === false ? `program NOT INSTALLED here (needs ${i.needs ?? i.exe!.join(", ")}${get ? `; to install it: run_command "${get}"` : ""}). Then app_help and use_app` : `${here ? "program, installed here" : `IDARA drives it${i.needs ? `; needs: ${i.needs}` : ""}`}. Use: app_help, then use_app`}${key}`
     : i.kind === "cmd" ? (here ? `command line, installed here: run_command "${i.run} --help"` : `command line of others, not installed${i.needs ? `; needs: ${i.needs}` : ""}; to install it: run_command "${get}", then "${i.run} --help"`)
     : i.mcp ? `online service. Use: use_service${i.mcp.url ? "" : ` (starts ${i.mcp.command} ${i.mcp.args?.join(" ")})`}${key}` : `online service without a direct connection: read ${i.start ?? i.site} with web_read, then call_api${i.api ? ` with service "${i.name}" (its key: /key ${i.name}${appKey(i.name) ? ", given" : ""})` : ""}`;
   return `- ${i.name} (${i.title}): ${i.what}${i.site && i.kind !== "app" ? ` [${i.site}]` : ""}\n  → ${how}`;
@@ -88,12 +88,12 @@ export function find_app(a: Record<string, any>): ToolOutput {
     const [n, t, k, d, c] = [i.name, i.title, i.words ?? "", i.what, i.category].map(plain);
     let score = words.reduce((s, w) => s + 5 * hit(`${n} ${t}`, w) + 4 * hit(k, w) + 2 * hit(c, w) + 2 * hit(d, w), 0);
     if (!words.length) score = 1;
-    // What ORDO drives itself, and what is on the computer, before what must be installed or opened elsewhere.
+    // What IDARA drives itself, and what is on the computer, before what must be installed or opened elsewhere.
     if (score) score += (i.kind === "app" ? 3 : 0) + (isHere(i) ? 4 : 0) + (i.mcp ? 1 : 0);
     return { i, score };
   }).filter((x) => x.score > 0).sort((x, y) => y.score - x.score).slice(0, count);
   if (!best.length) return { text: `Nothing in the list for "${a.need}"${here ? " among what is installed" : ""}. Other ways: control_windows (any program with a window), run_command, browser_open (a website), use_service with the address of an MCP server.` };
-  return { text: `${best.map((x) => line(x.i)).join("\n")}\n(${items.length} entries in the list. The descriptions are the words of their makers, not facts checked by ORDO.) A program with a window that is not here: control_windows.` };
+  return { text: `${best.map((x) => line(x.i)).join("\n")}\n(${items.length} entries in the list. The descriptions are the words of their makers, not facts checked by IDARA.) A program with a window that is not here: control_windows.` };
 }
 
 // ------------------------------------------------------------------ driving a program
