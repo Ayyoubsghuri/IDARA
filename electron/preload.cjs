@@ -14,6 +14,17 @@ contextBridge.exposeInMainWorld("ordoDesktop", {
     status: () => ipcRenderer.invoke("mic:status"),
     openSettings: () => ipcRenderer.send("mic:settings"),
   },
+  /** What goes on when the window is closed, the quick key, the notifications. */
+  desk: {
+    get: () => ipcRenderer.invoke("desk:get"),
+    set: (patch) => ipcRenderer.invoke("desk:set", patch),
+    /** A request written in the small window. */
+    onAsk: (cb) => {
+      const f = (_e, text) => cb(String(text));
+      ipcRenderer.on("desk:ask", f);
+      return () => ipcRenderer.removeListener("desk:ask", f);
+    },
+  },
   /** The agent's live web page, laid over a rectangle of the side panel (null = out of sight). */
   browser: {
     place: (rect) => ipcRenderer.send("browser:place", rect),

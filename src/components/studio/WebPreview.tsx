@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { ArrowUpRight, Globe } from "lucide-react";
 import { StudioFile, WorkspaceSettings } from "@/src/types/chat";
+import { SendToPhone } from "@/src/components/chat/FromPhone";
 import { LiveBrowser } from "./LiveBrowser";
 
 const dataUrl = (f: File) => new Promise<string>((done, fail) => {
@@ -102,6 +103,8 @@ export function WebPreview({ file, settings, onUpdateFile }: { file: StudioFile;
             {file.name}
           </p>
         </div>
+        <span className="flex-1" />
+        {/^resultats\//.test(web.path) && <SendToPhone path={web.path} />}
         <a
           href={isDeck ? `/files/${web.path.split("/").map(encodeURIComponent).join("/")}` : web.url}
           target="_blank"

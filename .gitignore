@@ -14,3 +14,4 @@ build/
 release/
 bin/llama/
 bin/node/
+data/phone/

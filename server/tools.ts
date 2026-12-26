@@ -606,6 +606,7 @@ export const TOOL_DECLARATIONS = [
   AUTOMATE_DECLARATION as any,
   fn("compare_documents", "Compare two versions of a Word, PDF, PowerPoint or text document: paragraphs changed (word by word), added, removed; also a Word table of the differences. For Excel: compare_excel.",
     { old_file: str("the first / older document"), new_file: str("the second / newer document") }, ["old_file", "new_file"]),
+  ...(CLI ? [] : [fn("send_to_phone", "Send a finished file to the user's phone (the phone they connected to IDARA). It gets a notification and the file.", { path: str("the file, e.g. resultats/report.docx") }, ["path"])]),
   fn("schedule_task", "Do a request by itself at a given time: every day, some days, or once (e.g. the newspaper PDF every morning at 8). List or remove the scheduled requests.",
     { action: str("what to do", { enum: ["create", "list", "delete"] }), request: str('create: what IDARA must do then, in the user\'s words, without the time: "make the newspaper PDF of today"'), every: str("day, workday, once, or days: monday,thursday"), time: str("HH:MM, 24 hours"), date: str("once: YYYY-MM-DD"), open_result: { type: "boolean", description: "open the file made (default true)" }, id: str("delete: its id, or all") }, ["action"]),
   fn("current_time", "Today's date and the current time in Morocco (Gregorian and Hijri, Arabic and French).", {}),
@@ -658,6 +659,9 @@ export const VIDEO_TOOLS = ["create_video", "edit_video", "news_video", "html_vi
 export const GIS_TOOLS = ["gis_import", "gis_layers", "gis_query", "gis_edit"];
 
 /** Specialised tools, offered (even when working on files) only when the request mentions them. */
+/** "Send it to my phone" */
+const PHONE = "(phone|mobile|smartphone|android|t[ée]l[ée]phone|portable|tilifoun|telefoun)\\b|الهاتف|هاتفي|التلفون|تلفوني|التليفون|تليفوني|التيليفون|تيليفوني|تيليفون|البورطابل|بورطابل|الجوال|جوالي";
+export const PHONE_RE = new RegExp(`(\\b(send|share|push|get|put|envoie\\w*|envoyer|partage\\w*|mets|sifet|sift|seft)\\b|صيفط|سيفط|أرسل|ارسل|ابعث|بعث|شارك|حط)[^.!?\\n]{0,80}(\\b(${PHONE}))`, "i");
 const OPTIONAL_TOOLS: Array<[string[], RegExp]> = [
   [BROWSER_TOOLS, WEB_RE],
   [VIDEO_TOOLS, VIDEO_RE],
@@ -683,6 +687,7 @@ const OPTIONAL_TOOLS: Array<[string[], RegExp]> = [
   [["ffmpeg"], { test: filmWork } as RegExp],
   [["automate_browser"], AUTOMATE_RE],
   [["schedule_task"], SCHEDULE_RE],
+  [["send_to_phone"], PHONE_RE],
   [["schedule_task"], /\b(tasks?|t[âa]ches?|scheduled|programm[ée]e?s?)\b|مهام|المهام|مبرمج/i],
   [["compare_documents"], /\b(compar\w*|diff\w*|versions?|changes?|changements?)\b|قارن|مقارنة|الفرق|تغيير|تغييرات/i],
   [["compare_excel"], /\b(compar\w*|diff\w*|versions?|changes?|changements?)\b|قارن|مقارنة|الفرق|تغيير|تغييرات/i],
@@ -743,6 +748,7 @@ export function allTools(off: Set<string> = new Set()) {
 }
 /** The user's own tools are read again at each request, and stand in the list like the others. */
 const OWN = new Set<string>();
+export const ownTools = () => [...OWN];
 export function readOwnTools() {
   const own = myDeclarations(), list = TOOL_DECLARATIONS as any[];
   for (let i = list.length - 1; i >= 0; i--) if (OWN.has(list[i].function.name)) list.splice(i, 1);
@@ -806,7 +812,7 @@ const DISPLAY: Record<string, string> = {
   speak: "Read aloud",
   ...AUDIO_DISPLAY,
   compare_documents: "Compare documents",
-  schedule_task: "Schedule",
+  schedule_task: "Schedule", send_to_phone: "Send to phone",
   current_time: "Date and time",
   list_files: "List files",
   read_excel: "Read Excel",
@@ -1166,6 +1172,8 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
       return edit_audio(a, toolStatus, toolSignal);
     case "compare_documents":
       return compare_documents(a);
+    case "send_to_phone":
+      return { text: `Sent to the phone: ${(await import("./phone/phone.ts")).sendToPhone(a.path ?? a.file)}. The user gets a notification on it.`, links: [] };
     case "schedule_task":
       return schedule_task(a);
     case "search_news":

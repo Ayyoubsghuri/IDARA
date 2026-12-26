@@ -1,5 +1,15 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.49.0 (2026-12-27)
+
+- **IDARA on your Android phone.** Settings → **Phone** → "Connect a phone": a first code installs the app, a second one connects it. Android 10 or newer.
+- **Ask from the phone**, by writing or by speaking. Your computer does the work and writes down what you say.
+- **Send files both ways**: a photo, a scan or any file to the computer; the finished file to the phone, to open, save or share. From the computer: "send it to my phone", or the button on the file.
+- **The phone tells you when the work is done**, or when IDARA has a question. You can answer it from there.
+- **Made to be safe.** Off until you switch it on. The phone speaks straight to your computer, encrypted, on your own network; nothing passes through a server. Each phone needs your yes on the computer, and one click takes its access away. It cannot run commands or programs unless you allow it.
+- **Quick key: Ctrl+Shift+Space**, in any program. Select a text, press it, and translate, correct, improve or sum it up; one click puts the new text in its place. You can change the key.
+- **"It's done"**: Windows tells you when a long work is finished and you are in another window.
+
 ## 1.48.1 (2026-12-26)
 
 - **Text runs smoothly** in the window, in the thinking and in the answer: no more two words, then three, then a whole sentence at once.

@@ -11,7 +11,7 @@ import { controlPlan } from "./control.ts";
 import { ALOUD_RE, SCHEDULE_RE } from "./extras.ts";
 import { AUTOMATE_RE, filmWork, DASH_RE, GIS_RE, NEWS_RE, PHOTO_RE, PICTURE_RE, VIDEO_RE } from "./toolHints.ts";
 import { mineFor } from "./mine.ts";
-import { BOARD_RE, GIS_TOOLS, TOOL_DECLARATIONS, allTools } from "./tools.ts";
+import { BOARD_RE, GIS_TOOLS, PHONE_RE, TOOL_DECLARATIONS, allTools } from "./tools.ts";
 
 /** Figures and signs take more tokens than words: about two characters each. */
 const tokens = (s: string) => roughly(s) + Math.floor((s.match(/[^\p{L}\s]/gu)?.length ?? 0) / 4.5);
@@ -61,6 +61,7 @@ const SIGNS: Array<[RegExp | ((t: string) => boolean), string[]]> = [
   [BOARD_RE, ["board"]],
   [/mind ?map|carte mentale|خريطة ذهنية|\bdiagram|flow ?chart|logigramme|organigramme|org ?chart|الهيكل التنظيمي|سير العمل/i, ["create_diagram"]],
   [SCHEDULE_RE, ["schedule_task"]],
+  [PHONE_RE, ["send_to_phone"]],
   [ALOUD_RE, ["speak"]],
   [/\b(remember|souviens|retiens)\b|تذكر|احفظ أن/i, ["memory"]],
   [/\b(organi[sz]e|tidy|range|rename|renomme\w*)\b|رتب|نظم|غير اسم|سمي/i, ["organize_files", "rename_files"]],
@@ -84,7 +85,7 @@ const FOR: Record<string, string> = {
   create_dashboard: "key figures and charts", create_diagram: "flowchart, organisation chart, mind map", find_pictures: "free photos", edit_picture: "erase an object, grain, blur, colours for old photos, background, enlarge", images: "resize, crop, convert many", board: "cards and links",
   browser_open: "use a site", browser_do: "click, type", browser_look: "read the open page", browser_save: "page as PDF or picture", web_scrape: "rows into Excel", search_site: "find something deep inside one website", web_download: "", youtube: "details, comments, transcript, play", live_info: "weather, exchange rates, prayer times, places, Wikipedia",
   search_news: "Moroccan press", read_news: "", news_pdf: "newspaper", news_video: "", news_sources: "", create_video: "from templates, maps, charts, a voice", edit_video: "", html_video: "free design and animation from a page you write", ffmpeg: "anything on a video, sound or picture file of the user", automate_browser: "a Playwright script: the same steps on many pages", speak: "text to sound", transcribe_audio: "what is said, subtitles", edit_audio: "cut, join, convert, clean a sound",
-  gis_import: "map data", gis_query: "", gis_edit: "", gis_layers: "", write_file: "text", edit_file: "text", file_manage: "copy, move, rename, delete", file_outline: "", memory: "keep a fact", schedule_task: "at a time, every day",
+  gis_import: "map data", gis_query: "", gis_edit: "", gis_layers: "", write_file: "text", edit_file: "text", file_manage: "copy, move, rename, delete", file_outline: "", memory: "keep a fact", schedule_task: "at a time, every day", send_to_phone: "a finished file",
   organize_files: "many files into folders", rename_files: "", delete_files: "", find_duplicates: "", zip_files: "zip, rar, 7z, tar: make, open, password", compress_files: "a smaller PDF, picture, Office file, video", convert_files: "many", replace_in_files: "", open_file: "on the user's screen", undo_changes: "",
   find_app: "which program or service can do it", app_help: "commands of a program", use_app: "drive a program", use_service: "online service (MCP)", call_api: "", run_python: "", command_output: "job in the background", control_windows: "click and type in any program", skill: "saved ways of working", search_past: "earlier conversations",
 };

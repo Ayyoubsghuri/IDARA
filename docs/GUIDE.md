@@ -97,6 +97,32 @@ The programs come from [CLI-Anything](https://github.com/HKUDS/CLI-Anything), th
 One request without a conversation: `idara "organize by type"`; `type notes.txt | idara "summarize"`; `idara --help` for the options.
 From source: `npm run build:app`, then `node <IDARA folder>/cli/ordo.mjs` in any folder.
 
+## IDARA on your phone
+
+Android 10 or newer. In the window: Settings → **Phone**.
+
+1. Switch it on. Windows may ask whether IDARA may use your network: allow **private networks**.
+2. **Get the app**: scan the code with the camera of the phone. Android asks you to allow this install once, because the app does not come from the Play Store. Do this on your own Wi-Fi: on a shared one, use **Save the app as a file** and copy it to the phone with a cable.
+3. **Connect a phone**: in the app, **Scan the code**. The same four figures show on both screens: say yes on the computer.
+
+Then ask in writing or with the microphone, add files with the paper clip, or share a file to IDARA from any other app. Your computer does the work. When it is done the phone tells you, and the files can be opened, saved or shared from it. To send a file from the computer: "send it to my phone", or the button on the file.
+
+IDARA must be running on the computer: once a phone is connected, closing the window leaves it near the clock. Phone and computer must be on the same Wi-Fi. Away from home, put a private network such as [Tailscale](https://tailscale.com) on both.
+
+**How it is protected**
+
+- It is off until you switch it on, and it answers only on private networks, never on the internet.
+- Everything is encrypted (TLS 1.3). The phone knows your computer by the fingerprint in the code, so another computer cannot take its place.
+- The code works once, for two minutes, and your yes on the computer is needed as well.
+- The key of the phone is kept in the safe place of Android, and your computer keeps only a print of it. **Remove** takes the access away at once.
+- After 15 wrong tries the door stays shut for ten minutes.
+- From a phone, IDARA cannot run commands or programs, unless you allow it in the settings. To delete something, the phone asks for your fingerprint or its code.
+- The app is signed on your own computer, with a key that never leaves it. A changed copy cannot be installed over it.
+
+## The quick key
+
+**Ctrl+Shift+Space**, in any program, opens a small IDARA. When a text is selected it is taken: translate, correct, improve, sum up, explain, or ask something about it. **Replace the text** writes the new text over the old one. The key can be changed or switched off in Settings.
+
 ## What it can do
 
 - Ask a question, or click one of the starter prompts.

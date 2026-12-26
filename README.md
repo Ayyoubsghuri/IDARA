@@ -15,6 +15,7 @@
 | **Audio** | French, Arabic and Darija recordings written down, with who speaks, then a report. It also reads texts aloud. |
 | **Videos** | News, maps, figures and presentations as MP4, with music and a voice. |
 | **Web** | Searches, opens the sites and goes through their pages, and puts what it finds in Excel. |
+| **Your phone** | An Android app: ask by voice or in writing, send files both ways, and be told when the work is done. |
 | **Your computer** | Sorts and renames files, archives, smaller files, and work in your other programs. |
 
 Ask in your own words:
@@ -44,6 +45,12 @@ idara
 
 It works on the files of that folder. It shows you what it will do and asks before it deletes, moves or runs something, and `/undo` puts the folder back. [All the commands](docs/GUIDE.md#idara-in-the-terminal-cmd)
 
+## On your phone
+
+Settings → **Phone** → **Connect a phone**, then scan the code with your Android phone (Android 10 or newer). The app comes from your own computer, not from the Play Store, so Android asks you to allow it once.
+
+Phone and computer must be on the same Wi-Fi. Away from home, a private network such as [Tailscale](https://tailscale.com) on both does the same. [How it is protected](docs/GUIDE.md#idara-on-your-phone)
+
 ## Your data
 
 - With a model on your computer, your files, recordings and scans stay on it. A web search sends the words searched.
@@ -67,4 +74,5 @@ It works on the files of that folder. It shows you what it will do and asks befo
 - [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0, HeyGen), downloaded from npm with the first film: makes a video from a page, with the ffprobe of FFmpeg (GPL), a separate program from [ffprobe-installer](https://www.npmjs.com/package/@ffprobe-installer/ffprobe). It brings [GSAP](https://gsap.com) (its own standard licence, free to use).
 - [ar-corrector](https://pypi.org/project/ar-corrector/) (MIT, © 2021 Bassel Kassem): its list of Arabic words and its way to look for near words (`data/spelling/LICENSE-ar-corrector.txt`).
 - [GeoNames](https://www.geonames.org) (CC BY 4.0): the Arabic names of the places of Morocco, for the spelling check (`data/spelling/SOURCE-ma.txt`).
+- [ZXing](https://github.com/zxing/zxing) (Apache-2.0): reads the code in the phone app. [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT, © Kazuhiko Arase): draws it.
 - [Playwright](https://github.com/microsoft/playwright) (Apache-2.0, Microsoft): the automation of websites.

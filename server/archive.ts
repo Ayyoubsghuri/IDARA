@@ -150,7 +150,7 @@ async function make(a: Record<string, any>, given: string, word: string, o: Opts
   if (!CLI && !named.length && !a.pattern) return { text: "ERROR: give paths: the files or folders to put in the archive (list_files shows them)." };
   const stem = safeName(name(given).replace(/\.(tar\.gz|tgz|zip|7z|rar|tar)$/i, "") || (named.length === 1 && !/[*?]/.test(named[0]) ? path.parse(name(named[0])).name : "archive"));
   const dir = /[\\/]/.test(given) ? path.dirname(workPath(given)) : CLI ? WORK : OUT, final = freeName(path.join(dir, `${stem}.${kind}`));
-  const files = chosen(named.length || a.pattern ? a : { pattern: "*" }, true).filter((p) => !p.startsWith(STATE + path.sep) && !/^\.ordo-keys/i.test(path.basename(p)));
+  const files = chosen(named.length || a.pattern ? a : { pattern: "*" }, true).filter((p) => !p.startsWith(STATE + path.sep) && !/^\.ordo-(keys|phone)/i.test(path.basename(p)));
   if (!files.length) return { text: "ERROR: no file to put in the archive." };
   // The names inside start where the files have their last folder in common.
   const tops = named.length && !named.some((n) => /[*?]/.test(n)) ? named.map((n) => path.dirname(workPath(n))) : files.map((p) => path.dirname(p));

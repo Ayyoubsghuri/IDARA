@@ -70,8 +70,8 @@ export function workPath(p: string): string {
   if (!inFolder(resolved)) {
     throw new Error(`path outside the work folder: ${p}`);
   }
-  // The API keys of the user, when the folder is the one of the user: never read, never changed.
-  if (/^\.ordo-keys\.json/i.test(path.basename(resolved))) throw new Error("this file is private");
+  // The API keys of the user, the keys of the phone, when the folder is the one of the user: never read, never changed.
+  if (/^\.ordo-(keys|phone)\.json/i.test(path.basename(resolved))) throw new Error("this file is private");
   return resolved;
 }
 
