@@ -132,12 +132,15 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
+      # A release holds the files itself: a second copy only fills the storage of the repository.
       - name: Upload the exe files
+        if: ${{ !(startsWith(github.ref, 'refs/tags/v') || inputs.release) }}
         uses: actions/upload-artifact@v4
         with:
           name: IDARA-windows
           path: release/*.exe
           if-no-files-found: error
+          retention-days: 3
 
       - name: Install it and try "ordo" in cmd on this Windows
         shell: pwsh
