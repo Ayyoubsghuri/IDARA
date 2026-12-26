@@ -53,6 +53,12 @@ jobs:
         timeout-minutes: 4
         run: npx tsx scripts/test-phone.ts
 
+      - name: The quick window, the selected text and the icon near the clock
+        timeout-minutes: 4
+        run: |
+          node node_modules/electron/install.js
+          npx electron scripts/test-desk.mjs
+
       # llama.cpp (MIT): runs the speech models, on the graphics card (Vulkan) or on the processor: this build holds both. The Visual C++ files are put beside it: many computers lack them.
       - name: Get the speech engine
         shell: pwsh
@@ -132,10 +138,6 @@ jobs:
       - name: The window comes back when it stops or stays black
         timeout-minutes: 3
         run: npx electron scripts/test-window.mjs
-
-      - name: The quick window, the selected text and the icon near the clock
-        timeout-minutes: 4
-        run: npx electron scripts/test-desk.mjs
 
       - name: Install Docling as the app does and read a PDF and a scan
         run: npx tsx scripts/test-docling.ts
