@@ -52,9 +52,14 @@ function Reader({ open, of }: { open: boolean; of: typeof DOCLING }) {
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-medium text-foreground">Best accuracy for scans</p>
-          <p className="text-[11px] text-subtle-foreground">Reads every page fully and each table cell by cell. Slower without a graphics card</p>
+          <p className="text-[11px] text-subtle-foreground">{state.best ? "Now on: every page is read fully, each table cell by cell. Slower" : "Now off: each table is read whole. Faster"}</p>
         </div>
-        <Button variant={state.best ? "default" : "outline"} size="sm" aria-pressed={state.best} onClick={() => void ask(state.best ? "normal" : "best")}>{state.best ? "On" : "Off"}</Button>
+        <div role="group" aria-label="Best accuracy for scans" className="flex shrink-0 rounded-lg border border-border p-0.5">
+          {[false, true].map((on) => (
+            <button key={String(on)} type="button" aria-pressed={state.best === on} onClick={() => void ask(on ? "best" : "normal")}
+              className={`h-7 min-w-10 rounded-md px-2.5 text-xs font-medium transition-colors ${state.best === on ? (on ? "bg-green-600 text-white" : "bg-foreground text-background") : "text-subtle-foreground hover:text-foreground"}`}>{on ? "On" : "Off"}</button>
+          ))}
+        </div>
       </div>
     )}
   </>);

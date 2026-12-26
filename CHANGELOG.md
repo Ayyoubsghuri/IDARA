@@ -4,6 +4,7 @@
 
 - **PDFs with tables are read much faster.** When the lines of a table are drawn, its rows and columns come straight from the lines. The slow model is asked only for the other tables.
 - Titles joined over several rows or columns are kept joined more often.
+- **"Best accuracy for scans" shows if it is on or off.** Off now really means off: each table is read whole, on the graphics card too, which is faster. On reads it cell by cell. While a scan is read, ORDO says which way it reads.
 
 ## 1.44.1 (2026-12-26)
 
