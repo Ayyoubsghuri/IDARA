@@ -58,7 +58,7 @@ export const VIDEO_TEMPLATES: Record<string, VideoTemplate> = {
   data: {
     use: "figures, statistics, elections, budget, comparisons, charts",
     scenes: "title, number (the main figure; the numbers are also announced on the title), chart (bar, with text = its message), chart (pie or line), bullets (what it means, each \"Title: text\")",
-    re: words(/\b(stat\w*|figures?|numbers?|chiffres?|data|donn[ée]es|elections?|[ée]lections?|votes?|budget|population|compar\w*|kpis?|charts?|graph\w*|excel|xlsx|results?|r[ée]sultats?)\b/i, "إحصا|احصا|أرقام|ارقام|معطيات|انتخابات|أصوات|ميزانية|سكان|مقارنة|(?<!بال)نسبة|نسب(?![\\u0621-\\u064a])|نتائج|مبيان"),
+    re: words(/\b(stat\w*|figures?|numbers?|chiffres?|gdp|pib|econom\w*|[ée]conom\w*|inflation|unemployment|ch[ôo]mage|data|donn[ée]es|elections?|[ée]lections?|votes?|budget|population|compar\w*|kpis?|charts?|graph\w*|excel|xlsx|results?|r[ée]sultats?)\b/i, "الناتج|اقتصاد|التضخم|البطالة|إحصا|احصا|أرقام|ارقام|معطيات|انتخابات|أصوات|ميزانية|سكان|مقارنة|(?<!بال)نسبة|نسب(?![\\u0621-\\u064a])|نتائج|مبيان"),
     name: /data|stats?|dashboard|إحصائي|بيانات|[اأ]رقام/i,
     background: "#fbf8f4", text_color: "#333333", accent: "#5c8276", second: "#dfe8e3", font: "Alexandria",
   },
@@ -70,7 +70,7 @@ export const VIDEO_TEMPLATES: Record<string, VideoTemplate> = {
     background: "#fbf9f3", text_color: "#14302a", accent: "#0b6b4f", second: "#b98f3a", font: "Cairo",
   },
   ordo: {
-    use: "anything else (ORDO's own look: sand and orange, the ring)",
+    use: "anything else (ORDO's own look: sand and orange)",
     scenes: "title, text, bullets, number, chart, image, title",
     re: /$^/,
     name: /\bordo\b|sand|default/i,

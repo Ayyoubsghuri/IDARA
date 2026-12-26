@@ -117,24 +117,6 @@ export function dataTemplate({ g, W, H, u, M, style, palette, font, fit, block, 
     g.fillRect(-R, -R, 2 * R, 2 * R);
     g.restore();
   };
-  /** Mark of the pages: two rings, one in the other. */
-  const mark = (x: number, y: number, r: number, c: string, k = 1) => {
-    if (k <= 0) return;
-    g.save();
-    g.translate(x, y);
-    g.rotate(clock() * 0.25);
-    g.scale(k, k);
-    g.strokeStyle = c;
-    g.lineWidth = r * 0.2;
-    g.lineCap = "round";
-    for (let i = 0; i < 4; i++) {
-      g.rotate(TAU / 4);
-      g.beginPath();
-      g.arc(r * 0.42, 0, r * 0.5, -2.3, 2.3);
-      g.stroke();
-    }
-    g.restore();
-  };
   /** Thin circle drawn around, with two dots on it. */
   const ring = (x: number, y: number, r: number, k: number, c = ink, w = 2.5) => {
     if (k <= 0) return;
@@ -249,7 +231,6 @@ export function dataTemplate({ g, W, H, u, M, style, palette, font, fit, block, 
     B = FLOOR - h - 26 * u;
     const at = t - beat(2);
     card(M, FLOOR - h, w, h, easeOut(at / 0.5), 26, mint);
-    mark(rtl ? M + 62 * u : W - M - 62 * u, FLOOR - h / 2, 21 * u, leaf, Math.max(0, liquid(at - 0.15)));
     block(text, FLOOR - h + 24 * u, f.px, 600, ink, at - 0.1, { x: M + (rtl ? 120 : 44) * u, w: w - 164 * u, lines: wide ? 2 : 3, lead: 1.36, right: rtl, mid: false });
   };
 
@@ -263,7 +244,6 @@ export function dataTemplate({ g, W, H, u, M, style, palette, font, fit, block, 
     const x = rtl ? W - M : M;
     const dir = rtl ? -1 : 1;
     const top = M * (wide ? 0.95 : 1.15);
-    mark(x + dir * 46 * u, top + 40 * u, 42 * u, paper, Math.max(0, liquid(t - 0.05)) * (1 + 0.05 * pulse()));
     if (sub) {
       const w = (wide ? W * 0.56 : W - 2 * M - 130 * u);
       const f = fit(sub, wide ? 36 : 40, 500, w, wide ? 2 : 4, 26);
@@ -346,7 +326,6 @@ export function dataTemplate({ g, W, H, u, M, style, palette, font, fit, block, 
     const at = t - beat(1.5);
     card(bx, by, bw, bh, easeOut(at / 0.5), 32, green);
     const r = side ? 30 * u : 26 * u;
-    mark(rtl ? bx + bw - 44 * u - r : bx + 44 * u + r, side ? by + bh - 44 * u - r : by + 44 * u + r, r, "#ffffff", Math.max(0, liquid(at - 0.3)));
     const room = bh - (side ? 190 : 170) * u;
     let px = side ? 54 : 56;
     let f = fit(text, px, 700, bw - 88 * u, 7, 28);
@@ -653,7 +632,6 @@ export function dataTemplate({ g, W, H, u, M, style, palette, font, fit, block, 
     const h = Math.min(B - y, f.l.length * f.px * 1.42 * u + 210 * u);
     const top = y + (B - y - h) * (titled ? 0.42 : 0.5);
     card(M, top, w, h, easeOut(t / 0.5), 36);
-    mark(rtl ? W - M - pad - 26 * u : M + pad + 26 * u, top + 78 * u, 30 * u, leaf, Math.max(0, liquid(t - beat(0.5))));
     block(body, top + 138 * u, f.px, 600, ink, t - beat(1), { x: M + pad, w: w - pad * 2 + 2, lines: lines + 2, lead: 1.42, right: rtl, mid: false });
   };
 

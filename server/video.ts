@@ -2,6 +2,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { showFigures } from "./videoFigures.ts";
 import { joinVideo, narrate, subtitles, wavOf } from "./audio.ts";
 import { dropDir, DATA_DIR, FOLDER_STATE, OUT, fileUrl, rel, safeName, workPath } from "./config.ts";
 import { cssColor } from "./colors.ts";
@@ -183,6 +184,7 @@ async function build(a: VideoArgs, spoken: number[] = []) {
         continue;
       }
       o.map = map;
+      if (s.figure) o.value = String(s.figure).slice(0, 40);
       need = mapTime(map);
     }
     const news = type === "image" ? /^news:([\w-]+)$/.exec(String(s.image ?? ""))?.[1] : undefined;
@@ -300,10 +302,13 @@ async function speech(a: VideoArgs, say?: (s: string) => void) {
 }
 
 export async function makeVideo(asked: VideoArgs, keep?: string, mapArgs?: object, say?: (s: string) => void): Promise<VideoResult> {
+  const seen = showFigures(Array.isArray(asked.scenes) ? asked.scenes : [], !keep);
+  if (Array.isArray(asked.scenes)) asked = { ...asked, scenes: seen.scenes };
   const told = await speech(asked, say);
   const p = await pageOf(asked, undefined, told.seconds);
   if ("error" in p) return { text: p.error! };
   const { a, template, format, width, height, scenes, problems } = p;
+  problems.push(...seen.notes);
   if (told.why) problems.push(`no voice in the video: ${told.why}`);
   const total = scenes.reduce((n, s) => n + s.duration, 0);
   const base = keep ?? (safeName(String(a.filename || scenes[0].title || "video")).replace(/\.(mp4|webm|mov|avi)$/i, "").slice(0, 60) || "video");

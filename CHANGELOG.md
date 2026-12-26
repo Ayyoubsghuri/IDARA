@@ -1,5 +1,12 @@
 # What changed in each version of ORDO
 
+## 1.44.3 (2026-12-26)
+
+- **Videos show their figures.** What the voice says about a country ("$173 billion") is now written large on its map. When countries are compared, a chart puts them side by side, with how many times one is the other.
+- **No more ORDO logo in videos.** The turning ring of the first and last pictures is gone, and the small one of the figures design too.
+- A map of one country shows all of it, no longer cut at the edges.
+- A video about GDP, the economy or inflation takes the figures design by itself. "End of Report" is no longer the last picture of a comparison.
+
 ## 1.44.2 (2026-12-26)
 
 - **PDFs with tables are read much faster.** When the lines of a table are drawn, its rows and columns come straight from the lines. The slow model is asked only for the other tables.

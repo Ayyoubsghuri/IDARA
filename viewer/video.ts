@@ -210,32 +210,6 @@ async function render(spec: Spec): Promise<{ data: string; ext: string; seconds:
     return f.l.length * lh;
   };
 
-  /** The twisted ring, as in the app. */
-  const ring = (cx: number, cy: number, R: number, time: number, grow: number) => {
-    const N = 170;
-    const half = R * 0.36;
-    g.lineCap = "round";
-    g.lineWidth = Math.max(1, (2 * Math.PI * R) / N / 2.1);
-    for (let i = 0; i < N * grow; i++) {
-      const a = (i / N) * Math.PI * 2 - time * 0.25;
-      const phi = ((i / N) * Math.PI * 2 * 6) / 4;
-      const f = (((i / N - time * 0.07) % 1) + 1) % 1;
-      const heat = f < 0.6 ? (1 - f / 0.6) ** 0.75 : 0;
-      for (let q = 0; q < 4; q++) {
-        const face = phi + (q * Math.PI) / 2;
-        const up = Math.sin(face);
-        if (up <= 0.02) continue; // turned away
-        const r1 = R + half * Math.cos(face - Math.PI / 4);
-        const r2 = R + half * Math.cos(face + Math.PI / 4);
-        g.strokeStyle = mix(mix("#7b6a60", "#c9bbb1", up), mix("#b52c05", style.accent, 0.35 + up * 0.65), heat);
-        g.beginPath();
-        g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-        g.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
-        g.stroke();
-      }
-    }
-  };
-
   // ---- What makes each template different: background, headings, title scene, change of scene.
   const alpha = (c: string, a: number) => c + Math.round(clamp(a) * 255).toString(16).padStart(2, "0");
   /** Eight-pointed star of the zellige. */
@@ -822,14 +796,16 @@ async function render(spec: Spec): Promise<{ data: string; ext: string; seconds:
       ornament(y + h + 40 * u, t - on(0.4));
       if (sub) block(sub, y + h + 96 * u, 54, 400, style.text_color, t - on(0.7), { lines: 4, lead: 1.5, mid: true });
     } else {
-      // The ring leaves room for a long title and its line below.
-      const long = wide && fit(title, 118, 700, W - 2 * M, 2).l.length > 1;
-      const R = Math.min(W, H) * (long ? 0.18 : 0.235);
-      const cy = H * (long ? 0.28 : wide ? 0.36 : 0.32);
-      ring(W / 2, cy, R * (1 + 0.045 * pulse), t + 2, easeInOut(t / 1.3));
-      const y = cy + R * 1.42 + 40 * u;
-      const h = block(title, y, long ? 104 : wide ? 118 : 104, 700, style.text_color, t - on(0.3), { lines: s.text ? 2 : 3, lead: 1.14 });
-      if (sub) block(sub, y + h + 30 * u, 42, 500, soft, t - on(0.6), { lines: wide ? 1 : 3 });
+      // The words alone, large, with a line that grows beside them.
+      const f = fit(title, wide ? 168 : 128, 700, W - 2 * M - 60 * u, wide ? 3 : 5);
+      const h = f.l.length * f.px * 1.14 * u, f2 = sub ? fit(sub, 50, 500, W - 2 * M - 60 * u, 3) : null, more = f2 ? 44 * u + f2.l.length * f2.px * 1.3 * u : 0;
+      const y = (H - h - more) / 2, w = W - 2 * M - 60 * u, o = { x: rtl ? M : M + 60 * u, w }, grow = easeInOut(t / 0.9), tall = h + more;
+      g.fillStyle = style.accent;
+      g.beginPath();
+      g.roundRect(rtl ? W - M - 14 * u : M, y + (tall * (1 - grow)) / 2, 14 * u, Math.max(1, tall * grow), 7 * u);
+      g.fill();
+      block(title, y, f.px, 700, style.text_color, t - on(0.25), { ...o, lines: wide ? 3 : 5, lead: 1.14 });
+      if (sub) block(sub, y + h + 44 * u, 50, 500, soft, t - on(0.6), { ...o, lines: 3, lead: 1.3 });
     }
   };
 
@@ -843,7 +819,7 @@ async function render(spec: Spec): Promise<{ data: string; ext: string; seconds:
     const lines = s.title ? fit(s.title, T === "news" ? 96 : T === "social" ? 92 : T === "event" || T === "heritage" ? 78 : 70, 700, W - 2 * M, 2) : null;
     const top = Math.max(inset[1] + 40 * u, lines ? (T === "news" ? BAR + 50 * u : M) + lines.l.length * lines.px * 1.3 * u + (T === "event" || T === "heritage" || T === "official" || T === "data" ? 70 : 40) * u : M * 0.6);
     const under = s.text ? fit(s.text, 44, 500, W - 2 * M, 2) : null;
-    const foot = Math.max(inset[3] + 40 * u, under ? under.l.length * under.px * 1.4 * u + B * 0.75 + 30 * u : B * 0.7);
+    const foot = Math.max(inset[3] + 40 * u, under ? under.l.length * under.px * 1.4 * u + B * 0.75 + 30 * u : B * 0.7) + (s.value ? 190 * u : 0);
     paintMap(s.map!, { x: M * 0.7, y: top, w: W - 1.4 * M, h: H - top - foot }, t, s.duration, inset);
     const shade = (y: number, h: number, up: boolean) => {
       const c = g.createLinearGradient(0, y, 0, y + h);
@@ -854,9 +830,14 @@ async function render(spec: Spec): Promise<{ data: string; ext: string; seconds:
       g.fillRect(inset[0], y, W - inset[0] - inset[2], h);
     };
     if (s.title) shade(inset[1], top - inset[1], true), heading(s, t);
+    if (under || s.value) shade(H - foot, foot - inset[3], false);
+    if (s.value) {
+      // The figure of this country, large.
+      const f = fit(s.value, 150, 700, W - 2 * M, 1, 60);
+      block(s.value, H - foot + 20 * u, f.px, 700, style.text_color, t - on(1.2), { lines: 1 });
+    }
     if (under) {
-      shade(H - foot, foot - inset[3], false);
-      block(s.text!, H - foot + 30 * u, 44, 500, style.text_color, t - on(0.6), { lines: 2, lead: 1.4 });
+      block(s.text!, H - foot + (s.value ? 215 : 30) * u, 44, 500, style.text_color, t - on(0.6), { lines: 2, lead: 1.4 });
     }
   };
 
@@ -1148,7 +1129,9 @@ async function render(spec: Spec): Promise<{ data: string; ext: string; seconds:
       else picture();
       if (s.text && !beside) block(s.text, T === "data" ? yy + h + (s.photo ? 66 : 40) * u : H - B - 66 * u, 40, T === "data" ? 600 : 500, style.text_color, t - on(0.5), { lines: 2, mid: T === "data" || undefined });
     } else if (s.type === "chart") {
-      const y = heading(s, t) + 10 * u;
+      let y = heading(s, t) + 10 * u;
+      // Its message, under the heading.
+      if (s.text && T !== "data") y += block(s.text, y, 46, 600, style.accent, t - on(0.5), { lines: 2, lead: 1.35 }) + 14 * u;
       if (T === "data") figures.note(s.text, t);
       if (T === "data") return (s.chart === "pie" ? figures.pie : s.chart === "line" || s.chart === "area" ? figures.line : figures.bars)(s.data ?? [], t, y - 10 * u);
       if (s.chart === "pie") donut(s, t, y);
