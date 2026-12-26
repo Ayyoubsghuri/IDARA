@@ -1,6 +1,9 @@
 ; "idara" in cmd, and "Open IDARA here" on a right click in a folder. For this user only.
 ; The app was called ORDO before 1.45. It has the same appId, so this Setup takes the place of ORDO.
 !ifndef BUILD_UNINSTALLER
+; electron-builder leaves these out when there is a customCheckAppRunning; _CHECK_APP_RUNNING needs them.
+!include "getProcessInfo.nsh"
+Var pid
 !macro customCheckAppRunning
   !insertmacro IS_POWERSHELL_AVAILABLE
   Push $R7
