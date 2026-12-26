@@ -1,5 +1,9 @@
 # What changed in each version of ORDO
 
+## 1.44.1 (2026-12-26)
+
+- **Closing the settings no longer closes ORDO.** The X of the settings was under the X of the window. Panels and dialogs now stay below the buttons of the window.
+
 ## 1.44.0 (2026-12-25)
 
 - **Scanned tables are checked column by column.** ORDO now marks in yellow a date that does not exist (34/05/1990), a card or telephone number with another length than the others of its column, a row number that is missing or repeated, and a total that does not add up. The reason is written on the cell, in the Excel file too.

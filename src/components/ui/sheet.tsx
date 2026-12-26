@@ -20,6 +20,8 @@ export const SheetContent = React.forwardRef<
       ref={ref}
       className={cn(
         "fixed inset-y-0 z-50 flex w-full max-w-[360px] flex-col border-border bg-surface shadow-xl focus:outline-none",
+        // Its X must not be under the one that closes ORDO.
+        !hideClose && "app-sheet",
         side === "right" ? "right-0 border-l" : "left-0 border-r",
         className
       )}
