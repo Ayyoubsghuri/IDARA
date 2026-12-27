@@ -1,7 +1,10 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
-## 1.52.1 (2026-12-27)
+## 1.53.0 (2026-12-27)
 
+- **A new design of the phone app**: dark, with one strong colour for what matters now. Green: IDARA works, with the step and the time. Red: it waits for your answer, with No and Yes right there.
+- **A menu with three names**: Home, Chats and Files. The files can be shown by kind: Excel, PowerPoint, Word, PDF.
+- The new look comes with the app: Settings → Phone → Get the app, once more.
 - **A clearer bar at the top**: the pages are written straight on the black frame, the open one is white, the buttons are round with a thin line, and "New chat" has its own colour in every theme.
 - **Excel, charts, PDF and the other pages fill the whole right side**: the coloured light stays on Home only.
 

@@ -86,6 +86,7 @@ const LINES = {
   clock: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2", link: "M9 12h6M8 8H7a4 4 0 0 0 0 8h1M16 8h1a4 4 0 0 1 0 8h-1",
   text: "M6.5 3.5h7l4.5 4.5v12.5h-11.5zM13.5 3.5V8H18M9.5 12h5M9.5 15.5h5", table: "M4 5.5h16v13H4zM4 10h16M4 14.2h16M10 5.5v13", slides: "M4 5h16v10.5H4zM12 15.5V20M8.5 20h7",
   image: "M4 5h16v14H4zM8.6 10.4a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6zM4.5 17l5-4.5 3 2.5 3-3 4 4", play: "M8 5.5v13l10.5-6.5z", box: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
+  home: "M4 11l8-7 8 7v8.5h-5.5V14h-5v5.5H4z",
   dots: "M6 12h.01M12 12h.01M18 12h.01", tick: "m5.5 12.5 4.2 4.2 8.8-9.2", cross: "M7 7l10 10M17 7 7 17", save: "M12 4v11M7.5 11 12 15.5 16.5 11M5 19.5h14", share: "M12 15V4.5M8 8l4-4 4 4M6 12v7.5h12V12", open: "M9 5H5v14h14v-4M13 5h6v6M19 5l-9 9",
 };
 const KIND = [[/\.(xlsx?|csv|ods|tsv)$/i, "table", "Excel"], [/\.(pptx?|odp)$/i, "slides", "PowerPoint"], [/\.docx?$/i, "text", "Word"], [/\.pdf$/i, "text", "PDF"], [/\.(png|jpe?g|webp|gif|svg)$/i, "image", "Picture"], [/\.(mp4|webm|mov)$/i, "play", "Video"], [/\.(mp3|wav|m4a|ogg)$/i, "play", "Audio"], [/\.(zip|rar|7z)$/i, "box", "Archive"]];
@@ -175,10 +176,13 @@ const size = (b) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Mat
 const when = (t) => { const d = new Date(t), s = d.toDateString() === new Date().toDateString(); return s ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { day: "numeric", month: "short" }); };
 const nameOf = (p) => p.split("/").pop();
 const show = (...kids) => $("main").replaceChildren(...kids);
-/** One of: join, home, chat, page. */
+/** One of: join, home, list, chat, file, page. The menu below is on home and list. */
 function screen(what, top = []) {
   if (document.body.className !== what) { document.body.className = what; $("main").classList.remove("in"); void $("main").offsetWidth; $("main").classList.add("in"); }
   $("top").replaceChildren(...top);
+  const menu = what === "home" || what === "list";
+  $("menu").hidden = !menu;
+  if (menu) $("menu").replaceChildren(...[["home", "home", "Home"], ["chats", "chat", "Chats"], ["files", "text", "Files"]].map(([id, draw, name]) => { const b = el("button", { onclick: () => { page = id; void home(); } }, el("i", {}, icon(draw)), name); if (page === id) b.setAttribute("aria-current", "page"); return b; }));
 }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const many = (k, word) => `${k} ${word}${k === 1 ? "" : "s"}`;
@@ -197,9 +201,9 @@ function part(t) {
 /** The plan when there is one, else the step under way. */
 function howFar(w) {
   const now = (w.steps || []).filter((s) => s.state === "doing").pop(), plan = w.plan || [], done = plan.filter((s) => s.state === "done").length;
-  if (plan.length) return { at: done / plan.length, words: `Step ${Math.min(plan.length, done + 1)} of ${plan.length}` };
+  if (plan.length) return { at: done / plan.length, words: `${Math.min(plan.length, done + 1)} of ${plan.length}` };
   const at = part(now?.at), k = w.count ?? (w.steps || []).length;
-  return { at, words: at !== null ? `${Math.round(at * 100)} % of this step` : k ? `Step ${k}` : "Starting" };
+  return { at, words: at !== null ? `${Math.round(at * 100)} %` : k ? `Step ${k}` : "" };
 }
 function bar(at) { const b = el("div", { className: at === null ? "bar going" : "bar" }, el("i")); if (at !== null) b.firstChild.style.width = `${Math.max(4, Math.round(at * 100))}%`; return b; }
 const step = (s) => el("li", { className: s.state }, el("i", {}, s.state === "done" ? icon("tick") : s.state === "error" ? icon("cross") : null), el("span", { dir: "auto" }, el("b", { textContent: s.text }), (s.at || s.about) && el("small", { textContent: [s.about, s.at].filter(Boolean).join(" · ") })));
@@ -208,12 +212,15 @@ function stepsNow(w) {
   const list = w.plan?.length ? w.plan : w.steps || [];
   return list.some((s) => s.state === "doing") ? list : [...list, { text: w.doing || "Working", state: "doing" }];
 }
+const doingNow = (w) => stepsNow(w).filter((s) => s.state === "doing").pop();
+/** A work under way, at the top of the first page: what, how far, and the step of now. */
 function workCard(c, from) {
-  const far = howFar(c), all = stepsNow(c), at = Math.max(0, all.findIndex((s) => s.state === "doing")), start = Math.max(0, Math.min(at - 2, all.length - 4));
+  const far = howFar(c), now = doingNow(c);
   return el("button", { className: "work", onclick: () => void openChat(c.id) },
-    el("span", { className: "line" }, el("b", { textContent: c.title || "…", dir: "auto" }), icon("next")),
-    el("span", { className: "far" }, el("span", { textContent: c.asks ? "Waits for your answer" : far.words }), since(from)),
-    bar(far.at), el("ul", { className: "steps" }, ...all.slice(start, start + 4).map(step)));
+    el("span", { className: "far" }, el("span", { textContent: c.asks ? "Waits for your answer" : "Working now" }), since(from)),
+    el("b", { className: "title", textContent: c.title || "…", dir: "auto" }),
+    bar(far.at), el("span", { className: "far" }, el("span", { className: "one", dir: "auto", textContent: now.text }), el("span", { textContent: far.words })),
+    now.at && el("small", { className: "one", dir: "auto", textContent: now.at }));
 }
 
 /** What the computer does and did: the questions and the work first, then the conversations and the files. */
@@ -230,31 +237,36 @@ async function home() {
     return settingsPage();
   }
   const whole = page !== "home", go = (p) => { page = p; void home(); };
-  const dot = el("i", { className: "dot" }), gear = round("gear", "Settings", () => go("settings"));
+  const state = el("small", { textContent: "Connecting…" }), gear = round("gear", "Settings", () => go("settings"));
   if (!me.notes) gear.append(el("i"));
-  if (whole) screen("page", [round("back", "Back", () => window.back()), el("p", { className: "who" }, el("b", { textContent: page === "chats" ? "Chats" : "Files" }))]);
-  else screen("home", [el("img", { src: "logo.svg", alt: "IDARA" }), dot, el("span", { className: "gap" }), gear]);
-  const says = el("p", { className: "says", dir: "auto" }), facts = el("div", { className: "facts" }), asked = el("div"), work = el("div"), chatsBox = el("div"), filesBox = el("div");
-  const head = (t, p, count) => el("div", { className: "head" }, el("h2", { textContent: t }), count > SOME && !whole && el("button", { textContent: "See all", onclick: () => go(p) }));
+  if (whole) screen("list", [el("h1", { textContent: page === "chats" ? "Chats" : "Files" })]);
+  else screen("home", [el("img", { src: "logo.svg", alt: "" }), el("p", { className: "who" }, el("b", { textContent: "IDARA" }), state), gear]);
+  const says = el("div"), asked = el("div"), work = el("div"), chatsBox = el("div"), filesBox = el("div");
+  const head = (t, p, more) => el("div", { className: "head" }, el("h2", { textContent: t }), more && el("button", { textContent: "See all", onclick: () => go(p) }));
   if (whole) show(asked, page === "chats" ? chatsBox : filesBox);
-  else show(el("section", { className: "hero" }, says, facts), el("section", { className: "paper" }, el("i", { className: "handle" }), asked, work, chatsBox, filesBox));
+  else show(asked, work, says, filesBox, chatsBox);
   $("main").scrollTop = 0;
-  const hot = (t, f) => el("button", { textContent: t, onclick: f, dir: "auto" });
-  const tell = (c, files) => {
-    const h = new Date().getHours(), hello = h < 5 || h >= 18 ? "Good evening." : h < 12 ? "Good morning." : "Good afternoon.", today = (t) => new Date(t).toDateString() === new Date().toDateString();
-    const on = c?.chats.filter((x) => x.working) ?? [], a = c?.asks[0], short = (t) => (t.length > 42 ? `${t.slice(0, 40).trim()}…` : t || "a work"), wait = a && c.chats.find((x) => x.id === a.chat);
-    dot.className = `dot${!c ? " off" : on.length || a ? " on" : ""}`;
-    if (!c) says.replaceChildren(`${hello} ${me.pc} is not reached. Open IDARA on it: both must be on the same Wi-Fi.`);
-    else if (a) says.replaceChildren(`${hello} IDARA `, hot("waits for your answer", () => wait ? void openChat(wait.id) : asked.scrollIntoView({ behavior: "smooth" })), wait ? ` in “${short(wait.title)}”.` : ".");
-    else if (on.length > 1) says.replaceChildren(`${hello} IDARA is working on `, hot(many(on.length, "chat"), () => go("chats")), " at once.");
-    else if (on.length) says.replaceChildren(`${hello} IDARA is working on `, hot(short(on[0].title), () => void openChat(on[0].id)), `. Now: ${(stepsNow(on[0]).filter((s) => s.state === "doing").pop().text || "working").replace(/[….]+$/, "")}.`);
+  /** At the top when nothing works and nothing is asked. */
+  const tell = (c) => {
+    state.textContent = c ? "Connected" : "Not connected";
+    state.className = c ? "good" : "off";
+    const day = (t) => new Date(t).toDateString() === new Date().toDateString();
+    if (!c) says.replaceChildren(el("div", { className: "calm" }, el("h1", { textContent: "Your computer is not reached" }), el("p", { className: "soft", textContent: `Open IDARA on ${me.pc}. Both must be on the same Wi-Fi.` }), el("button", { className: "main", textContent: "Try again", onclick: () => void home() })));
+    else if (c.asks.length || c.chats.some((x) => x.working)) says.replaceChildren();
     else {
-      const n = c.chats.filter((x) => today(x.at)).length, f = files.filter((x) => today(x.at)).length;
-      if (n || f) says.replaceChildren(`${hello} IDARA is ready. Today you had `, hot(many(n, "chat"), () => go("chats")), " and it made ", hot(many(f, "file"), () => go("files")), ".");
-      else says.replaceChildren(`${hello} IDARA is ready. You have `, hot(many(c.chats.length, "chat"), () => go("chats")), " and ", hot(many(files.length, "file"), () => go("files")), " here.");
+      const n = c.chats.filter((x) => day(x.at)).length, f = files.filter((x) => day(x.at)).length;
+      says.replaceChildren(el("div", { className: "calm" }, el("h1", { textContent: "IDARA is ready" }), el("p", { className: "soft", textContent: n || f ? `Today: ${many(n, "chat")}, ${many(f, "file")}` : "What it does on your computer comes here." })));
     }
-    const fact = (i, t, k = "") => el("span", { className: k }, icon(i), t);
-    facts.replaceChildren(...(c ? [fact("chat", many(c.chats.length, "chat")), fact("folder", many(files.length, "file"))] : []), fact("link", c ? "Connected" : "Not reached", c ? "good" : ""));
+  };
+  const fileLine = (x) => fileRow(x.path, `${kindOf(x.path).name} · ${whole ? `${size(x.size)} · ` : ""}${when(x.at)}`);
+  const drawFiles = () => {
+    if (!whole) return filesBox.replaceChildren(head("New files", "files", files.length > SOME), ...(files.length ? files.slice(0, SOME).map(fileLine) : [empty("No finished files yet.")]));
+    const have = new Set(files.map((x) => kindOf(x.path).name)), kinds = [...new Set([...KIND.map((k) => k[2]), "File"])].filter((k) => have.has(k));
+    if (!kinds.includes(only)) only = "";
+    const chip = (name, label) => { const b = el("button", { textContent: label, onclick: () => { only = name; drawFiles(); $("main").scrollTop = 0; } }); b.setAttribute("aria-pressed", only === name); return b; };
+    const at = filesBox.querySelector(".chips")?.scrollLeft ?? 0, chips = kinds.length > 1 && el("div", { className: "chips" }, chip("", "All"), ...kinds.map((k) => chip(k, k === "File" ? "Other" : k)));
+    filesBox.replaceChildren(...[chips].filter(Boolean), ...(files.length ? files.filter((x) => !only || kindOf(x.path).name === only).map(fileLine) : [empty("No finished files yet.")]));
+    if (chips) chips.scrollLeft = at;
   };
   let rev = -1, slow = 1500, files = [], filed = "", began = new Map(), last = null;
   while (mine === turn && front) {
@@ -268,7 +280,7 @@ async function home() {
         files = (await ask("GET", "/files")).files;
         if (mine !== turn) return;
         filed = key;
-        filesBox.replaceChildren(...(whole ? [] : [head("Files", "files", files.length)]), ...(files.length ? files.slice(0, whole ? 999 : SOME).map((x) => fileRow(x.path, `${kindOf(x.path).name} · ${size(x.size)} · ${when(x.at)}`)) : [empty("No finished files yet.")]));
+        drawFiles();
       }
       rev = c.rev;
       // The clock of the phone and that of the computer are not the same: only the time that passed counts.
@@ -276,16 +288,16 @@ async function home() {
       for (const id of began.keys()) if (!on.some((x) => x.id === id)) began.delete(id);
       questions(asked, c.asks);
       if (!whole) {
-        tell(c, files);
-        work.replaceChildren(...(on.length ? [head("Working now"), ...on.map((x) => workCard(x, began.get(x.id)))] : []));
+        tell(c);
+        work.replaceChildren(...on.map((x) => workCard(x, began.get(x.id))));
       }
-      const rest = whole ? c.chats : c.chats.filter((x) => !x.working).slice(0, SOME);
-      chatsBox.replaceChildren(...(whole ? [] : [head("Chats", "chats", c.chats.length)]), ...(rest.length ? rest.map(chatRow) : c.chats.length ? [] : [empty("No conversation yet. Those of your computer come here.")]));
+      const calm = c.chats.filter((x) => !x.working), rest = whole ? c.chats : calm.slice(0, SOME);
+      chatsBox.replaceChildren(...(whole ? [] : [head("Chats", "chats", calm.length > SOME)]), ...(rest.length ? rest.map(chatRow) : c.chats.length ? [] : [empty("No conversation yet. Those of your computer come here.")]));
       await pause(500);
     } catch (e) {
       if (mine !== turn) return;
-      if (!whole) tell(null, files);
-      if (!last) (whole ? asked : work).replaceChildren(el("div", { className: "card" }, el("p", { textContent: e.message, dir: "auto" }), el("button", { textContent: "Try again", onclick: () => void home() })));
+      if (!whole) tell(null);
+      if (!last && whole) asked.replaceChildren(el("div", { className: "card" }, el("p", { textContent: e.message, dir: "auto" }), el("button", { textContent: "Try again", onclick: () => void home() })));
       else work.replaceChildren();
       rev = -1;
       await pause((slow = Math.min(slow * 2, 15000)));
@@ -293,9 +305,11 @@ async function home() {
   }
 }
 /** How many of each are on the first page. */
-const SOME = 4;
+const SOME = 3;
+/** The kind of file that is shown on the page of the files. */
+let only = "";
 const empty = (t) => el("p", { className: "soft empty", textContent: t });
-const row = (draw, title, about, onclick, className = "item") => el("button", { className, onclick }, el("i", { className: "tile" }, icon(draw)), el("span", {}, el("b", { textContent: title, dir: "auto" }), el("small", { textContent: about, dir: "auto" })), icon("next"));
+const row = (draw, title, about, onclick, className = "item") => el("button", { className, onclick }, el("i", { className: "tile" }, icon(draw)), el("span", {}, el("b", {}, el("bdi", { textContent: title })), el("small", { textContent: about, dir: "auto" })), icon("next"));
 const chatRow = (c) => row("chat", c.title || "…", c.asks ? "Waits for your answer" : c.working ? c.doing || "Working…" : `${when(c.at)}${c.files ? ` · ${many(c.files, "file")}` : ""}`, () => void openChat(c.id), `item${c.asks || c.working ? " hot" : ""}`);
 /** A question on the screen stays as it is while it waits: what is written in it is not lost. */
 function questions(box, asks) {
@@ -353,7 +367,7 @@ const taken = (path, how, all = []) => tried(async () => {
   try { await phone("get", { path, how }); if (how === "save") toast("Saved in Downloads/IDARA"); } finally { all.forEach((b) => (b.disabled = false)); progress(-2); }
 })();
 function fileRow(path, note) {
-  return row(kindOf(path).draw, nameOf(path), note || kindOf(path).name, () => void view(path), "item file");
+  return row(kindOf(path).draw, nameOf(path), note || kindOf(path).name, () => void view(path), `item file ${kindOf(path).name}`);
 }
 const HOWS = [["open", "Open with another app"], ["save", "Save on this phone"], ["share", "Share"]];
 const more = (path) => sheet((close) => [el("p", { className: "name", textContent: nameOf(path), dir: "auto" }), ...HOWS.map(([how, label]) => el("button", { className: "act", onclick: () => { close(); void taken(path, how); } }, icon(how), label))]);
@@ -450,13 +464,13 @@ function textView(path, f, here) {
   show(el("article", { className: "leaf" }, paper, f.cut && el("p", { className: "soft", textContent: "The rest is long: open the file with another app to read it." })));
 }
 function settingsPage() {
-  const part = (title, about, button) => el("div", { className: "card" }, el("p", { textContent: title }), el("p", { className: "soft", textContent: about }), button);
+  const part = (title, about, button) => el("div", { className: "card" }, el("b", { textContent: title }), el("p", { className: "soft", textContent: about }), button);
   const lock = el("input", { type: "checkbox", checked: me.locked, id: "lock", onchange: async () => { const on = lock.checked; if (await phone("unlock", { why: "Change the lock of IDARA" })) await phone("locked", { on }); else lock.checked = !on; } });
   show(
     part(`Connected with ${me.pc}`, "Straight to your computer, on your Wi-Fi. Nothing passes through the internet.", el("button", { className: "bad", textContent: "Disconnect this phone", onclick: () => sheet((close) => [el("p", { textContent: "This phone will need a new code to connect again. The conversations stay on the computer." }), el("button", { className: "bad", textContent: "Disconnect", onclick: async () => { close(); await phone("leave"); void home(); } })]) })),
     part("Notifications", me.notes ? "On: you are told when a work is done." : "Off: you are not told when a work is done.", el("button", { textContent: me.notes ? "Change" : "Switch on", onclick: () => void phone("notes", { settings: me.notes }) })),
     !me.awake ? part("Told at once, even when the phone sleeps", "Android stops the connection of sleeping apps to save the battery. Let IDARA go on.", el("button", { textContent: "Allow", onclick: () => void phone("awake") })) : "",
-    me.secure ? el("label", { className: "card switch" }, el("span", {}, el("span", { textContent: "Lock IDARA" }), el("br"), el("span", { className: "soft", textContent: "Asks for your fingerprint or code to open it" })), lock) : "",
+    me.secure ? el("label", { className: "card switch" }, el("span", {}, el("b", { textContent: "Lock IDARA" }), el("br"), el("span", { className: "soft", textContent: "Asks for your fingerprint or code to open it" })), lock) : "",
   );
 }
 
@@ -473,7 +487,7 @@ async function openChat(id) {
   opened.clear();
   const title = el("b", { textContent: "…", dir: "auto" });
   screen("chat", [round("back", "Back", () => window.back()), el("p", { className: "who" }, title)]);
-  show();
+  show(empty("Opening…"));
   let rev = -1, slow = 1500;
   while (mine === turn && front) {
     try {
@@ -504,7 +518,7 @@ function draw(c) {
       if (m.state === "working") {
         const far = howFar(m);
         began = began || Date.now() - (c.seconds || 0) * 1000;
-        it.prepend(el("div", { className: "work" }, el("span", { className: "far" }, el("span", { textContent: c.ask ? "Waits for your answer" : far.words }), since(began)), bar(far.at), el("ul", { className: "steps" }, ...stepsNow(m).map(step))));
+        it.prepend(el("div", { className: "work" }, el("span", { className: "far" }, el("span", { textContent: c.ask ? "Waits for your answer" : far.words ? `Working now · ${far.words}` : "Working now" }), since(began)), bar(far.at), el("ul", { className: "steps" }, ...stepsNow(m).map(step))));
       } else if (did.length) {
         const k = c.messages.indexOf(m), d = el("details", { open: opened.has(k), ontoggle: () => (d.open ? opened.add(k) : opened.delete(k)) }, el("summary", { textContent: `What it did · ${many(did.length, "step")}` }), el("ul", { className: "steps" }, ...did.map(step)));
         it.prepend(d);
@@ -528,7 +542,7 @@ function draw(c) {
   m.scrollTop = stick ? m.scrollHeight : top;
 }
 function question(a) {
-  const box = el("div", { className: "card question" }, el("p", { textContent: a.title, dir: "auto" }), a.detail && el("pre", { textContent: a.detail, dir: "auto" }));
+  const box = el("div", { className: "card question" }, el("small", { textContent: "IDARA waits for your answer" }), el("p", { textContent: a.title, dir: "auto" }), a.detail && el("pre", { textContent: a.detail, dir: "auto" }));
   box.dataset.id = a.id;
   const say = (ok, text) => tried(async () => {
     // Something is removed or changed on the computer: the owner of the phone says it, not who holds it.
@@ -539,8 +553,8 @@ function question(a) {
   if (a.choices.length) box.append(...a.choices.map((x) => el("button", { className: "item", textContent: x, dir: "auto", onclick: say(true, x) })));
   if (a.words) {
     const t = el("input", { className: "line", dir: "auto", ariaLabel: "Your answer" });
-    box.append(t, el("div", { className: "row" }, el("button", { className: "main", textContent: "Answer", onclick: () => t.value.trim() && say(true, t.value.trim())() }), el("button", { textContent: "Skip", onclick: say(false) })));
-  } else if (!a.choices.length) box.append(el("div", { className: "row" }, el("button", { className: "main", textContent: a.danger ? "Yes, do it" : "Yes", onclick: say(true) }), el("button", { textContent: "No", onclick: say(false) })));
+    box.append(t, el("div", { className: "row" }, el("button", { textContent: "Skip", onclick: say(false) }), el("button", { className: "main", textContent: "Answer", onclick: () => t.value.trim() && say(true, t.value.trim())() })));
+  } else if (!a.choices.length) box.append(el("div", { className: "row" }, el("button", { textContent: "No", onclick: say(false) }), el("button", { className: "main", textContent: a.danger ? "Yes, do it" : "Yes", onclick: say(true) })));
   return box;
 }
 
