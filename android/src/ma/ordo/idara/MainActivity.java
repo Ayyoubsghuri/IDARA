@@ -69,7 +69,7 @@ public final class MainActivity extends Activity {
       if (Build.VERSION.SDK_INT >= 30) {
         Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
         v.setPadding(0, 0, 0, 0);
-        // The fire goes behind the clock and the bar of the phone; the page keeps its words out of them. Above the keyboard it ends.
+        // The page goes behind the clock and the bar of the phone (dark above, light below); the page keeps its words out of them. Above the keyboard it ends.
         float k = getResources().getDisplayMetrics().density;
         int keys = in.getInsets(WindowInsets.Type.ime()).bottom;
         ((View) v.getParent()).setPadding(0, 0, 0, keys);
@@ -92,7 +92,7 @@ public final class MainActivity extends Activity {
       getWindow().setNavigationBarColor(0);
       WindowInsetsController c = web.getWindowInsetsController();
       int l = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-      if (c != null) c.setSystemBarsAppearance(0, l);
+      if (c != null) c.setSystemBarsAppearance(WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS, l);
     } else {
       getWindow().setStatusBarColor(getColor(R.color.ground));
       getWindow().setNavigationBarColor(getColor(R.color.ground));

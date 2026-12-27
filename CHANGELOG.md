@@ -4,6 +4,9 @@
 
 - **The quick key opens IDARA from the right edge of the screen**: a black tab with a bubble to write in. The answer, the files and the questions are in the bubble. Around it, you can still click on what is behind.
 - On the tab: New (another conversation), Open (go on in the window of IDARA) and Close. The same keys, or Esc, close it too.
+- **A new look for the phone app**: what IDARA does now is said at the top, then your chats and your files.
+- **See where a work is**: its steps one by one, the time, and how far it is. In a chat, "What it did" shows the steps of a finished work.
+- The new look comes with the app: Settings → Phone → Get the app, once more.
 
 ## 1.50.0 (2026-12-27)
 

@@ -20,7 +20,9 @@ import { makeOwn, pemOf, printOf, type Own } from "./cert.ts";
 interface Phone { id: string; name: string; hash: string; at: number; seen: number }
 interface Kept { on: boolean; port: number; own: Own; app: Own; phones: Phone[]; prefs: Record<string, unknown> }
 interface Note { n: number; kind: "done" | "ask" | "file"; title: string; text: string; chat?: string; file?: string; for?: string }
-interface Said { role: "user" | "assistant"; text: string; files: string[]; sent?: string[]; state?: "working" | "done" | "stopped" | "error"; doing?: string }
+interface Said { role: "user" | "assistant"; text: string; files: string[]; sent?: string[]; state?: "working" | "done" | "stopped" | "error"; doing?: string; steps?: Step[]; plan?: Step[]; since?: number }
+/** A piece of a work. at: how far it is, in the words of the tool ("3/19"). */
+interface Step { text: string; about?: string; state: string; at?: string }
 interface Asked { id: string; chat: string; title: string; detail: string; danger: boolean; words: boolean; choices: string[] }
 interface Chat { id: string; title: string; at: number; messages: Said[]; rev: number }
 
@@ -180,6 +182,8 @@ function changed(chat: string) {
   if (c) c.rev = rev;
   wake();
 }
+const PLACE: [RegExp, string][] = [[/^(done|completed?)$/i, "done"], [/^(doing|in_progress|active)$/i, "doing"], [/^(error|blocked|failed|cancel\w*)$/i, "error"]];
+const stepsOf = (l: unknown): Step[] => (Array.isArray(l) ? l : []).slice(-60).map((s: any) => ({ text: line(s?.text, 120), state: PLACE.find(([re]) => re.test(String(s?.state)))?.[1] ?? "todo", ...(s?.about ? { about: line(s.about, 80) } : {}), ...(s?.at ? { at: line(s.at, 80) } : {}) })).filter((s) => s.text);
 /** ids: all the conversations, the last one first. chats: those that changed. false: no phone looks. */
 export function phoneChats(b: any): boolean {
   if (!phonesOn()) return chats.clear(), false;
@@ -191,7 +195,7 @@ export function phoneChats(b: any): boolean {
       id: String(c.id), title: line(c.title, 80), at: Number(c.at) || 0, rev: rev + 1,
       messages: (Array.isArray(c.messages) ? c.messages : []).slice(-200).map((m: any): Said => ({
         role: m.role === "user" ? "user" : "assistant", text: String(m.text ?? "").slice(0, 100_000), files: (m.files ?? []).map(String).filter((f: string) => mayTake(f)),
-        ...(m.sent?.length ? { sent: m.sent.map((x: unknown) => line(x, 150)) } : {}), ...(m.state ? { state: m.state, doing: line(m.doing, 80) } : {}),
+        ...(m.sent?.length ? { sent: m.sent.map((x: unknown) => line(x, 150)) } : {}), ...(m.state ? { state: m.state, doing: line(m.doing, 80), steps: stepsOf(m.steps), plan: stepsOf(m.plan), since: Number(m.since) || 0 } : {}),
       })),
     });
   }
@@ -224,7 +228,8 @@ async function bodyOf(req: http.IncomingMessage): Promise<any> {
 type Route = (a: { req: http.IncomingMessage; res: http.ServerResponse; q: URLSearchParams; me: Phone }) => unknown;
 const brief = (c: Chat) => {
   const last = c.messages.at(-1), files = c.messages.reduce((n, m) => n + m.files.length, 0);
-  return { id: c.id, title: c.title, at: c.at, working: last?.state === "working", doing: last?.doing ?? "", files, asks: [...asks.values()].some((a) => a.chat === c.id) };
+  return { id: c.id, title: c.title, at: c.at, working: last?.state === "working", doing: last?.doing ?? "", files, asks: [...asks.values()].some((a) => a.chat === c.id),
+    ...(last?.state === "working" ? { count: last.steps?.length ?? 0, steps: last.steps?.slice(-4), plan: last.plan, seconds: last.since ? Math.max(0, Math.round((Date.now() - last.since) / 1000)) : 0 } : {}) };
 };
 /** All that a phone can ask for. */
 const routes: Record<string, Route> = {
