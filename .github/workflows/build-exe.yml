@@ -60,7 +60,7 @@ jobs:
           npx electron scripts/test-desk.mjs
 
       - name: Writing in the program in front, never sending
-        timeout-minutes: 4
+        timeout-minutes: 8
         run: npx tsx scripts/test-screen.ts
 
       # llama.cpp (MIT): runs the speech models, on the graphics card (Vulkan) or on the processor: this build holds both. The Visual C++ files are put beside it: many computers lack them.

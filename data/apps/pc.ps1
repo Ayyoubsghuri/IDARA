@@ -5,6 +5,8 @@
 # Apache License 2.0, see LICENSE-Apache-2.0.txt). Changed: several steps in one call, elements found again by their own id
 # instead of their position, only the window that was agreed, never a password field, answers in JSON.
 $ErrorActionPreference = 'Stop'
+# Named by their place: else Windows looks through every module of the computer first, which can take many seconds.
+foreach ($m in 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Management', 'CimCmdlets') { try { Import-Module "$PSHOME\Modules\$m\$m.psd1" -ErrorAction Stop } catch { } }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
 Add-Type -Namespace Ordo -Name Native -MemberDefinition @'
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
