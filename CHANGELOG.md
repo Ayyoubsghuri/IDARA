@@ -2,6 +2,7 @@
 
 ## 1.55.1 (2026-12-27)
 
+- **Writing in an open mail works in a full inbox**: IDARA stopped reading a long page before it came to the new message, and made a Word file instead. It now goes straight to the fields of the page. When a message is open and it cannot write in it, it says so and makes no file.
 - **The opening screen of the window shows the assistant**, in the colour of the theme, in place of the circle.
 
 ## 1.55.0 (2026-12-27)

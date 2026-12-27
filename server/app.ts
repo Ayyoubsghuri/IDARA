@@ -56,7 +56,7 @@ import { addMade, boardRoutes } from "./boardApi.ts";
 import { QUICK, RESEARCH, THERE, needsWeb } from "./research.ts";
 import { DETAILED, askedLength, askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
 import { CAN, usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
-import { forScreen, onScreen, theirPlace } from "./screen.ts";
+import { forScreen, onScreen, type ScreenWork, theirPlace } from "./screen.ts";
 import { pcReady } from "./windows.ts";
 import { FOLDER_PROMPT, type Question, type Reply, askIn, beginTurn, endTurn, folderPlan, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
@@ -1491,7 +1491,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         const id = "screen_1", startedAt = Date.now(), base = { id, name: "control_windows", displayName: "Looking at the screen", kind: "function", arguments: {}, startedAt };
         writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } });
         const before = body.messages.slice(-5, -1).map((m) => `${m.role === "user" ? "User" : "You"}: ${String(m.content ?? "").slice(0, 600)}`).join("\n");
-        const told = await askIn.run(askUser, () => onScreen({ ask: question, before, lang: lang ?? "", picture: modelInfo.vision !== false, online: api ? String(modelInfo.provider) : "", model: askJson, say: (text) => writeSse(res, { type: "tool_status", id, text }), signal: abort.signal })).catch((e) => (console.error("screen:", e?.message ?? e), null));
+        const work: ScreenWork = { ask: question, before, lang: lang ?? "", picture: modelInfo.vision !== false, online: api ? String(modelInfo.provider) : "", model: askJson, say: (text) => writeSse(res, { type: "tool_status", id, text }), signal: abort.signal };
+        const told = await askIn.run(askUser, () => onScreen(work)).catch((e) => (console.error("screen:", e?.message ?? e), null));
         if (abort.signal.aborted) return;
         writeSse(res, { type: "tool_result", toolCall: { ...base, status: "completed", result: { output: told ?? "not about the open window", files: [] }, durationMs: Date.now() - startedAt } });
         onScreenAt.delete(conv);
@@ -1500,7 +1501,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           writeSse(res, { type: "text_delta", text: told });
           return finish();
         }
-        if (theirPlace(question)) {
+        if (theirPlace(question) || work.lost) {
           writeSse(res, { type: "text_delta", text: lang === "ar" ? "لم أجد أين أكتب. افتح الرسالة في برنامجك، انقر داخل الخانة، ثم اطلب مني من جديد." : lang === "fr" ? "Je n'ai pas trouvé où écrire. Ouvrez le message dans votre programme, cliquez dans le champ, puis redemandez-moi." : "I did not find where to write. Open the message in your own program, click in the field, then ask me again." });
           return finish();
         }
