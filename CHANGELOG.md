@@ -1,5 +1,10 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.51.0 (2026-12-27)
+
+- **The quick key opens IDARA from the right edge of the screen**: a black tab with a bubble to write in. The answer, the files and the questions are in the bubble. Around it, you can still click on what is behind.
+- On the tab: New (another conversation), Open (go on in the window of IDARA) and Close. The same keys, or Esc, close it too.
+
 ## 1.50.0 (2026-12-27)
 
 - **The phone app shows what your computer does**: its conversations while they are written, the finished files, and a notification at the end. When IDARA asks something, say yes or no on the phone.

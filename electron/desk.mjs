@@ -81,15 +81,23 @@ export function desk({ window, url, icon, folder }) {
     tray.on("click", show);
   };
 
-  // ---- the small window
+  // ---- the small window: a tab at the right edge of the screen, with a bubble to write in
+  const WIDE = 540;
+  let going = null;
+  /** It goes back into the edge, then it is hidden. */
+  const away = () => {
+    if (!small || going) return;
+    small.webContents.send("quick:away");
+    going = setTimeout(() => { going = null; small?.hide(); }, 160);
+  };
   const make = () => {
     const w = new BrowserWindow({
-      width: 600, height: 170, show: false, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, fullscreenable: false, maximizable: false, minimizable: false, title: "IDARA", icon: icon(), backgroundColor: "#14100d",
+      width: WIDE, height: 600, show: false, frame: false, transparent: true, hasShadow: false, movable: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, fullscreenable: false, maximizable: false, minimizable: false, title: "IDARA", icon: icon(), backgroundColor: "#00000000",
       webPreferences: { preload: path.join(here, "quick.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
     });
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     w.webContents.on("will-navigate", (e) => e.preventDefault());
-    w.on("close", (e) => { if (!leaving) e.preventDefault(), w.hide(); });
+    w.on("close", (e) => { if (!leaving) e.preventDefault(), away(); });
     w.on("closed", () => (small = null));
     w.loadURL(`${url()}/quick.html`);
     return w;
@@ -100,8 +108,11 @@ export function desk({ window, url, icon, folder }) {
     const w = small, area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     if (w.webContents.isLoading()) await new Promise((ok) => { w.webContents.once("did-finish-load", ok); w.webContents.once("did-fail-load", ok); });
     if (w.isDestroyed()) return;
-    // In the middle, a little high: the answer opens below.
-    if (!w.isVisible()) w.setPosition(Math.round(area.x + (area.width - w.getSize()[0]) / 2), Math.round(area.y + area.height * 0.2));
+    clearTimeout(going);
+    going = null;
+    // The window is as high as the longest answer: what is empty lets the clicks through.
+    const height = Math.min(660, area.height), y = area.y + Math.min(Math.round(area.height * 0.16), area.height - height);
+    w.setBounds({ x: area.x + area.width - WIDE, y, width: WIDE, height });
     w.webContents.send("quick:text", text);
     w.show();
     w.focus();
@@ -109,7 +120,7 @@ export function desk({ window, url, icon, folder }) {
   let pressing = false;
   const pressed = async () => {
     if (pressing) return;
-    if (small?.isVisible() && small.isFocused()) return small.hide();
+    if (small?.isVisible() && small.isFocused() && !going) return away();
     pressing = true;
     try {
       // In IDARA itself nothing is copied from outside.
@@ -132,17 +143,14 @@ export function desk({ window, url, icon, folder }) {
     else problem = "Another program already uses this shortcut. Choose another one.";
   };
   const mine = (e) => small && e.sender === small.webContents;
-  ipcMain.on("quick:hide", (e) => mine(e) && small.hide());
-  ipcMain.on("quick:size", (e, high) => {
-    if (!mine(e) || !(high > 0)) return;
-    const b = small.getBounds(), area = screen.getDisplayMatching(b).workArea, height = Math.round(Math.min(Math.max(high, 120), 640, area.height - 16));
-    if (height !== b.height) small.setBounds({ ...b, height, y: Math.max(area.y + 8, Math.min(b.y, area.y + area.height - height - 8)) });
-  });
+  ipcMain.on("quick:hide", (e) => mine(e) && away());
+  // Elsewhere than on Windows and Mac the page would not hear the mouse come back.
+  ipcMain.on("quick:through", (e, on) => { if (mine(e) && process.platform !== "linux") small.setIgnoreMouseEvents(on === true, { forward: true }); });
   // An address opens in the browser of the user; a file, in the window of IDARA.
   ipcMain.on("quick:link", (e, to) => { if (mine(e) && /^https?:\/\//i.test(to)) void shell.openExternal(to).catch(() => {}); });
   ipcMain.on("quick:file", (e, file) => { if (mine(e)) small.hide(), show(), window()?.webContents.send("desk:file", String(file).slice(0, 1000)); });
   ipcMain.on("quick:copy", (e, t) => mine(e) && clipboard.writeText(String(t)).catch(() => {}));
-  ipcMain.on("quick:open", (e, t) => { if (mine(e)) small.hide(), show(), window()?.webContents.send("desk:ask", String(t).slice(0, 100_000)); });
+  ipcMain.on("quick:open", (e, t) => { if (mine(e)) small.hide(), show(), String(t).trim() && window()?.webContents.send("desk:ask", String(t).slice(0, 100_000)); });
   ipcMain.handle("quick:put", async (e, t) => {
     if (!mine(e)) return false;
     small.hide();
@@ -196,6 +204,7 @@ export function desk({ window, url, icon, folder }) {
 
   return {
     show,
+    quick: openSmall,
     /** The window is closed: IDARA goes on near the clock, when the user chose it. */
     closing: (e) => {
       if (leaving || !set.keep || !tray || !url()) return;

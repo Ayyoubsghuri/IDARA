@@ -122,7 +122,7 @@ IDARA must be open on the computer. To reach it with the window closed too, swit
 
 ## The quick key
 
-**Ctrl+Shift+Space**, in any program, opens a small IDARA with the tools, the model and the settings of the big window: « play weeknd starboy », « what is the weather in Rabat », « make a Word letter ». It goes on when you close the small window; press the keys again to see it. The files it makes open with a click.
+**Ctrl+Shift+Space**, in any program, opens IDARA from the right edge of the screen: a black tab with a bubble to write in. It has the tools, the model and the settings of the big window: « play weeknd starboy », « what is the weather in Rabat », « make a Word letter ». It goes on when you close the small window; press the keys again to see it. The files it makes open with a click.
 
 When a text is selected it is taken: translate, correct, improve, sum up, explain, or ask something about it. **Replace the text** writes the new text over the old one. The key can be changed or switched off in Settings.
 
