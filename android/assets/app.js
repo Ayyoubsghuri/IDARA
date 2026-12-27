@@ -15,6 +15,8 @@ let toastTimer = 0;
 const toast = (t, ms = 3500) => { if (!t) return; $("toast").textContent = t; $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => ($("toast").hidden = true), ms); };
 const tried = (f) => async (...a) => { try { return await f(...a); } catch (e) { toast(e.message, 6000); } };
 
+const arabic = (t) => (t.match(/[\u0600-\u06ff]/g) || []).length > (t.match(/[A-Za-z\u00c0-\u024f]/g) || []).length;
+
 // ---- text of the model -> elements
 function inline(to, text) {
   const re = /\*\*([^*\n]+)\*\*|`([^`\n]+)`|\[([^\]\n]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?])/g;
@@ -31,18 +33,21 @@ function inline(to, text) {
   }
   to.append(text.slice(at));
 }
-function written(text) {
+/** pic: draws the picture of this name, on its own line (Word files). */
+function written(text, pic) {
   const box = el("div", { className: "it" }), lines = text.replace(/\r/g, "").split("\n");
   const block = (tag, t) => { const e = el(tag, { dir: "auto" }); inline(e, t); return e; };
   for (let i = 0; i < lines.length; ) {
     const l = lines[i];
-    if (/^\s*```/.test(l)) {
+    const p = pic && /^!\[([\w.]+)\]$/.exec(l.trim());
+    if (p) { box.append(pic(p[1])); i++; }
+    else if (/^\s*```/.test(l)) {
       const code = [];
       for (i++; i < lines.length && !/^\s*```/.test(lines[i]); i++) code.push(lines[i]);
       i++;
       box.append(el("pre", {}, el("code", { textContent: code.join("\n") })));
     } else if (/^\s*\|.*\|\s*$/.test(l)) {
-      const t = el("table", { dir: "auto" });
+      const t = el("table");
       let head = true;
       for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) {
         if (/^[\s|:-]+$/.test(lines[i])) { head = false; continue; }
@@ -51,11 +56,13 @@ function written(text) {
         t.append(tr);
         head = false;
       }
+      t.dir = arabic(t.textContent) ? "rtl" : "ltr";
       box.append(el("div", { className: "wide" }, t));
     } else if (/^\s*([-*•]|\d+[.)])\s+/.test(l)) {
-      const ol = /^\s*\d/.test(l), list = el(ol ? "ol" : "ul", { dir: "auto" });
+      const ol = /^\s*\d/.test(l), list = el(ol ? "ol" : "ul");
       if (ol) list.start = parseInt(l, 10) || 1;
       for (; i < lines.length && /^\s*([-*•]|\d+[.)])\s+/.test(lines[i]) && /^\s*\d/.test(lines[i]) === ol; i++) list.append(block("li", lines[i].replace(/^\s*([-*•]|\d+[.)])\s+/, "")));
+      list.dir = arabic(list.textContent) ? "rtl" : "ltr";
       box.append(list);
     } else if (/^#{1,6}\s/.test(l)) { box.append(block("h3", l.replace(/^#+\s+/, ""))); i++; }
     else if (!l.trim() || /^\s*(---+|\*\*\*+)\s*$/.test(l)) i++;
@@ -79,7 +86,7 @@ const LINES = {
   clock: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2", link: "M9 12h6M8 8H7a4 4 0 0 0 0 8h1M16 8h1a4 4 0 0 1 0 8h-1",
   text: "M6.5 3.5h7l4.5 4.5v12.5h-11.5zM13.5 3.5V8H18M9.5 12h5M9.5 15.5h5", table: "M4 5.5h16v13H4zM4 10h16M4 14.2h16M10 5.5v13", slides: "M4 5h16v10.5H4zM12 15.5V20M8.5 20h7",
   image: "M4 5h16v14H4zM8.6 10.4a1.3 1.3 0 1 0 0-2.6 1.3 1.3 0 0 0 0 2.6zM4.5 17l5-4.5 3 2.5 3-3 4 4", play: "M8 5.5v13l10.5-6.5z", box: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
-  tick: "m5.5 12.5 4.2 4.2 8.8-9.2", cross: "M7 7l10 10M17 7 7 17", save: "M12 4v11M7.5 11 12 15.5 16.5 11M5 19.5h14", share: "M12 15V4.5M8 8l4-4 4 4M6 12v7.5h12V12", open: "M9 5H5v14h14v-4M13 5h6v6M19 5l-9 9",
+  dots: "M6 12h.01M12 12h.01M18 12h.01", tick: "m5.5 12.5 4.2 4.2 8.8-9.2", cross: "M7 7l10 10M17 7 7 17", save: "M12 4v11M7.5 11 12 15.5 16.5 11M5 19.5h14", share: "M12 15V4.5M8 8l4-4 4 4M6 12v7.5h12V12", open: "M9 5H5v14h14v-4M13 5h6v6M19 5l-9 9",
 };
 const KIND = [[/\.(xlsx?|csv|ods|tsv)$/i, "table", "Excel"], [/\.(pptx?|odp)$/i, "slides", "PowerPoint"], [/\.docx?$/i, "text", "Word"], [/\.pdf$/i, "text", "PDF"], [/\.(png|jpe?g|webp|gif|svg)$/i, "image", "Picture"], [/\.(mp4|webm|mov)$/i, "play", "Video"], [/\.(mp3|wav|m4a|ogg)$/i, "play", "Audio"], [/\.(zip|rar|7z)$/i, "box", "Archive"]];
 const kindOf = (p) => { const k = KIND.find(([re]) => re.test(p)); return k ? { draw: k[1], name: k[2] } : { draw: "text", name: "File" }; };
@@ -162,7 +169,8 @@ function ball(size) {
 }
 
 // ---- where we are
-let me = {}, page = "home", chat = null, turn = 0, front = true, drawn = 0;
+/** viewing: the file that is open. */
+let viewing = "", me = {}, page = "home", chat = null, turn = 0, front = true, drawn = 0;
 const size = (b) => (b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
 const when = (t) => { const d = new Date(t), s = d.toDateString() === new Date().toDateString(); return s ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { day: "numeric", month: "short" }); };
 const nameOf = (p) => p.split("/").pop();
@@ -210,6 +218,7 @@ function workCard(c, from) {
 
 /** What the computer does and did: the questions and the work first, then the conversations and the files. */
 async function home() {
+  viewing = "";
   const mine = ++turn;
   me = await phone("state");
   if (mine !== turn) return;
@@ -296,6 +305,8 @@ function questions(box, asks) {
 }
 window.back = () => {
   if (!$("sheet").hidden) return ($("sheet").hidden = true), true;
+  // From a file, back to where it was opened.
+  if (viewing) return void home(), true;
   if (chat !== null) return (chat = null), void home(), true;
   if (page !== "home" && me.joined) return (page = "home"), void home(), true;
   return false;
@@ -342,10 +353,101 @@ const taken = (path, how, all = []) => tried(async () => {
   try { await phone("get", { path, how }); if (how === "save") toast("Saved in Downloads/IDARA"); } finally { all.forEach((b) => (b.disabled = false)); progress(-2); }
 })();
 function fileRow(path, note) {
-  return row(kindOf(path).draw, nameOf(path), note || kindOf(path).name, () => sheet((close) => [
-    el("p", { className: "name", textContent: nameOf(path), dir: "auto" }),
-    ...[["open", "Open"], ["save", "Save on this phone"], ["share", "Share"]].map(([how, label], i) => el("button", { className: i ? "act" : "act main", onclick: () => { close(); void taken(path, how); } }, icon(how), label)),
-  ]), "item file");
+  return row(kindOf(path).draw, nameOf(path), note || kindOf(path).name, () => void view(path), "item file");
+}
+const HOWS = [["open", "Open with another app"], ["save", "Save on this phone"], ["share", "Share"]];
+const more = (path) => sheet((close) => [el("p", { className: "name", textContent: nameOf(path), dir: "auto" }), ...HOWS.map(([how, label]) => el("button", { className: "act", onclick: () => { close(); void taken(path, how); } }, icon(how), label))]);
+
+// ---- a file, inside the app
+const lookAt = (path, o = {}) => ask("GET", `/look?${new URLSearchParams({ path, ...o })}`);
+async function view(path) {
+  const mine = ++turn, here = () => mine === turn;
+  viewing = path;
+  screen("file", [round("back", "Back", () => window.back()), el("p", { className: "who" }, el("b", { textContent: nameOf(path), dir: "auto" }), el("span", { id: "about", textContent: kindOf(path).name })), round("dots", "More", () => more(path))]);
+  const about = (t) => { if (here()) $("about").textContent = t; };
+  show(el("p", { className: "soft empty", textContent: "Opening…" }));
+  $("main").scrollTop = $("main").scrollLeft = 0;
+  try {
+    const f = await lookAt(path);
+    if (!here()) return;
+    if (f.kind === "table") tableView(path, f, here, about);
+    else if (f.kind === "pages") pagesView(path, f, here, about);
+    else if (f.kind === "text") textView(path, f, here);
+    else show(el("div", { className: "card" }, el("p", { textContent: `${kindOf(path).name} · ${size(f.size)}` }), el("p", { className: "soft", textContent: "This kind of file opens in an app of your phone." }), ...HOWS.map(([how, label], i) => el("button", { className: i ? "act" : "act main", onclick: () => void taken(path, how) }, icon(how), i ? label : "Open"))));
+  } catch (e) {
+    if (here()) show(el("div", { className: "card" }, el("p", { textContent: e.message, dir: "auto" }), el("button", { className: "act", textContent: "Try again", onclick: () => void view(path) }), el("button", { className: "act", textContent: "Open with another app", onclick: () => void taken(path, "open") })));
+  }
+}
+function tableView(path, first, here, about) {
+  const tabs = el("div", { className: "tabs" }), t = el("table", { className: "grid" }), foot = el("div", { className: "under" });
+  show(first.sheets.length > 1 && tabs || "", t, foot);
+  let body, n, f;
+  const cell = (tag, v) => el(tag, { textContent: v, dir: "auto", className: typeof v === "number" ? "num" : "" });
+  const add = () => {
+    for (const r of f.rows) body.append(el("tr", {}, el("th", { textContent: ++n }), ...r.map((v) => cell("td", v))));
+    about(`${f.sheets.length > 1 ? `${f.sheet} · ` : ""}${many(f.total, "row")}`);
+    foot.replaceChildren(n < f.total ? el("button", { textContent: `Show more (${n} of ${f.total} rows)`, onclick: next }) : "", f.more ? el("p", { className: "soft", textContent: `${f.more} more columns: open the file with another app to see them.` }) : "");
+  };
+  const next = tried(async (e) => {
+    e.target.disabled = true;
+    try { const g = await lookAt(path, { sheet: f.sheet, from: n }); if (here()) (f = g), add(); } finally { e.target.disabled = false; }
+  });
+  const draw = (g) => {
+    f = g;
+    n = 0;
+    body = el("tbody");
+    t.dir = arabic(g.columns.join(" ") + JSON.stringify(g.rows.slice(0, 5))) ? "rtl" : "ltr";
+    t.replaceChildren(el("thead", {}, el("tr", {}, el("th"), ...g.columns.map((c) => cell("th", c)))), body);
+    tabs.replaceChildren(...g.sheets.map((s) => { const b = el("button", { textContent: s, dir: "auto", onclick: tried(async () => { const x = await lookAt(path, { sheet: s }); if (here()) draw(x), ($("main").scrollTop = 0); }) }); if (s === g.sheet) b.setAttribute("aria-current", "page"); return b; }));
+    add();
+    // An Arabic table is read from its right side.
+    $("main").scrollLeft = t.dir === "rtl" ? $("main").scrollWidth : 0;
+  };
+  draw(first);
+}
+function pagesView(path, f, here, about) {
+  const box = el("div", { className: "pages" }), word = f.slides ? "slide" : "page";
+  if (f.pages > 1 || f.slides) about(many(f.pages, word));
+  const seen = new IntersectionObserver((l) => { for (const x of l) if (x.isIntersecting) seen.unobserve(x.target), void load(x.target); }, { root: $("main"), rootMargin: "900px" });
+  const load = async (p) => {
+    p.replaceChildren(el("span", { className: "soft", textContent: f.pages > 1 ? `${word} ${p.dataset.n}…` : "Opening…" }));
+    try {
+      const { image } = await lookAt(path, { page: p.dataset.n });
+      if (!here()) return;
+      const i = el("img", { alt: `${word} ${p.dataset.n}` });
+      i.onload = () => { p.className = "sheet"; p.replaceChildren(i); };
+      i.src = image;
+    } catch (e) { if (here()) p.replaceChildren(el("button", { textContent: `${e.message} Try again`, onclick: () => void load(p) })); }
+  };
+  for (let n = 1; n <= f.pages; n++) { const p = el("div", { className: `sheet waits${f.slides ? " wide" : ""}` }); p.dataset.n = n; box.append(p); seen.observe(p); }
+  show(box);
+  larger(box);
+}
+/** Two fingers, or two taps: larger and smaller, around what is touched. */
+function larger(box) {
+  const m = $("main");
+  let z = 1, from = 0, z0 = 1, tap = 0;
+  const set = (v, x, y) => {
+    v = Math.min(5, Math.max(1, v));
+    const r = m.getBoundingClientRect(), k = v / z, ax = x - r.left, ay = y - r.top, sx = m.scrollLeft, sy = m.scrollTop;
+    z = v;
+    box.style.width = `${z * 100}%`;
+    m.scrollLeft = (sx + ax) * k - ax;
+    m.scrollTop = (sy + ay) * k - ay;
+  };
+  const far = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  box.addEventListener("touchstart", (e) => { if (e.touches.length === 2) (from = far(e.touches)), (z0 = z), (tap = 0); }, { passive: true });
+  box.addEventListener("touchmove", (e) => { if (e.touches.length !== 2 || !from) return; e.preventDefault(); set((z0 * far(e.touches)) / from, (e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2); }, { passive: false });
+  box.addEventListener("touchend", (e) => { if (e.touches.length < 2) from = 0; }, { passive: true });
+  box.addEventListener("click", (e) => { const now = Date.now(); if (now - tap < 320) (tap = 0), set(z > 1.2 ? 1 : 2.4, e.clientX, e.clientY); else tap = now; });
+}
+function textView(path, f, here) {
+  const paper = f.plain ? el("pre", { className: "plain", textContent: f.text, dir: "auto" }) : written(f.text, (name) => {
+    const i = el("img", { alt: "", className: "pic" });
+    lookAt(path, { picture: name }).then((r) => { if (here()) i.src = r.image; }, () => i.remove());
+    return i;
+  });
+  show(el("article", { className: "leaf" }, paper, f.cut && el("p", { className: "soft", textContent: "The rest is long: open the file with another app to read it." })));
 }
 function settingsPage() {
   const part = (title, about, button) => el("div", { className: "card" }, el("p", { textContent: title }), el("p", { className: "soft", textContent: about }), button);
@@ -449,13 +551,13 @@ window.news = (what, v) => {
   if (what === "number") number(v);
   else if (what === "say") toast(v, 6000);
   else if (what === "progress") progress(v);
-  else if (what === "chat") { $("sheet").hidden = true; page = "home"; void openChat(v); }
+  else if (what === "chat") { $("sheet").hidden = true; page = "home"; viewing = ""; void openChat(v); }
   else if (what === "gone") { toast("This phone was removed on the computer.", 6000); chat = null; void home(); }
   else if (what === "front") {
     const was = front;
     front = v;
     // Back from another app: what is on the screen is asked again.
-    if (v && !was && me.joined && $("sheet").hidden) void home();
+    if (v && !was && me.joined && $("sheet").hidden && !viewing) void home();
   }
 };
 void home();

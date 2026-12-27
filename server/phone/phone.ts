@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { DATA_DIR, OUT, STATE, UPLOADS, WORK } from "../config.ts";
 import { signApk } from "./apk.ts";
+import { look } from "./look.ts";
 import { makeOwn, pemOf, printOf, type Own } from "./cert.ts";
 
 interface Phone { id: string; name: string; hash: string; at: number; seen: number }
@@ -259,6 +260,16 @@ const routes: Record<string, Route> = {
     json(res, { ok: true });
   },
   "GET /files": ({ res }) => json(res, { files: recent() }),
+  /** To look at in the app of the phone. */
+  "GET /look": async ({ res, q }) => {
+    const p = mayTake(q.get("path"));
+    if (!p) return json(res, { error: "This file is not there any more." }, 404);
+    try { json(res, { size: fs.statSync(p).size, ...(await look(p, relOf(path.resolve(WORK, String(q.get("path")))), q)) }); } catch (e) {
+      // Why is said on the computer only: it can hold the names of its folders.
+      console.warn("A file could not be shown on the phone:", e instanceof Error ? e.message : e);
+      json(res, { error: "This file could not be shown here. Try to open it with another app." }, 400);
+    }
+  },
   "GET /file": ({ res, q }) => {
     const p = mayTake(q.get("path"));
     if (!p) return json(res, { error: "This file is not there any more." }, 404);

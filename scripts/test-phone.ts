@@ -168,6 +168,21 @@ try {
   tools = seen;
   is("the phone is told when it is ready", note?.kind === "done" && /liste\.txt/.test(note.title) && note.file === "resultats/liste.txt", note);
   is("and gets the file", (await ask("GET", `/file?path=${encodeURIComponent(note.file)}`)).raw.toString() === "lait\npain");
+  // Looked at inside the app
+  const look = async (o: Record<string, string>) => (await ask("GET", `/look?${new URLSearchParams(o)}`));
+  is("a text is shown in the app", (await look({ path: note.file })).body.text === "lait\npain");
+  const XLSX: any = await import("xlsx"), X = XLSX.default ?? XLSX, wb = X.utils.book_new();
+  X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["Nom", "Prix"], ...Array.from({ length: 250 }, (_, i) => [`p${i + 1}`, i + 0.5])]), "Un");
+  X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["المدينة"], ["الرباط"]]), "Deux");
+  fs.writeFileSync(path.join(box, "resultats", "prix.xlsx"), X.write(wb, { type: "buffer", bookType: "xlsx" }));
+  const t1 = (await look({ path: "resultats/prix.xlsx" })).body, t2 = (await look({ path: "resultats/prix.xlsx", sheet: "Un", from: "200" })).body, t3 = (await look({ path: "resultats/prix.xlsx", sheet: "Deux" })).body;
+  is("an Excel file: its sheets, 200 rows, then the others", t1.sheets.join() === "Un,Deux" && t1.total === 250 && t1.rows.length === 200 && t2.rows.length === 50 && t2.rows[49][0] === "p250" && t3.rows[0][0] === "الرباط", t1.sheets);
+  // The smallest PDF with one line of text.
+  fs.writeFileSync(path.join(box, "resultats", "a.pdf"), "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>>>>>>>endobj\n4 0 obj<</Length 38>>stream\nBT /F 24 Tf 40 100 Td (Bonjour) Tj ET \nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF");
+  is("a PDF: its pages as pictures", (await look({ path: "resultats/a.pdf" })).body.pages === 1 && /^data:image\/jpeg;base64,.{1000}/.test((await look({ path: "resultats/a.pdf", page: "1" })).body.image));
+  for (const p of ["private.txt", "../../../../etc/passwd", ".ordo/k.json", "phone.json", "resultats/link.txt"]) is(`not shown: ${p}`, (await look({ path: p })).status === 404);
+  const bad = await look({ path: note.file, picture: "../../private.txt" });
+  is("a picture of a Word file is asked by its name only, and an error tells no folder", bad.status === 400 && !bad.body.error.includes(box), bad.body);
   is("the list of files", (await ask("GET", "/files")).body.files.some((f: any) => f.name === "liste.txt"));
   const before = (await ask("GET", "/hello")).body.now;
   await pc({ action: "send", path: "resultats/liste.txt" });
