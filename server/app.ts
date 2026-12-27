@@ -56,6 +56,7 @@ import { addMade, boardRoutes } from "./boardApi.ts";
 import { QUICK, RESEARCH, THERE, needsWeb } from "./research.ts";
 import { DETAILED, askedLength, askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
 import { CAN, usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
+import { beforeText, excelInFront, forExcel, onExcel } from "./excelLive.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
 import { forScreen, onScreen, type ScreenWork, theirPlace } from "./screen.ts";
 import { pcReady } from "./windows.ts";
@@ -608,6 +609,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (given.length > limit) throw new Error(`This text is too long for the small window (${given.length} letters, ${limit} at most). Give it to IDARA as a file.`);
       const task = Object.hasOwn(QUICK_ASK, what) ? QUICK_ASK[what](["Arabic", "French", "English", "Spanish"].includes(to) ? to : "Arabic") : String(ask).trim().slice(0, 2000);
       if (!task) throw new Error("Write something first.");
+      // Cells selected in the open workbook: the work is done there, not on their text.
+      if (given && !Object.hasOwn(QUICK_ASK, what) && forExcel(task) && (await excelInFront(abort.signal).catch(() => null))) return void say({ tools: true });
       // "Make a Word file of it", "search it on the web": more than a change of the text.
       if (!Object.hasOwn(QUICK_ASK, what) && (!given || forScreen(task, { selected: true, again: false }) || toolPlan(task, { hasFiles: false, lastHasFiles: false }))) return void say({ tools: true });
       const write = (messages: object[], on: (t: string) => void) => streamChat({ model: m.name, stream: true, options: { num_ctx: NUM_CTX, temperature: 0.2, num_predict: 6000 }, ...(m.thinking === false ? {} : { think: noThink(m) }), messages }, abort.signal, () => {}, on);
@@ -1492,6 +1495,25 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (!CLI && UNDO_RE.test(question) && !lastUser?.attachments?.length) {
         writeSse(res, { type: "text_delta", text: undoIn(conv, lang) });
         return finish();
+      }
+
+      // Over a workbook that is open in Excel: in its cells.
+      if (pcReady() && !CLI && body.quick && !lastHasFiles && !body.board && forExcel(question)) {
+        const win = await excelInFront(abort.signal).catch(() => null);
+        if (win) {
+          const id = "excel_1", startedAt = Date.now(), base = { id, name: "control_windows", displayName: "Working in Excel", kind: "function", arguments: {}, startedAt };
+          writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } });
+          const before = body.messages.slice(-5, -1).map((m) => `${m.role === "user" ? "User" : "You"}: ${String(m.content ?? "").slice(0, 600)}`).join("\n");
+          const work: ScreenWork = { ask: question.slice(0, 6000), before, lang: lang ?? "", picture: false, online: api ? String(modelInfo.provider) : "", model: askJson, say: (text) => writeSse(res, { type: "tool_status", id, text }), signal: abort.signal };
+          const done = await askIn.run(askUser, () => onExcel(work, win)).catch((e) => ({ text: String(e?.message ?? e), copy: undefined }));
+          if (abort.signal.aborted) return;
+          const files = done?.copy ? [rel(done.copy)] : [];
+          writeSse(res, { type: "tool_result", toolCall: { ...base, status: "completed", result: { output: done?.text ?? "not about the open workbook", files }, durationMs: Date.now() - startedAt } });
+          if (done) {
+            writeSse(res, { type: "text_delta", text: `${done.text}${done.copy ? `\n\n${beforeText(lang ?? "")} **${path.basename(done.copy)}**` : ""}` });
+            return finish();
+          }
+        }
       }
 
       // "Write a letter" over an open mail: in its fields, in the program behind the small window. Never in IDARA's own browser, where the user is not signed in.

@@ -1,0 +1,84 @@
+/** npx tsx scripts/test-excel.ts: a request over an open workbook is done in it; what holds something is asked first; every step of data/apps/excel.ps1, on a stand-in for Excel. */
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DATA_DIR, WORK } from "../server/config.ts";
+import { type Did, checked, forExcel, onExcel, setHand } from "../server/excelLive.ts";
+import { type Question, askIn } from "../server/folder.ts";
+import { setPc } from "../server/windows.ts";
+
+fs.mkdirSync(WORK, { recursive: true });
+let bad = 0;
+const is = (what: string, ok: unknown, saw: unknown = "") => { console.log(`${ok ? "ok  " : "BAD "} ${what} ${ok ? "" : JSON.stringify(saw)}`); if (!ok) bad++; };
+for (const t of ["add a total under this", "sort by price", "ajoute une colonne TVA", "احسب المجموع", "how much is the average", "make the headers bold", "رتب حسب المدينة", "surligne les doublons"]) is(`for the workbook: ${t}`, forExcel(t));
+for (const t of ["play a song", "open gmail and write to Sara", "make a powerpoint of this table", "hi", "what is the weather here"]) is(`not for the workbook: ${t}`, !forExcel(t));
+const why = (x: object) => { const c = checked(x); return typeof c === "string" ? c : ""; };
+is("the sheet inside a range is understood", (checked({ do: "read", range: "'My data'!$b$2:c4" }) as any).sheet === "My data" && (checked({ do: "read", range: "'My data'!$b$2:c4" }) as any).range === "$B$2:C4", checked({ do: "read", range: "'My data'!$b$2:c4" }));
+is("a phone number keeps its zero, a formula stays one", JSON.stringify((checked({ do: "write", range: "A1", values: [["0612345678", 5, "=A2+1", "-5"]] }) as any).values) === `[["'0612345678",5,"=A2+1","-5"]]`);
+is("nothing goes outside the workbook", [{ do: "formula", range: "A1", formula: '=WEBSERVICE("http://x")' }, { do: "write", range: "A1", values: [["='C:\\x\\[a.xlsx]S'!A1"]] }, { do: "compute", formula: "=cmd|'/c calc'!A0" }, { do: "formula", range: "A1", formula: 'hyperlink("x")' }].every((x) => /outside/.test(why(x))));
+is("what cannot be is said", /range/.test(why({ do: "format", range: "all" })) && /unknown/.test(why({ do: "save" })) && /whole column/.test(why({ do: "formula", range: "D:D", formula: "=1" })) && /needs column/.test(why({ do: "sort" })));
+
+// ---- the script itself, with the stand-in in place of the part that finds Excel
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "idara excel ")), script = path.join(dir, "excel.ps1");
+const real = fs.readFileSync(path.join(DATA_DIR, "apps", "excel.ps1"), "utf-8"), part = /#region attach[\s\S]*?#endregion/;
+is("the script has its part that finds Excel", part.test(real));
+fs.writeFileSync(script, real.replace(part, () => `Add-Type -TypeDefinition ([IO.File]::ReadAllText('${path.resolve("scripts/fake-excel.cs").replace(/'/g, "''")}'))\nfunction Attach($w) { return (New-Object FWindow) }`));
+const shell = process.platform === "win32" ? "powershell.exe" : "pwsh";
+function run(steps: object[]): { did: Did[]; log: string } {
+  const file = path.join(dir, "steps.json");
+  fs.writeFileSync(file, JSON.stringify({ window: "1", steps }));
+  const r = spawnSync(shell, ["-NoProfile", "-NonInteractive", ...(process.platform === "win32" ? ["-ExecutionPolicy", "Bypass"] : []), "-File", script], { env: { ...process.env, ORDO_STEPS_FILE: file }, encoding: "utf-8" });
+  try { return { did: JSON.parse(r.stdout.slice(r.stdout.indexOf("{"))).results, log: r.stderr }; } catch { console.log((r.stdout + r.stderr).slice(0, 1500)); return { did: [], log: "" }; }
+}
+const LOOK = { do: "look", rows: 40, cols: 24 };
+if (!spawnSync(shell, ["-NoProfile", "-c", "1"]).error) {
+  const a = run([LOOK, { do: "read", range: "B2", rows: 5, cols: 5 }, { do: "count", range: "A1:D4" }, { do: "count", range: "F1:F9" }, { do: "compute", formula: "=SUM(B2:B4)" }, { do: "compute", formula: "=BAD()" }, { do: "compute", formula: "=CELL" }]);
+  const c = a.did[0]?.cells;
+  is("the workbook is read: sheets, selection, dates, Arabic, a formula", a.did[0]?.book === "sales.xlsx" && a.did[0].sheets?.length === 2 && a.did[0].sheets[1].locked && a.did[0].selection === "B2" && c?.values[1].join() === "Rabat,2,10.5,2026-03-01" && c.values[2][0] === "فاس" && c.values[3][3] === "" && c.formulas[3][2] === "=B4*2", a);
+  is("one cell alone is a table of one", JSON.stringify(a.did[1]?.cells?.values) === "[[2]]", a.did[1]);
+  is("cells that hold something are counted", a.did[2]?.count === 15 && a.did[3]?.count === 0, a.did.slice(2, 4));
+  is("a result, an error, a cell", a.did[4]?.value === 60.5 && a.did[5]?.value === "#NAME?" && a.did[6]?.value === 2, a.did.slice(4));
+  const b = run([{ do: "write", range: "F1", values: [["A", 1, true], ["'06", 2]] }, { do: "write", range: "F9", values: [["x"]] }, { do: "formula", range: "E2:E4", formula: "=B2*C2" }, { do: "formula", range: "E5", formula: "=BAD(1)" },
+    { do: "format", range: "A1:E1", bold: true, fill: "#FFF2A8", color: "#C00000", number: "0%", align: "center", border: true, wrap: false, size: 12, fit: true }, { do: "highlight", range: "B2:B4", when: "greater", value: "3", fill: "#FFF2A8" }, { do: "highlight", range: "A2:A4", when: "duplicate", fill: "#FFF2A8" },
+    { do: "sort", range: "A1:D4", column: "B", down: true }, { do: "filter", range: "A1:D4", column: "A", value: "Rabat" }, { do: "filter" }, { do: "table", range: "A1:D4" }, { do: "chart", range: "A1:B4", kind: "pie", title: "T" }, { do: "replace", range: "A1:A4", find: "Rabat", value: "Fes" }, { do: "clear", range: "D2:D4" },
+    { do: "insert", range: "A3:A4" }, { do: "delete", range: "C1", columns: true }, { do: "add_sheet", name: "Sum" }, { do: "write", sheet: "Sum", range: "A1", values: [["=1+1"]] }, { do: "rename_sheet", sheet: "Sum", name: "Total" }, { do: "delete_sheet", sheet: "Total" }, { do: "show", range: "A1" }, { do: "copy", file: path.join(dir, "نسخة copy.xlsx") }]);
+  is("every step works", b.did.length === 22 && b.did.every((d) => d.ok), b.did.filter((d) => !d.ok));
+  is("written in its cells, short rows too", b.did[0]?.range === "F1:H2" && b.did[0].cells?.values[0].join() === "A,1,true" && b.did[1]?.range === "F9", b.did.slice(0, 2));
+  is("a formula fills its range, its error is seen", b.did[2]?.range === "E2:E4" && b.did[2].cells?.values.flat().join() === "42,42,42" && b.did[3]?.cells?.values[0][0] === "#NAME?", b.did.slice(2, 4));
+  for (const l of ["sort A1:D4 by B1:B4 order 2 head 1", "filter 1 Rabat", "chart 5", "data A1:B4", "insert rows A3:A4", "delete columns C1", "rule 5 3", "rule duplicate", "deleted, alerts False", "table A1:D4"]) is(`Excel was asked: ${l}`, b.log.includes(l), b.log);
+  is("the copy is there", fs.existsSync(path.join(dir, "نسخة copy.xlsx")));
+  const e = run([{ do: "write", sheet: "Locked", range: "A1", values: [["x"]] }, LOOK]), n = run([{ do: "read", sheet: "Nope" }]);
+  is("a failure is told and stops the rest", e.did.length === 1 && /protected/.test(e.did[0].why ?? "") && /no sheet 'Nope'/.test(n.did[0]?.why ?? ""), [e.did, n.did]);
+  if (process.platform === "win32") {
+    // The true script, on a window that is not Excel's: its part that finds Excel is right, and says so.
+    const file = path.join(dir, "steps.json");
+    fs.writeFileSync(file, JSON.stringify({ window: "1", steps: [LOOK] }));
+    const t = spawnSync(shell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(DATA_DIR, "apps", "excel.ps1")], { env: { ...process.env, ORDO_STEPS_FILE: file }, encoding: "utf-8" });
+    is("a window without a workbook is told", /Protected View/.test(t.stdout), t.stdout + t.stderr);
+  }
+} else console.log("(no PowerShell here: the script is not tried)");
+
+// ---- the work, with a model that is told what to say
+setPc(async () => []);
+const win = { id: "1", title: "sales.xlsx - Excel", program: "excel", front: true } as any;
+const sheet: Did = { do: "look", ok: true, book: "sales.xlsx", active: "Data", selection: "B2", sheets: [{ name: "Data", used: "A1:B4", locked: false, hidden: false, tables: [] }], cells: { row: 1, col: 1, rows: 4, cols: 2, values: [["City", "Qty"], ["Rabat", 2], ["Fes", 5], ["Agadir", 1]], formulas: [["City", "Qty"], ["Rabat", 2], ["Fes", 5], ["Agadir", 1]] } };
+let steps: any[] = [], full = 0, fail = "", asked: Question[] = [], prompts: string[] = [];
+setHand(async (a) => { steps.push(...a.steps); return a.steps.map((s: any) => (s.do === "look" ? sheet : s.do === "count" ? { do: s.do, ok: true, count: full } : s.do === "compute" ? { do: s.do, ok: true, value: 8 } : s.formula === fail && fail ? { do: s.do, ok: true, range: s.range, cells: { row: 5, col: 2, rows: 1, cols: 1, values: [["#NAME?"]], formulas: [[s.formula]] } } : { do: s.do, ok: true, range: s.range })); });
+const go = (answers: any[], yes = true) => { steps = []; asked = []; prompts = []; let i = 0; return askIn.run(async (q) => (asked.push(q), { ok: yes }), () => onExcel({ ask: "do it", before: "", lang: "en", picture: false, online: "", say: () => {}, model: async (p) => (prompts.push(p), answers[Math.min(i++, answers.length - 1)]) }, win)); };
+const sum = { do: "formula", range: "B5", formula: "=SUM(B2:B4)" };
+let r = await go([{ here: true, steps: [sum], done: true, say: "The total is in B5." }]);
+is("empty cells: done without a question, a copy first", r?.text === "The total is in B5." && !asked.length && /before IDARA/.test(r.copy ?? "") && steps.map((s) => s.do).join() === "look,count,copy,formula", [r, steps, asked]);
+is("the model sees the cells and the selection", /2\tRabat\t2/.test(prompts[0]) && /Selected by the user: B2/.test(prompts[0]), prompts[0]?.slice(0, 900));
+full = 3; r = await go([{ here: true, steps: [sum], done: true, say: "x" }], false);
+is("full cells: asked; no means nothing changes", asked.length === 1 && /write over B5/.test(asked[0].detail) && r?.text === "Nothing was changed." && !steps.some((s) => s.do === "formula" || s.do === "copy"), [r, asked]);
+full = 0; r = await go([{ here: true, steps: [{ do: "delete", range: "A2:A3" }], done: true, say: "Deleted." }]);
+is("deleting is always asked", asked.length === 1 && asked[0].danger && /delete the rows of A2:A3/.test(asked[0].detail) && r?.text === "Deleted.", [r, asked]);
+r = await go([{ here: true, steps: [{ do: "compute", formula: "SUM(B2:B4)" }], done: true, say: "guess" }, { here: true, steps: [], done: true, say: "8 in all." }]);
+is("a question is counted by Excel, nothing is copied or changed", r?.text === "8 in all." && !r.copy && /= 8/.test(prompts[1]), [r, prompts[1]?.slice(-400)]);
+fail = "=SOMME(B2:B4)"; r = await go([{ here: true, steps: [{ ...sum, formula: fail }], done: true, say: "wrong" }, { here: true, steps: [sum], done: true, say: "Right." }]);
+is("a formula that gives an error is put right", r?.text === "Right." && /GIVES #NAME\?/.test(prompts[1]), [r, prompts[1]?.slice(-300)]);
+is("not about the workbook: goes on as usual", (await go([{ here: false, steps: [], done: true, say: "" }])) === null);
+fs.rmSync(dir, { recursive: true, force: true });
+console.log(bad ? `${bad} BAD` : "all right");
+process.exit(bad ? 1 : 0);

@@ -1,0 +1,218 @@
+# Works in the workbook the user has open in Excel, through Excel itself (COM). Started by server/excelLive.ts, which checks every step
+# and asks the user; the steps come in a file named by ORDO_STEPS_FILE (JSON), the answer is JSON. Never saves, never closes the workbook.
+# ASCII only: Windows PowerShell 5.1 reads this file in the code page of the computer.
+$ErrorActionPreference = 'Stop'
+foreach ($m in 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Management') { try { Import-Module "$PSHOME\Modules\$m\$m.psd1" -ErrorAction Stop } catch { } }
+# Excel wants its own language for numbers and formulas: English, whatever the one of the computer.
+[Threading.Thread]::CurrentThread.CurrentCulture = [Globalization.CultureInfo]::GetCultureInfo('en-US')
+$none = [Type]::Missing
+function Fail([string]$message) { throw $message }
+
+#region attach
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class OrdoExcel {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr hwnd, uint id, ref Guid iid, [MarshalAs(UnmanagedType.IDispatch)] out object o);
+    // The Excel of this very window, also when several are open.
+    public static object Of(IntPtr main) {
+        IntPtr desk = FindWindowEx(main, IntPtr.Zero, "XLDESK", null), sheet = desk == IntPtr.Zero ? IntPtr.Zero : FindWindowEx(desk, IntPtr.Zero, "EXCEL7", null);
+        if (sheet == IntPtr.Zero) return null;
+        Guid iid = new Guid("00020400-0000-0000-C000-000000000046");
+        object o;
+        return AccessibleObjectFromWindow(sheet, 0xFFFFFFF0, ref iid, out o) == 0 ? o : null;
+    }
+}
+'@
+function Attach([string]$window) {
+    $w = [OrdoExcel]::Of([IntPtr][int64]$window)
+    if ($null -eq $w) { Fail 'Excel does not let this workbook be used. If a yellow bar says Protected View, click Enable Editing; else click in a cell, then ask again' }
+    return $w
+}
+#endregion
+
+function SheetOf($step) {
+    if (-not $step.sheet) { return $book.ActiveSheet }
+    foreach ($s in $book.Worksheets) { if ([string]$s.Name -eq [string]$step.sheet) { return $s } }
+    Fail "there is no sheet '$($step.sheet)'"
+}
+function RangeOf($sheet, $step) {
+    # The comma: else PowerShell takes the range apart and gives its cells one by one.
+    if ($step.range) { return , $sheet.Range([string]$step.range) }
+    return , $sheet.UsedRange
+}
+function Plain($v) {
+    if ($null -eq $v) { return '' }
+    if ($v -is [DateTime]) { if ($v.TimeOfDay.Ticks) { return $v.ToString('yyyy-MM-dd HH:mm') } return $v.ToString('yyyy-MM-dd') }
+    if ($v -is [int] -and $v -le -2146826200) {
+        switch ($v) { -2146826281 { return '#DIV/0!' } -2146826246 { return '#N/A' } -2146826259 { return '#NAME?' } -2146826265 { return '#REF!' } -2146826273 { return '#VALUE!' } -2146826252 { return '#NUM!' } default { return '#ERROR' } }
+    }
+    if ($v -is [string]) { if ($v.Length -gt 200) { return $v.Substring(0, 200) } return $v }
+    if ($v -is [bool]) { return $v }
+    return [double]$v
+}
+# The cells of a range as rows; one cell comes alone from Excel, more come as a table.
+function Rows($got, [int]$rows, [int]$cols) {
+    $all = New-Object System.Collections.ArrayList
+    if ($got -isnot [Array]) { [void]$all.Add(@(, (Plain $got))); return , $all }
+    $r0 = $got.GetLowerBound(0); $c0 = $got.GetLowerBound(1)
+    for ($i = 0; $i -lt $rows; $i++) {
+        $row = New-Object System.Collections.ArrayList
+        for ($j = 0; $j -lt $cols; $j++) { [void]$row.Add((Plain $got.GetValue(($r0 + $i), ($c0 + $j)))) }
+        [void]$all.Add($row)
+    }
+    return , $all
+}
+function Cells($range, [int]$mostRows, [int]$mostCols) {
+    $rows = [Math]::Min([int]$range.Rows.Count, $mostRows); $cols = [Math]::Min([int]$range.Columns.Count, $mostCols)
+    $part = $range.Resize($rows, $cols)
+    return @{ row = [int]$range.Row; col = [int]$range.Column; rows = [int]$range.Rows.Count; cols = [int]$range.Columns.Count
+        values = (Rows $part.Value(10) $rows $cols); formulas = (Rows $part.Formula $rows $cols) }
+}
+function Color([string]$hex) {
+    $n = [Convert]::ToInt32($hex.TrimStart('#'), 16)
+    return ((($n -band 0xFF) -shl 16) -bor ($n -band 0xFF00) -bor (($n -shr 16) -band 0xFF))
+}
+function SetFormula($range, $what) {
+    # Formula2 does not add @ to the new functions; an older Excel only has Formula.
+    try { $range.Formula2 = $what } catch { $first = $_; try { $range.Formula = $what } catch { throw $first } }
+}
+function ColumnIn($range, [string]$letter) {
+    $c = [int]$range.Worksheet.Range("$($letter)1").Column - [int]$range.Column + 1
+    if ($c -lt 1 -or $c -gt $range.Columns.Count) { Fail "column $letter is not in the range" }
+    return $c
+}
+
+$results = New-Object System.Collections.ArrayList
+$ask = [IO.File]::ReadAllText($env:ORDO_STEPS_FILE, [Text.Encoding]::UTF8) | ConvertFrom-Json
+$window = $null; $xl = $null; $book = $null
+foreach ($step in @($ask.steps)) {
+    $r = @{ do = $step.do; ok = $true }
+    try {
+        if ($null -eq $book) {
+            $window = Attach ([string]$ask.window)
+            $xl = $window.Application
+            $book = $window.Parent
+            if ($ask.book -and [string]$book.Name -ne [string]$ask.book) { Fail 'another workbook is open now' }
+        }
+        if ($step.do -ne 'look') { $sheet = SheetOf $step }
+        switch ([string]$step.do) {
+            'look' {
+                $r.book = [string]$book.Name
+                $r.readonly = [bool]$book.ReadOnly
+                $r.active = [string]$book.ActiveSheet.Name
+                $r.sheets = New-Object System.Collections.ArrayList
+                foreach ($s in $book.Worksheets) {
+                    $names = @()
+                    foreach ($t in $s.ListObjects) { $names += ('{0} {1}' -f $t.Name, $t.Range.Address($false, $false)) }
+                    [void]$r.sheets.Add(@{ name = [string]$s.Name; used = [string]$s.UsedRange.Address($false, $false); locked = [bool]$s.ProtectContents; hidden = ([int]$s.Visible -ne -1); tables = @($names) })
+                }
+                try { $r.selection = [string]$xl.Selection.Address($false, $false) } catch { $r.selection = '' }
+                $r.cells = Cells $book.ActiveSheet.UsedRange ([int]$step.rows) ([int]$step.cols)
+            }
+            'read' { $r.cells = Cells (RangeOf $sheet $step) ([int]$step.rows) ([int]$step.cols) }
+            'count' { $r.count = [int]$xl.WorksheetFunction.CountA((RangeOf $sheet $step)) }
+            'copy' { $book.SaveCopyAs([string]$step.file) }
+            'compute' {
+                $v = $sheet.Evaluate([string]$step.formula)
+                if ($v -is [Array]) { $x = @(); foreach ($i in $v) { if ($x.Count -lt 60) { $x += (Plain $i) } }; $r.value = $x }
+                else {
+                    try { if ($null -ne $v -and $v -isnot [ValueType] -and $v -isnot [string]) { $v = $v.Value2 } } catch { }
+                    if ($v -is [Array]) { $x = @(); foreach ($i in $v) { if ($x.Count -lt 60) { $x += (Plain $i) } }; $r.value = $x } else { $r.value = Plain $v }
+                }
+            }
+            'write' {
+                $rows = @($step.values); $wide = 0
+                foreach ($line in $rows) { $wide = [Math]::Max($wide, @($line).Count) }
+                $table = New-Object 'object[,]' $rows.Count, $wide
+                for ($i = 0; $i -lt $rows.Count; $i++) { $line = @($rows[$i]); for ($j = 0; $j -lt $line.Count; $j++) { $table[$i, $j] = $line[$j] } }
+                $to = (RangeOf $sheet $step).Resize(1, 1).Resize($rows.Count, $wide)
+                if ($rows.Count -eq 1 -and $wide -eq 1) { SetFormula $to $table[0, 0] } else { SetFormula $to $table }
+                $r.range = [string]$to.Address($false, $false)
+                $r.cells = Cells $to 6 12
+            }
+            'formula' {
+                $to = RangeOf $sheet $step
+                SetFormula $to ([string]$step.formula)
+                $r.range = [string]$to.Address($false, $false)
+                $r.cells = Cells $to 6 12
+            }
+            'format' {
+                $to = RangeOf $sheet $step
+                if ($null -ne $step.bold) { $to.Font.Bold = [bool]$step.bold }
+                if ($null -ne $step.italic) { $to.Font.Italic = [bool]$step.italic }
+                if ($step.size) { $to.Font.Size = [double]$step.size }
+                if ($step.color) { $to.Font.Color = (Color $step.color) }
+                if ($step.fill) { $to.Interior.Color = (Color $step.fill) }
+                if ($step.number) { $to.NumberFormat = [string]$step.number }
+                if ($step.align) { $to.HorizontalAlignment = @{ left = -4131; center = -4108; right = -4152 }[[string]$step.align] }
+                if ($null -ne $step.wrap) { $to.WrapText = [bool]$step.wrap }
+                if ($null -ne $step.border) { if ($step.border) { $to.Borders.LineStyle = 1 } else { $to.Borders.LineStyle = -4142 } }
+                if ($step.width) { $to.ColumnWidth = [double]$step.width }
+                if ($step.fit) { [void]$to.Columns.AutoFit() }
+            }
+            'highlight' {
+                $to = RangeOf $sheet $step
+                # A number as a number: written as text it would be read in the language of the computer (3,5).
+                $value = [string]$step.value; $n = 0.0
+                if ([double]::TryParse($value, 'Float', [Globalization.CultureInfo]::InvariantCulture, [ref]$n)) { $value = $n }
+                if ($step.when -eq 'duplicate') { $rule = $to.FormatConditions.AddUniqueValues(); $rule.DupeUnique = 1 }
+                else { $rule = $to.FormatConditions.Add(1, @{ greater = 5; less = 6; equal = 3; different = 4 }[[string]$step.when], $value) }
+                $rule.Interior.Color = (Color $step.fill)
+            }
+            'sort' {
+                $to = RangeOf $sheet $step
+                $by = $to.Columns.Item((ColumnIn $to ([string]$step.column)))
+                $order = 1; if ($step.down) { $order = 2 }
+                $head = 1; if ($step.header -eq $false) { $head = 2 }
+                [void]$to.Sort($by, $order, $none, $none, $none, $none, $none, $head)
+            }
+            'filter' {
+                $to = RangeOf $sheet $step
+                if (-not $step.column) { if ($sheet.AutoFilterMode) { $sheet.AutoFilterMode = $false } }
+                else { [void]$to.AutoFilter((ColumnIn $to ([string]$step.column)), [string]$step.value) }
+            }
+            'table' { $t = $sheet.ListObjects.Add(1, (RangeOf $sheet $step), $none, 1); $r.name = [string]$t.Name }
+            'chart' {
+                $from = RangeOf $sheet $step
+                $kind = @{ column = 51; bar = 57; line = 4; pie = 5; area = 1; scatter = -4169 }[[string]$step.kind]
+                if ($null -eq $kind) { $kind = 51 }
+                $used = $sheet.UsedRange
+                $left = [double]$used.Left + [double]$used.Width + 20
+                $shape = $sheet.Shapes.AddChart2(-1, $kind, $left, [double]$from.Top, 480, 288)
+                $shape.Chart.SetSourceData($from)
+                if ($step.title) { $shape.Chart.HasTitle = $true; $shape.Chart.ChartTitle.Text = [string]$step.title }
+                $r.name = [string]$shape.Name
+            }
+            'replace' { [void](RangeOf $sheet $step).Replace([string]$step.find, [string]$step.value, 2, 1, $false) }
+            'clear' { [void](RangeOf $sheet $step).ClearContents() }
+            'insert' { $to = RangeOf $sheet $step; if ($step.columns) { [void]$to.EntireColumn.Insert() } else { [void]$to.EntireRow.Insert() } }
+            'delete' { $to = RangeOf $sheet $step; if ($step.columns) { [void]$to.EntireColumn.Delete() } else { [void]$to.EntireRow.Delete() } }
+            'add_sheet' {
+                $last = $book.Worksheets.Item($book.Worksheets.Count)
+                $new = $book.Worksheets.Add($none, $last)
+                if ($step.name) { $new.Name = [string]$step.name }
+                $r.name = [string]$new.Name
+            }
+            'rename_sheet' { $sheet.Name = [string]$step.name }
+            'delete_sheet' { $xl.DisplayAlerts = $false; try { [void]$sheet.Delete() } finally { $xl.DisplayAlerts = $true } }
+            'show' { [void]$sheet.Activate(); [void](RangeOf $sheet $step).Select() }
+            default { Fail "unknown step $($step.do)" }
+        }
+    } catch {
+        $r.ok = $false
+        $e = $_.Exception
+        while ($null -ne $e.InnerException) { $e = $e.InnerException }
+        $r.why = [string]$e.Message
+        if ($e.HResult -eq -2146827284 -or $r.why -match '0x800A03EC') { $r.why = 'Excel refused it: the formula is not written right, the range does not fit, or the sheet is protected' }
+        if (@(-2146777998, -2147418111, -2147417846) -contains $e.HResult) { $r.why = 'Excel is busy: a cell is being written or a window of Excel is open. Press Enter or Esc in Excel, then ask again' }
+    }
+    [void]$results.Add($r)
+    if (-not $r.ok) { break }
+}
+$json = ConvertTo-Json -InputObject @{ results = $results } -Depth 8 -Compress
+$bytes = [Text.Encoding]::UTF8.GetBytes($json)
+$out = [Console]::OpenStandardOutput()
+$out.Write($bytes, 0, $bytes.Length)
+$out.Flush()
