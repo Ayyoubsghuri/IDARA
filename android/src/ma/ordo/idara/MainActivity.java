@@ -37,6 +37,7 @@ public final class MainActivity extends Activity {
   private static final int SCAN = 1, LOCK = 4, OPEN = 5, CAM_SCAN = 11, NOTES = 13;
   /** The conversation on the screen: no notification for it. */
   static volatile String seen = null;
+  private static long broke = -60000;
 
   private final ExecutorService work = Executors.newCachedThreadPool();
   private WebView web;
@@ -61,6 +62,14 @@ public final class MainActivity extends Activity {
     web.setWebViewClient(new WebViewClient() {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return asset(r.getUrl()); }
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; }
+      // Android took the page away, or it broke: the app opens it again instead of closing. Not without end.
+      @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+        ready = false;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - broke < 60000) finish(); else recreate();
+        broke = now;
+        return true;
+      }
       @Override public void onPageFinished(WebView v, String url) { ready = true; js(edges); if (later != null) take(later); later = null; }
     });
     web.addJavascriptInterface(new Bridge(), "Phone");

@@ -8,7 +8,10 @@ contextBridge.exposeInMainWorld("quick", {
   hide: () => ipcRenderer.send("quick:hide"),
   copy: (text) => ipcRenderer.send("quick:copy", String(text)),
   put: (text) => ipcRenderer.invoke("quick:put", String(text)),
-  open: (text) => ipcRenderer.send("quick:open", String(text)),
+  /** To the big window, with the conversation: { id, title, turns, ask }. show: false when the user is there already. */
+  open: (talk, show) => ipcRenderer.send("quick:open", talk, show !== false),
+  /** The conversation of the big window, to go on here. */
+  onTalk: (cb) => ipcRenderer.on("quick:talk", (_e, talk) => cb(talk)),
   onAway: (cb) => ipcRenderer.on("quick:away", () => cb()),
   through: (on) => ipcRenderer.send("quick:through", on === true),
   link: (url) => ipcRenderer.send("quick:link", String(url)),

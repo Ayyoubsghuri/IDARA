@@ -126,6 +126,8 @@ IDARA must be open on the computer. To reach it with the window closed too, swit
 
 When a text is selected it is taken: translate, correct, improve, sum up, explain, or ask something about it. **Replace the text** writes the new text over the old one. Leave the window open and select another text with the mouse: it takes the place of the first, and the last button is done again on it (**Follow what I select** switches this off; a text selected with the keyboard is taken with the shortcut). To explain, or to answer a question about the text, IDARA looks on the web when it needs to and shows the sites it read; only the words of the search are sent. The key can be changed or switched off in Settings.
 
+The button with two windows, at the top of the big window, goes on in the small one with the same conversation. **Main** in the small window goes back, with what was said there.
+
 ### Writing in the program you have open (Windows)
 
 Put the cursor in the subject of a mail, press the quick key and say « write a letter to my landlord about the leak », « réponds que je suis d'accord », « اكتب رسالة شكر ». The small window goes away for a moment; IDARA reads the window behind it, finds the fields and writes: the subject in the subject, the letter in the message. « Make it shorter » changes what it wrote.
@@ -133,7 +135,7 @@ Put the cursor in the subject of a mail, press the quick key and say « write a 
 - **It never sends**: it only puts text in fields, it presses no button and no Enter. You read it and send it.
 - What you wrote stays: its text goes at the cursor, or above a signature. A filled field without the cursor is left alone, a password field always.
 - With a model of your computer nothing leaves it. With Claude, ChatGPT or Grok, it asks before the picture of a program is sent.
-- In a terminal, say where: « write a letter **in my gmail** », « reply **in the open window** ». For a file, say so: « write a letter **in Word** ».
+- It uses the window you have open, with your own account, never IDARA's own browser. For a file, say so: « write a letter **in Word** ».
 
 ## What it can do
 

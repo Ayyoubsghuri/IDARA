@@ -10,6 +10,7 @@ import {
   Minimize2,
   PanelLeft,
   PanelRight,
+  PictureInPicture2,
   Plus,
   SlidersHorizontal,
 } from "lucide-react";
@@ -262,11 +263,23 @@ export default function App() {
     void fetch("/api/phone/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, darijaModel, thinkingLevel, planFirst, reviewWork, browserTools, videoTools, enableFunctionTools, systemInstruction }) }).catch(() => {});
   }, [model, darijaModel, thinkingLevel, planFirst, reviewWork, browserTools, videoTools, enableFunctionTools, systemInstruction]);
   usePhoneChats(conversations, isStreaming, (id) => setAsked((l) => l.filter((q) => q.id !== id)));
-  // "Open in IDARA" of the quick window: a new conversation, with the text ready to be sent.
-  useEffect(() => window.ordoDesktop?.desk?.onAsk((text) => {
-    if (!isStreaming) handleNewChat();
-    setInputValue(text);
+  // The small window gives its conversation back: the messages made there are added to it, or it is a new one.
+  useEffect(() => window.ordoDesktop?.desk?.onAsk(({ id, title, turns, ask }) => {
+    if (turns.length) {
+      const now = Date.now(), more: ChatMessage[] = turns.map((m, i) => ({ id: uid("msg"), role: m.role, content: m.content, createdAt: now + i, status: "completed" }));
+      setConversations((prev) => {
+        const old = prev.find((c) => c.id === id);
+        const conv: Conversation = old ? { ...old, updatedAt: now, messages: [...old.messages, ...more] } : { id, title: deriveConversationTitle(title || turns[0].content), createdAt: now, updatedAt: now, messages: more };
+        return [conv, ...prev.filter((c) => c.id !== id)];
+      });
+      if (!isStreaming) setActiveId(id);
+    } else if (!isStreaming) handleNewChat();
+    if (ask) setInputValue(ask);
   }));
+  const toSmall = () => window.ordoDesktop?.desk?.small?.({
+    id: activeConversation?.id, title: activeConversation?.title, ask: "",
+    turns: (activeConversation?.messages ?? []).filter((m) => m.status !== "streaming" && m.content.trim() && (m.role === "user" || m.role === "assistant")).slice(-12).map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
+  });
   useEffect(() => window.ordoDesktop?.desk?.onFile?.((path) => requestOpenFile(`/files/${path.split("/").map(encodeURIComponent).join("/")}`)), []);
 
   // The chat follows new text by itself (useStickToBottom); a new message or another
@@ -976,6 +989,11 @@ export default function App() {
               <button type="button" onClick={() => setSettingsOpen(true)} className={barButton} aria-label="Customize workspace" title="Customize workspace">
                 <SlidersHorizontal className="h-4 w-4" />
               </button>
+              {window.ordoDesktop?.desk?.small && (
+                <button type="button" onClick={toSmall} className={barButton} aria-label="Small window" title="Go on in the small window">
+                  <PictureInPicture2 className="h-4 w-4" />
+                </button>
+              )}
               {showRightPane && (
                 <button type="button" onClick={() => setIsRightExpanded((prev) => !prev)} className={cn(barButton, "hidden lg:inline-flex")} aria-label={isRightExpanded ? "Restore split view" : "Expand studio"} title={isRightExpanded ? "Show the chat again" : "Only the files"}>
                   {isRightExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}

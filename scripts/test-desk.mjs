@@ -55,7 +55,13 @@ app.whenReady().then(async () => {
     await look("document.getElementById('follow').click()");
     await wait(300);
     is("it can be told not to follow, and this is kept", JSON.parse(fs.readFileSync(path.join(folder, "desk.json"), "utf-8")).follow === false);
-    quick.hide();
+    await page("window.got = null, ordoDesktop.desk.onAsk((t) => (window.got = t)), ordoDesktop.desk.small({ id: 'conv_1', turns: [{ role: 'user', content: 'Hello' }, { role: 'assistant', content: 'Good morning' }] })");
+    await wait(900);
+    is("from the big window to the small one, with the conversation", quick.isVisible() && /Good morning/.test(await look("document.getElementById('out').textContent")), await look("document.body.innerText"));
+    await look("document.getElementById('ask').value = 'and now?', document.getElementById('open').click()");
+    await wait(600);
+    const got = await page("window.got");
+    is("and back", !quick.isVisible() && win.isVisible() && got?.id === "conv_1" && got.ask === "and now?" && !got.turns.length, got);
     globalThis.ordoDesk.news({ title: "Ready: a.docx", text: "test", always: true });
     globalThis.ordoDesk.awake(true);
     globalThis.ordoDesk.awake(false);

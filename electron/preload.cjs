@@ -18,9 +18,11 @@ contextBridge.exposeInMainWorld("ordoDesktop", {
   desk: {
     get: () => ipcRenderer.invoke("desk:get"),
     set: (patch) => ipcRenderer.invoke("desk:set", patch),
-    /** A request written in the small window. */
+    /** To the small window, with this conversation. */
+    small: (talk) => ipcRenderer.send("desk:small", talk),
+    /** A conversation or a request that comes from the small window. */
     onAsk: (cb) => {
-      const f = (_e, text) => cb(String(text));
+      const f = (_e, talk) => cb(talk);
       ipcRenderer.on("desk:ask", f);
       return () => ipcRenderer.removeListener("desk:ask", f);
     },

@@ -11,6 +11,8 @@ export interface BrowserState {
 /** What the desktop app does outside its window. */
 export interface Desk { keep: boolean; notify: boolean; quick: boolean; key: string; keys: string[]; problem: string; select: boolean }
 
+/** A conversation that goes from one window to the other. */
+export interface Talk { id: string; title: string; ask: string; turns: Array<{ role: "user" | "assistant"; content: string }> }
 declare global {
   /** API exposed by the desktop app (electron/preload.cjs); undefined in a normal browser. */
   interface Window {
@@ -23,7 +25,8 @@ declare global {
       desk?: {
         get: () => Promise<Desk>;
         set: (patch: Partial<Desk>) => Promise<Desk>;
-        onAsk: (cb: (text: string) => void) => () => void;
+        small?: (talk: Partial<Talk>) => void;
+        onAsk: (cb: (talk: Talk) => void) => () => void;
         onFile?: (cb: (path: string) => void) => () => void;
       };
       browser?: {
