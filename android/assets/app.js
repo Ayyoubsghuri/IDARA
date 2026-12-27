@@ -233,7 +233,7 @@ async function home() {
   const dot = el("i", { className: "dot" }), gear = round("gear", "Settings", () => go("settings"));
   if (!me.notes) gear.append(el("i"));
   if (whole) screen("page", [round("back", "Back", () => window.back()), el("p", { className: "who" }, el("b", { textContent: page === "chats" ? "Chats" : "Files" }))]);
-  else screen("home", [el("img", { src: "ball.svg", alt: "IDARA" }), dot, el("span", { className: "gap" }), gear]);
+  else screen("home", [el("img", { src: "logo.svg", alt: "IDARA" }), dot, el("span", { className: "gap" }), gear]);
   const says = el("p", { className: "says", dir: "auto" }), facts = el("div", { className: "facts" }), asked = el("div"), work = el("div"), chatsBox = el("div"), filesBox = el("div");
   const head = (t, p, count) => el("div", { className: "head" }, el("h2", { textContent: t }), count > SOME && !whole && el("button", { textContent: "See all", onclick: () => go(p) }));
   if (whole) show(asked, page === "chats" ? chatsBox : filesBox);

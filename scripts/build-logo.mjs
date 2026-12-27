@@ -33,7 +33,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     await page.setContent(`<style>html,body{margin:0;background:transparent}svg{width:${size}px;height:${size}px;display:block}</style>${s}`);
     return page.screenshot({ omitBackground: true });
   };
-  fs.writeFileSync(to("public", "logo.svg"), logo);
+  for (const f of [to("public", "logo.svg"), to("android", "assets", "logo.svg")]) fs.writeFileSync(f, logo);
   fs.writeFileSync(to("build-res", "icon.svg"), icon(THEMES.ember));
   fs.writeFileSync(to("build-res", "icon.png"), await png(icon(THEMES.ember), 1024));
   for (const [name, c] of Object.entries(THEMES)) {

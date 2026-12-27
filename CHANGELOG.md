@@ -7,7 +7,7 @@
 - **A new look for the phone app**: what IDARA does now is said at the top, then your chats and your files.
 - **See where a work is**: its steps one by one, the time, and how far it is. In a chat, "What it did" shows the steps of a finished work.
 - **Files open inside the phone app**: Excel as tables with its sheets, PDF and PowerPoint page by page (two fingers to enlarge), Word, pictures and text. Save, Share and another app are under the three dots.
-- **A new logo**: the assistant, a simple head with two eyes that is also a speech bubble, in place of the ball. It is on the white icon of the app and of the shortcuts in the colour of your theme, on the icon of the phone app, in the chat and in cmd. Inside the phone app, the ball stays.
+- **A new logo**: the assistant, a simple head with two eyes that is also a speech bubble, in place of the ball. It is on the white icon of the app and of the shortcuts in the colour of your theme, on the phone, in the chat and in cmd. The ball stays on the page where the phone connects.
 - The new look comes with the app: Settings → Phone → Get the app, once more.
 
 ## 1.50.0 (2026-12-27)
