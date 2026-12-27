@@ -462,7 +462,7 @@ export function sendToPhone(p: unknown): string {
 }
 /** The model and the settings of the window: the quick window works with the same. */
 export function phonePrefs(p: any) {
-  const k = load(), next = Object.fromEntries(["model", "darijaModel", "thinkingLevel", "planFirst", "reviewWork", "browserTools", "videoTools", "enableFunctionTools", "systemInstruction"].filter((x) => p?.[x] !== undefined).map((x) => [x, p[x]]));
+  const k = load(), next = Object.fromEntries(["model", "darijaModel", "thinkingLevel", "effort", "planFirst", "reviewWork", "browserTools", "videoTools", "enableFunctionTools", "systemInstruction"].filter((x) => p?.[x] !== undefined).map((x) => [x, p[x]]));
   if (JSON.stringify(next) === JSON.stringify(k.prefs)) return;
   k.prefs = next;
   if (k.on || k.phones.length) save();

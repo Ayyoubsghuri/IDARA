@@ -9,6 +9,7 @@ import {
   WorkspaceSettings,
 } from "@/src/types/chat";
 import { cn } from "@/src/lib/utils";
+import { EFFORTS } from "@/src/lib/effort";
 import {
   Sheet,
   SheetContent,
@@ -198,8 +199,8 @@ export function SettingsSheet({
                 </p>
               </div>
               <Switch
-                checked={settings.planFirst ?? true}
-                disabled={!settings.enableFunctionTools}
+                checked={(settings.planFirst ?? true) && settings.effort !== "low"}
+                disabled={!settings.enableFunctionTools || settings.effort === "low"}
                 onCheckedChange={(checked) => onUpdateSettings({ planFirst: checked })}
               />
             </div>
@@ -212,24 +213,23 @@ export function SettingsSheet({
                 </p>
               </div>
               <Switch
-                checked={settings.reviewWork ?? true}
-                disabled={!settings.enableFunctionTools}
+                checked={(settings.reviewWork ?? true) && settings.effort !== "low"}
+                disabled={!settings.enableFunctionTools || settings.effort === "low"}
                 onCheckedChange={(checked) => onUpdateSettings({ reviewWork: checked })}
               />
             </div>
 
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-medium text-foreground">Work more · عمل أعمق</p>
-                <p className="text-[11px] text-subtle-foreground">
-                  Every page is planned, then written and checked one by one. Presentations and reports on a subject are always made this way with a model of your computer; on = also videos, reports from your files, and online models. Slower, much better
-                </p>
+            <div className="space-y-1.5 py-0.5">
+              <p className="text-xs font-medium text-foreground">Effort · الجهد</p>
+              <div className="grid grid-cols-3 gap-1 rounded-lg bg-surface-muted p-1">
+                {EFFORTS.map((e) => (
+                  <button key={e.value} type="button" aria-pressed={settings.effort === e.value} onClick={() => onUpdateSettings({ effort: e.value })}
+                    className={cn("rounded-md py-1.5 text-[11px] font-medium transition-colors cursor-pointer", settings.effort === e.value ? "bg-surface text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground")}>
+                    {e.label}
+                  </button>
+                ))}
               </div>
-              <Switch
-                checked={settings.workMore ?? false}
-                disabled={!settings.enableFunctionTools}
-                onCheckedChange={(checked) => onUpdateSettings({ workMore: checked })}
-              />
+              <p className="text-[11px] text-subtle-foreground">{EFFORTS.find((e) => e.value === settings.effort)?.description}</p>
             </div>
 
             <div className="flex items-center justify-between gap-3">

@@ -10,6 +10,7 @@ import {
   ChatAttachment,
   LocalModel,
   ModelProvider,
+  Effort,
   ThinkingLevel,
   WorkspaceSettings,
 } from "@/src/types/chat";
@@ -19,6 +20,7 @@ import {
   fileToBase64,
   uid,
 } from "@/src/lib/utils";
+import { EFFORTS } from "@/src/lib/effort";
 import { fileToPcm16k } from "@/src/lib/audio";
 import { explainMic, followLevel, listMics, openMic, saveMic, savedMic, type MicProblem } from "@/src/lib/mic";
 import { GgufDialog, openGguf } from "./GgufDialog";
@@ -531,28 +533,27 @@ export function Composer({
               </SelectContent>
             </Select>
 
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="Work more"
-                  aria-pressed={settings.workMore ?? false}
-                  onClick={() => onUpdateSettings({ workMore: !(settings.workMore ?? false) })}
-                  className={cn(
-                    "inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[12px] font-medium transition-colors cursor-pointer",
-                    settings.workMore
-                      ? "border-transparent bg-white/90 text-[#111]"
-                      : "border-transparent text-subtle-foreground hover:bg-surface-muted hover:text-foreground"
-                  )}
-                >
-                  <Layers className="h-3.5 w-3.5" />
-                  <span className="hidden @min-[410px]:inline">Work more</span>
-                </button>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-64">
-                {settings.workMore ? "On: " : "Off. When on: "}each page, slide or scene is planned, then written and checked one by one. Slower, much better documents. (Presentations with a model of your computer are always made this way, only with less thinking; write "quick" for a fast draft.)
-              </TooltipContent>
-            </Tooltip>
+            <Select value={settings.effort} onValueChange={(val) => onUpdateSettings({ effort: val as Effort })}>
+              <SelectTrigger aria-label="Effort" title="Effort: how much work goes into it" className={cn("h-9 shrink-0 gap-1 rounded-full px-2 [&>svg:last-child]:hidden", settings.effort === "max" && "border-transparent bg-white/90 text-[#111]")}>
+                <Layers className="h-3.5 w-3.5 shrink-0" />
+                <SelectValue>
+                  <span className="hidden @min-[410px]:inline">Effort: </span>{EFFORTS.find((e) => e.value === settings.effort)?.label ?? "Medium"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent side="top" align="start" className="w-[260px]">
+                <SelectGroup>
+                  <SelectLabel>Effort</SelectLabel>
+                  {EFFORTS.map((e) => (
+                    <SelectItem key={e.value} value={e.value}>
+                      <div className="flex flex-col gap-0.5">
+                        <span className="font-display text-[12.5px] font-semibold text-foreground">{e.label}</span>
+                        <span className="whitespace-normal text-[11px] font-normal text-subtle-foreground">{e.description}</span>
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="flex shrink-0 items-center gap-1">

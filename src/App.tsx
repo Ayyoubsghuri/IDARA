@@ -59,6 +59,9 @@ function loadSettings(): WorkspaceSettings {
     const saved = JSON.parse(raw);
     // Settings saved before light became the start: light once, the user can change it back. Colours older than look 3 start anew.
     if (saved.look !== DEFAULT_SETTINGS.look) Object.assign(saved, { theme: DEFAULT_SETTINGS.theme, ...(saved.look === 3 ? {} : { accent: DEFAULT_SETTINGS.accent }), look: DEFAULT_SETTINGS.look });
+    // "Work more" of the versions before is the most effort.
+    if (saved.workMore && !saved.effort) saved.effort = "max";
+    delete saved.workMore;
     return { ...DEFAULT_SETTINGS, ...saved };
   } catch {
     return DEFAULT_SETTINGS;
@@ -258,10 +261,10 @@ export default function App() {
   });
 
   // The quick window works with the model and the settings of this window.
-  const { model, darijaModel, thinkingLevel, planFirst, reviewWork, browserTools, videoTools, enableFunctionTools, systemInstruction } = settings as WorkspaceSettings & { darijaModel?: string };
+  const { model, darijaModel, thinkingLevel, effort, planFirst, reviewWork, browserTools, videoTools, enableFunctionTools, systemInstruction } = settings as WorkspaceSettings & { darijaModel?: string };
   useEffect(() => {
-    void fetch("/api/phone/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, darijaModel, thinkingLevel, planFirst, reviewWork, browserTools, videoTools, enableFunctionTools, systemInstruction }) }).catch(() => {});
-  }, [model, darijaModel, thinkingLevel, planFirst, reviewWork, browserTools, videoTools, enableFunctionTools, systemInstruction]);
+    void fetch("/api/phone/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, darijaModel, thinkingLevel, effort, planFirst, reviewWork, browserTools, videoTools, enableFunctionTools, systemInstruction }) }).catch(() => {});
+  }, [model, darijaModel, thinkingLevel, effort, planFirst, reviewWork, browserTools, videoTools, enableFunctionTools, systemInstruction]);
   usePhoneChats(conversations, isStreaming, (id) => setAsked((l) => l.filter((q) => q.id !== id)));
   // The small window gives its conversation back: the messages made there are added to it, or it is a new one.
   useEffect(() => window.ordoDesktop?.desk?.onAsk(({ id, title, turns, ask }) => {
@@ -587,7 +590,7 @@ export default function App() {
               enableFunctionTools: settings.enableFunctionTools,
               planFirst: settings.planFirst ?? true,
               reviewWork: settings.reviewWork ?? true,
-              workMore: settings.workMore ?? false,
+              effort: settings.effort ?? "medium",
               browserTools: settings.browserTools ?? true,
               videoTools: settings.videoTools ?? true,
               model: settings.model || "",

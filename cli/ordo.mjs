@@ -59,7 +59,7 @@ const cut = (s, n) => (width(s) > n ? `${[...s].slice(0, Math.max(1, n - 1)).joi
 const top = { folder: "", model: "" };
 /** The name, the model and the folder: they stay at the top of the window. */
 const screen = new Screen(out, width, (n) => [
-  cut2(`  ${LOGO[0]}  ${bold(burning("IDARA", 0, 0.6))} ${dim(VERSION)}`, top.model ? `${dim("   ")}${top.model} ${dim(`· ${state.fast ? "fast" : "normal"} mode${state.more ? " · work more" : ""}${state.readonly ? " · read-only" : ""}${state.yes ? " · auto-yes" : ""}`)}` : "", n),
+  cut2(`  ${LOGO[0]}  ${bold(burning("IDARA", 0, 0.6))} ${dim(VERSION)}`, top.model ? `${dim("   ")}${top.model} ${dim(`· ${state.effort} effort${state.readonly ? " · read-only" : ""}${state.yes ? " · auto-yes" : ""}`)}` : "", n),
   cut2(`  ${LOGO[1]}  `, sand(cut(top.folder, n - 10)), n),
   embers(n),
 ]);
@@ -166,9 +166,7 @@ const COMMANDS = {
   "/tools": "your own Python tools: /tools shows them, /tools off <name>, /tools on <name>",
   "/learn": "save how this work was done, to do it the same way next time",
   "/gguf": "add a model from a .gguf file or a page of Hugging Face",
-  "/fast": "fast mode: no plan and no review",
-  "/normal": "normal mode: plan, work, review (leaves /fast)",
-  "/workmore": "Word, PowerPoint, PDF, video: each page planned, written and checked one by one (again to stop)",
+  "/effort": "how much work: low (a quick draft), medium (planned and checked), max (each page one by one)",
   "/think": "show or hide the thinking",
   "/arabic": "when Arabic is written backwards: turn it the other way",
   "/scan": "the reader of scanned pages and tables (PaddleOCR-VL 1.8): install it, or /scan remove",
@@ -379,20 +377,20 @@ const call = async (url, body, signal) => {
 const folder = async (action, more = {}) => (await call("/api/folder", { action, ...more })).json();
 
 // ------------------------------------------------------------------ one request
-const state = { model: "", darija: "", fast: false, think: true, more: false, readonly: false, yes: false, messages: [], session: "" };
+const state = { model: "", darija: "", effort: "medium", think: true, readonly: false, yes: false, messages: [], session: "" };
 /** Each conversation is kept under its own name (search_past finds it again). */
 const newSession = () => (state.session = `${new Date().toISOString().slice(0, 19).replace(/\D/g, "")}-${crypto.randomBytes(3).toString("hex")}`);
 newSession();
 const CONFIG = path.join(os.homedir(), ".ordo-terminal.json");
 try {
   const c = JSON.parse(fs.readFileSync(CONFIG, "utf-8"));
-  Object.assign(state, { model: String(c.model ?? ""), darija: String(c.darija ?? ""), fast: c.fast === true, think: c.think !== false, more: c.more === true, yes: c.yes === true, ...(typeof c.arabic === "boolean" ? { arabic: c.arabic } : {}) });
+  Object.assign(state, { model: String(c.model ?? ""), darija: String(c.darija ?? ""), effort: /^(low|medium|max)$/.test(c.effort) ? c.effort : c.more === true ? "max" : c.fast === true ? "low" : "medium", think: c.think !== false, yes: c.yes === true, ...(typeof c.arabic === "boolean" ? { arabic: c.arabic } : {}) });
 } catch {
   /* first time */
 }
 const saveConfig = () => {
   try {
-    fs.writeFileSync(CONFIG, JSON.stringify({ model: state.model, fast: state.fast, think: state.think, more: state.more, yes: state.yes, arabic: state.arabic, darija: state.darija }));
+    fs.writeFileSync(CONFIG, JSON.stringify({ model: state.model, effort: state.effort, think: state.think, yes: state.yes, arabic: state.arabic, darija: state.darija }));
   } catch {
     /* kept for this time only */
   }
@@ -463,7 +461,7 @@ async function request(text) {
   };
   spin.start("Thinking");
   try {
-    const res = await call("/api/chat", { messages: state.messages, session: state.session, settings: { model: state.model || undefined, darijaModel: state.darija || undefined, thinkingLevel: state.fast ? "low" : "medium", planFirst: !state.fast, reviewWork: !state.fast, workMore: Boolean(state.more) } }, stop.signal);
+    const res = await call("/api/chat", { messages: state.messages, session: state.session, settings: { model: state.model || undefined, darijaModel: state.darija || undefined, thinkingLevel: state.effort === "low" ? "low" : "medium", effort: state.effort } }, stop.signal);
     const dec = new TextDecoder();
     let buf = "";
     for await (const part of res.body) {
@@ -902,19 +900,17 @@ async function command(line) {
     case "/gguf":
       await (arg ? addGguf(arg) : chooseGguf());
       return true;
+    case "/effort":
     case "/fast":
     case "/normal":
-      state.fast = name.toLowerCase() === "/fast";
-      saveConfig();
-      screen.top3();
-      print(state.fast ? `  Fast mode: no plan, no review. ${dim("/normal to leave it.")}` : "  Normal mode: plan, work, review.");
+    case "/workmore": {
+      const old = { "/fast": "low", "/normal": "medium", "/workmore": state.effort === "max" ? "medium" : "max" }[name.toLowerCase()], to = old ?? arg.trim().toLowerCase();
+      const what = { low: "a quick draft, no plan and no check", medium: "planned, made, then checked", max: "each page planned, written and checked one by one; much slower, much better" };
+      if (to && !Object.hasOwn(what, to)) return print(red("  /effort low, /effort medium or /effort max")), true;
+      if (to) (state.effort = to), saveConfig(), screen.top3();
+      print(`  Effort: ${state.effort} (${what[state.effort]}).${to ? "" : ` ${dim("/effort low, medium or max to change it.")}`}`);
       return true;
-    case "/workmore":
-      state.more = !state.more;
-      saveConfig();
-      screen.top3();
-      print(state.more ? `  Work more is on: each page is planned, written and checked one by one. Slower, much better. ${dim("/workmore again to stop it.")}` : "  Work more is off.");
-      return true;
+    }
     case "/think":
       state.think = !state.think;
       saveConfig();
@@ -1010,7 +1006,7 @@ const HELP = `IDARA ${VERSION} in a terminal: open a folder, type idara, say wha
   type notes.txt | idara "summarize"
 
   --folder <path>   another folder        --model <name>   another model
-  --fast            no plan, no review    --yes            agree to moves and renames (never to deletions or risky commands)
+  --effort <level>  low, medium or max    --yes            agree to moves and renames (never to deletions or risky commands)
   --readonly        change nothing        --version, --help`;
 
 async function main() {
@@ -1037,7 +1033,11 @@ async function main() {
       if (!v) return print(red(`${a} needs a value`)), leave(2);
       if (a === "--folder") where = path.resolve(v);
       else state.model = v;
-    } else if (a === "--fast") state.fast = true;
+    } else if (a === "--effort") {
+      const v = String(args[++i]).toLowerCase();
+      if (!/^(low|medium|max)$/.test(v)) return print(red("--effort needs low, medium or max")), leave(2);
+      state.effort = v;
+    } else if (a === "--fast") state.effort = "low";
     else if (a === "--auto") state.yes = true;
     else if (a === "--yes" || a === "-y") state.yes = true;
     else if (a === "--readonly") state.readonly = true;
@@ -1109,7 +1109,7 @@ async function main() {
     const ok = health.ready && (await request(ask));
     return leave(ok ? 0 : 1);
   }
-  if (health.ready) print(`  ${dim(`${files.length} file${files.length === 1 ? "" : "s"} here${state.fast ? " · fast (/normal to leave it)" : ""} · /help`)}`);
+  if (health.ready) print(`  ${dim(`${files.length} file${files.length === 1 ? "" : "s"} here${state.effort === "medium" ? "" : ` · ${state.effort} effort`} · /help`)}`);
   if (health.ready && health.older) await aged(model, health.older);
   if (wide) print(`  ${yellow("This is a very large folder. Better: open the folder of your work, then type idara there.")}`);
   for (;;) {
