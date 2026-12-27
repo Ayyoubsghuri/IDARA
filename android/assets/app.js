@@ -134,7 +134,7 @@ void main(){
 let weak = false;
 function ball(size) {
   const c = el("canvas", { className: "ball" }), g = c.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: "low-power", failIfMajorPerformanceCaveat: true });
-  if (!g || weak) return el("img", { src: "logo.svg", alt: "", className: "ball" });
+  if (!g || weak) return el("img", { src: "ball.svg", alt: "", className: "ball" });
   c.width = c.height = Math.round(size * Math.min(1.75, devicePixelRatio || 1));
   const shader = (t, src) => { const s = g.createShader(t); g.shaderSource(s, src); g.compileShader(s); return s; }, prog = g.createProgram();
   g.attachShader(prog, shader(g.VERTEX_SHADER, VERTEX));
@@ -233,7 +233,7 @@ async function home() {
   const dot = el("i", { className: "dot" }), gear = round("gear", "Settings", () => go("settings"));
   if (!me.notes) gear.append(el("i"));
   if (whole) screen("page", [round("back", "Back", () => window.back()), el("p", { className: "who" }, el("b", { textContent: page === "chats" ? "Chats" : "Files" }))]);
-  else screen("home", [el("img", { src: "logo.svg", alt: "IDARA" }), dot, el("span", { className: "gap" }), gear]);
+  else screen("home", [el("img", { src: "ball.svg", alt: "IDARA" }), dot, el("span", { className: "gap" }), gear]);
   const says = el("p", { className: "says", dir: "auto" }), facts = el("div", { className: "facts" }), asked = el("div"), work = el("div"), chatsBox = el("div"), filesBox = el("div");
   const head = (t, p, count) => el("div", { className: "head" }, el("h2", { textContent: t }), count > SOME && !whole && el("button", { textContent: "See all", onclick: () => go(p) }));
   if (whole) show(asked, page === "chats" ? chatsBox : filesBox);

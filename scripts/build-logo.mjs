@@ -1,53 +1,63 @@
 /**
- * Writes the logo: public/logo.svg, build-res/icon.svg and build-res/icon.png (1024 px, the icon of the app on Windows, macOS and Linux).
+ * Writes the logo everywhere it is a file: public/logo.svg, build-res/icon.svg and .png, the icon of each theme (electron/icons), and those of
+ * the phone app (android).
  *
  *     node scripts/build-logo.mjs
  *
- * The mark is the O of IDARA: a ring of fire around a light heart. (In dark mode the window draws it in eclipse: src/components/brand/Brand.tsx.)
- * Needs a Chromium for the PNG (playwright, or the browser given in CHROME).
+ * The mark is the assistant: one flat head that is also a speech bubble, and two eyes. (In the window it takes the colours of the theme: src/components/brand/Brand.tsx.)
+ * Needs a Chromium (playwright, or the browser given in CHROME).
  */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-/** The ball alone, in a square of 512 whose centre is 256,256. */
-export const ball = (r = 168) => {
-  const k = r / 168, p = (x, y) => `${(256 + x * k).toFixed(1)} ${(256 + y * k).toFixed(1)}`;
-  return `<g clip-path="url(#ball)"><circle cx="256" cy="256" r="${r}" fill="url(#molten)"/>
-<g filter="url(#soft)"><path d="M${p(-150, 96)}C${p(-60, 190)} ${p(96, 176)} ${p(150, 60)}C${p(196, -50)} ${p(120, -150)} ${p(36, -176)}C${p(128, -92)} ${p(124, 36)} ${p(44, 84)}C${p(-30, 130)} ${p(-104, 122)} ${p(-150, 96)}Z" fill="url(#light)"/>
-<ellipse cx="${256 - 17 * k}" cy="${256 - 15 * k}" rx="${111 * k}" ry="${106 * k}" transform="rotate(-24 256 256)" fill="#FFFAF2"/></g>
-<g filter="url(#soft2)"><path d="M${p(-120, -96)}C${p(-60, -168)} ${p(30, -178)} ${p(70, -150)}C${p(10, -150)} ${p(-60, -124)} ${p(-120, -96)}Z" fill="#FF9A3D" fill-opacity=".7"/></g></g>
-<circle cx="256" cy="256" r="${r - 1.6}" fill="none" stroke="url(#rim)" stroke-width="${3.4 * k}"/>`;
-};
-const defs = (r) => `<clipPath id="ball"><circle cx="256" cy="256" r="${r}"/></clipPath>
-<linearGradient id="molten" x1=".12" y1=".06" x2=".84" y2=".95"><stop offset="0" stop-color="#A93204"/><stop offset=".36" stop-color="#DB4E07"/><stop offset=".68" stop-color="#FF7A14"/><stop offset="1" stop-color="#FF9F3A"/></linearGradient>
-<linearGradient id="light" x1=".1" y1=".95" x2=".95" y2=".2"><stop offset="0" stop-color="#FF7A14"/><stop offset=".45" stop-color="#FFB452"/><stop offset=".72" stop-color="#FFC876"/><stop offset="1" stop-color="#FF9A33"/></linearGradient>
-<linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C9420A" stop-opacity=".7"/><stop offset=".5" stop-color="#FF8A1F" stop-opacity=".5"/><stop offset="1" stop-color="#F26A10" stop-opacity=".8"/></linearGradient>
-<filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="${(r / 168) * 15}"/></filter>
-<filter id="soft2" x="-40%" y="-60%" width="180%" height="220%"><feGaussianBlur stdDeviation="${(r / 168) * 11}"/></filter>`;
-
-/** The icon: the ball by day, under the fire. */
-const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs>${defs(158)}
-<clipPath id="tile"><rect x="16" y="16" width="480" height="480" rx="112"/></clipPath>
-<linearGradient id="fire" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8A1A"/><stop offset=".3" stop-color="#FFA656"/><stop offset=".62" stop-color="#FFD0A3"/><stop offset="1" stop-color="#FFE3CB"/></linearGradient>
-<filter id="pit" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="38"/></filter></defs>
-<g clip-path="url(#tile)"><rect width="512" height="512" fill="url(#fire)"/><rect x="38" y="170" width="436" height="420" rx="150" fill="#FFF8F0" filter="url(#pit)"/></g>
-<rect x="17.5" y="17.5" width="477" height="477" rx="110.5" fill="none" stroke="#B85A1A" stroke-opacity=".3" stroke-width="3"/>
-${ball(158)}</svg>
-`;
-const logo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="80 80 352 352"><defs>${defs(168)}</defs>${ball(168)}</svg>
-`;
+/** The colour of each theme. */
+const THEMES = { ember: "#FF7417", cobalt: "#3B7BFF", emerald: "#17AE7B", slate: "#A3A6AF", amber: "#F5A524", horizon: "#1F86FF" };
+/** The head, in a square of 512. */
+export const bot = (c) => `<path d="M176 104H336Q432 104 432 200V276Q432 372 336 372H252L176 434Q152 452 152 424V370Q80 356 80 276V200Q80 104 176 104Z" fill="${c}"/><g fill="#fff"><rect x="170" y="190" width="52" height="100" rx="26"/><rect x="290" y="190" width="52" height="100" rx="26"/></g>`;
+const svg = (box, inside) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}">${inside}</svg>\n`;
+const icon = (c) => svg("0 0 512 512", `<rect x="16" y="16" width="480" height="480" rx="112" fill="#fff"/><rect x="18" y="18" width="476" height="476" rx="110" fill="none" stroke="#000" stroke-opacity=".12" stroke-width="4"/><g transform="translate(256 256) scale(.88) translate(-256 -264)">${bot(c)}</g>`);
+const logo = svg("72 88 368 368", bot(THEMES.ember));
+/** Below 32 pixels the head is larger. */
+const small = (c) => svg("0 0 512 512", `<rect x="8" y="8" width="496" height="496" rx="112" fill="#fff"/><g transform="translate(256 256) scale(1.12) translate(-256 -264)">${bot(c)}</g>`);
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  fs.writeFileSync(path.join(ROOT, "public", "logo.svg"), logo);
-  fs.writeFileSync(path.join(ROOT, "build-res", "icon.svg"), icon);
-  const { createRequire } = await import("node:module");
+  const to = (...p) => path.join(ROOT, ...p);
   const { chromium } = createRequire(import.meta.url)("playwright");
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
-  const page = await browser.newPage({ viewport: { width: 1024, height: 1024 } });
-  await page.setContent(`<style>html,body{margin:0;background:transparent}svg{width:1024px;height:1024px;display:block}</style>${icon}`);
-  await page.screenshot({ path: path.join(ROOT, "build-res", "icon.png"), omitBackground: true });
+  const page = await browser.newPage();
+  const png = async (s, size) => {
+    await page.setViewportSize({ width: size, height: size });
+    await page.setContent(`<style>html,body{margin:0;background:transparent}svg{width:${size}px;height:${size}px;display:block}</style>${s}`);
+    return page.screenshot({ omitBackground: true });
+  };
+  fs.writeFileSync(to("public", "logo.svg"), logo);
+  fs.writeFileSync(to("build-res", "icon.svg"), icon(THEMES.ember));
+  fs.writeFileSync(to("build-res", "icon.png"), await png(icon(THEMES.ember), 1024));
+  for (const [name, c] of Object.entries(THEMES)) {
+    fs.writeFileSync(to("electron", "icons", `${name}.png`), await png(icon(c), 256));
+    // An .ico is a list of pictures, one for each size.
+    const all = [];
+    for (const n of [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]) all.push([n, await png(n < 32 ? small(c) : icon(c), n)]);
+    const head = Buffer.alloc(6 + all.length * 16);
+    head.writeUInt16LE(1, 2);
+    head.writeUInt16LE(all.length, 4);
+    let at = head.length;
+    all.forEach(([n, d], i) => {
+      const o = 6 + i * 16;
+      head[o] = head[o + 1] = n % 256;
+      head.writeUInt16LE(1, o + 4);
+      head.writeUInt16LE(32, o + 6);
+      head.writeUInt32LE(d.length, o + 8);
+      head.writeUInt32LE(at, o + 12);
+      at += d.length;
+    });
+    fs.writeFileSync(to("electron", "icons", `${name}.ico`), Buffer.concat([head, ...all.map(([, d]) => d)]));
+  }
+  // The phone cuts the icon in the shape it likes: the head stays in the middle (66 of 108).
+  fs.writeFileSync(to("android", "res", "drawable-xxxhdpi", "mark.png"), await png(svg("0 0 512 512", `<g transform="translate(256 256) scale(.62) translate(-256 -266)">${bot(THEMES.ember)}</g>`), 432));
   await browser.close();
-  console.log("logo.svg, icon.svg and icon.png written");
+  console.log("the logo and the icons are written");
 }
