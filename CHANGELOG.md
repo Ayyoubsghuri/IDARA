@@ -4,6 +4,7 @@
 
 - **The phone app shows what your computer does**: its conversations while they are written, the finished files, and a notification at the end. When IDARA asks something, say yes or no on the phone.
 - The phone gives no work and sends nothing any more: no writing, voice, camera or files. Get the new app once: Settings → Phone → Get the app.
+- **"Keep IDARA running when I close it" stays off until you switch it on**: connecting a phone no longer switches it on.
 - **"Transcribe this" with a picture reads the picture**: IDARA no longer looks for a sound in it.
 
 ## 1.49.2 (2026-12-27)
