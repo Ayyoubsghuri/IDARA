@@ -284,19 +284,6 @@ function Put-Text([IntPtr[]]$handles, [string]$id, [string]$text, [string]$way) 
     if ($now.Length -gt 20000) { $now = $now.Substring(0, 20000) }
     return $now
 }
-# A place of the window, in parts of its size: for what has no element.
-function Point([IntPtr]$h, [double]$x, [double]$y, [bool]$double) {
-    $r = $A::FromHandle($h).Current.BoundingRectangle
-    $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
-    $l = [Math]::Max($r.X, $screen.X); $t = [Math]::Max($r.Y, $screen.Y)
-    $w = [Math]::Min($r.X + $r.Width, $screen.X + $screen.Width) - $l
-    $d = [Math]::Min($r.Y + $r.Height, $screen.Y + $screen.Height) - $t
-    [void][Ordo.Native]::SetCursorPos([int]($l + $w * $x), [int]($t + $d * $y))
-    Start-Sleep -Milliseconds 60
-    $times = 1
-    if ($double) { $times = 2 }
-    for ($i = 0; $i -lt $times; $i++) { [Ordo.Native]::mouse_event(0x02, 0, 0, 0, $zero); [Ordo.Native]::mouse_event(0x04, 0, 0, 0, $zero) }
-}
 function Picture([IntPtr]$h, [string]$file) {
     $r = $A::FromHandle($h).Current.BoundingRectangle
     if ($r.IsEmpty -or $r.Width -le 0) { Fail 'this window has no place on the screen' }
@@ -338,13 +325,22 @@ foreach ($step in @($ask.steps)) {
             'under' { $r.windows = (Under) }
             'look' {
                 Start-Sleep -Milliseconds 250
-                $r.focus = FocusId
                 if ($step.file) { try { Picture $at $step.file } catch { } }
                 $r.title = [string]$A::FromHandle($at).Current.Name
-                $r.elements = (Look @($at))
+                # A browser only tells the fields of its page once it was asked for them: the first reading wakes it.
+                $web = $program -match '^(msedge|chrome|firefox|brave|opera|vivaldi)$'
+                for ($i = 1; $i -le 8; $i++) {
+                    [void](FocusId)
+                    $r.elements = (Look @($at))
+                    $r.focus = FocusId
+                    $in = @($r.elements | Where-Object { $_.id -eq $r.focus -and $_.role -ne 'Document' -and $_.role -ne 'Window' -and $_.role -ne 'Pane' }).Count
+                    $page = @($r.elements | Where-Object { $_.role -eq 'Document' })
+                    $full = $page.Count -and @($r.elements | Where-Object { $_.depth -gt $page[0].depth }).Count
+                    if ($in -or -not $web -or ($full -and $i -ge 4)) { break }
+                    Start-Sleep -Milliseconds 350
+                }
             }
             'put' { $r.value = [string](Put-Text @($at, $handle) $step.id ([string]$step.text) ([string]$step.way)) }
-            'point' { Point $at ([double]$step.x) ([double]$step.y) ([bool]$step.double) }
             'read' { $r.title = [string]$A::FromHandle($at).Current.Name; $r.elements = (Look (@($at) + (Popups $handle))) }
             'click' { Click (Find (@($at, $handle) + (Popups $handle)) $step.id) $step }
             'type' {
@@ -360,7 +356,7 @@ foreach ($step in @($ask.steps)) {
             'picture' { Picture $at $step.file }
             'wait' { Start-Sleep -Milliseconds ([Math]::Min(30000, [int]$step.ms)) }
         }
-        if (@('click', 'point', 'type', 'keys', 'scroll') -contains $step.do) { Start-Sleep -Milliseconds 350 }
+        if (@('click', 'type', 'keys', 'scroll') -contains $step.do) { Start-Sleep -Milliseconds 350 }
     } catch {
         $r.ok = $false
         $r.why = [string]$_.Exception.Message

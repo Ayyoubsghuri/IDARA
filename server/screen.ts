@@ -5,7 +5,6 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CLI } from "./config.ts";
 import { agreedFor, isReadOnly } from "./folder.ts";
 import { upTo } from "./room.ts";
 import { NEVER, NEVER_TITLE, type El, type Win, nameOf, onPc, pcReady } from "./windows.ts";
@@ -13,22 +12,23 @@ import { NEVER, NEVER_TITLE, type El, type Win, nameOf, onPc, pcReady } from "./
 // ------------------------------------------------------------------ when
 const WRITE = /(?<!\p{L})(write|rewrite|reply|respond|fill( in| out)?|type|compose|draft|answer (him|her|them|this|it|the)|[ée]cri[st]|[ée]crire|r[ée]dige[rz]?|r[ée]pond[sr]?|r[ée]pondre|rempli[sr]|kteb|ktb|jaweb)(?!\p{L})|(?<!\p{L})(ا?كتب|أكتب|جاوب|أجب|رد عل|ردّ عل|املأ|عمر ليا|حرر|حرّر|صغ|صيغ)/iu;
 const FILE = /\b(files?|fichiers?|docx?|word|pdf|excel|xlsx|csv|power ?point|pptx|slides?|presentation|report|rapport|video|code|script|python|save|enregistre)\b|\.\w{2,4}\b|ملف|وورد|اكسل|إكسل|تقرير|عرض تقديمي|بوربوينت|فيديو/i;
-const PLACE = /\b(on|in|at|to|of) (my|the|this) (open )?(screen|cursor|mouse|field|box|e-?mail|mail|gmail|outlook|whats ?app|chat|window|form|message)\b|\bwhere (my|the|i)\b|(?<!\p{L})([àa]|dans|sur|de) (l'|le |la |mon |ma |ce |cet |cette )([ée]cran|curseur|souris|champ|e-?mail|mail|gmail|fen[êe]tre|formulaire|message)\b|الشاشة|الايميل|الإيميل|البريد|الخانة|المؤشر|النافذة/iu;
+const PLACE = /\b(on|in|at|to|of) (my|the|this) (open )?(screen|cursor|mouse|keyboard|field|box|e-?mail|mail|gmail|outlook|whats ?app|chat|window|form|message)\b|\b(gmail|outlook|whats ?app)\b|\b(use|with) my (own )?(mouse|keyboard|cursor|browser|chrome)\b|\bwhere (my|the|i)\b|(?<!\p{L})([àa]|dans|sur|de) (l'|le |la |mon |ma |ce |cet |cette )([ée]cran|curseur|souris|champ|e-?mail|mail|gmail|fen[êe]tre|formulaire|message)\b|الشاشة|الايميل|الإيميل|البريد|الخانة|المؤشر|النافذة/iu;
 const HERE = /\b(here|ici|hna)\b|هنا/i;
 const SEE = /\b(what|explain|look|see|read|sum up|summari[sz]e|help|que|qu'est|explique|regarde|vois|lis|r[ée]sume)\b.{0,40}\b(on|at|sur|dans) (my|the|this|l'|mon |cet )\s?([ée]cran|screen)\b|(شنو|ماذا|ما|اشرح|شرح|شوف|لخص|اقرأ).{0,30}(الشاشة|شاشتي)/i;
-/** Is it for the program in front? In the small window a text to write goes there first; in a terminal the user names the place. */
-export function forScreen(ask: string, o: { quick: boolean; selected: boolean; again: boolean }): boolean {
+/** The user names their own window: it is there or nowhere, never another browser. */
+export const theirPlace = (ask: string) => PLACE.test(ask);
+/** Is it for the program behind the small window? A text to write goes there first. */
+export function forScreen(ask: string, o: { selected: boolean; again: boolean }): boolean {
   const t = ask.replace(/<text>[\s\S]*<\/text>/, " ").trim();
   if (!t || t.length > 3000) return false;
   if (SEE.test(t)) return true;
   if (FILE.test(t)) return false;
   if (o.again && t.length < 160) return true;
   if (!WRITE.test(t)) return false;
-  return PLACE.test(t) || (o.quick && (!o.selected || HERE.test(t)));
+  return PLACE.test(t) || !o.selected || HERE.test(t);
 }
 
 // ------------------------------------------------------------------ what is there
-const TERMINAL = /^(windowsterminal|openconsole|conhost|cmd|powershell|powershell_ise|pwsh|wezterm-gui|alacritty|mintty|conemu\w*|hyper)$/i;
 const BROWSER = /^(chrome|msedge|firefox|brave|opera|vivaldi|chromium)$/i;
 export interface Field { n: number; id: string; name: string; here: boolean; /** What it holds. */ has: string; /** Above what it holds, or in place of what IDARA wrote. */ way: "empty" | "cursor" | "above" | "again" }
 /** What IDARA wrote, field by field: that it may write again. */
@@ -88,7 +88,7 @@ export async function onScreen(w: ScreenWork): Promise<string | null> {
   if (!pcReady() || isReadOnly()) return null;
   const desk = (globalThis as any).ordoDesk, L = w.lang === "ar" || w.lang === "fr" ? w.lang : "en";
   const [seen] = await onPc({ steps: [{ do: "under" }] }, w.signal);
-  const win: Win | undefined = (seen?.windows ?? []).filter((x) => !(CLI && TERMINAL.test(x.program)))[0];
+  const win: Win | undefined = seen?.windows?.[0];
   if (!win || NEVER.test(win.program) || NEVER_TITLE.test(win.title.trim())) return null;
   const who = nameOf(win), file = path.join(os.tmpdir(), `idara-${process.pid}-${Date.now()}.png`);
   if (w.online && !(await agreedFor(`screen:${win.program}`, `looking at ${who}`, `LOOK at the window "${win.title.slice(0, 80)}"`, `What it shows, and its picture, go to ${w.online}, whose model you chose.`))) return null;

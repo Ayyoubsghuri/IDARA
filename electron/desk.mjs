@@ -65,6 +65,7 @@ export function desk({ window, url, icon, folder }) {
   } catch {
     /* the first time */
   }
+  const fromWindow = (e) => e.sender === window()?.webContents;
   const own = hands(), shown = new Set();
   const state = () => ({ ...set, keys: KEYS, problem, select: process.platform === "win32" });
 
@@ -161,6 +162,11 @@ export function desk({ window, url, icon, folder }) {
     if (ok) own.start();
     else problem = "Another program already uses this shortcut. Choose another one.";
   };
+  /** A conversation that goes from one window to the other: only words. */
+  const talk = (t) => ({
+    id: String(t?.id ?? "").slice(0, 100), title: String(t?.title ?? "").slice(0, 200), ask: String(t?.ask ?? "").slice(0, 100_000).trim(),
+    turns: (Array.isArray(t?.turns) ? t.turns : []).slice(-12).filter((m) => /^(user|assistant)$/.test(m?.role) && m.content).map((m) => ({ role: m.role, content: String(m.content).slice(0, 100_000) })),
+  });
   const mine = (e) => small && e.sender === small.webContents;
   ipcMain.on("quick:follow", (e, on) => { if (mine(e)) (set.follow = on === true), keepSet(), follow(); });
   ipcMain.on("quick:hide", (e) => mine(e) && away());
@@ -170,7 +176,22 @@ export function desk({ window, url, icon, folder }) {
   ipcMain.on("quick:link", (e, to) => { if (mine(e) && /^https?:\/\//i.test(to)) void shell.openExternal(to).catch(() => {}); });
   ipcMain.on("quick:file", (e, file) => { if (mine(e)) small.hide(), show(), window()?.webContents.send("desk:file", String(file).slice(0, 1000)); });
   ipcMain.on("quick:copy", (e, t) => mine(e) && clipboard.writeText(String(t)).catch(() => {}));
-  ipcMain.on("quick:open", (e, t) => { if (mine(e)) small.hide(), show(), String(t).trim() && window()?.webContents.send("desk:ask", String(t).slice(0, 100_000)); });
+  ipcMain.on("quick:open", (e, t, front) => {
+    if (!mine(e)) return;
+    if (front) small.hide(), show();
+    const o = talk(t);
+    if (o.turns.length || o.ask) window()?.webContents.send("desk:ask", o);
+  });
+  // The button of the big window: it makes room for the small one, which goes on with its conversation.
+  ipcMain.on("desk:small", async (e, t) => {
+    if (!fromWindow(e)) return;
+    await openSmall("");
+    if (!small) return;
+    const o = talk(t);
+    if (o.turns.length) small.webContents.send("quick:talk", o);
+    window()?.minimize();
+    small.focus();
+  });
   ipcMain.handle("quick:put", async (e, t) => {
     if (!mine(e)) return false;
     small.hide();
@@ -214,7 +235,6 @@ export function desk({ window, url, icon, folder }) {
     },
   };
 
-  const fromWindow = (e) => e.sender === window()?.webContents;
   ipcMain.handle("desk:get", (e) => (fromWindow(e) ? state() : null));
   ipcMain.handle("desk:set", (e, patch) => {
     if (!fromWindow(e)) return null;

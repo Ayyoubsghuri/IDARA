@@ -28,7 +28,9 @@ public static class Hand {
   // Over a text: the usual sign, or the own signs of these programs. A window that is moved, or a picture, is no text.
   static bool OnText(uint pid) {
     var c = new Cur(); c.Size = Marshal.SizeOf(typeof(Cur));
-    if (!GetCursorInfo(ref c) || c.Shape == IntPtr.Zero) return false;
+    if (!GetCursorInfo(ref c)) return false;
+    // Not drawn (a touch screen, a computer used from afar): nothing is known of it.
+    if (c.Shape == IntPtr.Zero || (c.Flags & 1) == 0) return true;
     if (c.Shape == LoadCursor(IntPtr.Zero, (IntPtr)32513)) return true;
     foreach (int usual in new int[] { 32512, 32514, 32515, 32516, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650 }) if (c.Shape == LoadCursor(IntPtr.Zero, (IntPtr)usual)) return false;
     try { using (var p = Process.GetProcessById((int)pid)) return Array.IndexOf(new string[] { "WINWORD", "EXCEL", "POWERPNT", "OUTLOOK", "Acrobat", "AcroRd32", "soffice.bin" }, p.ProcessName) >= 0; } catch { return false; }

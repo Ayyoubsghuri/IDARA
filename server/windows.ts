@@ -145,20 +145,12 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
     const told: string[] = [], send: Array<Record<string, unknown>> = [], pictures: string[] = [];
     let strong = (STRONG_PROGRAMS.test(program) || STRONG_TITLE.test(target.title.trim())) && acts;
     const talks = TALKS.test(program) || TALKS.test(target.title), files = program.toLowerCase() === "explorer";
-    // A click at a place of the picture, for what has no number: nobody can say what is there, so the user is asked each time.
-    const placed = (s: Record<string, any>) => s.do === "click" && !s.ref && !s.id && Number.isFinite(Number(s.x ?? NaN)) && Number.isFinite(Number(s.y ?? NaN));
     // Clicks planned before the window was read: it is read now, and the model goes on with the real numbers.
-    const unread = steps.findIndex((s) => /^(click|type)$/.test(s.do) && !placed(s) && ![...(k?.byId.values() ?? [])].some((x) => x.ref === String(s.ref ?? s.id ?? "").replace(/^\[|\]$/g, "")));
+    const unread = steps.findIndex((s) => /^(click|type)$/.test(s.do) && ![...(k?.byId.values() ?? [])].some((x) => x.ref === String(s.ref ?? s.id ?? "").replace(/^\[|\]$/g, "")));
     const early = unread >= 0;
     if (early) steps = [{ do: "read" }];
     for (const s of steps) {
-      if (placed(s)) {
-        const [x, y] = [s.x, s.y].map((v) => Number(v) > 1 ? Number(v) / 100 : Number(v));
-        if (x < 0 || x > 1 || y < 0 || y > 1) return { text: "ERROR: x and y are parts of the picture of the window, from 0 to 1 (0.5, 0.5 is its middle)." };
-        strong = true;
-        told.push(`${s.double ? "double-click" : "click"} at ${Math.round(x * 100)} % from the left, ${Math.round(y * 100)} % from the top`);
-        send.push({ do: "point", x, y, double: Boolean(s.double) });
-      } else if (s.do === "click" || s.do === "type") {
+      if (s.do === "click" || s.do === "type") {
         const ref = String(s.ref ?? s.id ?? "").replace(/^\[|\]$/g, "");
         const it = [...(k?.byId.values() ?? [])].find((x) => x.ref === ref);
         if (!it) return { text: `ERROR: there is no element ${ref || "(no ref given)"} in what was read of this window. Read it first ({do: "read"}), then use the [e…] numbers.` };
