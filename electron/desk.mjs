@@ -2,7 +2,7 @@
  * What IDARA does outside its window: the notifications ("it is done"), the small window of the quick key,
  * and the icon near the clock when it goes on with its window closed.
  */
-import { BrowserWindow, Menu, Notification, Tray, app, clipboard, globalShortcut, ipcMain, nativeImage, powerSaveBlocker, screen } from "electron";
+import { BrowserWindow, Menu, Notification, Tray, app, clipboard, globalShortcut, ipcMain, nativeImage, powerSaveBlocker, screen, shell } from "electron";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -84,7 +84,7 @@ export function desk({ window, url, icon, folder }) {
   // ---- the small window
   const make = () => {
     const w = new BrowserWindow({
-      width: 520, height: 420, show: false, frame: false, resizable: true, minWidth: 380, minHeight: 300, alwaysOnTop: true, skipTaskbar: true, fullscreenable: false, maximizable: false, minimizable: false, title: "IDARA", icon: icon(), backgroundColor: "#14100d",
+      width: 600, height: 170, show: false, frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, fullscreenable: false, maximizable: false, minimizable: false, title: "IDARA", icon: icon(), backgroundColor: "#14100d",
       webPreferences: { preload: path.join(here, "quick.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
     });
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -97,10 +97,11 @@ export function desk({ window, url, icon, folder }) {
   const openSmall = async (text) => {
     if (!url()) return;
     if (!small) small = make();
-    const w = small, at = screen.getCursorScreenPoint(), area = screen.getDisplayNearestPoint(at).workArea, [wide, high] = w.getSize();
+    const w = small, area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     if (w.webContents.isLoading()) await new Promise((ok) => { w.webContents.once("did-finish-load", ok); w.webContents.once("did-fail-load", ok); });
     if (w.isDestroyed()) return;
-    w.setPosition(Math.round(Math.min(Math.max(at.x - 60, area.x + 8), area.x + area.width - wide - 8)), Math.round(Math.min(Math.max(at.y + 18, area.y + 8), area.y + area.height - high - 8)));
+    // In the middle, a little high: the answer opens below.
+    if (!w.isVisible()) w.setPosition(Math.round(area.x + (area.width - w.getSize()[0]) / 2), Math.round(area.y + area.height * 0.2));
     w.webContents.send("quick:text", text);
     w.show();
     w.focus();
@@ -132,6 +133,14 @@ export function desk({ window, url, icon, folder }) {
   };
   const mine = (e) => small && e.sender === small.webContents;
   ipcMain.on("quick:hide", (e) => mine(e) && small.hide());
+  ipcMain.on("quick:size", (e, high) => {
+    if (!mine(e) || !(high > 0)) return;
+    const b = small.getBounds(), area = screen.getDisplayMatching(b).workArea, height = Math.round(Math.min(Math.max(high, 120), 640, area.height - 16));
+    if (height !== b.height) small.setBounds({ ...b, height, y: Math.max(area.y + 8, Math.min(b.y, area.y + area.height - height - 8)) });
+  });
+  // An address opens in the browser of the user; a file, in the window of IDARA.
+  ipcMain.on("quick:link", (e, to) => { if (mine(e) && /^https?:\/\//i.test(to)) void shell.openExternal(to).catch(() => {}); });
+  ipcMain.on("quick:file", (e, file) => { if (mine(e)) small.hide(), show(), window()?.webContents.send("desk:file", String(file).slice(0, 1000)); });
   ipcMain.on("quick:copy", (e, t) => mine(e) && clipboard.writeText(String(t)).catch(() => {}));
   ipcMain.on("quick:open", (e, t) => { if (mine(e)) small.hide(), show(), window()?.webContents.send("desk:ask", String(t).slice(0, 100_000)); });
   ipcMain.handle("quick:put", async (e, t) => {

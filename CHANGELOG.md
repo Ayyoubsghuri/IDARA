@@ -1,5 +1,11 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.49.2 (2026-12-27)
+
+- **The quick window (Ctrl+Shift+Space) does the work**: it has the tools of IDARA. Play a song, search the web, make a file; it asks you before it removes or changes something. Before, it could only answer in words.
+- **A new look for it**: the style and the colour of your theme, in the middle of the screen, as high as its answer.
+- "Play weeknd starboy" plays the song on YouTube, also when you do not write "YouTube".
+
 ## 1.49.1 (2026-12-27)
 
 - **Every colour has the style of Horizon**: the light at the top, the night sky with its stars, the small points behind the conversation. Each one in its own colour, in light and in dark.

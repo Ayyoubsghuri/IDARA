@@ -24,6 +24,12 @@ contextBridge.exposeInMainWorld("ordoDesktop", {
       ipcRenderer.on("desk:ask", f);
       return () => ipcRenderer.removeListener("desk:ask", f);
     },
+    /** A file made from the small window, to look at here. */
+    onFile: (cb) => {
+      const f = (_e, path) => cb(String(path));
+      ipcRenderer.on("desk:file", f);
+      return () => ipcRenderer.removeListener("desk:file", f);
+    },
   },
   /** The agent's live web page, laid over a rectangle of the side panel (null = out of sight). */
   browser: {

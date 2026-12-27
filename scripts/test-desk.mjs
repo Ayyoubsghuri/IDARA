@@ -39,6 +39,12 @@ app.whenReady().then(async () => {
     d.show();
     await wait(400);
     is("shown again", win.isVisible());
+    const quick = new BrowserWindow({ show: false, width: 600, height: 170, webPreferences: { contextIsolation: true, sandbox: true } }), errors = [];
+    quick.webContents.on("console-message", (e) => e.level === "error" && errors.push(e.message));
+    await quick.loadURL(`${url}/quick.html`);
+    const small = await quick.webContents.executeJavaScript("({ ask: Boolean(document.getElementById('ask')), high: document.getElementById('box').offsetHeight, hint: !document.getElementById('hint').hidden })");
+    is("the quick window opens without an error", small.ask && small.hint && small.high > 120 && small.high < 260 && !errors.length, { small, errors });
+    quick.destroy();
     globalThis.ordoDesk.news({ title: "Ready: a.docx", text: "test", always: true });
     globalThis.ordoDesk.awake(true);
     globalThis.ordoDesk.awake(false);

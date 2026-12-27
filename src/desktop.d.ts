@@ -24,6 +24,7 @@ declare global {
         get: () => Promise<Desk>;
         set: (patch: Partial<Desk>) => Promise<Desk>;
         onAsk: (cb: (text: string) => void) => () => void;
+        onFile?: (cb: (path: string) => void) => () => void;
       };
       browser?: {
         place: (rect: { x: number; y: number; width: number; height: number } | null) => void;

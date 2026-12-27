@@ -5,42 +5,105 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'">
 <title>IDARA</title>
 <style>
-  :root { --bg:#fdf8f2; --card:#fff; --line:#7834103a; --text:#2a1207; --soft:#7a5f50; --a:#c9480a; --b:#a53204; }
-  :root.dark { --bg:#14100d; --card:#201a15; --line:#ffffff24; --text:#fbf1e8; --soft:#b7a294; --a:#e2560a; --b:#b93c06; }
+  /* The colours --o0 to --o4 are those of the ball of the theme (quick.js). */
+  :root { --o0:#1a0401; --o1:#8a1f03; --o2:#e2560a; --o3:#ffa53f; --o4:#fff0cf; --a:#c9480a; --b:#a53204;
+    --bg:color-mix(in srgb,var(--o3) 7%,#fff); --card:#fff; --text:color-mix(in srgb,var(--o0) 88%,var(--o1)); --soft:color-mix(in srgb,var(--text) 68%,#fff); --line:color-mix(in srgb,var(--o1) 18%,transparent); --link:var(--b); color-scheme:light }
+  :root.dark { --bg:color-mix(in srgb,var(--o0) 55%,#000); --card:color-mix(in srgb,var(--o1) 17%,#050505); --text:#f8f6f4; --soft:color-mix(in srgb,var(--o3) 25%,#b9b6b4); --line:color-mix(in srgb,var(--o4) 15%,transparent); --link:color-mix(in srgb,var(--o3) 75%,#fff); color-scheme:dark }
   * { box-sizing:border-box; margin:0 }
-  html,body { height:100% }
-  body { background:var(--bg); color:var(--text); font:13.5px/1.55 "Segoe UI",system-ui,"Noto Sans Arabic",sans-serif; display:flex; flex-direction:column; gap:10px; padding:12px; border:1px solid var(--line); overflow:hidden }
-  header { display:flex; align-items:center; gap:8px; -webkit-app-region:drag; font-weight:600 }
-  header img { width:20px; height:20px }
-  header span { flex:1 }
-  button,select,textarea { font:inherit; color:inherit; -webkit-app-region:no-drag }
-  button { border:1px solid var(--line); background:var(--card); border-radius:9px; padding:5px 11px; cursor:pointer }
-  button:hover { border-color:var(--a) }
-  button:disabled { opacity:.45; cursor:default }
-  button:focus-visible,select:focus-visible,textarea:focus-visible { outline:2px solid var(--a); outline-offset:1px }
-  .main { background:linear-gradient(100deg,var(--b),var(--a)); color:#fff; border-color:transparent }
-  .x { border:0; background:none; padding:2px 8px; font-size:16px }
-  select { border:1px solid var(--line); background:var(--card); border-radius:9px; padding:5px 8px }
-  #given { max-height:66px; overflow:auto; color:var(--soft); font-size:12.5px; white-space:pre-wrap; overflow-wrap:anywhere; border-inline-start:3px solid var(--a); padding-inline-start:9px }
-  .row { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
-  #ask { width:100%; resize:none; height:38px; border:1px solid var(--line); background:var(--card); border-radius:10px; padding:8px 11px }
-  #out { flex:1; min-height:0; overflow:auto; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text }
-  #out:empty::before { content:attr(data-empty); color:var(--soft) }
-  #out.bad { color:#c0341d }
+  html { background:var(--bg); overflow:hidden }
+  body { color:var(--text); font:14px/1.6 "DM Sans","Segoe UI Variable Text","Segoe UI",system-ui,"Noto Sans Arabic",sans-serif; overflow:hidden }
+  button,select,textarea,input { font:inherit; color:inherit; -webkit-app-region:no-drag }
+  button { cursor:pointer; border:0; background:none }
+  button:disabled { opacity:.4; cursor:default }
+  :focus-visible { outline:2px solid var(--o3); outline-offset:2px }
   [hidden] { display:none!important }
+
+  /* The night above, with the edge of light. */
+  #sky { position:relative; padding:14px 16px 20px; color:#fff; -webkit-app-region:drag; background:
+    linear-gradient(transparent 66%,var(--bg) 99%),
+    radial-gradient(ellipse 34% 80% at 52% -14%,color-mix(in srgb,var(--o3) 85%,transparent),color-mix(in srgb,var(--o2) 45%,transparent) 45%,transparent),
+    radial-gradient(ellipse 95% 150% at 50% -62%,var(--o0) 62%,var(--o1) 84%,var(--o2) 98%,var(--o3) 107%,color-mix(in srgb,var(--o3) 40%,var(--bg)) 115%,var(--bg) 124%),var(--o0) }
+  .dark #sky { background:
+    linear-gradient(transparent 66%,var(--bg) 99%),
+    radial-gradient(ellipse 34% 80% at 52% -14%,color-mix(in srgb,var(--o3) 80%,transparent),color-mix(in srgb,var(--o2) 45%,transparent) 45%,transparent),
+    radial-gradient(ellipse 95% 150% at 50% -62%,var(--o0) 62%,var(--o1) 86%,var(--o2) 99%,var(--o1) 108%,var(--bg) 122%),var(--bg) }
+  .top { display:flex; align-items:center; gap:9px; font-weight:600; letter-spacing:-.01em }
+  .top span { flex:1; text-shadow:0 1px 10px var(--o0) }
+  .ball { width:26px; height:26px; border-radius:50%; background:radial-gradient(circle at 66% 70%,var(--o0) 8%,transparent 42%),radial-gradient(circle at 36% 28%,var(--o4),var(--o3) 34%,var(--o2) 66%,var(--o1)); box-shadow:0 0 18px color-mix(in srgb,var(--o2) 70%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--o4) 70%,transparent) }
+  .busy .ball { animation:beat 1.1s ease-in-out infinite alternate }
+  @keyframes beat { to { transform:scale(1.14); box-shadow:0 0 26px 3px color-mix(in srgb,var(--o2) 90%,transparent) } }
+  .x { width:28px; height:28px; border-radius:50%; font-size:17px; line-height:1; background:#ffffff1c }
+  .x:hover { background:#ffffff38 }
+  #bar { display:flex; align-items:flex-end; gap:8px; margin-top:13px; padding:6px 6px 6px 18px; border-radius:26px; background:color-mix(in srgb,var(--o0) 76%,transparent); border:1px solid color-mix(in srgb,var(--o4) 28%,transparent); box-shadow:0 12px 34px -14px var(--o0); -webkit-app-region:no-drag }
+  [dir=rtl]#bar { padding:6px 18px 6px 6px }
+  #bar:focus-within { border-color:color-mix(in srgb,var(--o3) 80%,transparent) }
+  #ask { flex:1; min-width:0; resize:none; border:0; outline:0; background:none; font-size:15.5px; line-height:24px; height:38px; max-height:110px; padding:7px 0; color:#fff }
+  #ask::placeholder { color:color-mix(in srgb,var(--o3) 28%,#ffffffa8) }
+  .go { flex:none; width:38px; height:38px; border-radius:50%; display:grid; place-items:center; color:#fff; background:radial-gradient(circle at 34% 24%,var(--o3),var(--o2) 52%,var(--b)); box-shadow:inset 0 1px 0 #ffffff59 }
+  .go:hover { filter:brightness(1.1) }
+  .go svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+
+  #low { padding:0 16px 14px; display:flex; flex-direction:column; gap:10px }
+  .row { display:flex; flex-wrap:wrap; gap:7px; align-items:center }
+  .chip { border:1px solid var(--line); background:var(--card); border-radius:99px; padding:5px 13px; font-size:13px }
+  .chip:hover:not(:disabled) { border-color:var(--o2) }
+  .main { background:linear-gradient(100deg,var(--b),var(--a)); color:#fff; border-color:transparent }
+  select.chip { padding:5px 9px }
+  #given { max-height:62px; overflow:auto; color:var(--soft); font-size:12.5px; white-space:pre-wrap; overflow-wrap:anywhere; border-inline-start:3px solid var(--o2); padding-inline-start:10px }
+  #card { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:12px 15px; overflow:auto; max-height:300px }
+  #asked { color:var(--soft); font-size:12.5px; margin-bottom:5px; overflow-wrap:anywhere }
+  #doing { display:flex; align-items:center; gap:8px; color:var(--soft); font-size:13px }
+  #doing::before { content:""; flex:none; width:8px; height:8px; border-radius:50%; background:var(--o2); animation:blink .9s ease-in-out infinite alternate }
+  @keyframes blink { from { opacity:.25 } }
+  #out { overflow-wrap:anywhere; user-select:text }
+  #out > * + * { margin-top:.6em }
+  #out.plain { white-space:pre-wrap }
+  #out.bad { color:#c0341d }
+  .dark #out.bad { color:#ff9d8a }
+  #out ul,#out ol { padding-inline-start:20px }
+  #out h4 { font-size:14.5px }
+  #out code { font-family:Consolas,monospace; font-size:.92em; background:var(--line); border-radius:5px; padding:1px 5px }
+  #out pre { background:var(--line); border-radius:10px; padding:8px 10px; overflow:auto; font:12.5px/1.5 Consolas,monospace }
+  a { color:var(--link); text-decoration:none; cursor:pointer } a:hover { text-decoration:underline }
+  #question { border:1px solid var(--o2); border-radius:18px; padding:12px 15px; background:var(--card) }
+  #question b { display:block; overflow-wrap:anywhere }
+  #detail { max-height:110px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--soft); font:12px/1.5 Consolas,monospace; margin:6px 0 }
+  #word { width:100%; border:1px solid var(--line); border-radius:12px; background:var(--bg); padding:7px 11px; margin:4px 0 8px; outline-color:var(--o2) }
+  .hint { color:var(--soft); font-size:12.5px }
+  @media (prefers-reduced-motion:reduce) { *,*::before { animation:none!important } }
 </style>
 </head>
 <body>
-<header><img src="logo.svg" alt=""><span>IDARA</span><button class="x" id="close" aria-label="Close">×</button></header>
-<div id="given" dir="auto" hidden></div>
-<div class="row" id="does" hidden>
-  <button data-do="translate">Translate</button>
-  <select id="to" aria-label="Language"><option value="Arabic">العربية</option><option value="French">Français</option><option value="English">English</option><option value="Spanish">Español</option></select>
-  <button data-do="correct">Correct</button><button data-do="improve">Improve</button><button data-do="summarize">Summarise</button><button data-do="explain">Explain</button>
+<div id="box">
+  <div id="sky">
+    <div class="top"><i class="ball"></i><span>IDARA</span><button class="x" id="close" aria-label="Close">×</button></div>
+    <div id="bar">
+      <textarea id="ask" dir="auto" rows="1" placeholder="Ask IDARA anything"></textarea>
+      <button class="go" id="go" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
+      <button class="go" id="stop" aria-label="Stop" hidden><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
+    </div>
+  </div>
+  <div id="low">
+    <div id="given" dir="auto" hidden></div>
+    <div class="row" id="does" hidden>
+      <button class="chip" data-do="translate">Translate</button>
+      <select class="chip" id="to" aria-label="Language"><option value="Arabic">العربية</option><option value="French">Français</option><option value="English">English</option><option value="Spanish">Español</option></select>
+      <button class="chip" data-do="correct">Correct</button><button class="chip" data-do="improve">Improve</button><button class="chip" data-do="summarize">Summarise</button><button class="chip" data-do="explain">Explain</button>
+    </div>
+    <p class="hint" id="hint">Play a song, search the web, open a program, make a file. Select a text first to translate or correct it.</p>
+    <div id="card" hidden>
+      <p id="asked" dir="auto"></p>
+      <div id="out" dir="auto" aria-live="polite"></div>
+      <p id="doing" dir="auto" hidden></p>
+    </div>
+    <div id="question" role="group" aria-labelledby="title" hidden>
+      <b id="title" dir="auto"></b><pre id="detail" dir="auto"></pre><input id="word" dir="auto" hidden>
+      <div class="row" id="answers"></div>
+    </div>
+    <div class="row" id="files" hidden></div>
+    <div class="row" id="foot" hidden><button class="chip main" id="put" hidden>Replace the text</button><button class="chip" id="copy">Copy</button><span style="flex:1"></span><button class="chip" id="open">Open in IDARA</button></div>
+  </div>
 </div>
-<textarea id="ask" dir="auto" rows="1" placeholder="Ask something, then Enter"></textarea>
-<div id="out" dir="auto" aria-live="polite"></div>
-<div class="row"><button class="main" id="put" hidden disabled>Replace the text</button><button id="copy" disabled>Copy</button><button id="stop" hidden>Stop</button><span style="flex:1"></span><button id="open">Open in IDARA</button></div>
 <script src="quick.js"></script>
 </body>
 </html>

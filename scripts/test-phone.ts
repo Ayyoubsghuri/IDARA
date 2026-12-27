@@ -118,6 +118,14 @@ try {
   is("its file is listed", a.files.includes("resultats/liste.txt"), a.files);
   is("the phone may not start programs", !tools.some((t) => /^(run_command|run_python|run_code|use_app|control_windows)$/.test(t)) && !fs.existsSync(path.join(box, "hacked.txt")) && !fs.existsSync(path.join(box, "resultats", "hacked.txt")), tools);
   const note = (await told).body.notes[0];
+  // The quick window: the tools and the model of the window, without saying which.
+  const seen = tools;
+  tools = [];
+  const fast = await fetch(`http://127.0.0.1:${port}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quick: true, session: "quick_1", messages: [{ role: "user", content: "play weeknd starboy" }] }) }).then((r) => r.text());
+  is("the quick window can play a song: it has the tools and the model of the window", tools.includes("youtube") && fast.includes('"model":"fake:1b"') && !fast.includes('"type":"error"'), { tools, fast: fast.slice(0, 400) });
+  const plan = (body: object) => fetch(`http://127.0.0.1:${port}/api/quick`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.text());
+  is("a selected text: changed at once, or given to the tools", !(await plan({ ask: "make it shorter", text: "Bonjour" })).includes('"tools"') && (await plan({ ask: "make a word file from it", text: "Bonjour" })).includes('"tools":true'));
+  tools = seen;
   is("the phone is told when it is ready", note?.kind === "done" && /liste\.txt/.test(note.title) && note.file === "resultats/liste.txt", note);
   is("and gets the file", (await ask("GET", `/file?path=${encodeURIComponent(note.file)}`)).raw.toString() === "lait\npain");
   is("the list of files", (await ask("GET", "/files")).body.files.some((f: any) => f.name === "liste.txt"));

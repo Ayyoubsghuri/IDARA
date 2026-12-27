@@ -3,7 +3,7 @@ import { chooseBoard, chosenBoard } from "./lib/boards";
 import { useStickToBottom } from "@/src/lib/useStickToBottom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FromPhone } from "@/src/components/chat/FromPhone";
-import { onOpenFileRequest, workPathOf } from "@/src/lib/openFile";
+import { onOpenFileRequest, requestOpenFile, workPathOf } from "@/src/lib/openFile";
 import { MotionConfig } from "framer-motion";
 import {
   PanelLeft,
@@ -261,6 +261,7 @@ export default function App() {
     if (!isStreaming) handleNewChat();
     setInputValue(text);
   }));
+  useEffect(() => window.ordoDesktop?.desk?.onFile?.((path) => requestOpenFile(`/files/${path.split("/").map(encodeURIComponent).join("/")}`)), []);
 
   // The chat follows new text by itself (useStickToBottom); a new message or another
   // conversation always goes to the end, even if the user had scrolled up.

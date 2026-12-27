@@ -7,5 +7,8 @@ contextBridge.exposeInMainWorld("quick", {
   copy: (text) => ipcRenderer.send("quick:copy", String(text)),
   put: (text) => ipcRenderer.invoke("quick:put", String(text)),
   open: (text) => ipcRenderer.send("quick:open", String(text)),
+  size: (high) => ipcRenderer.send("quick:size", Number(high)),
+  link: (url) => ipcRenderer.send("quick:link", String(url)),
+  file: (path) => ipcRenderer.send("quick:file", String(path)),
   canPut: process.platform === "win32",
 });

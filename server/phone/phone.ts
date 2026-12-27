@@ -528,6 +528,8 @@ export function phonePrefs(p: any) {
   k.prefs = next;
   if (k.on || k.phones.length) save();
 }
+/** The settings of the window, for what is asked outside it. */
+export const windowSettings = () => load().prefs;
 /** The model chosen in the window. */
 export const phoneModel = () => String(load().prefs.model ?? "");
 export function phoneWindow(res: http.ServerResponse) {
