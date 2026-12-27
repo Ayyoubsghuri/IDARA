@@ -5,7 +5,7 @@
 import { phoneClear } from "./phone/phone.ts";
 import fs from "fs";
 import path from "path";
-import { CLI, OUT, STATE, UPLOADS, ensureWorkDirs } from "./config.ts";
+import { CLI, OUT, STATE, UPLOADS, WORK, ensureWorkDirs } from "./config.ts";
 import { closeAutomation } from "./automate.ts";
 import { closeBrowser } from "./browser.ts";
 import { schedule_task } from "./extras.ts";
@@ -90,4 +90,24 @@ export async function clearAll(o: { files?: boolean; keys?: boolean; engines?: b
   }
   ensureWorkDirs();
   return { left };
+}
+
+/** Files made in the conversations, deleted by the user in the window: to the recycle bin. Only those of the work folder, never what IDARA itself needs. */
+export async function trashMade(paths: string[]): Promise<{ gone: string[]; left: Array<{ path: string; why: string }> }> {
+  const gone: string[] = [], left: Array<{ path: string; why: string }> = [], e = await electron();
+  const root = fs.realpathSync(WORK);
+  for (const p of paths) {
+    try {
+      const full = path.resolve(WORK, p);
+      if (!fs.existsSync(full)) { gone.push(p); continue; }
+      const real = fs.realpathSync(full), from = path.relative(root, real), top = from.split(path.sep)[0];
+      if (!from || from.startsWith("..") || path.isAbsolute(from) || top.startsWith(".") || top === "apps" || !fs.statSync(real).isFile()) { left.push({ path: p, why: "it is not in the folder of IDARA" }); continue; }
+      if (!e) { left.push({ path: p, why: "there is no recycle bin here" }); continue; }
+      await e.shell.trashItem(real);
+      gone.push(p);
+    } catch {
+      left.push({ path: p, why: "it is open in another program" });
+    }
+  }
+  return { gone, left };
 }

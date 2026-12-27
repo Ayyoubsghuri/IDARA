@@ -20,7 +20,7 @@ import { dropDir, safeName, API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, POR
 import { openPage, quickLook, setBrowserConsent } from "./browser.ts";
 import { netOn, setNet } from "./netSearch.ts";
 import { goFurther, subjectOf, wantsInfo } from "./webKnow.ts";
-import { clearAll, whatThereIs } from "./clear.ts";
+import { clearAll, whatThereIs, trashMade } from "./clear.ts";
 import { addMine, calledByName, moreAfter, listMine, switchMine, toolsFolder } from "./mine.ts";
 import { playedNames } from "./webSites.ts";
 import { API_ONLY_TOOLS, BROWSER_TOOLS, SMALL_MODEL_TOOLS, TOOL_DECLARATIONS, VIDEO_TOOLS, executeTool, formatToolDisplayName, ownTools, readOwnTools, selectTools, useModel } from "./tools.ts";
@@ -557,6 +557,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   // Start over: only from the settings of the window, never a tool of the model.
   if (!CLI) {
     app.get("/api/clear", (_req, res) => void res.json(whatThereIs()));
+    app.post("/api/made/delete", async (req, res) => {
+      const paths = Array.isArray(req.body?.paths) ? req.body.paths.filter((p: unknown) => typeof p === "string" && p).slice(0, 5000) : [];
+      res.json(await trashMade(paths).catch(() => ({ gone: [], left: paths.map((path: string) => ({ path, why: "it did not work" })) })));
+    });
     app.post("/api/clear", async (req, res) => {
       if (req.body?.confirm !== "clear") return void res.status(400).json({ error: "not confirmed" });
       try {

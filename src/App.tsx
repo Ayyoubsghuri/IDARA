@@ -35,7 +35,7 @@ import { EmptyState } from "@/src/components/chat/EmptyState";
 import { MessageItem } from "@/src/components/chat/MessageItem";
 import { Composer } from "@/src/components/chat/Composer";
 import { StudioTabs } from "@/src/components/studio/StudioTabs";
-import { madeFiles } from "@/src/lib/madeFiles";
+import { madeFiles, withoutFiles } from "@/src/lib/madeFiles";
 import { FileStudioPane } from "@/src/components/studio/FileStudioPane";
 import type { DesignPick } from "@/src/components/studio/TemplatesPane";
 import { AskUser, type Asked } from "@/src/components/chat/AskUser";
@@ -939,7 +939,17 @@ export default function App() {
 
   /** The files made in every conversation, for the main page. While an answer is written they are read again at each new step, not at each word. */
   const stepsDone = activeConversation?.messages.at(-1)?.toolCalls?.filter((c) => c.status !== "running").length ?? 0;
-  const made = useMemo(() => madeFiles(conversations), [conversations.length, isStreaming, stepsDone]);
+  const [deletedMade, setDeletedMade] = useState(0);
+  const made = useMemo(() => madeFiles(conversations), [conversations.length, isStreaming, stepsDone, deletedMade]);
+  /** To the recycle bin. Gives back what could not be deleted, and why. */
+  const deleteMade = async (paths: string[]): Promise<string> => {
+    const r = await fetch("/api/made/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paths }) }).then((x) => x.json()).catch(() => null);
+    if (!r?.gone) return "IDARA did not answer: nothing was deleted.";
+    setConversations((prev) => withoutFiles(prev, r.gone));
+    setDeletedMade((n) => n + 1);
+    const left = r.left as Array<{ path: string; why: string }>;
+    return left.length ? `Not deleted: ${left.slice(0, 3).map((l) => `${l.path.split("/").pop()} (${l.why})`).join(", ")}${left.length > 3 ? ` and ${left.length - 3} more` : ""}.` : "";
+  };
   /** The provider that gets the messages, or nothing with a model of this computer. */
   const online = { claude: "Claude", openai: "ChatGPT", xai: "Grok" }[/^(claude|openai|xai):/.exec(settings.model)?.[1] ?? ""] ?? "";
 
@@ -1095,6 +1105,7 @@ export default function App() {
                 agentMode={voice ? "listening" : agentMode}
                 doing={doing}
                 made={made}
+                onDeleteMade={deleteMade}
                 online={online}
                 onTabChange={setWorkspaceTab}
                 files={studioFiles}
@@ -1137,6 +1148,7 @@ export default function App() {
                 agentMode={voice ? "listening" : agentMode}
                 doing={doing}
                 made={made}
+                onDeleteMade={deleteMade}
                 online={online}
                 onTabChange={setWorkspaceTab}
                 files={studioFiles}

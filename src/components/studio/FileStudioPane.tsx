@@ -32,7 +32,8 @@ import { DocumentEditor } from "./DocumentEditor";
 import { Light } from "@/src/components/brand/Light";
 import type { MadeFile } from "@/src/lib/madeFiles";
 import { StudioTabs } from "./StudioTabs";
-import { HomePane, MadeRow } from "./HomePane";
+import { HomePane } from "./HomePane";
+import { MadeList } from "./MadeList";
 import type { OrbMode } from "@/src/components/brand/Orb";
 import { useBlurIn } from "@/src/lib/useBlurIn";
 import { WebPreview } from "./WebPreview";
@@ -59,6 +60,7 @@ interface FileStudioPaneProps {
   activeConversation: Conversation | null;
   /** The files made in every conversation, and the provider the messages go to. */
   made: MadeFile[];
+  onDeleteMade: (paths: string[]) => Promise<string>;
   online: string;
   /** On a narrow window it is a drawer, with its own bar. */
   onClose?: () => void;
@@ -88,6 +90,7 @@ export function FileStudioPane({
   onDeleteFile,
   activeConversation,
   made,
+  onDeleteMade,
   online,
   onClose,
   settings,
@@ -324,14 +327,7 @@ export function FileStudioPane({
               </div>
             )}
 
-            {made.length > 0 && (
-              <div>
-                <h2 className="font-display text-sm font-semibold text-foreground">Made in your conversations</h2>
-                <div className="mt-1 grid grid-cols-1 gap-x-2.5 sm:grid-cols-2">
-                  {made.slice(0, 200).map((f) => <MadeRow key={f.path} file={f} className="mt-2" />)}
-                </div>
-              </div>
-            )}
+            <MadeList made={made} onDelete={onDeleteMade} />
           </div>
         )}
 

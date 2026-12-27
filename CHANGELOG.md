@@ -3,6 +3,8 @@
 ## 1.55.0 (2026-12-27)
 
 - **Effort: Low, Medium, Max** takes the place of "Work more", under the chat box. Low: a quick draft. Medium: planned, made, checked, as before. Max: each page made one by one, as "Work more" did. The thinking stays a choice of its own.
+- **Delete the files made in your conversations**: a bin beside each one in Files, and "Delete all". They go to the recycle bin of Windows, and off the list of the phone.
+- The list of boards has the look of the app.
 - In cmd: `/effort low`, `/effort medium`, `/effort max`.
 
 ## 1.54.0 (2026-12-27)
