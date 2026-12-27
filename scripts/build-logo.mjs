@@ -16,7 +16,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 /** The colour of each theme. */
 const THEMES = { ember: "#FF7417", cobalt: "#3B7BFF", emerald: "#17AE7B", slate: "#A3A6AF", amber: "#F5A524", horizon: "#1F86FF" };
 /** The head, in a square of 512. */
-export const bot = (c) => `<path d="M176 104H336Q432 104 432 200V276Q432 372 336 372H252L176 434Q152 452 152 424V370Q80 356 80 276V200Q80 104 176 104Z" fill="${c}"/><g fill="#fff"><rect x="170" y="190" width="52" height="100" rx="26"/><rect x="290" y="190" width="52" height="100" rx="26"/></g>`;
+export const bot = (c, eyes = "#fff") => `<path d="M176 104H336Q432 104 432 200V276Q432 372 336 372H252L176 434Q152 452 152 424V370Q80 356 80 276V200Q80 104 176 104Z" fill="${c}"/><g fill="${eyes}"><rect x="170" y="190" width="52" height="100" rx="26"/><rect x="290" y="190" width="52" height="100" rx="26"/></g>`;
 const svg = (box, inside) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}">${inside}</svg>\n`;
 const icon = (c) => svg("0 0 512 512", `<rect x="16" y="16" width="480" height="480" rx="112" fill="#fff"/><rect x="18" y="18" width="476" height="476" rx="110" fill="none" stroke="#000" stroke-opacity=".12" stroke-width="4"/><g transform="translate(256 256) scale(.88) translate(-256 -264)">${bot(c)}</g>`);
 const logo = svg("72 88 368 368", bot(THEMES.ember));
@@ -33,7 +33,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     await page.setContent(`<style>html,body{margin:0;background:transparent}svg{width:${size}px;height:${size}px;display:block}</style>${s}`);
     return page.screenshot({ omitBackground: true });
   };
-  for (const f of [to("public", "logo.svg"), to("android", "assets", "logo.svg")]) fs.writeFileSync(f, logo);
+  fs.writeFileSync(to("public", "logo.svg"), logo);
+  // On the dark page of the phone: yellow, like its buttons.
+  fs.writeFileSync(to("android", "assets", "logo.svg"), svg("72 88 368 368", bot("#FBCB5E", "#202021")));
   fs.writeFileSync(to("build-res", "icon.svg"), icon(THEMES.ember));
   fs.writeFileSync(to("build-res", "icon.png"), await png(icon(THEMES.ember), 1024));
   for (const [name, c] of Object.entries(THEMES)) {

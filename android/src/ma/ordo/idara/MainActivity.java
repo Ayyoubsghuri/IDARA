@@ -92,7 +92,7 @@ public final class MainActivity extends Activity {
       getWindow().setNavigationBarColor(0);
       WindowInsetsController c = web.getWindowInsetsController();
       int l = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-      if (c != null) c.setSystemBarsAppearance(WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS, l);
+      if (c != null) c.setSystemBarsAppearance(0, l);
     } else {
       getWindow().setStatusBarColor(getColor(R.color.ground));
       getWindow().setNavigationBarColor(getColor(R.color.ground));
