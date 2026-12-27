@@ -1502,7 +1502,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           return finish();
         }
         if (theirPlace(question) || work.lost) {
-          writeSse(res, { type: "text_delta", text: lang === "ar" ? "لم أجد أين أكتب. افتح الرسالة في برنامجك، انقر داخل الخانة، ثم اطلب مني من جديد." : lang === "fr" ? "Je n'ai pas trouvé où écrire. Ouvrez le message dans votre programme, cliquez dans le champ, puis redemandez-moi." : "I did not find where to write. Open the message in your own program, click in the field, then ask me again." });
+          writeSse(res, { type: "text_delta", text: work.lost === "new" ? (lang === "ar" ? "فتحت البريد لكن لم تظهر رسالة جديدة. سجّل الدخول في المتصفح إن لزم، ثم اطلب مني من جديد." : lang === "fr" ? "J'ai ouvert votre messagerie, mais aucun nouveau message n'est apparu. Connectez-vous dans le navigateur si besoin, puis redemandez-moi." : "I opened your mail, but no new message appeared. Sign in there if it asks, then ask me again.") : lang === "ar" ? "لم أجد أين أكتب. افتح الرسالة في برنامجك، انقر داخل الخانة، ثم اطلب مني من جديد." : lang === "fr" ? "Je n'ai pas trouvé où écrire. Ouvrez le message dans votre programme, cliquez dans le champ, puis redemandez-moi." : "I did not find where to write. Open the message in your own program, click in the field, then ask me again." });
           return finish();
         }
       }
