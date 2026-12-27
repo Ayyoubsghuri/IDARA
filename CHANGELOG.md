@@ -3,6 +3,7 @@
 ## 1.56.0 (2026-12-27)
 
 - **"Open Gmail and write to …" does all of it**: from the small window, IDARA opens a new message in your own browser (Chrome when you name it), waits for it, then writes the subject and the message. Outlook on the web too. It never presses Send. When you name Gmail and no message is open, it opens one. (Windows)
+- On the phone, an old chat that was cut off when IDARA closed no longer shows as running beside the one that is.
 
 ## 1.55.1 (2026-12-27)
 

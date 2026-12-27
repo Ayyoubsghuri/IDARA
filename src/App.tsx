@@ -68,6 +68,15 @@ function loadSettings(): WorkspaceSettings {
   }
 }
 
+/** An answer that was being written when the window closed has stopped: nothing works on it any more. */
+function cutShort(c: Conversation): Conversation {
+  if (!c.messages?.some((m) => m.status === "streaming")) return c;
+  return { ...c, messages: c.messages.map((m) => m.status !== "streaming" ? m : {
+    ...m, status: "stopped" as const,
+    reasoning: m.reasoning?.map((r) => (r.status === "thinking" ? { ...r, status: "completed" as const } : r)),
+    toolCalls: m.toolCalls?.map((t) => (t.status === "running" ? { ...t, status: "error" as const } : t)),
+  }) };
+}
 function loadConversations(): Conversation[] {
   try {
     const alreadySeeded = window.localStorage.getItem(SEED_KEY) === "1";
@@ -140,7 +149,7 @@ const CHART_COLORS = PALETTE;
 
 export default function App() {
   const [settings, setSettings] = useState<WorkspaceSettings>(loadSettings);
-  const [conversations, setConversations] = useState<Conversation[]>(loadConversations);
+  const [conversations, setConversations] = useState<Conversation[]>(() => loadConversations().map(cutShort));
   const [activeId, setActiveId] = useState<string | null>(
     () => conversations[0]?.id ?? null
   );
