@@ -2,11 +2,11 @@
  * "Write a letter to my landlord", said over a mail that is open: IDARA looks at the window behind it, finds the fields and where the
  * cursor is, and writes there. It only puts text in fields: it presses no button and no Enter, so nothing can be sent from here.
  */
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { agreedFor, isReadOnly } from "./folder.ts";
+import { openTheirs } from "./ownBrowser.ts";
 import { upTo } from "./room.ts";
 import { NEVER, NEVER_TITLE, type El, type Win, nameOf, onPc, pcReady } from "./windows.ts";
 
@@ -41,15 +41,6 @@ export function newMessage(ask: string): { url: string; chrome: boolean; always:
   const url = /outlook|hotmail|[اأ]وتلوك/i.test(ask) ? "https://outlook.live.com/mail/0/deeplink/compose" : "https://mail.google.com/mail/?view=cm&fs=1&tf=1";
   return { url, chrome: /chrome|كروم/i.test(ask), always };
 }
-/** In the browser of the user, where they are signed in: Chrome when they name it, else their usual one. */
-export function openPage(url: string, chrome: boolean): Promise<void> {
-  const exe = chrome ? [process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA].filter(Boolean).map((d) => path.join(d!, "Google", "Chrome", "Application", "chrome.exe")).find((f) => fs.existsSync(f)) : undefined;
-  const [run, args] = exe ? [exe, [url]] : [path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "rundll32.exe"), ["url.dll,FileProtocolHandler", url]];
-  return new Promise((ok, no) => { const c = spawn(run, args, { detached: true, stdio: "ignore" }); c.once("error", no); c.once("spawn", () => (c.unref(), ok())); });
-}
-let opener = openPage;
-/** For the tests. */
-export const setOpener = (f: typeof openPage) => (opener = f);
 
 // ------------------------------------------------------------------ what is there
 const BROWSER = /^(chrome|msedge|firefox|brave|opera|vivaldi|chromium)$/i;
@@ -116,7 +107,7 @@ const isLetter = (f: Field) => !SEARCH.test(f.name) && LETTER.test(f.name);
 /** Opens a new message in the browser of the user and waits for its fields; null when none came (not signed in, a slow page). */
 async function openMessage(w: ScreenWork, m: { url: string; chrome: boolean }): Promise<Win | null> {
   w.say("Opening a new message");
-  await opener(m.url, m.chrome);
+  await openTheirs(m.url, m.chrome);
   const until = Date.now() + 45_000;
   while (Date.now() < until && !w.signal?.aborted) {
     await pause(1500, w.signal);

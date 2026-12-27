@@ -133,6 +133,7 @@
   }
   /** IDARA asks before it goes on. */
   function asks(e) {
+    if (e.pick) e = { ...e, words: false };
     question = e;
     $("title").textContent = e.title || "IDARA asks before it goes on";
     $("detail").textContent = e.detail || "";

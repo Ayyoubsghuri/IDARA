@@ -131,6 +131,9 @@ function directYoutube(t: string, page: string): Direct | null {
     if (!q || /\b(and|then|et|puis)\s+(get|make|save|give|tell|extract|download|fais|donne|t[ée]l[ée]charge)\b/i.test(q)) return null;
     return { name: "youtube", args: { action: THEN.test(all) ? "play" : "search", query: q }, only: true };
   }
+  // "Open YouTube and play …": all of it is known, nothing to plan.
+  const both = /^(?:open|go to|launch|ouvre[zr]?|va sur|lance|افتح|حل|دخل ل?)\s*(?:ليا |لي )?(?:you ?tube|اليوتيوب|يوتيوب)\s*(?:,|and|et|then|puis|و)\s*(?:play|put on|watch|listen to|joue[zr]?|mets|lance|[ée]coute|شغل|شغّل|خدم|سمعني)(?: ليا| لي| me)?\s+(.+)$/i.exec(t);
+  if (both && !/\b(and|then|et|puis)\s+(get|make|save|give|tell|extract|download|open|pause|fais|donne|t[ée]l[ée]charge)\b/i.test(both[1]) && !/^(it|something|a song|any\w*|une chanson|quelque chose|شي حاجة)$/i.test(both[1].trim())) return { name: "youtube", args: { action: "play", query: strip(both[1]) }, only: true };
   const play = /^(?:play|watch|listen to|joue|lance|mets|[ée]coute|شغل|شغّل|خدم|سمعني)(?: ليا| لي| me)?\s+(.+?)\s+(?:in|on|from|sur|dans|في|ف|من)\s*(?:you ?tube|اليوتيوب|يوتيوب)$/i.exec(t);
   return play ? { name: "youtube", args: { action: "play", query: strip(play[1]) }, only: true } : null;
 }

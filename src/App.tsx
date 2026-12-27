@@ -730,7 +730,7 @@ export default function App() {
                 };
               });
             } else if (event.type === "confirm" && event.id) {
-              const q: Asked = { id: event.id, conv: convId, title: event.title ?? "", detail: event.detail ?? "", danger: event.danger, always: event.always };
+              const q: Asked = { id: event.id, conv: convId, title: event.title ?? "", detail: event.detail ?? "", danger: event.danger, always: event.always, choices: event.choices };
               setAsked((l) => [...l, q]);
             } else if (event.type === "file_created" && event.file) {
               const createdFile = event.file;
@@ -1182,9 +1182,9 @@ export default function App() {
 
           <AskUser
             asked={asked[0]}
-            onAnswer={(q, ok, always) => {
+            onAnswer={(q, ok, always, text) => {
               setAsked((l) => l.filter((x) => x.id !== q.id));
-              void fetch("/api/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: q.id, ok, always }) }).catch(() => {});
+              void fetch("/api/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: q.id, ok, always, text }) }).catch(() => {});
             }}
           />
 
