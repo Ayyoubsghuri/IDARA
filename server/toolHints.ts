@@ -96,6 +96,12 @@ function webPlan(t: string): [string[], string] {
   return [["web_search", "web_read"], "search with web_search: it already reads the first pages; answer from them, or read others with web_read"];
 }
 
+/** A song or a video to play, said without the name of the site; not a file, a game or a program. */
+const PLAY = /^(?:(?:please|pls|hey|ok|idara|can you|could you|s'il te pla[iî]t|stp|peux[- ]tu|عافاك|من فضلك|بغيت)[\s,،]+)*(?:play|listen to|put on|joue[rz]?|[ée]coute[rz]?|mets?(?= (?:moi |la |une |de la )*(?:chanson|musique))|شغ[ّ]?ل|سم[ّ]?عني|خد[ّ]?م)(?:\s+(?:me|moi|ليا|لي))?\s+(\S.*)$/iu;
+export const playsSong = (t: string) => {
+  const what = PLAY.exec(t.trim())?.[1] ?? "";
+  return what.length > 1 && what.length < 120 && !/\.\w{2,4}\b|\b(games?|jeux?|chess|cards?|roles?|r[ôo]le|with (me|it)|app|program(me)?|file|fichier|slides?|recording)\b|لعب|برنامج|تطبيق|ملف|تسجيل|الحاسوب|البيسي/iu.test(what) && !/^(it|this|that|the (first|second|next|last|other) (one)?|ça|le|la|هاد|هذا|هادي)[.!?]*$/i.test(what);
+};
 const YOUTUBE = /\byou ?tube\b|youtu\.be|يوتيوب/i;
 /** A request about YouTube that says all that is needed: one call of the youtube tool. */
 function directYoutube(t: string, page: string): Direct | null {
@@ -306,6 +312,9 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
     else if (mapped) use(["create_video"], `make the video with ONE call of create_video, template = "${chooseTemplate(t)}": a title scene, then scenes of type "map" (a trip = places in order with route true, e.g. places ["Rabat", "Paris"]; countries = the countries to light up; data = [{label: country, value}] for figures, taken from a tool or the user's file${layer ? `; layer = "${layer}" for the user's places` : files.length ? `; layer = "${files[0]}" for the user's places` : ""}), then a title. IDARA draws the map and knows where the places are: no picture, no coordinates to look for`);
     else use(["create_video"], `make the video with create_video, template = "${chooseTemplate(t)}" (its scenes: ${VIDEO_TEMPLATES[chooseTemplate(t)].scenes}). Facts, numbers and chart data come from a tool or the user's file${chooseTemplate(t) === "news" ? ". Images = photos of the news" : ""}`);
   }
+
+  // "Play weeknd starboy", without a word about YouTube.
+  if (!steps.length && on("youtube") && !opts.lastHasFiles && playsSong(t)) use(["youtube"], "ONE call of youtube with action play, query = the song and who sings it (put right the letters typed wrong)");
 
   if (!steps.length) return null;
   return {

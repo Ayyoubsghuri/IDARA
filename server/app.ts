@@ -41,7 +41,7 @@ import { REVIEW_SCHEMA, Review, ToolLogEntry, jsonIn, sureResult, fixMessage, in
 import { PLAN_SCHEMA, Plan, decisionReply, parsePlan, planForDisplay, planHint, plannerRequest, plannerSystem, toolSteps } from "./planner.ts";
 import { buildSystemPrompt } from "./prompt.ts";
 import { LANGUAGE_RULE, LeadFilter, detectLanguage } from "./answerFilter.ts";
-import { phoneAction, phoneNews, phonePrefs, phonesOn, phoneModel, phoneStart, phoneState, phoneWindow, windowBusy } from "./phone/phone.ts";
+import { phoneAction, phoneNews, phonePrefs, phonesOn, phoneModel, phoneStart, phoneState, phoneWindow, windowBusy, windowSettings } from "./phone/phone.ts";
 import { coordinatesIn, describeGis, placesNamed } from "./gis.ts";
 import { ADDRESS, budgetOf, isShopping, manySites, shopWords, sitesAsked, wholeAsk } from "./shopAsk.ts";
 import { UNDO_RE, undoIn, undoStep } from "./undo.ts";
@@ -576,7 +576,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     });
   }
 
-  // The small window of the quick key: a text selected in any program, changed or explained. No tools, nothing kept.
+  // The small window of the quick key, for a text selected in any program: changed or explained, without tools. What needs tools goes to /api/chat.
   const QUICK_ASK: Record<string, (to: string) => string> = {
     translate: (to) => `Translate the text into ${to}. If it is already in ${to}, translate it into ${to === "French" ? "Arabic" : "French"}. Moroccan Darija is translated by its meaning. Keep the names, the numbers and the lines.`,
     correct: () => "Correct the spelling, the grammar and the punctuation of the text, in its own language. Change nothing else: not the words, the names, the numbers, the lines or the tone.",
@@ -597,6 +597,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (given.length > limit) throw new Error(`This text is too long for the small window (${given.length} letters, ${limit} at most). Give it to IDARA as a file.`);
       const task = Object.hasOwn(QUICK_ASK, what) ? QUICK_ASK[what](["Arabic", "French", "English", "Spanish"].includes(to) ? to : "Arabic") : String(ask).trim().slice(0, 2000);
       if (!task) throw new Error("Write something first.");
+      // "Make a Word file of it", "search it on the web": more than a change of the text.
+      if (!Object.hasOwn(QUICK_ASK, what) && (!given || toolPlan(task, { hasFiles: false, lastHasFiles: false }))) return void say({ tools: true });
       await streamChat({
         model: m.name, stream: true, options: { num_ctx: NUM_CTX, temperature: 0.2, num_predict: 6000 }, ...(m.thinking === false ? {} : { think: noThink(m) }),
         messages: [
@@ -848,13 +850,13 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   app.post("/api/spelling", (req, res) => void res.json({ items: Array.isArray(req.body?.rows) ? toCheck(req.body.rows.filter(Array.isArray), req.body.keep, req.body.twice) : [] }));
 
   app.post("/api/chat", async (req, res) => {
-    const body = req.body as { messages?: ClientMessage[]; settings?: ClientSettings; /** Asked from the board, from these cards. */ board?: { id: string; cards: string[] }; /** The conversation it belongs to. */ session?: string; /** The board the user chose for it, when it is not its own. */ shown?: string; /** Asked from the phone. */ phone?: boolean };
+    const body = req.body as { messages?: ClientMessage[]; settings?: ClientSettings; /** Asked from the board, from these cards. */ board?: { id: string; cards: string[] }; /** The conversation it belongs to. */ session?: string; /** The board the user chose for it, when it is not its own. */ shown?: string; /** Asked from the phone. */ phone?: boolean; /** Asked in the small window of the quick key: with the settings of the window. */ quick?: boolean };
     if (!Array.isArray(body?.messages) || body.messages.length === 0) {
       res.status(400).json({ error: "Messages array is required." });
       return;
     }
     ownNames(body.messages);
-    const settings = body.settings ?? {};
+    const settings: ClientSettings = body.quick ? windowSettings() : body.settings ?? {};
     const level = settings.thinkingLevel === "minimal" ? "low" : settings.thinkingLevel ?? "medium";
     // The model the user picked and what it can do.
     const chosen = await resolveModel(settings.model).catch((e: Error) => e);
