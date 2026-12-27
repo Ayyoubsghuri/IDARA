@@ -70,14 +70,9 @@ export function PhoneSettings({ open }: { open: boolean }) {
   if (!state) return null;
 
   const allow = async () => {
-    const s = await send({ action: "allow" });
-    if (!s) return;
+    if (!(await send({ action: "allow" }))) return;
     const desk = window.ordoDesktop?.desk;
-    if (desk && !(await desk.get())?.keep) {
-      await desk.set({ keep: true });
-      window.dispatchEvent(new Event("ordo:desk"));
-      setNote("Connected. IDARA now stays near the clock when you close its window, so that your phone can reach it (you can change this below).");
-    } else setNote("Connected.");
+    setNote(desk && !(await desk.get())?.keep ? "Connected. Your phone reaches IDARA while its window is open. To reach it with the window closed too, switch on “Keep IDARA running when I close it” below." : "Connected.");
   };
   const { join } = state;
   return (
@@ -149,10 +144,7 @@ export function DeskSettings({ open }: { open: boolean }) {
   const api = window.ordoDesktop!.desk!;
   useEffect(() => {
     if (!open) return;
-    const load = () => void api.get().then(setD);
-    load();
-    window.addEventListener("ordo:desk", load);
-    return () => window.removeEventListener("ordo:desk", load);
+    void api.get().then(setD);
   }, [open]);
   if (!d) return null;
   const set = (patch: Partial<Desk>) => void api.set(patch).then(setD);

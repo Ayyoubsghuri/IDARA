@@ -107,7 +107,7 @@ Android 10 or newer. In the window: Settings → **Phone**.
 
 The phone is for looking: it shows the conversations of your computer while they are written, and the finished files, to open, save or share. It tells you when a work is done. When IDARA asks something in the middle of a work, you can say yes or no on the phone. Work is given on the computer only: nothing is asked or sent from the phone. To get a file at once: "send it to my phone", or the button on the file.
 
-IDARA must be running on the computer: once a phone is connected, closing the window leaves it near the clock. Phone and computer must be on the same Wi-Fi. Away from home, put a private network such as [Tailscale](https://tailscale.com) on both.
+IDARA must be open on the computer. To reach it with the window closed too, switch on *Keep IDARA running when I close it* in the settings (off at first). Phone and computer must be on the same Wi-Fi. Away from home, put a private network such as [Tailscale](https://tailscale.com) on both.
 
 **How it is protected**
 
