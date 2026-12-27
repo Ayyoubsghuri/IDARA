@@ -348,23 +348,4 @@ final class Link {
     }
     if (of >= 0 && done != of) throw new IOException("The file did not arrive whole. Try again.");
   }
-  /** A file of the phone, given to the computer: its name there. */
-  String put(String name, InputStream in, long size, boolean chat, Progress p) throws IOException {
-    HttpsURLConnection c = connect(find(), "/upload?name=" + Uri.encode(name) + (chat ? "&chat=1" : ""), "POST", sockets(), print, token, 120_000);
-    c.setDoOutput(true);
-    c.setRequestProperty("Content-Type", "application/octet-stream");
-    if (size > 0) c.setFixedLengthStreamingMode(size);
-    else c.setChunkedStreamingMode(65536);
-    long done = 0;
-    try (OutputStream o = c.getOutputStream()) {
-      byte[] b = new byte[65536];
-      for (int n; (n = in.read(b)) > 0; ) {
-        o.write(b, 0, n);
-        p.at(done += n, size);
-      }
-    }
-    Answer a = read(c);
-    if (a.status != 200) throw new IOException(a.error());
-    return a.body.optString("saved", name);
-  }
 }

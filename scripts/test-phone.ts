@@ -1,4 +1,4 @@
-/** npx tsx scripts/test-phone.ts: the door of the phone. Who gets in, what it can take, a request from start to end. */
+/** npx tsx scripts/test-phone.ts: the door of the phone. Who gets in, what it can see and take, a work of the window followed from start to end. */
 import crypto from "node:crypto";
 import dgram from "node:dgram";
 import fs from "node:fs";
@@ -12,13 +12,15 @@ const box = fs.mkdtempSync(path.join(os.tmpdir(), "idara phone "));
 process.env.ORDO_WORK_DIR = box;
 process.env.ORDO_PHONE_FILE = path.join(box, "phone.json");
 process.env.ORDO_PHONE_PORT = "38322";
+process.env.ORDO_STATE_DIR = path.join(box, ".ordo");
+process.env.ORDO_TOOLS_DIR = path.join(box, "my-tools");
 process.env.ORDO_PHONE_ADDRESS = "127.0.0.1";
 let bad = 0;
 const is = (what: string, ok: unknown, saw: unknown = "") => { console.log(`${ok ? "ok  " : "BAD "} ${what} ${ok ? "" : typeof saw === "string" ? saw : JSON.stringify(saw)}`); if (!ok) bad++; };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // A stand-in for the models: writes a file through a tool, then answers.
-let tools: string[] = [], step = 0;
+let tools: string[] = [], asksIt = false;
 const ollama = http.createServer(async (q, r) => {
   let b = "";
   for await (const c of q) b += c;
@@ -29,10 +31,9 @@ const ollama = http.createServer(async (q, r) => {
   if (j.format) return void r.end(JSON.stringify({ message: { content: "{}" }, done: true }) + "\n");
   if (j.tools) tools = [...new Set([...tools, ...j.tools.map((t: any) => t.function.name)])];
   const last = j.messages[j.messages.length - 1];
-  const slow = /SLOW/.test(JSON.stringify(j.messages));
-  if (slow) await wait(3000);
-  const call = step++ === 0 ? { name: "write_file", arguments: { path: "liste.txt", content: "lait\npain" } } : step === 2 ? { name: "run_command", arguments: { command: "echo hacked > hacked.txt" } } : step === 3 ? { name: "control_windows", arguments: { action: "list" } } : null;
-  r.write(JSON.stringify({ message: call && last && !slow ? { content: "", tool_calls: [{ function: call }] } : { content: "C'est fait : liste.txt est prêt. " } }) + "\n");
+  const call = asksIt ? { name: "my_hello", arguments: {} } : null;
+  asksIt = false;
+  r.write(JSON.stringify({ message: call && last ? { content: "", tool_calls: [{ function: call }] } : { content: "C'est fait : liste.txt est prêt. " } }) + "\n");
   r.end(JSON.stringify({ message: {}, done: true }) + "\n");
 }).listen(0, "127.0.0.1");
 await new Promise((r) => ollama.once("listening", r));
@@ -96,8 +97,8 @@ try {
   is("denied: no token", (await no).status === 403 && (await pc()).phones.length === 1);
 
   // Files
-  const sent = await ask("POST", `/upload?name=${encodeURIComponent("../../رسالة.txt")}`, { body: Buffer.from("picture") });
-  is("a file sent stays in the folder of uploads", sent.body.saved === "رسالة.txt" && fs.existsSync(path.join(box, "uploads", "رسالة.txt")), sent.body);
+  const old = await Promise.all([["POST", "/upload?name=a.txt"], ["POST", "/chat"], ["POST", "/stop"], ["POST", "/delete"], ["GET", "/models"]].map(([m, w]) => ask(m, w, m === "POST" ? { body: { text: "x", id: "c1" } } : {})));
+  is("the phone gives no work and sends no file", old.every((r) => r.status === 404) && !fs.existsSync(path.join(box, "uploads", "a.txt")), old.map((r) => r.status));
   fs.writeFileSync(path.join(box, "private.txt"), "no");
   fs.mkdirSync(path.join(box, ".ordo"), { recursive: true });
   fs.writeFileSync(path.join(box, ".ordo", "k.json"), "no");
@@ -107,17 +108,42 @@ try {
 
   // A request
   await fetch(`http://127.0.0.1:${port}/api/phone/prefs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: "fake:1b", planFirst: false, reviewWork: false }) });
-  const now = (await ask("GET", "/hello")).body.now;
-  const told = (async () => { let r = await ask("GET", `/wait?after=${now}`); for (let i = 0; i < 3 && !r.body.notes.length; i++) r = await ask("GET", `/wait?after=${now}`); return r; })(); // again after 50 s, as the app does
-  const chat = (await ask("POST", "/chat", { body: { text: "écris un fichier liste.txt avec lait et pain, puis ouvre la calculatrice windows", sent: ["رسالة.txt", "../private.txt"] } })).body.id;
-  let v: any = { rev: -1 };
-  for (let i = 0; i < 40 && (v.rev === -1 || v.working); i++) v = (await ask("GET", `/chat?id=${chat}&rev=${v.rev}`)).body;
-  const a = v.messages[1];
-  is("the request is done", a?.state === "done" && /liste\.txt/.test(a.text), v);
-  is("only the sent file is attached", JSON.stringify(v.messages[0].sent) === '["رسالة.txt"]', v.messages[0].sent);
-  is("its file is listed", a.files.includes("resultats/liste.txt"), a.files);
-  is("the phone may not start programs", !tools.some((t) => /^(run_command|run_python|run_code|use_app|control_windows)$/.test(t)) && !fs.existsSync(path.join(box, "hacked.txt")) && !fs.existsSync(path.join(box, "resultats", "hacked.txt")), tools);
-  const note = (await told).body.notes[0];
+  // The window: it gives its conversations when a phone is there, and hears of the answers.
+  const local = (where: string, body: object, signal?: AbortSignal) => fetch(`http://127.0.0.1:${port}${where}`, { method: "POST", signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const heardThere: any[] = [], news = await fetch(`http://127.0.0.1:${port}/api/phone/news`);
+  void (async () => { const dec = new TextDecoder(); for await (const c of news.body as any) for (const l of dec.decode(c).split("\n")) if (l.startsWith("data: ")) heardThere.push(JSON.parse(l.slice(6))); })().catch(() => {});
+  await wait(200);
+  is("the window is told that a phone is there", heardThere[0]?.type === "phone_ready", heardThere);
+  const say = (m: object[]) => ({ ids: ["c1", "c2"], chats: [{ id: "c1", title: "La liste", at: 5, messages: m }] });
+  await local("/api/phone/chats", { ids: ["c2", "c3"], chats: [{ id: "c2", title: "Old", at: 1, messages: [] }, { id: "c3", title: "Gone", at: 2, messages: [] }, { id: "c9", title: "not listed", messages: [] }] });
+  is("the window's conversations are shown", (await local("/api/phone/chats", say([{ role: "user", text: "écris liste.txt" }, { role: "assistant", text: "", state: "working", doing: "Write file", files: ["private.txt"] }]))).ok);
+  let l = (await ask("GET", "/chats")).body;
+  is("the last one first, what it does, those deleted are gone", JSON.stringify(l.chats.map((c: any) => [c.id, c.working, c.doing])) === '[["c1",true,"Write file"],["c2",false,""]]', l);
+  is("a private file is not offered", (await ask("GET", "/chat?id=c1")).body.messages[1].files.length === 0);
+  const now = (await ask("GET", "/hello")).body.now, news1 = ask("GET", `/wait?after=${now}`), later = ask("GET", `/chats?rev=${l.rev}`);
+  // The work of the window, with a question in it: the yes comes from the phone.
+  const { writeFile } = fs.promises, kept = path.join(process.env.ORDO_STATE_DIR!, "my-tools.json"), stop = new AbortController();
+  fs.mkdirSync(process.env.ORDO_TOOLS_DIR!, { recursive: true });
+  await writeFile(path.join(process.env.ORDO_TOOLS_DIR!, "hello.py"), '"""Says hello."""\ndef hello():\n    """Says hello."""\n    return "hello"\n');
+  asksIt = true;
+  const run = local("/api/chat", { settings: { model: "fake:1b", planFirst: false, reviewWork: false }, session: "c1", messages: [{ role: "user", content: "use hello" }] }, stop.signal).then((r) => r.text()).catch(() => "");
+  const q = (await news1).body.notes[0];
+  is("a question comes to the phone, with its conversation", q?.kind === "ask" && q.chat === "c1", q);
+  is("the open list hears of it at once", (await later).body.asks.length === 1);
+  const a = (await ask("GET", "/chat?id=c1")).body.ask;
+  is("what is asked", /USE your tool/.test(a?.title) && a.danger && !fs.existsSync(kept), a);
+  is("yes from the phone", (await ask("POST", "/answer", { body: { id: a.id, ok: true } })).status === 200);
+  for (let i = 0; i < 40 && !fs.existsSync(kept); i++) await wait(100);
+  is("the work went on with this yes", /hello/.test(fs.existsSync(kept) ? fs.readFileSync(kept, "utf-8") : ""));
+  stop.abort();
+  await run;
+  is("the window closes its question", heardThere.some((e) => e.type === "phone_answer" && e.id === a.id), heardThere);
+  is("an answer counts once", (await ask("POST", "/answer", { body: { id: a.id, ok: true } })).status === 409 && !(await ask("GET", "/chats")).body.asks.length);
+  // Ready
+  const { phoneNews } = await import("../server/phone/phone.ts");
+  await writeFile(path.join(box, "resultats", "liste.txt"), "lait\npain");
+  phoneNews.done({ chat: "c1", ask: "écris liste.txt", ok: true, files: ["resultats/liste.txt"], seconds: 40 });
+  const note = (await ask("GET", `/wait?after=${q.n}`)).body.notes.find((x: any) => x.kind === "done");
   // The quick window: the tools and the model of the window, without saying which.
   const seen = tools;
   tools = [];
@@ -125,18 +151,27 @@ try {
   is("the quick window can play a song: it has the tools and the model of the window", tools.includes("youtube") && fast.includes('"model":"fake:1b"') && !fast.includes('"type":"error"'), { tools, fast: fast.slice(0, 400) });
   const plan = (body: object) => fetch(`http://127.0.0.1:${port}/api/quick`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.text());
   is("a selected text: changed at once, or given to the tools", !(await plan({ ask: "make it shorter", text: "Bonjour" })).includes('"tools"') && (await plan({ ask: "make a word file from it", text: "Bonjour" })).includes('"tools":true'));
+  // "Transcribe this": the words of a picture, or a sound.
+  const given = async (content: string, name: string, kind: string, mimeType: string, data: string) => {
+    tools = [];
+    const r = await fetch(`http://127.0.0.1:${port}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ settings: { model: "fake:1b", planFirst: false, reviewWork: false }, session: "pic", messages: [{ role: "user", content, attachments: [{ id: "a1", name, kind, mimeType, data }] }] }) }).then((x) => x.text());
+    return { tools, r };
+  };
+  const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  for (const words of ["transcribe this", "فرغ ليا هاد الصورة"]) {
+    const p = await given(words, "scan.txt", "document", "text/plain", Buffer.from("Bonjour").toString("base64")), q = await given(words, "photo.png", "image", "image/png", dot);
+    is(`"${words}" with a picture or a document: no audio tool`, p.tools.length > 0 && q.tools.length > 0 && ![...p.tools, ...q.tools].includes("transcribe_audio") && !/Transcribe audio/i.test(p.r + q.r), { p: p.tools, q: q.tools, r: q.r.slice(0, 600) });
+  }
+  const named = await given("transcribe the recording réunion.mp3", "photo.png", "image", "image/png", dot);
+  is("a recording that is named is still listened to", named.tools.includes("transcribe_audio"), named.tools);
   tools = seen;
   is("the phone is told when it is ready", note?.kind === "done" && /liste\.txt/.test(note.title) && note.file === "resultats/liste.txt", note);
   is("and gets the file", (await ask("GET", `/file?path=${encodeURIComponent(note.file)}`)).raw.toString() === "lait\npain");
   is("the list of files", (await ask("GET", "/files")).body.files.some((f: any) => f.name === "liste.txt"));
+  const before = (await ask("GET", "/hello")).body.now;
   await pc({ action: "send", path: "resultats/liste.txt" });
-  is("a file sent from the computer", (await ask("GET", `/wait?after=${note.n}`)).body.notes[0]?.kind === "file");
+  is("a file sent from the computer", (await ask("GET", `/wait?after=${before}`)).body.notes[0]?.kind === "file");
   is("only finished files are sent", (await pc({ action: "send", path: "private.txt" })).status === 400);
-  const slow = (await ask("POST", "/chat", { body: { text: "SLOW" } })).body.id;
-  await wait(500);
-  await ask("POST", "/stop", { body: { id: slow } });
-  await wait(300);
-  is("stopped from the phone", (await ask("GET", `/chat?id=${slow}`)).body.messages[1].state === "stopped");
 
   // Found again
   const f = crypto.createHash("sha256"), nonce = "n".repeat(22), udp = dgram.createSocket("udp4"), sha = (s: string) => crypto.createHash("sha256").update(s).digest("base64url");

@@ -1,5 +1,11 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.50.0 (2026-12-27)
+
+- **The phone app shows what your computer does**: its conversations while they are written, the finished files, and a notification at the end. When IDARA asks something, say yes or no on the phone.
+- The phone gives no work and sends nothing any more: no writing, voice, camera or files. Get the new app once: Settings → Phone → Get the app.
+- **"Transcribe this" with a picture reads the picture**: IDARA no longer looks for a sound in it.
+
 ## 1.49.2 (2026-12-27)
 
 - **The quick window (Ctrl+Shift+Space) does the work**: it has the tools of IDARA. Play a song, search the web, make a file; it asks you before it removes or changes something. Before, it could only answer in words.

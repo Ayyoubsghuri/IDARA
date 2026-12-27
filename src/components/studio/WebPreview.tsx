@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { ArrowUpRight, Globe } from "lucide-react";
 import { StudioFile, WorkspaceSettings } from "@/src/types/chat";
-import { SendToPhone } from "@/src/components/chat/FromPhone";
+import { SendToPhone } from "@/src/components/chat/SendToPhone";
 import { LiveBrowser } from "./LiveBrowser";
 
 const dataUrl = (f: File) => new Promise<string>((done, fail) => {

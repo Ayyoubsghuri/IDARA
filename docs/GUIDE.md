@@ -105,7 +105,7 @@ Android 10 or newer. In the window: Settings → **Phone**.
 2. **Get the app**: scan the code with the camera of the phone. Android asks you to allow this install once, because the app does not come from the Play Store. Do this on your own Wi-Fi: on a shared one, use **Save the app as a file** and copy it to the phone with a cable.
 3. **Connect a phone**: in the app, **Scan the code**. The same four figures show on both screens: say yes on the computer.
 
-Then ask in writing or with the microphone, add files with the paper clip, or share a file to IDARA from any other app. Your computer does the work. When it is done the phone tells you, and the files can be opened, saved or shared from it. To send a file from the computer: "send it to my phone", or the button on the file.
+The phone is for looking: it shows the conversations of your computer while they are written, and the finished files, to open, save or share. It tells you when a work is done. When IDARA asks something in the middle of a work, you can say yes or no on the phone. Work is given on the computer only: nothing is asked or sent from the phone. To get a file at once: "send it to my phone", or the button on the file.
 
 IDARA must be running on the computer: once a phone is connected, closing the window leaves it near the clock. Phone and computer must be on the same Wi-Fi. Away from home, put a private network such as [Tailscale](https://tailscale.com) on both.
 
@@ -116,7 +116,8 @@ IDARA must be running on the computer: once a phone is connected, closing the wi
 - The code works once, for two minutes, and your yes on the computer is needed as well.
 - The key of the phone is kept in the safe place of Android, and your computer keeps only a print of it. **Remove** takes the access away at once.
 - After 15 wrong tries the door stays shut for ten minutes.
-- From a phone, IDARA cannot run commands or programs, unless you allow it in the settings. To delete something, the phone asks for your fingerprint or its code.
+- The phone cannot give work or send files to the computer. To say yes to something that removes or changes things, it asks for your fingerprint or its code.
+- The conversations are not kept on the phone. It reads them from the computer when you open them.
 - The app is signed on your own computer, with a key that never leaves it. A changed copy cannot be installed over it.
 
 ## The quick key

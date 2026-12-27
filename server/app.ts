@@ -41,7 +41,7 @@ import { REVIEW_SCHEMA, Review, ToolLogEntry, jsonIn, sureResult, fixMessage, in
 import { PLAN_SCHEMA, Plan, decisionReply, parsePlan, planForDisplay, planHint, plannerRequest, plannerSystem, toolSteps } from "./planner.ts";
 import { buildSystemPrompt } from "./prompt.ts";
 import { LANGUAGE_RULE, LeadFilter, detectLanguage } from "./answerFilter.ts";
-import { phoneAction, phoneNews, phonePrefs, phonesOn, phoneModel, phoneStart, phoneState, phoneWindow, windowBusy, windowSettings } from "./phone/phone.ts";
+import { phoneAction, phoneChats, phoneNews, phonePrefs, phonesOn, phoneModel, phoneStart, phoneState, phoneWindow, windowBusy, windowSettings } from "./phone/phone.ts";
 import { coordinatesIn, describeGis, placesNamed } from "./gis.ts";
 import { ADDRESS, budgetOf, isShopping, manySites, shopWords, sitesAsked, wholeAsk } from "./shopAsk.ts";
 import { UNDO_RE, undoIn, undoStep } from "./undo.ts";
@@ -71,7 +71,7 @@ import { chooseCard, gpuState } from "./gpu.ts";
 import { findNames, keepNames, knownNames, onlyWriting } from "./speakers.ts";
 import { forgetFailed, llamaServer } from "./darija.ts";
 import { doclingCard, doclingState, installDocling, removeDocling, warmDocling } from "./docling.ts";
-import { AUDIO_TOOLS, clockOf, hearFile, keepText, nameVoices, samplesOf, saveText, speakersAsked, timed } from "./audio.ts";
+import { AUDIO_TOOLS, clockOf, hearFile, keepText, nameVoices, notSound, samplesOf, saveText, speakersAsked, timed } from "./audio.ts";
 import { type Transcript, pcmToFloat as samplesOfPcm, transcribePcm, transcribeSamples } from "./transcribe.ts";
 import { fit, lessRoom, tooLong } from "./context.ts";
 import { given, modelIsApi, spend, spent, upTo, whole } from "./room.ts";
@@ -123,8 +123,6 @@ interface ClientSettings {
   model?: string;
   /** The model that puts the Darija of a recording into standard Arabic. Empty = the Darija stays as it is. */
   darijaModel?: string;
-  /** Asked from a phone that may not start programs or commands here. */
-  noPrograms?: boolean;
 }
 interface OllamaToolCall {
   id?: string;
@@ -567,6 +565,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     app.get("/api/phone", (_req, res) => void res.json(phoneState()));
     app.get("/api/phone/news", (_req, res) => phoneWindow(res));
     app.post("/api/phone/prefs", (req, res) => (phonePrefs(req.body), void res.json({ ok: true })));
+    app.post("/api/phone/chats", (req, res) => void res.json({ on: phoneChats(req.body ?? {}) }));
     app.post("/api/phone", async (req, res) => {
       try {
         res.json(await phoneAction(req.body ?? {}));
@@ -850,7 +849,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   app.post("/api/spelling", (req, res) => void res.json({ items: Array.isArray(req.body?.rows) ? toCheck(req.body.rows.filter(Array.isArray), req.body.keep, req.body.twice) : [] }));
 
   app.post("/api/chat", async (req, res) => {
-    const body = req.body as { messages?: ClientMessage[]; settings?: ClientSettings; /** Asked from the board, from these cards. */ board?: { id: string; cards: string[] }; /** The conversation it belongs to. */ session?: string; /** The board the user chose for it, when it is not its own. */ shown?: string; /** Asked from the phone. */ phone?: boolean; /** Asked in the small window of the quick key: with the settings of the window. */ quick?: boolean };
+    const body = req.body as { messages?: ClientMessage[]; settings?: ClientSettings; /** Asked from the board, from these cards. */ board?: { id: string; cards: string[] }; /** The conversation it belongs to. */ session?: string; /** The board the user chose for it, when it is not its own. */ shown?: string; /** Asked in the small window of the quick key: with the settings of the window. */ quick?: boolean };
     if (!Array.isArray(body?.messages) || body.messages.length === 0) {
       res.status(400).json({ error: "Messages array is required." });
       return;
@@ -873,7 +872,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     const writeSse = (to: express.Response, e: Record<string, unknown>) => {
       if (e.type === "text_delta") said += e.text;
       else if (e.type === "error") failed = true;
-      else if (e.type === "confirm" && !body.phone && !CLI) phoneNews.asks(String(e.title ?? ""));
+      else if (e.type === "confirm" && !CLI) phoneNews.asks(e, String(body.session ?? ""));
       else if (e.type === "tool_result") for (const f of ((e.toolCall as any)?.result?.files ?? []) as string[]) if (!madeFiles.includes(f)) madeFiles.push(f);
       sendSse(to, e);
     };
@@ -896,6 +895,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     readOwnTools();
     /** Tools switched off in the settings, and those a model of an API does not need. */
     const off = new Set([...(modelInfo.provider ? SMALL_MODEL_TOOLS : API_ONLY_TOOLS), ...(settings.browserTools === false ? [...BROWSER_TOOLS, "automate_browser"] : []), ...(settings.videoTools === false ? VIDEO_TOOLS : []), ...(!modelInfo.provider && modelInfo.vision === false ? ["look_at_image"] : [])]);
+    // "Transcribe this" with a picture: it is read, there is no sound to listen to.
+    const theirs = body.messages.filter((m) => m.role === "user"), sentLast = theirs.filter((m) => m.attachments?.length).at(-1)?.attachments ?? [];
+    if (!modelInfo.provider && notSound(String(theirs.at(-1)?.content ?? ""), sentLast)) for (const n of AUDIO_TOOLS) off.add(n);
     if (CLI) {
       // A model of this computer gets the tools for other programs only when the request names them: its list stays short.
       const asks = modelInfo.provider ? null : new Set(controlPlan(String([...(body.messages ?? [])].reverse().find((m) => m.role === "user")?.content ?? ""))?.tools);
@@ -903,7 +905,6 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     } else if (!modelInfo.provider && !controlPlan(String([...(body.messages ?? [])].reverse().find((m) => m.role === "user")?.content ?? ""))) off.add("control_windows");
     if (process.platform !== "win32") off.add("control_windows");
     if (!CLI && !phonesOn()) off.add("send_to_phone");
-    if (settings.noPrograms) for (const n of [...CONTROL_TOOLS, ...ownTools(), "run_command", "run_code", "automate_browser", "open_file", "schedule_task"]) if (!/^(ask_user|show_plan|skill|search_past)$/.test(n)) off.add(n);
     allowWebPictures(settings.browserTools !== false);
     const abort = new AbortController();
     res.on("close", () => {
@@ -912,7 +913,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
 
     const startTime = Date.now();
     writeSse(res, { type: "start", model });
-    if (!body.phone && !CLI) windowBusy(1), res.once("close", () => windowBusy(-1));
+    if (!CLI) windowBusy(1), res.once("close", () => windowBusy(-1));
     // The page and the terminal would take a long silence for a broken connection.
     const alive = setInterval(() => !res.writableEnded && res.write(": still working\n\n"), 20_000);
     res.on("close", () => clearInterval(alive));
@@ -924,6 +925,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const id = Math.random().toString(36).slice(2);
       const end = (r: Reply) => {
         asked.delete(id);
+        if (!CLI) phoneNews.over(id);
         abort.signal.removeEventListener("abort", no);
         done(r);
       };
@@ -1295,7 +1297,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         : name === "control_windows" && process.platform !== "win32"
           ? { ok: false, text: "ERROR: control_windows works only on Windows.", links: [] }
         // Not in the short list of a local model, but it asked for one by its name: done (the user is asked anyway).
-        : off.has(name) && !(!settings.noPrograms && (CLI || name === "control_windows") && CONTROL_TOOLS.has(name))
+        : off.has(name) && !((CLI || name === "control_windows") && CONTROL_TOOLS.has(name))
           ? { ok: false, text: `ERROR: ${name} is switched off in the settings (Customize). Tell the user they can switch it on there.`, links: [] }
           : await hereNow.run(here, () => askIn.run(askUser, () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text }))));
       after?.(result.links.map((l) => l.path));
@@ -2252,8 +2254,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     } finally {
       keepIt();
       undo?.end();
-      if (!body.phone && !CLI && !abort.signal.aborted) {
-        phoneNews.done({ ask: String([...body.messages].reverse().find((m) => m.role === "user")?.content ?? ""), ok: !failed, files: madeFiles, seconds: (Date.now() - startTime) / 1000 });
+      if (!CLI && !abort.signal.aborted) {
+        phoneNews.done({ chat: String(body.session ?? ""), ask: String([...body.messages].reverse().find((m) => m.role === "user")?.content ?? ""), ok: !failed, files: madeFiles, seconds: (Date.now() - startTime) / 1000 });
       }
       if (CLI) {
         const changes = endTurn();
