@@ -53,14 +53,14 @@ app.whenReady().then(async () => {
       const h = hands();
       h.start();
       await wait(5000);
-      clipboard.writeText("what the user had copied");
+      await clipboard.writeText("what the user had copied");
       const got = await h.take();
       is("the selected text is taken", got === "Bonjour, le dossier est prêt. الملف جاهز", got);
-      is("what was copied before is back", clipboard.readText() === "what the user had copied", clipboard.readText());
+      is("what was copied before is back", (await clipboard.readText()) === "what the user had copied", (await clipboard.readText()));
       is("written in its place", (await h.put("C'est fait.\nتم")) && (await see("t.value")) === "C'est fait.\nتم", await see("t.value"));
-      is("what was copied before is back again", clipboard.readText() === "what the user had copied", clipboard.readText());
+      is("what was copied before is back again", (await clipboard.readText()) === "what the user had copied", (await clipboard.readText()));
       await see("t.setSelectionRange(0, 0)");
-      is("nothing selected: nothing is taken", (await h.take()) === "" && clipboard.readText() === "what the user had copied");
+      is("nothing selected: nothing is taken", (await h.take()) === "" && (await clipboard.readText()) === "what the user had copied");
       h.stop();
       other.destroy();
     } else console.log("not Windows: the selected text is not tried here");

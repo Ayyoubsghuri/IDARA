@@ -132,14 +132,14 @@ export function desk({ window, url, icon, folder }) {
   };
   const mine = (e) => small && e.sender === small.webContents;
   ipcMain.on("quick:hide", (e) => mine(e) && small.hide());
-  ipcMain.on("quick:copy", (e, t) => mine(e) && clipboard.writeText(String(t)));
+  ipcMain.on("quick:copy", (e, t) => mine(e) && clipboard.writeText(String(t)).catch(() => {}));
   ipcMain.on("quick:open", (e, t) => { if (mine(e)) small.hide(), show(), window()?.webContents.send("desk:ask", String(t).slice(0, 100_000)); });
   ipcMain.handle("quick:put", async (e, t) => {
     if (!mine(e)) return false;
     small.hide();
     // Never lost: when it cannot be written in the program, it is in the clipboard.
     const ok = await own.put(String(t));
-    if (!ok) clipboard.writeText(String(t)), (small?.show(), small?.focus());
+    if (!ok) clipboard.writeText(String(t)).catch(() => {}), (small?.show(), small?.focus());
     return ok;
   });
 
