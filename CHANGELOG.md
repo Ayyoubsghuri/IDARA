@@ -1,5 +1,9 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.55.1 (2026-12-27)
+
+- **The opening screen of the window shows the assistant**, in the colour of the theme, in place of the circle.
+
 ## 1.55.0 (2026-12-27)
 
 - **Effort: Low, Medium, Max** takes the place of "Work more", under the chat box. Low: a quick draft. Medium: planned, made, checked, as before. Max: each page made one by one, as "Work more" did. The thinking stays a choice of its own.
