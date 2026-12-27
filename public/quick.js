@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id), q = window.quick;
   /** text: what was selected. turns: this conversation. work: what is running. */
   let text = "", work = null, result = "", turns = [], id = "", last = 0, question = null, files = [];
-  // The ball of each theme (src/index.css), then its button.
+  // The light of each theme (src/index.css), then its button.
   const TINT = {
     ember: ["#1a0401", "#8a1f03", "#e2560a", "#ffa53f", "#fff0cf", "#c9480a", "#a53204"], horizon: ["#010a1f", "#062f80", "#1270ff", "#7dbbff", "#f2f8ff", "#1273ee", "#0a4bb8"],
     cobalt: ["#020617", "#12307f", "#2563eb", "#7db0ff", "#eaf3ff", "#2563eb", "#1a45b8"], emerald: ["#01130d", "#065f46", "#10a273", "#79e6bd", "#ecfff7", "#047857", "#065f46"],

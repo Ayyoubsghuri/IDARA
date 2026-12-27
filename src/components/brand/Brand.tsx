@@ -1,38 +1,19 @@
-import { useId } from "react";
 import { cn } from "@/src/lib/utils";
 
-/** The logo: the O of IDARA, a ring of fire, open to the day in light mode, in eclipse in dark mode. The same drawing as public/logo.svg (scripts/build-logo.mjs), light enough for small sizes. */
+/** The logo: the assistant, one flat head that is also a speech bubble, and two eyes. The same drawing as public/logo.svg (scripts/build-logo.mjs), in the colour of the theme. */
 export function BrandMark({ className }: { className?: string }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const u = (n: string) => `url(#${id}${n})`;
   return (
-    <svg viewBox="0 0 64 64" className={cn("h-5 w-5 shrink-0", className)} aria-hidden="true">
-      <defs>
-        <linearGradient id={`${id}a`} x1=".12" y1=".06" x2=".84" y2=".95">
-          <stop offset="0" stopColor="var(--mark-1)" />
-          <stop offset=".42" stopColor="var(--mark-2)" />
-          <stop offset=".7" stopColor="var(--mark-3)" />
-          <stop offset="1" stopColor="var(--mark-3)" />
-        </linearGradient>
-        <radialGradient id={`${id}b`} cx=".8" cy=".66" r=".5">
-          <stop offset="0" stopColor="var(--mark-4)" />
-          <stop offset=".55" stopColor="var(--mark-4)" stopOpacity=".72" />
-          <stop offset="1" stopColor="var(--mark-4)" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id={`${id}c`} cx=".5" cy=".5" r=".5">
-          <stop offset=".68" stopColor="var(--mark-0)" />
-          <stop offset="1" stopColor="var(--mark-0)" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <circle cx="32" cy="32" r="30.5" fill={u("a")} />
-      <circle cx="32" cy="32" r="30.5" fill={u("b")} />
-      <circle cx="28.8" cy="29.2" r="24" fill={u("c")} />
-      <circle cx="32" cy="32" r="30.2" fill="none" stroke="var(--mark-4)" strokeOpacity=".65" strokeWidth="1" />
+    <svg viewBox="72 88 368 368" className={cn("h-5 w-5 shrink-0", className)} aria-hidden="true">
+      <path d="M176 104H336Q432 104 432 200V276Q432 372 336 372H252L176 434Q152 452 152 424V370Q80 356 80 276V200Q80 104 176 104Z" fill="var(--mark)" />
+      <g className="bot-eyes" fill="#fff">
+        <rect x="170" y="190" width="52" height="100" rx="26" />
+        <rect x="290" y="190" width="52" height="100" rx="26" />
+      </g>
     </svg>
   );
 }
 
-/** Something is being done: the light goes round the ball. */
+/** Something is being done: the assistant looks left and right, and blinks. */
 export function OrbSpinner({ className }: { className?: string }) {
-  return <BrandMark className={cn("orb-spinner h-4 w-4", className)} />;
+  return <BrandMark className={cn("bot-busy h-4 w-4", className)} />;
 }

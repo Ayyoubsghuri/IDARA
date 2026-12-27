@@ -23,7 +23,7 @@ const COLOR = out.isTTY && !process.env.NO_COLOR;
 const paint = (code) => (s) => (COLOR ? `\x1b[${code}m${s}\x1b[0m` : String(s));
 const orange = paint("38;2;255;122;20");
 const sand = paint("38;2;255;205;160");
-/** The colours of the ball of IDARA, from its light to its dark side. */
+/** The colours of IDARA, from its light to its dark side. */
 const FIRE = [[255, 236, 205], [255, 178, 92], [255, 122, 20], [226, 74, 8], [150, 32, 4]];
 const fire = (x) => {
   const at = Math.max(0, Math.min(0.9999, x)) * (FIRE.length - 1);
@@ -32,8 +32,8 @@ const fire = (x) => {
 };
 /** Letters that go from one colour of the fire to the other. */
 const burning = (s, from = 0, to = 1) => [...s].map((c, i, all) => fire(from + ((to - from) * i) / Math.max(1, all.length - 1))(c)).join("");
-/** The logo: the O of IDARA, a ball of fire lit from the left. */
-const LOGO = [burning("▄▀▀▄", 0, 0.75), burning("▀▄▄▀", 0.2, 1)];
+/** The logo: the assistant, a head with two eyes that is also a speech bubble. */
+const LOGO = [burning("▄▀█▀▄", 0, 0.75), burning("▀█▀▀▀", 0.2, 1)];
 /** The line under the name: fire that goes out. A few steps only, it is drawn again with every line of the text. */
 const embers = (n) => Array.from({ length: 16 }, (_, i) => fire(0.25 + (0.75 * i) / 15)("─".repeat(Math.floor(((i + 1) * n) / 16) - Math.floor((i * n) / 16)))).join("");
 const dim = paint("2");
@@ -60,7 +60,7 @@ const top = { folder: "", model: "" };
 /** The name, the model and the folder: they stay at the top of the window. */
 const screen = new Screen(out, width, (n) => [
   cut2(`  ${LOGO[0]}  ${bold(burning("IDARA", 0, 0.6))} ${dim(VERSION)}`, top.model ? `${dim("   ")}${top.model} ${dim(`· ${state.fast ? "fast" : "normal"} mode${state.more ? " · work more" : ""}${state.readonly ? " · read-only" : ""}${state.yes ? " · auto-yes" : ""}`)}` : "", n),
-  cut2(`  ${LOGO[1]}  `, sand(cut(top.folder, n - 9)), n),
+  cut2(`  ${LOGO[1]}  `, sand(cut(top.folder, n - 10)), n),
   embers(n),
 ]);
 const cut2 = (a, b, n) => (width(a + b) <= n ? a + b : a);

@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'">
 <title>IDARA</title>
 <style>
-  /* The colours --o0 to --o4 are those of the ball of the theme (quick.js). The rest is black, like the edge of the screen. */
+  /* The colours --o0 to --o4 are those of the light of the theme (quick.js). The rest is black, like the edge of the screen. */
   :root { --o0:#1a0401; --o1:#8a1f03; --o2:#e2560a; --o3:#ffa53f; --o4:#fff0cf; --a:#c9480a; --b:#a53204;
     --card:#161616; --text:#f7f7f7; --soft:#a9a9ad; --line:#ffffff24; --link:color-mix(in srgb,var(--o3) 75%,#fff); color-scheme:dark }
   * { box-sizing:border-box; margin:0 }
@@ -34,8 +34,9 @@
   @keyframes come { from { transform:translateX(100%) } }
   @keyframes out { from { opacity:0; transform:scale(.55) } }
   #bubble > * { flex:none }
-  .ball { width:34px; height:34px; border-radius:50%; background:radial-gradient(circle at 66% 70%,var(--o0) 8%,transparent 42%),radial-gradient(circle at 36% 28%,var(--o4),var(--o3) 34%,var(--o2) 66%,var(--o1)); box-shadow:0 0 18px color-mix(in srgb,var(--o2) 70%,transparent),inset 0 0 0 1px color-mix(in srgb,var(--o4) 70%,transparent) }
-  .busy .ball { animation:beat 1.1s ease-in-out infinite alternate }
+  .bot { width:38px; height:38px }
+  .busy .eyes { transform-origin:256px 240px; animation:look 2.4s ease-in-out infinite }
+  @keyframes look { 0%,100% { transform:translateX(-26px) } 38%,46% { transform:translateX(26px) } 49% { transform:translateX(26px) scaleY(.12) } 52%,60% { transform:translateX(26px) } }
   @keyframes beat { to { transform:scale(1.14); box-shadow:0 0 26px 3px color-mix(in srgb,var(--o2) 90%,transparent) } }
   #bar { display:flex; align-items:flex-end; gap:8px; padding:5px 5px 5px 17px; border-radius:25px; background:#1b1b1c; border:1px solid var(--line) }
   [dir=rtl]#bar { padding:5px 17px 5px 5px }
@@ -80,7 +81,7 @@
 <div id="box">
   <nav id="tab" aria-label="IDARA">
     <svg viewBox="0 0 78 352" aria-hidden="true"><path d="M78 0C78 27 65 38 47 38H28A28 28 0 0 0 0 66V286A28 28 0 0 0 28 314H47C65 314 78 325 78 352Z"/></svg>
-    <button class="me" id="me" title="Write to IDARA"><i class="ball"></i>IDARA</button>
+    <button class="me" id="me" title="Write to IDARA"><svg class="bot" viewBox="72 88 368 368"><path d="M176 104H336Q432 104 432 200V276Q432 372 336 372H252L176 434Q152 452 152 424V370Q80 356 80 276V200Q80 104 176 104Z" fill="var(--o2)"/><g class="eyes" fill="#fff"><rect x="170" y="190" width="52" height="100" rx="26"/><rect x="290" y="190" width="52" height="100" rx="26"/></g></svg>IDARA</button>
     <button id="new" title="A new conversation"><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i>New</button>
     <button id="open" title="Go on in the window of IDARA"><i><svg viewBox="0 0 24 24"><path d="M9 5H5v14h14v-4M13 5h6v6M19 5l-9 9"/></svg></i>Open</button>
     <button id="close" title="Close (Esc)"><i><svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></i>Close</button>
