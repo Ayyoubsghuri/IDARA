@@ -10,6 +10,7 @@ import fs from "fs";
 import path from "path";
 import JSZip from "jszip";
 import { withoutKeys } from "./keys.ts";
+import { isMine } from "./ownFiles.ts";
 import { CLI, FOLDER_STATE, STATE, WORK, inFolder, rel, safeName, workPath } from "./config.ts";
 import { upTo, whole } from "./room.ts";
 import { SCHEDULE_RE } from "./extras.ts";
@@ -278,7 +279,7 @@ export function walkFolder(dir = WORK, max = 5000, deep = true): string[] {
     if (deep) for (const e of list) if (e.isDirectory() && !SKIP.test(e.name) && out.length < max) go(path.join(d, e.name));
   };
   go(dir);
-  return out;
+  return out.filter(isMine);
 }
 export const human = (n: number) => (n > 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 const folderOf = (f: unknown) => {

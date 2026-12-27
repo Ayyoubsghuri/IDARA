@@ -35,7 +35,7 @@ import { EmptyState } from "@/src/components/chat/EmptyState";
 import { MessageItem } from "@/src/components/chat/MessageItem";
 import { Composer } from "@/src/components/chat/Composer";
 import { StudioTabs } from "@/src/components/studio/StudioTabs";
-import { madeFiles, withoutFiles } from "@/src/lib/madeFiles";
+import { madeFiles, withConversation, withoutFiles } from "@/src/lib/madeFiles";
 import { FileStudioPane } from "@/src/components/studio/FileStudioPane";
 import type { DesignPick } from "@/src/components/studio/TemplatesPane";
 import { AskUser, type Asked } from "@/src/components/chat/AskUser";
@@ -161,9 +161,11 @@ export default function App() {
   boardConv.current = boardOf;
 
   // File Studio state (Excel, Charts, PDF/Markdown)
-  const [studioFiles, setStudioFiles] = useState<StudioFile[]>(loadStudioFiles);
+  const [studioFiles, setStudioFiles] = useState<StudioFile[]>(() => withConversation(loadStudioFiles(), conversations));
+  /** Each conversation has its files: a new one starts with none. */
+  const hereFiles = useMemo(() => studioFiles.filter((f) => f.conv === boardOf), [studioFiles, boardOf]);
   const [activeFileId, setActiveFileId] = useState<string | null>(
-    () => studioFiles[0]?.id ?? null
+    () => hereFiles[0]?.id ?? null
   );
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("home");
   const [showRightPane, setShowRightPane] = useState(true);
@@ -321,9 +323,19 @@ export default function App() {
 
   // The slides drawn again in another design take the place of those shown.
   const handleDeck = useCallback((file: StudioFile) => {
-    setStudioFiles((prev) => [file, ...prev.filter((f) => f.id !== file.id)]);
+    setStudioFiles((prev) => [{ ...file, conv: boardConv.current }, ...prev.filter((f) => f.id !== file.id)]);
     openFileInStudio(file);
   }, [openFileInStudio]);
+
+  // Another conversation, or a new one: the panel leaves the files of the one before.
+  const shownConv = useRef(boardOf);
+  useEffect(() => {
+    if (shownConv.current === boardOf) return;
+    shownConv.current = boardOf;
+    setActiveFileId(hereFiles[0]?.id ?? null);
+    setWorkspaceTab((tab) => (["spreadsheet", "charts", "document", "web"].includes(tab) ? "home" : tab));
+    setMobileWorkspaceOpen(false);
+  }, [boardOf, hereFiles]);
 
   // Generated files (chat links and file cards) open here in the side panel.
   useEffect(
@@ -337,7 +349,8 @@ export default function App() {
           // "…#page=3": the place an answer comes from.
           const place = /#(page|slide)=\d+$/.exec(url)?.[0];
           if (file.web && place) file.web.url += place;
-          setStudioFiles((prev) => [file, ...prev.filter((f) => f.name !== file.name)]);
+          const conv = boardConv.current;
+          setStudioFiles((prev) => [{ ...file, conv }, ...prev.filter((f) => f.id !== file.id && (f.name !== file.name || f.conv !== conv))]);
           openFileInStudio(file);
         } catch {
           window.open(url, "_blank");
@@ -352,7 +365,7 @@ export default function App() {
     if (type === "spreadsheet") {
       newFile = {
         id: uid("file"),
-        name: `workbook-${studioFiles.length + 1}.xlsx`,
+        name: `workbook-${hereFiles.length + 1}.xlsx`,
         type: "spreadsheet",
         updatedAt: now,
         spreadsheet: {
@@ -368,7 +381,7 @@ export default function App() {
     } else if (type === "chart") {
       newFile = {
         id: uid("file"),
-        name: `Data Chart ${studioFiles.length + 1}`,
+        name: `Data Chart ${hereFiles.length + 1}`,
         type: "chart",
         updatedAt: now,
         chart: {
@@ -390,7 +403,7 @@ export default function App() {
     } else {
       newFile = {
         id: uid("file"),
-        name: `report-${studioFiles.length + 1}.pdf`,
+        name: `report-${hereFiles.length + 1}.pdf`,
         type: "document",
         updatedAt: now,
         document: {
@@ -400,7 +413,7 @@ export default function App() {
       };
     }
 
-    setStudioFiles((prev) => [newFile, ...prev]);
+    setStudioFiles((prev) => [{ ...newFile, conv: boardOf }, ...prev]);
     openFileInStudio(newFile);
   };
 
@@ -429,7 +442,7 @@ export default function App() {
     setStudioFiles((prev) => {
       const next = prev.filter((f) => f.id !== fileId);
       if (activeFileId === fileId) {
-        setActiveFileId(next[0]?.id ?? null);
+        setActiveFileId(next.find((f) => f.conv === boardOf)?.id ?? null);
       }
       return next;
     });
@@ -443,7 +456,7 @@ export default function App() {
       updatedAt: Date.now(),
       spreadsheet,
     };
-    setStudioFiles((prev) => [newFile, ...prev]);
+    setStudioFiles((prev) => [{ ...newFile, conv: boardOf }, ...prev]);
     openFileInStudio(newFile);
   };
 
@@ -486,7 +499,7 @@ export default function App() {
         data,
       },
     };
-    setStudioFiles((prev) => [chartFile, ...prev]);
+    setStudioFiles((prev) => [{ ...chartFile, conv: boardOf }, ...prev]);
     openFileInStudio(chartFile);
   };
 
@@ -733,13 +746,13 @@ export default function App() {
               const q: Asked = { id: event.id, conv: convId, title: event.title ?? "", detail: event.detail ?? "", danger: event.danger, always: event.always, choices: event.choices };
               setAsked((l) => [...l, q]);
             } else if (event.type === "file_created" && event.file) {
-              const createdFile = event.file;
+              const createdFile = { ...event.file, conv: convId };
               setStudioFiles((prev) => [
                 createdFile,
                 ...prev.filter((f) => f.id !== createdFile.id),
               ]);
               // A page or a table found meanwhile does not take the designs away before the choice.
-              if (!pickNow.current || pickNow.current.choice) openFileInStudio(createdFile);
+              if (boardConv.current === convId && (!pickNow.current || pickNow.current.choice)) openFileInStudio(createdFile);
             } else if (event.type === "templates" && event.id) {
               if (event.quiet) setPick(null);
               else {
@@ -949,7 +962,8 @@ export default function App() {
   /** The files made in every conversation, for the main page. While an answer is written they are read again at each new step, not at each word. */
   const stepsDone = activeConversation?.messages.at(-1)?.toolCalls?.filter((c) => c.status !== "running").length ?? 0;
   const [deletedMade, setDeletedMade] = useState(0);
-  const made = useMemo(() => madeFiles(conversations), [conversations.length, isStreaming, stepsDone, deletedMade]);
+  const made = useMemo(() => madeFiles(conversations), [activeConversation?.id, conversations.length, isStreaming, stepsDone, deletedMade]);
+  const madeHere = useMemo(() => madeFiles(activeConversation ? [activeConversation] : []), [made]);
   /** To the recycle bin. Gives back what could not be deleted, and why. */
   const deleteMade = async (paths: string[]): Promise<string> => {
     const r = await fetch("/api/made/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paths }) }).then((x) => x.json()).catch(() => null);
@@ -1002,7 +1016,7 @@ export default function App() {
                 IDARA
               </span>
               <div className="hidden min-w-0 lg:block">
-                <StudioTabs active={showRightPane ? workspaceTab : null} onTab={(tab) => { setWorkspaceTab(tab); setShowRightPane(true); }} files={studioFiles} conversation={activeConversation} designs={Boolean(pickHere)} />
+                <StudioTabs active={showRightPane ? workspaceTab : null} onTab={(tab) => { setWorkspaceTab(tab); setShowRightPane(true); }} files={hereFiles} conversation={activeConversation} designs={Boolean(pickHere)} />
               </div>
               <span dir="auto" className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground lg:hidden">{activeConversation?.title}</span>
             </div>
@@ -1114,10 +1128,11 @@ export default function App() {
                 agentMode={voice ? "listening" : agentMode}
                 doing={doing}
                 made={made}
+                madeHere={madeHere}
                 onDeleteMade={deleteMade}
                 online={online}
                 onTabChange={setWorkspaceTab}
-                files={studioFiles}
+                files={hereFiles}
                 activeFileId={activeFileId}
                 onSelectFile={openFileInStudio}
                 onUpdateFile={handleUpdateStudioFile}
@@ -1157,10 +1172,11 @@ export default function App() {
                 agentMode={voice ? "listening" : agentMode}
                 doing={doing}
                 made={made}
+                madeHere={madeHere}
                 onDeleteMade={deleteMade}
                 online={online}
                 onTabChange={setWorkspaceTab}
-                files={studioFiles}
+                files={hereFiles}
                 activeFileId={activeFileId}
                 onSelectFile={openFileInStudio}
                 onUpdateFile={handleUpdateStudioFile}

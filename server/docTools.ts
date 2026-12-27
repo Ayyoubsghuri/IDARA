@@ -12,6 +12,7 @@ import { hexColor } from "./colors.ts";
 import fs from "fs";
 import path from "path";
 import JSZip from "jszip";
+import { isMine } from "./ownFiles.ts";
 import { CLI, OUT, STATE, WORK, rel, safeName, workPath } from "./config.ts";
 import { upTo, whole } from "./room.ts";
 import { trimSheets, Cell, ToolOutput, findImage, loadFrame, writeDocx } from "./files.ts";
@@ -1054,7 +1055,7 @@ export function find_files(args: { pattern?: string; folder?: string }): ToolOut
   const root = args.folder ? workPath(args.folder) : WORK;
   const pat = String(args.pattern ?? "*").trim() || "*";
   const re = pat.includes("*") ? globRe(pat) : null;
-  const hits = walk(root).filter((p) => (re ? re.test(path.basename(p)) || re.test(rel(p)) : rel(p).toLowerCase().includes(pat.toLowerCase())));
+  const hits = walk(root).filter((p) => isMine(p) && (re ? re.test(path.basename(p)) || re.test(rel(p)) : rel(p).toLowerCase().includes(pat.toLowerCase())));
   return {
     text: hits.length
       ? hits.slice(0, upTo(200, 4000)).map((p) => {

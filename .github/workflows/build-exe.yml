@@ -67,6 +67,10 @@ jobs:
         shell: bash
         run: npx tsx scripts/test-excel.ts
 
+      - name: A new conversation sees no file of the others
+        shell: bash
+        run: npx tsx scripts/test-new-chat.ts
+
       # llama.cpp (MIT): runs the speech models, on the graphics card (Vulkan) or on the processor: this build holds both. The Visual C++ files are put beside it: many computers lack them.
       - name: Get the speech engine
         shell: pwsh

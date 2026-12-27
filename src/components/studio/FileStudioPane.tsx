@@ -60,6 +60,8 @@ interface FileStudioPaneProps {
   activeConversation: Conversation | null;
   /** The files made in every conversation, and the provider the messages go to. */
   made: MadeFile[];
+  /** Those of the conversation on screen. */
+  madeHere: MadeFile[];
   onDeleteMade: (paths: string[]) => Promise<string>;
   online: string;
   /** On a narrow window it is a drawer, with its own bar. */
@@ -90,6 +92,7 @@ export function FileStudioPane({
   onDeleteFile,
   activeConversation,
   made,
+  madeHere,
   onDeleteMade,
   online,
   onClose,
@@ -202,7 +205,7 @@ export function FileStudioPane({
       <div ref={canvasRef} className={cn("relay-scroll h-full overflow-y-auto", activeTab !== "home" && activeTab !== "board" && "p-3.5 sm:p-5", activeTab === "board" && "overflow-hidden")}>
         <Safe key={activeTab} what="This panel">
         {activeTab === "board" && <Suspense fallback={null}><BoardPane key={conversation.id} conversation={conversation} settings={settings} onMake={onMake} /></Suspense>}
-        {activeTab === "home" && <HomePane mode={agentMode} doing={doing} made={made} online={online} onAll={() => onTabChange("files")} />}
+        {activeTab === "home" && <HomePane mode={agentMode} doing={doing} made={madeHere} online={online} onAll={() => onTabChange("files")} />}
         {activeTab === "templates" && <TemplatesPane pick={pick} deck={currentDeck} conv={conversation.id} onPicked={onPicked} onDeck={onDeck} />}
         {activeTab === "files" && (
           <div className="mx-auto max-w-3xl space-y-5">
@@ -327,7 +330,9 @@ export function FileStudioPane({
               </div>
             )}
 
-            <MadeList made={made} onDelete={onDeleteMade} />
+            {/* The files of the other conversations stay closed until they are asked for. */}
+            <MadeList key={conversation?.id} made={madeHere} title="Made in this chat" onDelete={onDeleteMade} />
+            <MadeList key={`others ${conversation?.id}`} made={made.filter((f) => !madeHere.some((h) => h.path === f.path))} title="From your other chats" closed onDelete={onDeleteMade} />
           </div>
         )}
 

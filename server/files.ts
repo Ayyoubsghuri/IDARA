@@ -30,6 +30,7 @@ import {
   ShadingType,
 } from "docx";
 import { decode } from "./gisRead.ts";
+import { isMine } from "./ownFiles.ts";
 import { OUT, PREVIEW_DIR, UPLOADS, WORK, rel, safeName, workPath } from "./config.ts";
 import { MOST, upTo, whole } from "./room.ts";
 
@@ -345,7 +346,7 @@ export function list_files(): ToolOutput {
       if (e.name.startsWith(".")) continue;
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      else out.push(`${rel(p)} (${Math.max(1, Math.round(fs.statSync(p).size / 1024))} KB)`);
+      else if (isMine(p)) out.push(`${rel(p)} (${Math.max(1, Math.round(fs.statSync(p).size / 1024))} KB)`);
     }
   };
   walk(WORK);
@@ -787,7 +788,7 @@ export function findImage(src: string): { path: string; note: string } | null {
   const want = words(clean);
   const scored = [...new Set([OUT, UPLOADS])]
     .filter((d) => fs.existsSync(d))
-    .flatMap((d) => fs.readdirSync(d).filter((f) => /\.(svg|png|jpe?g|gif|bmp)$/i.test(f)).map((f) => path.join(d, f)))
+    .flatMap((d) => fs.readdirSync(d).filter((f) => /\.(svg|png|jpe?g|gif|bmp)$/i.test(f)).map((f) => path.join(d, f)).filter(isMine))
     .map((f) => {
       const have = words(path.basename(f));
       const both = [...want].filter((w) => have.has(w)).length;
