@@ -1,5 +1,10 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.49.1 (2026-12-27)
+
+- **Every colour has the style of Horizon**: the light at the top, the night sky with its stars, the small points behind the conversation. Each one in its own colour, in light and in dark.
+- Slate: the ball is grey again, without red.
+
 ## 1.49.0 (2026-12-27)
 
 - **IDARA on your Android phone.** Settings → **Phone** → "Connect a phone": a first code installs the app, a second one connects it. Android 10 or newer.

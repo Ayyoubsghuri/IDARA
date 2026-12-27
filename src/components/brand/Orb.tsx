@@ -41,7 +41,8 @@ void main(){
 }`;
 
 const rgb = (v: string): [number, number, number] => {
-  const h = v.trim().replace("#", "");
+  // The build writes #ffffff as #fff.
+  const h = v.trim().replace("#", "").replace(/^(.)(.)(.)$/, "$1$1$2$2$3$3");
   return [0, 2, 4].map((i) => (parseInt(h.slice(i, i + 2), 16) || 0) / 255) as [number, number, number];
 };
 

@@ -17,19 +17,16 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, ".."); // contains dist/, data/ and build/server.mjs
 const PREFERRED_PORT = 37321; // fixed so conversations saved in the browser storage survive restarts
 
-// Behind the native window buttons: nothing, the fire of the window goes on under them.
-const THEMES = {
-  dark: { color: "#00000000", symbolColor: "#ffffff" },
-  light: { color: "#00000000", symbolColor: "#2a1207" },
-};
+// Behind the native window buttons: nothing, the night of the window goes on under them, in every theme.
+const BUTTONS = { color: "#00000000", symbolColor: "#ffffff" };
 // The window's colour before the page is drawn, one pair for each theme.
 const GROUNDS = {
   ember: { dark: "#080201", light: "#fbf4ec" },
   horizon: { dark: "#010814", light: "#f4f9ff" },
-  cobalt: { dark: "#03060f", light: "#f1f5ff" },
-  emerald: { dark: "#02110c", light: "#f0fcf6" },
-  amber: { dark: "#0f0a01", light: "#fffaf0" },
-  slate: { dark: "#050506", light: "#f4f4f6" },
+  cobalt: { dark: "#02040b", light: "#f5f8fd" },
+  emerald: { dark: "#010705", light: "#f3faf6" },
+  amber: { dark: "#080201", light: "#fbf4ec" },
+  slate: { dark: "#060607", light: "#f6f6f7" },
 };
 const themeOf = (look) => (Object.hasOwn(GROUNDS, look) ? look : "ember");
 // The conversations stay where they were when the app was called ORDO.
@@ -55,7 +52,6 @@ const colourLinks = ({ look }) => {
     /* the icon stays as it is */
   }
 };
-const buttonsOf = ({ look, dark }) => (dark || look === "horizon" ? THEMES.dark : THEMES.light);
 const TITLEBAR_HEIGHT = 55; // IDARA's top bar is 56px
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -116,7 +112,7 @@ function createWindow() {
     titleBarStyle: "hidden",
     ...(isMac
       ? { trafficLightPosition: { x: 14, y: 20 } }
-      : { titleBarOverlay: { ...buttonsOf(lastLook()), height: TITLEBAR_HEIGHT } }),
+      : { titleBarOverlay: { ...BUTTONS, height: TITLEBAR_HEIGHT } }),
     webPreferences: {
       preload: path.join(here, "preload.cjs"),
       contextIsolation: true,
@@ -185,7 +181,7 @@ ipcMain.on("titlebar:theme", (event, dark, look) => {
   if (w && process.platform !== "darwin") {
     if (now.look !== last.look) w.setIcon(nativeImage.createFromPath(iconOf(now))), colourLinks(now);
     try {
-      w.setTitleBarOverlay({ ...buttonsOf(now), height: TITLEBAR_HEIGHT });
+      w.setTitleBarOverlay({ ...BUTTONS, height: TITLEBAR_HEIGHT });
       w.setBackgroundColor(groundOf(now));
     } catch {
       /* window without overlay */

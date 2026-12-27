@@ -26,8 +26,9 @@
   --color-danger: var(--danger);
 }
 
+/* The sky of every theme: a planet seen from space. Light: night above, day below. Dark: only the night and the edge of light. */
 :root {
-  /* Light: warm paper, the fire behind it. */
+  /* Light: warm paper. */
   --background: #fbf4ec;
   --surface: #fffaf4;
   --surface-elevated: #f7ece0;
@@ -49,12 +50,10 @@
   --warning: #91600a;
   --danger: #b3261e;
 
-  /* The fire behind the window, the dark in front of it, and what floats over them. */
-  --fire-1: #ff8a1a;
-  --fire-2: #ff9d47;
+  /* The light behind the window, what is in front of it, and what floats over them. */
+
   --fire-3: #ffc492;
-  --fire-4: #ffdcbd;
-  --fire-5: #ffcfa3;
+
   --pit: #fbf4ec;
   --glass: rgba(255, 249, 242, 0.74);
   --glass-strong: rgba(255, 250, 244, 0.93);
@@ -77,6 +76,8 @@
   --mark-4: color-mix(in srgb, var(--orb-3) 70%, var(--orb-4));
 
   color-scheme: light;
+  --sky: radial-gradient(ellipse 30% 46% at 52% -5%, rgba(252, 185, 133, 0.95), rgba(216, 106, 1, 0.6) 38%, transparent 100%),
+    radial-gradient(ellipse var(--sky-w) 81% at 50% -8%, #1d0301 0, #1d0301 36%, #390200 53%, #732200 67%, #be5500 77%, #f68710 85%, #fac49b 92%, #fcebdf 97%, #fbf4ec 103%);
 }
 
 .dark {
@@ -101,11 +102,8 @@
   --warning: #f0b84e;
   --danger: #ff8f7e;
 
-  --fire-1: #ff8410;
-  --fire-2: #f26208;
   --fire-3: #b92703;
-  --fire-4: #6b1903;
-  --fire-5: #8c1a02;
+
   --pit: #080201;
   --glass: rgba(16, 5, 2, 0.5);
   --glass-strong: rgba(20, 8, 4, 0.9);
@@ -116,59 +114,76 @@
   --mark-4: var(--orb-4);
 
   color-scheme: dark;
+  --sky: radial-gradient(ellipse 30% 46% at 52% -5%, rgba(252, 185, 133, 0.95), rgba(216, 106, 1, 0.6) 38%, transparent 100%),
+    radial-gradient(ellipse var(--sky-w) 81% at 50% -8%, #1d0301 0, #1d0301 40%, #440300 58%, #8b3100 72%, #e77702 81%, #b65002 86%, #611600 92%, rgba(40, 6, 2, 0.8) 100%, transparent 112%);
 }
 
-/* Accent presets ("ember", the fire above, is the default): the fire and the ball take the colour. */
+/* Accent presets ("ember", above, is the default): the sky and the ball take the colour. */
 [data-accent="cobalt"] {
   --accent: #2563eb; --accent-foreground: #ffffff; --accent-soft: rgba(37, 99, 235, 0.12); --accent-text: #1d4ed8; --ring: #2563eb;
-  --fire-1: #4f8dff; --fire-2: #7eaaff; --fire-3: #b5cdff; --fire-4: #d9e5ff; --fire-5: #c4d6ff; --bubble-1: #2563eb; --bubble-2: #1a45b8;
+ --fire-3: #b5cdff; --bubble-1: #2563eb; --bubble-2: #1a45b8;
   --orb-0: #020617; --orb-1: #12307f; --orb-2: #2563eb; --orb-3: #7db0ff; --orb-4: #eaf3ff;
   --background: #f5f8fd; --pit: #f5f8fd; --surface: #ffffff; --surface-elevated: #eaf0fa; --surface-muted: #e3ebf8; --surface-hover: #d6e1f3; --foreground: #0d1a33; --muted-foreground: #41516f; --subtle-foreground: #586986; --border: #d3deef; --border-strong: #aabedd; --glass: rgba(248, 251, 255, 0.74); --glass-strong: rgba(250, 252, 255, 0.93); --glass-line: rgba(20, 60, 140, 0.16);
+  --sky: radial-gradient(ellipse 30% 46% at 52% -5%, rgba(171, 194, 254, 0.95), rgba(74, 111, 254, 0.6) 38%, transparent 100%),
+    radial-gradient(ellipse var(--sky-w) 81% at 50% -8%, #050a21 0, #050a21 36%, #0b1441 53%, #1e2f95 67%, #3b5aed 77%, #7295ff 85%, #b8cbfe 92%, #e8efff 97%, #f5f8fd 103%);
 }
 .dark[data-accent="cobalt"] {
   --accent: #60a5fa; --accent-foreground: #061027; --accent-soft: rgba(96, 165, 250, 0.16); --accent-text: #86bcff; --ring: #60a5fa;
-  --fire-1: #3b82f6; --fire-2: #2459d6; --fire-3: #143391; --fire-4: #0c1f58; --fire-5: #10298a;
+ --fire-3: #143391;
   --background: #02040b; --pit: #02040b; --surface: #0a1122; --surface-elevated: #060b18; --surface-muted: #121c35; --surface-hover: #1a2849; --foreground: #eef4ff; --muted-foreground: #b2c1dd; --subtle-foreground: #8294b5; --border: #17233f; --border-strong: #2b3f69; --glass: rgba(3, 8, 22, 0.5); --glass-strong: rgba(7, 13, 29, 0.9); --glass-line: rgba(190, 215, 255, 0.16);
+  --sky: radial-gradient(ellipse 30% 46% at 52% -5%, rgba(171, 194, 254, 0.95), rgba(74, 111, 254, 0.6) 38%, transparent 100%),
+    radial-gradient(ellipse var(--sky-w) 81% at 50% -8%, #050a21 0, #050a21 40%, #0f1a4d 58%, #273cb0 72%, #5a80fe 81%, #3957dc 86%, #1b2b72 92%, rgba(8, 16, 45, 0.8) 100%, transparent 112%);
 }
 
 [data-accent="emerald"] {
   --accent: #047857; --accent-foreground: #ffffff; --accent-soft: rgba(5, 150, 105, 0.13); --accent-text: #047857; --ring: #059669;
-  --fire-1: #2fbf8d; --fire-2: #6ad3ad; --fire-3: #abe7d0; --fire-4: #d2f3e6; --fire-5: #bfecda; --bubble-1: #047857; --bubble-2: #065f46;
+ --fire-3: #abe7d0; --bubble-1: #047857; --bubble-2: #065f46;
   --orb-0: #01130d; --orb-1: #065f46; --orb-2: #10a273; --orb-3: #79e6bd; --orb-4: #ecfff7;
   --background: #f3faf6; --pit: #f3faf6; --surface: #fdfffe; --surface-elevated: #e8f4ee; --surface-muted: #dfefe7; --surface-hover: #cfe5da; --foreground: #0b2219; --muted-foreground: #3d5b4f; --subtle-foreground: #527064; --border: #cfe4d9; --border-strong: #a2c9b7; --glass: rgba(247, 253, 250, 0.74); --glass-strong: rgba(250, 255, 252, 0.93); --glass-line: rgba(6, 80, 56, 0.16);
+  --sky: radial-gradient(ellipse 30% 46% at 52% -5%, rgba(142, 221, 180, 0.95), rgba(5, 167, 115, 0.6) 38%, transparent 100%),
+    radial-gradient(ellipse var(--sky-w) 81% at 50% -8%, #001108 0, #001108 36%, #002115 53%, #014e36 67%, #018f63 77%, #04c686 85%, #a3e1c0 92%, #e2f4e9 97%, #f3faf6 103%);
 }
 .dark[data-accent="emerald"] {
   --accent: #34d399; --accent-foreground: #03241a; --accent-soft: rgba(52, 211, 153, 0.15); --accent-text: #5fe0b0; --ring: #34d399;
-  --fire-1: #1fb584; --fire-2: #0d8c63; --fire-3: #065a40; --fire-4: #04382a; --fire-5: #065441;
+ --fire-3: #065a40;
   --background: #010705; --pit: #010705; --surface: #071510; --surface-elevated: #040e0a; --surface-muted: #0d221a; --surface-hover: #143126; --foreground: #ecfbf4; --muted-foreground: #aeccbf; --subtle-foreground: #7f9f91; --border: #112a20; --border-strong: #234c3c; --glass: rgba(2, 14, 9, 0.5); --glass-strong: rgba(5, 18, 13, 0.9); --glass-line: rgba(180, 245, 218, 0.15);
+  --sky: radial-gradient(ellipse 30% 46% at 52% -5%, rgba(142, 221, 180, 0.95), rgba(5, 167, 115, 0.6) 38%, transparent 100%),
+    radial-gradient(ellipse var(--sky-w) 81% at 50% -8%, #001108 0, #001108 40%, #00281b 58%, #006244 72%, #02b57c 81%, #01875e 86%, #013f2c 92%, rgba(0, 25, 15, 0.8) 100%, transparent 112%);
 }
 
 [data-accent="slate"] {
   --accent: #18181b; --accent-foreground: #fafafa; --accent-soft: rgba(24, 24, 27, 0.08); --accent-text: #18181b; --ring: #52525b;
-  --fire-1: #a9acb3; --fire-2: #c3c5ca; --fire-3: #dcdde0; --fire-4: #ececee; --fire-5: #dfe0e3; --bubble-1: #3a3b41; --bubble-2: #202125;
+ --fire-3: #dcdde0; --bubble-1: #3a3b41; --bubble-2: #202125;
   --orb-0: #0b0b0d; --orb-1: #37383e; --orb-2: #7b7e87; --orb-3: #c9ccd3; --orb-4: #ffffff;
   --background: #f6f6f7; --pit: #f6f6f7; --surface: #ffffff; --surface-elevated: #ededef; --surface-muted: #e6e6e9; --surface-hover: #dadade; --foreground: #18181b; --muted-foreground: #4b4b52; --subtle-foreground: #62626a; --border: #dcdce0; --border-strong: #b9b9c0; --glass: rgba(252, 252, 253, 0.76); --glass-strong: rgba(254, 254, 255, 0.94); --glass-line: rgba(24, 24, 27, 0.14);
+  --sky: radial-gradient(ellipse 30% 46% at 52% -5%, rgba(198, 199, 202, 0.95), rgba(133, 135, 143, 0.6) 38%, transparent 100%),
+    radial-gradient(ellipse var(--sky-w) 81% at 50% -8%, #0c0c0d 0, #0c0c0d 36%, #191a1c 53%, #3f4045 67%, #72747b 77%, #a1a3a8 85%, #cecfd1 92%, #eeeeef 97%, #f6f6f7 103%);
 }
 .dark[data-accent="slate"] {
   --accent: #ececef; --accent-foreground: #141416; --accent-soft: rgba(236, 236, 239, 0.12); --accent-text: #dcdce3; --ring: #a1a1aa;
-  --fire-1: #8b8e97; --fire-2: #5f626b; --fire-3: #35373d; --fire-4: #202126; --fire-5: #303238;
+ --fire-3: #35373d;
   --background: #060607; --pit: #060607; --surface: #131316; --surface-elevated: #0c0c0e; --surface-muted: #1e1e22; --surface-hover: #2a2a30; --foreground: #f5f5f7; --muted-foreground: #bdbdc6; --subtle-foreground: #90909a; --border: #26262b; --border-strong: #44444c; --glass: rgba(9, 9, 11, 0.5); --glass-strong: rgba(15, 15, 18, 0.9); --glass-line: rgba(255, 255, 255, 0.14);
+  --sky: radial-gradient(ellipse 30% 46% at 52% -5%, rgba(198, 199, 202, 0.95), rgba(133, 135, 143, 0.6) 38%, transparent 100%),
+    radial-gradient(ellipse var(--sky-w) 81% at 50% -8%, #0c0c0d 0, #0c0c0d 40%, #202023 58%, #4e5055 72%, #91949a 81%, #6c6e74 86%, #333437 92%, rgba(18, 19, 20, 0.8) 100%, transparent 112%);
 }
 
 [data-accent="amber"] {
   --accent: #a85a06; --accent-foreground: #ffffff; --accent-soft: rgba(217, 119, 6, 0.14); --accent-text: #92500a; --ring: #d97706;
-  --fire-1: #ffb61f; --fire-2: #ffc85a; --fire-3: #ffe0a0; --fire-4: #ffeecb; --fire-5: #ffe5b3; --bubble-1: #a85a06; --bubble-2: #7c3f04;
+ --fire-3: #ffe0a0; --bubble-1: #a85a06; --bubble-2: #7c3f04;
   --orb-0: #1a0c01; --orb-1: #7a3e04; --orb-2: #dd8a0c; --orb-3: #ffcf57; --orb-4: #fffbe4;
+  --sky: radial-gradient(ellipse 30% 46% at 52% -5%, rgba(239, 204, 133, 0.95), rgba(210, 147, 9, 0.6) 38%, transparent 100%),
+    radial-gradient(ellipse var(--sky-w) 81% at 50% -8%, #190600 0, #190600 36%, #2c1200 53%, #633900 67%, #b67a00 77%, #e9ae07 85%, #efd29b 92%, #f6eedd 97%, #fbf4ec 103%);
 }
 .dark[data-accent="amber"] {
   --accent: #fbb03c; --accent-foreground: #241203; --accent-soft: rgba(251, 176, 60, 0.15); --accent-text: #ffc569; --ring: #fbb03c;
-  --fire-1: #ffb21f; --fire-2: #e58a0a; --fire-3: #9a5203; --fire-4: #573004; --fire-5: #7a4203;
+ --fire-3: #9a5203;
+  --sky: radial-gradient(ellipse 30% 46% at 52% -5%, rgba(239, 204, 133, 0.95), rgba(210, 147, 9, 0.6) 38%, transparent 100%),
+    radial-gradient(ellipse var(--sky-w) 81% at 50% -8%, #190600 0, #190600 40%, #351800 58%, #7d4c00 72%, #e0a105 81%, #ad7200 86%, #502a00 92%, rgba(35, 12, 0, 0.8) 100%, transparent 112%);
 }
 
-/* Horizon: a planet seen from space. Light: night above, day below. Dark: only the night and the edge of light. */
 [data-accent="horizon"] {
   --accent: #0f6de4; --accent-foreground: #ffffff; --accent-soft: rgba(20, 118, 245, 0.12); --accent-text: #0a59bf; --ring: #1c86ff;
-  --fire-1: #1c7dff; --fire-2: #69abff; --fire-3: #bcd9ff; --fire-4: #e2efff; --fire-5: #d3e6ff; --bubble-1: #1273ee; --bubble-2: #0a4bb8;
+ --fire-3: #bcd9ff; --bubble-1: #1273ee; --bubble-2: #0a4bb8;
   --orb-0: #010a1f; --orb-1: #062f80; --orb-2: #1270ff; --orb-3: #7dbbff; --orb-4: #f2f8ff;
   --background: #f4f9ff; --pit: #f4f9ff; --surface: #ffffff; --surface-elevated: #e9f2fd; --surface-muted: #dfebfb; --surface-hover: #cde0f8; --foreground: #0a2a5c; --muted-foreground: #3d5883; --subtle-foreground: #526a92; --border: #d0e0f5; --border-strong: #a3c1e9; --glass: rgba(240, 247, 255, 0.82); --glass-strong: rgba(248, 251, 255, 0.95); --glass-line: rgba(24, 90, 190, 0.17);
   --sky: radial-gradient(ellipse 30% 46% at 52% -5%, rgba(140, 203, 255, 0.95), rgba(26, 118, 255, 0.6) 38%, transparent 100%),
@@ -176,23 +191,23 @@
 }
 .dark[data-accent="horizon"] {
   --accent: #1b76f0; --accent-foreground: #ffffff; --accent-soft: rgba(60, 146, 255, 0.17); --accent-text: #83bcff; --ring: #3d97ff;
-  --fire-1: #1c7dff; --fire-2: #0f52c9; --fire-3: #0a3180; --fire-4: #06204f; --fire-5: #0a2f78;
+ --fire-3: #0a3180;
   --background: #010814; --pit: #010814; --surface: #07152c; --surface-elevated: #040e1f; --surface-muted: #0d2042; --surface-hover: #142e5b; --foreground: #f1f7ff; --muted-foreground: #afc4e4; --subtle-foreground: #7f98bf; --border: #11284d; --border-strong: #25487a; --glass: rgba(4, 16, 38, 0.58); --glass-strong: rgba(5, 18, 42, 0.92); --glass-line: rgba(170, 206, 255, 0.17);
   --sky: radial-gradient(ellipse 30% 46% at 52% -5%, rgba(140, 203, 255, 0.95), rgba(26, 118, 255, 0.6) 38%, transparent 100%),
     radial-gradient(ellipse var(--sky-w) 81% at 50% -8%, #020b20 0, #020b20 40%, #041d4b 58%, #0a43ab 72%, #2b88ff 81%, #1360d6 86%, #07306f 92%, rgba(3, 18, 44, 0.8) 100%, transparent 112%);
 }
 :root { --sky-w: 86%; }
 @media (max-width: 760px) { :root { --sky-w: 660px; } }
-/* What stands on the night of this theme is light, also when the rest of the window is day. */
-[data-accent="horizon"]:not(.dark) .sky-bar {
-  --foreground: #ffffff; --muted-foreground: #cfe2ff; --subtle-foreground: #a9c4ec; --surface-hover: rgba(255, 255, 255, 0.16); --accent-text: #a9d1ff; --glass: rgba(4, 19, 50, 0.74); --glass-line: rgba(178, 212, 255, 0.24);
+/* What stands on the night is light, also when the rest of the window is day. */
+:root:not(.dark) .sky-bar {
+  --foreground: #ffffff; --muted-foreground: color-mix(in srgb, var(--orb-3) 38%, #ffffff); --subtle-foreground: color-mix(in srgb, var(--orb-3) 62%, #ece8e4); --surface-hover: rgba(255, 255, 255, 0.16); --accent-text: color-mix(in srgb, var(--orb-3) 65%, #ffffff); --glass: color-mix(in srgb, var(--orb-0) 74%, transparent); --glass-line: color-mix(in srgb, var(--orb-4) 24%, transparent);
 }
-[data-accent="horizon"]:not(.dark) .on-sky { color: #ffffff; text-shadow: 0 1px 20px rgba(2, 14, 40, 0.5); }
-[data-accent="horizon"] p.on-sky { color: #f2f8ff; position: relative; isolation: isolate; }
+:root:not(.dark) .on-sky { color: #ffffff; text-shadow: 0 1px 20px color-mix(in srgb, var(--orb-0) 50%, transparent); }
+p.on-sky { color: #ffffff; position: relative; isolation: isolate; }
 /* A shade of night under the small words, where the edge of light passes behind them. */
-[data-accent="horizon"] p.on-sky::before { content: ""; position: absolute; z-index: -1; inset: -16px 0 -14px -48px; border-radius: 40px; background: linear-gradient(90deg, rgba(2, 18, 54, 0.76) 45%, transparent 92%); filter: blur(16px); }
-[data-accent="horizon"] h1.on-sky { position: relative; z-index: 1; }
-[data-accent="horizon"] h1.on-sky:not(:lang(ar)) .word-in:last-child { font-style: italic; }
+p.on-sky::before { content: ""; position: absolute; z-index: -1; inset: -16px 0 -14px -48px; border-radius: 40px; background: linear-gradient(90deg, color-mix(in srgb, var(--orb-0) 78%, transparent) 45%, transparent 92%); filter: blur(16px); }
+h1.on-sky { position: relative; z-index: 1; }
+h1.on-sky:not(:lang(ar)) .word-in:last-child { font-style: italic; }
 
 @layer base {
   * {
@@ -477,45 +492,36 @@
   .thinking-shimmer { color: inherit; background: none; }
 }
 
-/* ---- The fire behind the window ---- */
+/* ---- The sky behind the window ---- */
 .field { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: var(--pit); }
 .field i { position: absolute; display: block; }
-.field .fire { inset: 0; background: linear-gradient(180deg, var(--fire-1) 0%, var(--fire-2) 26%, var(--fire-3) 52%, var(--fire-4) 80%, var(--fire-5) 100%); }
-.field .pit {
-  inset: -4% 0 -6% 0; border-radius: 180px; background: var(--pit); filter: blur(64px); will-change: transform;
-  transform: translate3d(0, 44%, 0) scale(0.985, 1); transition: transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.field[data-scene="chat"] .pit { transform: translate3d(0, 7.5%, 0) scale(0.985, 1); }
-.field[data-scene="busy"] .pit { transform: translate3d(0, 9.5%, 0) scale(0.962, 1); animation: pit-breath 4.2s ease-in-out 1.2s infinite alternate; }
-@keyframes pit-breath { to { transform: translate3d(0, 13%, 0) scale(0.94, 0.99); } }
-.field .sky { display: none; }
-[data-accent="horizon"] .field .fire { display: none; }
-[data-accent="horizon"] .field .sky { display: block; inset: 0; background: var(--sky); }
+.field .sky { inset: 0; background: var(--sky); }
 /* Stars, and a few falling lights. */
-[data-accent="horizon"] .field .sky::before, [data-accent="horizon"] .field .sky::after { content: ""; position: absolute; inset: 0 0 34% 0; }
-[data-accent="horizon"] .field .sky::before {
-  background-image: radial-gradient(1.1px 1.1px at 40px 60px, #fff, transparent), radial-gradient(0.9px 0.9px at 130px 180px, #cfe4ff, transparent), radial-gradient(1.3px 1.3px at 250px 96px, #fff, transparent), radial-gradient(0.8px 0.8px at 330px 250px, #b9d7ff, transparent), radial-gradient(1px 1px at 90px 300px, #fff, transparent), radial-gradient(0.8px 0.8px at 205px 330px, #cfe4ff, transparent);
+.field .sky::before, .field .sky::after { content: ""; position: absolute; inset: 0 0 34% 0; }
+.field .sky::before {
+  --star: color-mix(in srgb, var(--orb-3) 35%, #fff);
+  background-image: radial-gradient(1.1px 1.1px at 40px 60px, #fff, transparent), radial-gradient(0.9px 0.9px at 130px 180px, var(--star), transparent), radial-gradient(1.3px 1.3px at 250px 96px, #fff, transparent), radial-gradient(0.8px 0.8px at 330px 250px, var(--star), transparent), radial-gradient(1px 1px at 90px 300px, #fff, transparent), radial-gradient(0.8px 0.8px at 205px 330px, var(--star), transparent);
   background-size: 390px 370px; animation: stars 5s ease-in-out infinite alternate;
 }
-[data-accent="horizon"] .field .sky::after {
-  background-image: linear-gradient(transparent, rgba(150, 205, 255, 0.55)), linear-gradient(transparent, rgba(120, 185, 255, 0.45)), linear-gradient(transparent, rgba(190, 225, 255, 0.6)), linear-gradient(transparent, rgba(120, 185, 255, 0.4));
+.field .sky::after {
+  --fall: color-mix(in srgb, var(--orb-3) 52%, transparent);
+  background-image: linear-gradient(transparent, var(--fall)), linear-gradient(transparent, var(--fall)), linear-gradient(transparent, var(--fall)), linear-gradient(transparent, var(--fall));
   background-size: 1px 90px, 1px 130px, 1px 70px, 1px 110px; background-position: 21% 12%, 46% 26%, 68% 9%, 84% 38%; background-repeat: no-repeat; animation: stars 3.6s ease-in-out infinite alternate-reverse;
 }
 @keyframes stars { from { opacity: 0.45; } to { opacity: 0.95; } }
 /* The first page is the sky; a conversation is read on the day (or the night), under a strip of sky. */
-[data-accent="horizon"] .field .pit { inset-inline: -48px; border-radius: 60px; filter: blur(20px); transform: translate3d(0, 112%, 0); }
-[data-accent="horizon"] .field[data-scene="chat"] .pit { transform: translate3d(0, calc(3.64% + 66px), 0); }
-[data-accent="horizon"] .field[data-scene="busy"] .pit { transform: translate3d(0, calc(3.64% + 70px), 0); animation-name: day-breath; }
-@keyframes day-breath { to { transform: translate3d(0, calc(3.64% + 84px), 0) scale(0.992, 1); } }
-.field .grain {
-  inset: 0; opacity: 0.13;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .3 0 0 0 0 .15 0 0 0 .7 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+.field .pit {
+  inset: -4% -48px -6%; border-radius: 60px; background: var(--pit); filter: blur(20px); will-change: transform;
+  transform: translate3d(0, 112%, 0); transition: transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
+.field[data-scene="chat"] .pit { transform: translate3d(0, calc(3.64% + 66px), 0); }
+.field[data-scene="busy"] .pit { transform: translate3d(0, calc(3.64% + 70px), 0); animation: day-breath 4.2s ease-in-out 1.2s infinite alternate; }
+@keyframes day-breath { to { transform: translate3d(0, calc(3.64% + 84px), 0) scale(0.992, 1); } }
+/* Small points, in the dark. */
+.field .grain { inset: 0; opacity: 0; background-image: radial-gradient(color-mix(in srgb, var(--orb-3) 20%, transparent) 1px, transparent 1.2px); background-size: 22px 22px; mask-image: linear-gradient(transparent 90px, #000 220px); transition: opacity 1.2s; }
+.dark .field:not([data-scene="home"]) .grain { opacity: 0.7; }
 
-[data-accent="horizon"] .field .grain { opacity: 0; background-image: radial-gradient(rgba(126, 178, 255, 0.2) 1px, transparent 1.2px); background-size: 22px 22px; mask-image: linear-gradient(transparent 90px, #000 220px); transition: opacity 1.2s; }
-.dark[data-accent="horizon"] .field:not([data-scene="home"]) .grain { opacity: 0.7; }
-
-/* What floats over the fire: dark glass, so that its words are read on any colour. */
+/* What floats over the sky: dark glass, so that its words are read on any colour. */
 .glass { background: var(--glass); border: 1px solid var(--glass-line); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); }
 .glass-card { background: linear-gradient(180deg, var(--glass), var(--glass-strong)); border: 1px solid var(--glass-line); transition: border-color 0.2s, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
 .glass-card:hover { border-color: var(--accent); transform: translateY(-2px); }
@@ -551,7 +557,7 @@
 .card-row > * { scroll-snap-align: start; }
 @media (prefers-reduced-motion: reduce) {
   .field .pit { transition: none; animation: none !important; }
-  [data-accent="horizon"] .field .sky::before, [data-accent="horizon"] .field .sky::after { animation: none; }
+  .field .sky::before, .field .sky::after { animation: none; }
   .word-in, .orb-spinner, .orb-breath { animation: none; }
 }
 
