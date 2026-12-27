@@ -1,5 +1,10 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.57.0 (2026-12-27)
+
+- **Works in the Excel file you have open**: open a workbook, press Ctrl + Space and ask: "add a total under this column", "sort by price", "make a chart", "how much is the average". IDARA does it in the open workbook: formulas, values, colours, sorting, filters, tables, charts, rows, columns and sheets.
+- It asks before it writes over cells that hold something, and before it deletes. It keeps a copy of the file as it was, and does not save: you press Ctrl + S.
+
 ## 1.56.0 (2026-12-27)
 
 - **"Open Gmail and write to …" does all of it**: from the small window, IDARA opens a new message in your own browser (Chrome when you name it), waits for it, then writes the subject and the message. Outlook on the web too. It never presses Send. When you name Gmail and no message is open, it opens one. (Windows)
