@@ -2,6 +2,8 @@
 # What the user had copied is put back each time. Orders come on the input, one by line: "take", "put <base64>", and
 # "watch <process of IDARA>" / "rest": in between, each text selected with the mouse in another program is told ("sel <base64>").
 $ErrorActionPreference = 'Stop'
+# Named by their place: else Windows looks through every module of the computer first, which can take many seconds.
+foreach ($m in 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Management') { try { Import-Module "$PSHOME\Modules\$m\$m.psd1" -ErrorAction Stop } catch { } }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System;

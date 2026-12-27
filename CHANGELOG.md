@@ -7,6 +7,7 @@
 - **It writes where you are**: with a mail or a form open, press the quick key and say "write a letter to ask for a day off". IDARA looks at the window, sees where the cursor is, and writes the subject and the message in their fields. It never presses Send. It can also answer about what is on the screen. (Windows, from the quick window)
 - **From the big window to the small one, and back**: a button at the top of the window goes on in the small one with the same conversation; **Main** in the small one brings it back, with what was said there.
 - **The phone app has a new icon**: the yellow assistant on dark, like the inside of the app. The white circle on its opening screen is gone.
+- **The use of your programs starts faster**: on some computers Windows took many seconds before each step.
 - On the phone: Settings → Phone → Get the app, once more.
 
 ## 1.53.0 (2026-12-27)
