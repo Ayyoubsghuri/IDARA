@@ -53,7 +53,7 @@ h1 { font-size:27px; font-weight:500; line-height:1.15; letter-spacing:-.03em; t
 .empty { text-align:center; padding:22px 20px }
 
 .card,.item,.work { background:var(--card); border:1px solid #fff9; border-radius:20px; box-shadow:0 1px 2px #1c1b190d }
-.card { padding:15px 16px; margin-bottom:10px }
+.card { padding:15px 16px; margin-bottom:10px; overflow-wrap:anywhere }
 .card > button { margin-top:10px }
 .item { display:flex; align-items:center; gap:13px; width:100%; text-align:start; margin-bottom:8px; padding:11px 12px }
 .item > span { flex:1; min-width:0 }
@@ -61,7 +61,7 @@ h1 { font-size:27px; font-weight:500; line-height:1.15; letter-spacing:-.03em; t
 .item small { display:block; color:var(--soft); font-size:13.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .item > svg,.work .line svg { width:18px; height:18px; color:#1c1b1966 }
 .tile { flex:none; width:44px; height:44px; border-radius:13px; display:grid; place-items:center; background:#e3dfd5; color:#59544a }
-.file .tile { background:var(--tint); color:#a63a0c }
+.item.file .tile { background:var(--tint); color:#a63a0c }
 .hot small { color:var(--a) }
 
 /* A work under way: how far it is, and its steps. */
@@ -120,6 +120,34 @@ details .steps { padding:2px 0 13px }
 .question pre { font:13px/1.5 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere; max-height:180px; overflow:auto; margin:8px 0; color:var(--soft) }
 .question .item { margin:8px 0 0; padding:11px 15px; background:#efece4 }
 .question .row button { flex:1 }
+
+/* A file */
+.who span { display:block; color:#b9b6b0; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.file .who b { font-size:15.5px }
+.file .round .thin { stroke-width:2.2 }
+.file main { background:#e4e0d6; border-radius:24px 24px 0 0; overflow:auto; padding-bottom:calc(14px + var(--low)) }
+.file main > .card { margin:20px 18px }
+.file .act { width:100%; margin-top:10px }
+.grid { border-collapse:separate; border-spacing:0; background:#fff; font-size:13.5px; line-height:1.4; width:max-content; min-width:100% }
+.grid td,.grid th { border:solid #1c1b1918; border-width:0 0 1px; border-inline-end-width:1px; padding:8px 11px; text-align:start; vertical-align:top; max-width:250px; min-width:64px; overflow-wrap:break-word; white-space:pre-line }
+.grid .num { text-align:end; font-variant-numeric:tabular-nums; white-space:nowrap }
+.grid thead th { position:sticky; top:0; z-index:2; background:#2a2a2c; color:#fff; font-weight:600; border-color:#ffffff24 }
+.grid tr > :first-child { position:sticky; left:0; right:0; z-index:1; background:#f0ede6; color:var(--soft); font-weight:400; font-size:12px; text-align:center; min-width:42px; padding:9px 6px }
+.grid thead tr > :first-child { z-index:3; background:#2a2a2c }
+.grid tbody tr:nth-child(even) td { background:#faf9f6 }
+.tabs { position:sticky; left:0; width:calc(100vw); display:flex; gap:7px; overflow-x:auto; padding:12px 14px 10px }
+.tabs button { flex:none; min-height:38px; padding:5px 15px; border-radius:99px; font-size:14px }
+.tabs button[aria-current=page] { background:var(--a); color:#fff; font-weight:600 }
+.under { position:sticky; left:0; width:100vw; padding:14px 16px 0; text-align:center }
+.pages { padding:12px 10px 0; display:grid; gap:10px; touch-action:pan-x pan-y }
+.sheet { background:#fff; box-shadow:0 2px 10px #0002; border-radius:4px; overflow:hidden; display:grid; place-items:center }
+.sheet img { display:block; width:100% }
+.sheet.waits { min-height:132vw }
+.sheet.waits.wide { min-height:53vw }
+.leaf { background:#fdfcfa; margin:14px 12px 0; border-radius:16px; padding:20px 18px 26px; min-height:60% }
+.leaf .it { font-size:16px; line-height:1.65 }
+.leaf .pic { display:block; max-width:100%; border-radius:8px }
+.plain { white-space:pre-wrap; overflow-wrap:anywhere; font:14px/1.6 ui-monospace,"Noto Sans Arabic",monospace }
 
 /* Settings, what opens above */
 .switch { display:flex; align-items:center; gap:12px; justify-content:space-between }
