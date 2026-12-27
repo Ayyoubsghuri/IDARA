@@ -5,6 +5,17 @@ export interface MadeFile { path: string; name: string; at: number }
 /** The files a tool gives back. */
 export const filesOf = (r: unknown) => { const f = (r as { files?: unknown } | undefined)?.files; return Array.isArray(f) ? f.map(String) : []; };
 
+/** The conversations without these files: they were deleted. A file made again under the same name comes back by itself. */
+export function withoutFiles(list: Conversation[], paths: string[]): Conversation[] {
+  const gone = new Set(paths);
+  const has = (r: unknown) => filesOf(r).some((f) => gone.has(f.replace(/\\/g, "/")));
+  return list.map((c) => !c.messages.some((m) => m.toolCalls?.some((t) => has(t.result))) ? c : {
+    ...c, messages: c.messages.map((m) => !m.toolCalls?.some((t) => has(t.result)) ? m : {
+      ...m, toolCalls: m.toolCalls.map((t) => !has(t.result) ? t : { ...t, result: { ...(t.result as object), files: filesOf(t.result).filter((f) => !gone.has(f.replace(/\\/g, "/"))) } as typeof t.result }),
+    }),
+  });
+}
+
 /** The files made in the conversations, the last one first, each one once. */
 export function madeFiles(list: Conversation[]): MadeFile[] {
   const last = new Map<string, number>();

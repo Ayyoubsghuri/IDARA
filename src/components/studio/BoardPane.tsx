@@ -7,10 +7,14 @@ import {
   Redo2, Search, Sparkles, Square, StickyNote, Trash2, TriangleAlert, Undo2, Upload, X, Zap,
 } from "lucide-react";
 import { cn } from "@/src/lib/utils";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/src/components/ui/select";
 import { fileToPcm16k } from "@/src/lib/audio";
 import { chooseBoard, chosenBoard } from "@/src/lib/boards";
 import { requestOpenFile } from "@/src/lib/openFile";
 import type { WorkspaceSettings } from "@/src/types/chat";
+
+/** A name of any length and language, on one line. */
+const line = (t: string) => <span dir="auto" className="block max-w-48 truncate text-[13px]">{t}</span>;
 
 type Kind = "note" | "idea" | "question" | "claim" | "evidence" | "decision" | "answer" | "file" | "web" | "group";
 interface Source { n: number; card: string; title: string; file?: string; url?: string; where: string; page?: number; text: string }
@@ -602,13 +606,22 @@ export function BoardPane({ settings, conversation, onMake }: { settings: Worksp
         {name !== null ? (
           <input autoFocus defaultValue={name} onFocus={(e) => e.target.select()} onBlur={(e) => void rename(e.target.value)} onKeyDown={(e) => (e.key === "Enter" ? e.currentTarget.blur() : e.key === "Escape" && setName(null))} className="h-7 w-44 rounded-md border border-ring bg-surface px-2 text-[13px] outline-none" aria-label="Name of the board" />
         ) : (
-          <select aria-label="Board" value={board?.id ?? ""} onChange={(e) => (e.target.value === "+" ? void newBoard() : void open(e.target.value).catch((x) => setNote(x.message)))} className="h-7 max-w-48 cursor-pointer truncate rounded-md border border-border bg-surface px-2 text-[13px] font-semibold text-foreground">
-            {!board && <option value="">{conversation.title || "Board"}</option>}
-            {board && board.id !== own && !list.some((b) => b.id === board.id) && <option value={board.id}>{board.name}</option>}
-            {own && !list.some((b) => b.id === own) && <option value={own}>{conversation.title || "This conversation"}</option>}
-            {list.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            <option value="+">+ New board</option>
-          </select>
+          <Select value={board?.id ?? "."} onValueChange={(v) => (v === "+" ? void newBoard() : v !== "." && void open(v).catch((x) => setNote(x.message)))}>
+            <SelectTrigger aria-label="Board" className="h-8 max-w-52 rounded-full border-border bg-surface ps-3 pe-2.5 text-[13px] font-semibold text-foreground">
+              <span className="min-w-0 truncate" dir="auto"><SelectValue /></span>
+            </SelectTrigger>
+            <SelectContent align="start" sideOffset={6} className="w-64">
+              <SelectGroup>
+              <SelectLabel>Boards</SelectLabel>
+              {!board && <SelectItem value=".">{line(conversation.title || "Board")}</SelectItem>}
+              {board && board.id !== own && !list.some((b) => b.id === board.id) && <SelectItem value={board.id}>{line(board.name)}</SelectItem>}
+              {own && !list.some((b) => b.id === own) && <SelectItem value={own}>{line(conversation.title || "This conversation")}</SelectItem>}
+              {list.map((b) => <SelectItem key={b.id} value={b.id}>{line(b.name)}</SelectItem>)}
+              </SelectGroup>
+              <SelectSeparator />
+              <SelectItem value="+"><span className="flex items-center gap-1.5 font-semibold text-accent-text"><Plus className="h-3.5 w-3.5" />New board</span></SelectItem>
+            </SelectContent>
+          </Select>
         )}
         <div className="relative ms-1 min-w-0 flex-1">
           <Search className="pointer-events-none absolute start-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-subtle-foreground" />
