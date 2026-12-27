@@ -4,61 +4,34 @@
       .dark, .dark body { background: #080201; }
       #splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; overflow: hidden; background: linear-gradient(180deg, #ff8410 0%, #f26208 26%, #b92703 52%, #6b1903 80%, #8c1a02 100%); -webkit-app-region: drag; }
       #splash::before { content: ""; position: absolute; inset: -4% 0 -6%; border-radius: 180px; background: #080201; filter: blur(64px); transform: translateY(20%); animation: splash-pit 1.6s cubic-bezier(0.16, 1, 0.3, 1) both; }
-      #splash div { position: relative; width: 210px; height: 210px; border-radius: 50%; overflow: hidden; isolation: isolate; background: linear-gradient(140deg, #7a1b03, #c53c05 36%, #ff7a14 70%, #ffb65c); box-shadow: 0 0 90px 6px rgba(255, 110, 20, 0.42), inset 0 0 0 1.5px rgba(255, 226, 180, 0.75); animation: splash-breath 2.6s ease-in-out infinite alternate; }
-      #splash div::before, #splash div::after { content: ""; position: absolute; border-radius: 50%; filter: blur(17px); animation: splash-turn 3.4s linear infinite; }
-      #splash div::before { inset: -12%; background: conic-gradient(from 70deg, transparent 0 8%, #ffc271 18%, #fff7e4 30%, #ff9a3d 42%, transparent 56%); }
-      #splash div::after { inset: 15% 18% 19% 14%; background: #120301; filter: blur(12px); transform-origin: 54% 53%; }
+      /* The assistant, in the colour of the theme; it breathes and blinks. */
+      #splash svg { position: relative; width: 168px; height: 168px; fill: #ff7417; animation: splash-breath 2.6s ease-in-out infinite alternate; }
+      #splash g { fill: #fff; transform-origin: 256px 240px; animation: splash-blink 2.4s linear infinite; }
+      [data-accent="horizon"] #splash svg { fill: #fff; }
+      [data-accent="horizon"] #splash g { fill: #03173f; }
+      [data-accent="cobalt"] #splash svg { fill: #3b7bff; }
+      [data-accent="emerald"] #splash svg { fill: #17ae7b; }
+      [data-accent="amber"] #splash svg { fill: #f5a524; }
+      [data-accent="slate"] #splash svg { fill: #a3a6af; }
+      html:not(.dark)[data-accent="slate"] #splash svg { fill: #7b7e87; }
       [data-accent="horizon"] #splash { background: radial-gradient(ellipse 30% 46% at 52% -5%, rgba(140, 203, 255, 0.95), rgba(26, 118, 255, 0.6) 38%, transparent 100%), radial-gradient(ellipse 86% 81% at 50% -8%, #020b20 0, #020b20 40%, #041d4b 58%, #0a43ab 72%, #2b88ff 81%, #1360d6 86%, #07306f 92%, #03122c 100%, #010814 112%); }
       [data-accent="horizon"] #splash::before { display: none; }
-      [data-accent="horizon"] #splash div { background: linear-gradient(140deg, #052a70, #0d55cf 36%, #2b88ff 70%, #8cc4ff); box-shadow: 0 0 90px 6px rgba(43, 136, 255, 0.45), inset 0 0 0 1.5px rgba(205, 228, 255, 0.75); }
-      [data-accent="horizon"] #splash div::before { background: conic-gradient(from 70deg, transparent 0 8%, #8cc4ff 18%, #f2f8ff 30%, #4f9dff 42%, transparent 56%); }
-      [data-accent="horizon"] #splash div::after { background: #010a1f; }
       html:not(.dark) #splash { background: linear-gradient(180deg, #ff8a1a 0%, #ff9d47 24%, #ffc492 50%, #ffdcbd 80%, #ffcfa3 100%); }
       html:not(.dark) #splash::before { background: #fbf4ec; }
-      html:not(.dark) #splash div { background: linear-gradient(140deg, #b93a06, #e2560a 36%, #ff8a1f 70%, #ffb65c); box-shadow: 0 18px 70px 0 rgba(226, 86, 10, 0.3), inset 0 0 0 1.5px rgba(226, 86, 10, 0.4); }
-      html:not(.dark) #splash div::before { background: conic-gradient(from 70deg, transparent 0 8%, #ffb65c 18%, #ffe3ae 30%, #ff9a3d 42%, transparent 56%); }
-      html:not(.dark) #splash div::after { background: #fffaf4; }
       html:not(.dark)[data-accent="horizon"] #splash { background: radial-gradient(ellipse 30% 46% at 52% -5%, rgba(140, 203, 255, 0.95), rgba(26, 118, 255, 0.6) 38%, transparent 100%), radial-gradient(ellipse 86% 81% at 50% -8%, #020b20 0, #020b20 36%, #03173f 53%, #073591 67%, #0f63e6 77%, #4f9dff 85%, #a9d0ff 92%, #e4f0ff 97%, #f4f9ff 103%); }
-      html:not(.dark)[data-accent="horizon"] #splash div { background: linear-gradient(140deg, #0a3f9f, #1270ff 36%, #4f9dff 70%, #8cc4ff); box-shadow: 0 18px 70px 0 rgba(18, 112, 255, 0.35), inset 0 0 0 1.5px rgba(205, 228, 255, 0.75); }
-      html:not(.dark)[data-accent="horizon"] #splash div::before { background: conic-gradient(from 70deg, transparent 0 8%, #7dbbff 18%, #d8eaff 30%, #4f9dff 42%, transparent 56%); }
-      html:not(.dark)[data-accent="horizon"] #splash div::after { background: #f8fbff; }
 
       [data-accent="cobalt"] #splash { background: linear-gradient(180deg, #1058ff 0%, #084ef2 26%, #033ab9 52%, #03226b 80%, #022b8c 100%); }
-      [data-accent="cobalt"] #splash div { background: linear-gradient(140deg, #03277a, #053fc5 36%, #145aff 70%, #5c8dff); box-shadow: 0 0 90px 6px rgba(20, 90, 255, 0.42), inset 0 0 0 1.5px rgba(180, 203, 255, 0.75); }
-      [data-accent="cobalt"] #splash div::before { background: conic-gradient(from 70deg, transparent 0 8%, #719cff 18%, #e4ecff 30%, #3d77ff 42%, transparent 56%); }
-      [data-accent="cobalt"] #splash div::after { background: #010612; }
       html:not(.dark)[data-accent="cobalt"] #splash { background: linear-gradient(180deg, #1a5fff 0%, #477eff 24%, #92b3ff 50%, #bdd1ff 80%, #a3bfff 100%); }
-      html:not(.dark)[data-accent="cobalt"] #splash div { background: linear-gradient(140deg, #063cb9, #0a4be2 36%, #1f62ff 70%, #5c8dff); box-shadow: 0 18px 70px 0 rgba(10, 75, 226, 0.3), inset 0 0 0 1.5px rgba(10, 75, 226, 0.4); }
-      html:not(.dark)[data-accent="cobalt"] #splash div::before { background: conic-gradient(from 70deg, transparent 0 8%, #5c8dff 18%, #aec6ff 30%, #3d77ff 42%, transparent 56%); }
-      html:not(.dark)[data-accent="cobalt"] #splash div::after { background: #f4f7ff; }
       [data-accent="emerald"] #splash { background: linear-gradient(180deg, #10ffa7 0%, #08f29c 26%, #03b976 52%, #036b45 80%, #028c59 100%); }
-      [data-accent="emerald"] #splash div { background: linear-gradient(140deg, #037a4e, #05c57f 36%, #14ffa9 70%, #5cffc3); box-shadow: 0 0 90px 6px rgba(20, 255, 169, 0.42), inset 0 0 0 1.5px rgba(180, 255, 228, 0.75); }
-      [data-accent="emerald"] #splash div::before { background: conic-gradient(from 70deg, transparent 0 8%, #71ffcb 18%, #e4fff5 30%, #3dffb8 42%, transparent 56%); }
-      [data-accent="emerald"] #splash div::after { background: #01120c; }
       html:not(.dark)[data-accent="emerald"] #splash { background: linear-gradient(180deg, #1affab 0%, #47ffbc 24%, #92ffd7 50%, #bdffe7 80%, #a3ffdd 100%); }
-      html:not(.dark)[data-accent="emerald"] #splash div { background: linear-gradient(140deg, #06b977, #0ae293 36%, #1fffad 70%, #5cffc3); box-shadow: 0 18px 70px 0 rgba(10, 226, 147, 0.3), inset 0 0 0 1.5px rgba(10, 226, 147, 0.4); }
-      html:not(.dark)[data-accent="emerald"] #splash div::before { background: conic-gradient(from 70deg, transparent 0 8%, #5cffc3 18%, #aeffe1 30%, #3dffb8 42%, transparent 56%); }
-      html:not(.dark)[data-accent="emerald"] #splash div::after { background: #f4fffb; }
       [data-accent="amber"] #splash { background: linear-gradient(180deg, #ffaf10 0%, #f2a408 26%, #b97c03 52%, #6b4803 80%, #8c5e02 100%); }
-      [data-accent="amber"] #splash div { background: linear-gradient(140deg, #7a5203, #c58505 36%, #ffb114 70%, #ffc95c); box-shadow: 0 0 90px 6px rgba(255, 177, 20, 0.42), inset 0 0 0 1.5px rgba(255, 230, 180, 0.75); }
-      [data-accent="amber"] #splash div::before { background: conic-gradient(from 70deg, transparent 0 8%, #ffd071 18%, #fff6e4 30%, #ffbe3d 42%, transparent 56%); }
-      [data-accent="amber"] #splash div::after { background: #120c01; }
       html:not(.dark)[data-accent="amber"] #splash { background: linear-gradient(180deg, #ffb31a 0%, #ffc247 24%, #ffdb92 50%, #ffe9bd 80%, #ffe0a3 100%); }
-      html:not(.dark)[data-accent="amber"] #splash div { background: linear-gradient(140deg, #b97d06, #e29a0a 36%, #ffb41f 70%, #ffc95c); box-shadow: 0 18px 70px 0 rgba(226, 154, 10, 0.3), inset 0 0 0 1.5px rgba(226, 154, 10, 0.4); }
-      html:not(.dark)[data-accent="amber"] #splash div::before { background: conic-gradient(from 70deg, transparent 0 8%, #ffc95c 18%, #ffe4ae 30%, #ffbe3d 42%, transparent 56%); }
-      html:not(.dark)[data-accent="amber"] #splash div::after { background: #fffbf4; }
       [data-accent="slate"] #splash { background: linear-gradient(180deg, #7c7c93 0%, #717189 26%, #555567 52%, #32323c 80%, #40404e 100%); }
-      [data-accent="slate"] #splash div { background: linear-gradient(140deg, #393944, #5b5b6f 36%, #7e7e95 70%, #a5a5b6); box-shadow: 0 0 90px 6px rgba(126, 126, 149, 0.42), inset 0 0 0 1.5px rgba(214, 214, 221, 0.75); }
-      [data-accent="slate"] #splash div::before { background: conic-gradient(from 70deg, transparent 0 8%, #b1b1bf 18%, #f0f0f3 30%, #9494a8 42%, transparent 56%); }
-      [data-accent="slate"] #splash div::after { background: #09090a; }
       html:not(.dark)[data-accent="slate"] #splash { background: linear-gradient(180deg, #818198 0%, #9a9aac 24%, #c3c3ce 50%, #dbdbe1 80%, #ccccd6 100%); }
-      html:not(.dark)[data-accent="slate"] #splash div { background: linear-gradient(140deg, #575768, #6b6b81 36%, #84849a 70%, #a5a5b6); box-shadow: 0 18px 70px 0 rgba(107, 107, 129, 0.3), inset 0 0 0 1.5px rgba(107, 107, 129, 0.4); }
-      html:not(.dark)[data-accent="slate"] #splash div::before { background: conic-gradient(from 70deg, transparent 0 8%, #a5a5b6 18%, #d2d2db 30%, #9494a8 42%, transparent 56%); }
-      html:not(.dark)[data-accent="slate"] #splash div::after { background: #f9f9fa; }
       #splash.splash-gone { opacity: 0; filter: blur(22px); transform: scale(1.06); pointer-events: none; transition: opacity 0.7s ease, filter 0.7s ease, transform 0.9s cubic-bezier(0.16, 1, 0.3, 1); }
       @keyframes splash-pit { from { transform: translateY(70%); } }
       @keyframes splash-breath { from { transform: scale(0.96); } to { transform: scale(1.04); } }
-      @keyframes splash-turn { to { transform: rotate(360deg); } }
-      @media (prefers-reduced-motion: reduce) { #splash::before, #splash div, #splash div::before, #splash div::after { animation: none; } }
+      @keyframes splash-blink { 0%, 44%, 56%, 100% { transform: none; } 50% { transform: scaleY(0.08); } }
+      @media (prefers-reduced-motion: reduce) { #splash::before, #splash svg, #splash g { animation: none; } }
     </style></head>
-  <body><div id="splash" role="img" aria-label="IDARA"><div></div></div></body></html>
+  <body><div id="splash" role="img" aria-label="IDARA"><svg viewBox="72 88 368 368" aria-hidden="true"><path d="M176 104H336Q432 104 432 200V276Q432 372 336 372H252L176 434Q152 452 152 424V370Q80 356 80 276V200Q80 104 176 104Z" /><g><rect x="170" y="190" width="52" height="100" rx="26" /><rect x="290" y="190" width="52" height="100" rx="26" /></g></svg></div></body></html>

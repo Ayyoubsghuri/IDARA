@@ -1,4 +1,4 @@
-/** Ends the splash screen written in index.html: the ball goes away in a blur, and the app is behind it. */
+/** Ends the splash screen written in index.html: the assistant goes away in a blur, and the app is behind it. */
 const MIN_MS = 1500;
 
 export function endSplash() {
