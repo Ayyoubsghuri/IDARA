@@ -58,10 +58,11 @@ import { DETAILED, askedLength, askedPages, researchAnswer, workKind, workMore }
 import { CAN, usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
 import { beforeText, excelInFront, forExcel, onExcel } from "./excelLive.ts";
 import { freeName, isMine, notMine, ownFiles } from "./ownFiles.ts";
+import { followUp, yesTo } from "./followUp.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
 import { forScreen, onScreen, type ScreenWork, theirPlace } from "./screen.ts";
-import { pcReady } from "./windows.ts";
-import { FOLDER_PROMPT, type Question, type Reply, askIn, beginTurn, endTurn, folderPlan, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
+import { pcReady, RISKY } from "./windows.ts";
+import { FOLDER_PROMPT, type Question, type Reply, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
 import { allowWebPictures } from "./pictures.ts";
 import { ALOUD_RE, setScheduleConsent } from "./extras.ts";
@@ -499,6 +500,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   const asked = new Map<string, (r: Reply) => void>();
   app.post("/api/confirm", (req, res) => {
     const { ok, always, text } = req.body ?? {};
+    phoneNews.over(String(req.body?.id));
     asked.get(String(req.body?.id))?.({ ok: ok === true, always: always === true, ...(typeof text === "string" ? { text: text.slice(0, 20000) } : {}) });
     res.json({ ok: true });
   });
@@ -915,6 +917,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     };
     /** Keeps the conversation as the model of an API had it. */
     let keepIt = () => {};
+    phoneNews.goOn(String(body.session ?? ""));
+    if (!api) {
+      const l = body.messages ?? [], now = l[l.length - 1], yes = now?.role === "user" && !now.attachments?.length ? yesTo(String(now.content ?? ""), String(l[l.length - 2]?.content ?? "")) : null;
+      if (yes) now.content = yes;
+    }
     useModel(modelInfo.name);
     modelIsApi(api);
     const model = modelInfo.name;
@@ -968,6 +975,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       };
       const no = () => end({ ok: false });
       if (abort.signal.aborted) return no();
+      // In cmd the step is shown, and /yes decides (cli/ordo.mjs).
+      if (!CLI && goesOn(q)) return done({ ok: true });
       abort.signal.addEventListener("abort", no, { once: true });
       asked.set(id, end);
       writeSse(res, { type: "confirm", id, ...q });
@@ -1498,6 +1507,13 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         const ready = [...new Set(toolLog.filter((l) => l.ok).flatMap((l) => l.files))].filter((f) => f.startsWith("resultats/"));
         // The model said nothing after its tools: the user is told what was made.
         if (!said.trim() && ready.length) writeSse(res, { type: "text_delta", text: `${lang === "ar" ? "جاهز" : lang === "fr" ? "C'est prêt" : "Ready"}: ${ready.slice(-4).map((f) => `**${f}**`).join(lang === "ar" ? "، " : ", ")}` });
+        // "Would you like me to …?": a yes or a no is enough, here or on the phone.
+        const more = !CLI && !failed ? followUp(said) : null;
+        if (more) {
+          const id = `follow_${Math.random().toString(36).slice(2)}`;
+          phoneNews.follow({ id, ...more, danger: RISKY.test(more.title) }, String(body.session ?? ""));
+          writeSse(res, { type: "follow", id, ...more });
+        }
         writeSse(res, { type: "done", durationMs: Date.now() - startTime, model, used: spent() });
       };
       if (!CLI && UNDO_RE.test(question) && !lastUser?.attachments?.length) {

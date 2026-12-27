@@ -32,7 +32,7 @@ import { VoiceStage } from "@/src/components/chat/VoiceStage";
 import { cn, deriveConversationTitle, uid } from "@/src/lib/utils";
 import { ConversationsModal } from "@/src/components/chat/ConversationsModal";
 import { EmptyState } from "@/src/components/chat/EmptyState";
-import { MessageItem } from "@/src/components/chat/MessageItem";
+import { MessageItem, type Follow } from "@/src/components/chat/MessageItem";
 import { Composer } from "@/src/components/chat/Composer";
 import { StudioTabs } from "@/src/components/studio/StudioTabs";
 import { madeFiles, withConversation, withoutFiles } from "@/src/lib/madeFiles";
@@ -176,6 +176,9 @@ export default function App() {
   const [isStreaming, setIsStreaming] = useState(false);
 
   const [asked, setAsked] = useState<Asked[]>([]);
+  /** An answer that ends with "Would you like me to …?": its buttons, for each conversation. */
+  const [follow, setFollow] = useState<Follow[]>([]);
+  const answerFollow = useRef<(f: Follow, ok: boolean) => void>(() => {}), yesLater = useRef<Follow | null>(null);
   /** The presentation that is being made waits for its design. */
   const [pick, setPick] = useState<DesignPick | null>(null);
   const pickHere = pick?.conv === boardOf ? pick : null;
@@ -276,9 +279,13 @@ export default function App() {
   useEffect(() => {
     void fetch("/api/phone/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, darijaModel, thinkingLevel, effort, planFirst, reviewWork, browserTools, videoTools, enableFunctionTools, systemInstruction }) }).catch(() => {});
   }, [model, darijaModel, thinkingLevel, effort, planFirst, reviewWork, browserTools, videoTools, enableFunctionTools, systemInstruction]);
-  usePhoneChats(conversations, isStreaming, (id) => setAsked((l) => l.filter((q) => q.id !== id)));
+  usePhoneChats(conversations, isStreaming, (id) => setAsked((l) => l.filter((q) => q.id !== id)), (id, ok) => {
+    const f = follow.find((x) => x.id === id);
+    if (f) answerFollow.current(f, ok);
+  });
   // The small window gives its conversation back: the messages made there are added to it, or it is a new one.
-  useEffect(() => window.ordoDesktop?.desk?.onAsk(({ id, title, turns, ask }) => {
+  useEffect(() => window.ordoDesktop?.desk?.onAsk(({ id, title, turns, ask, follow: f }) => {
+    if (f) setFollow((l) => [...l.filter((x) => x.conv !== id), { ...f, conv: id }]);
     if (turns.length) {
       const now = Date.now(), more: ChatMessage[] = turns.map((m, i) => ({ id: uid("msg"), role: m.role, content: m.content, createdAt: now + i, status: "completed" }));
       setConversations((prev) => {
@@ -291,7 +298,7 @@ export default function App() {
     if (ask) setInputValue(ask);
   }));
   const toSmall = () => window.ordoDesktop?.desk?.small?.({
-    id: activeConversation?.id, title: activeConversation?.title, ask: "",
+    id: activeConversation?.id, title: activeConversation?.title, ask: "", follow: follow.find((f) => f.conv === activeConversation?.id),
     turns: (activeConversation?.messages ?? []).filter((m) => m.status !== "streaming" && m.content.trim() && (m.role === "user" || m.role === "assistant")).slice(-12).map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
   });
   useEffect(() => window.ordoDesktop?.desk?.onFile?.((path) => requestOpenFile(`/files/${path.split("/").map(encodeURIComponent).join("/")}`)), []);
@@ -556,6 +563,7 @@ export default function App() {
   const runStream = useCallback(
     async (convId: string, historyForApi: ChatMessage[]) => {
       const assistantId = uid("msg");
+      setFollow((l) => l.filter((f) => f.conv !== convId));
       const assistantMessage: ChatMessage = {
         id: assistantId,
         role: "assistant",
@@ -742,6 +750,9 @@ export default function App() {
                     : [...existing, tc],
                 };
               });
+            } else if (event.type === "follow" && event.id) {
+              const f: Follow = { id: event.id, conv: convId, yes: event.yes ?? "Yes", no: event.no ?? "No" };
+              setFollow((l) => [...l.filter((x) => x.conv !== convId), f]);
             } else if (event.type === "confirm" && event.id) {
               const q: Asked = { id: event.id, conv: convId, title: event.title ?? "", detail: event.detail ?? "", danger: event.danger, always: event.always, choices: event.choices };
               setAsked((l) => [...l, q]);
@@ -839,7 +850,7 @@ export default function App() {
   );
 
   const sendMessage = useCallback(
-    async (text: string, attachmentsToSend: ChatAttachment[]) => {
+    async (text: string, attachmentsToSend: ChatAttachment[], inConv?: string) => {
       const trimmed = text.trim();
       if (!trimmed && attachmentsToSend.length === 0) return;
 
@@ -852,7 +863,7 @@ export default function App() {
         attachments: attachmentsToSend.length > 0 ? attachmentsToSend : undefined,
       };
 
-      let targetConvId = activeId;
+      let targetConvId = inConv ?? activeId;
       let nextHistory: ChatMessage[] = [];
 
       if (!targetConvId || !conversations.some((c) => c.id === targetConvId)) {
@@ -886,6 +897,20 @@ export default function App() {
     },
     [activeId, conversations, draftId, runStream]
   );
+
+  /** No: the buttons go. Yes, here or on the phone: the work goes on in its conversation. */
+  answerFollow.current = (f, ok) => {
+    // Said on the phone while another work runs: after it.
+    if (ok && isStreaming) return void (yesLater.current = f);
+    setFollow((l) => l.filter((x) => x.id !== f.id));
+    void fetch("/api/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: f.id, ok }) }).catch(() => {});
+    if (ok && conversations.some((c) => c.id === f.conv)) void sendMessage(f.yes, [], f.conv);
+  };
+
+  useEffect(() => {
+    const f = yesLater.current;
+    if (!isStreaming && f) (yesLater.current = null), answerFollow.current(f, true);
+  }, [isStreaming]);
 
   /** Asked from the board: the chat does it, and what is made joins the board. */
   const handleMake = (prompt: string, board: { id: string; cards: string[] }) => {
@@ -1086,6 +1111,8 @@ export default function App() {
                         isLastAssistant={message.id === lastAssistantId}
                         isStreamingAny={isStreaming}
                         onRegenerate={handleRegenerate}
+                        follow={message.id === lastAssistantId ? follow.find((f) => f.conv === activeConversation.id) : undefined}
+                        onFollow={(f, ok) => answerFollow.current(f, ok)}
                         onEditResend={handleEditResend}
                         onOpenInspector={handleOpenTrace}
                       /></Safe>

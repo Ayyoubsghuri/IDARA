@@ -103,6 +103,12 @@ export const playsSong = (t: string) => {
   return what.length > 1 && what.length < 120 && !/\.\w{2,4}\b|\b(games?|jeux?|chess|cards?|roles?|r[ôo]le|with (me|it)|app|program(me)?|file|fichier|slides?|recording)\b|لعب|برنامج|تطبيق|ملف|تسجيل|الحاسوب|البيسي/iu.test(what) && !/^(it|this|that|the (first|second|next|last|other) (one)?|ça|le|la|هاد|هذا|هادي)[.!?]*$/i.test(what);
 };
 const YOUTUBE = /\byou ?tube\b|youtu\.be|يوتيوب/i;
+/** "Open Chrome and play …": what to play. */
+const IN_BROWSER = /^(?:(?:please|can you|could you|idara|svp|عافاك|من فضلك)[\s,،]+)*(?:open|launch|start|ouvre[zr]?|lance[zr]?|افتح|حل|فتح)\s+(?:up |my |the |mon |le |ليا |لي )*(?:(?:google )?chrome|(?:microsoft |ms )?edge|firefox|brave|opera|browser|navigateur|كروم|(?:ال)?متصفح)\s*(?:,|،|and then|and|then|et puis|et|puis|و)?\s*((?:play|listen to|put on|joue[rz]?|[ée]coute[rz]?|mets?|شغ[ّ]?ل|سم[ّ]?عني|خد[ّ]?م)(?!\p{L}).*)$/iu;
+export const playsInBrowser = (t: string) => {
+  const what = IN_BROWSER.exec(t.trim())?.[1];
+  return what && playsSong(what.replace(/\s+(?:in|on|from|sur|dans|في|ف|من)\s*(?:you ?tube|اليوتيوب|يوتيوب)[.!]*$/i, "")) ? PLAY.exec(what.replace(/\s+(?:in|on|from|sur|dans|في|ف|من)\s*(?:you ?tube|اليوتيوب|يوتيوب)[.!]*$/i, ""))![1] : null;
+};
 /** A request about YouTube that says all that is needed: one call of the youtube tool. */
 function directYoutube(t: string, page: string): Direct | null {
   const link = /https?:\/\/\S*youtu\S+/i.exec(t)?.[0];
@@ -120,6 +126,8 @@ function directYoutube(t: string, page: string): Direct | null {
     if (link && /\b(play|watch|open|joue|lance|regarde|ouvre)\b|شغل|شغّل|خدم|افتح/i.test(t)) return { name: "youtube", args: { action: "play", url }, only: true };
     return null;
   }
+  const song = playsInBrowser(t);
+  if (song && !/\b(and|then|et|puis)\s+(get|make|save|give|tell|extract|download|open|pause|write|search|go)\b/i.test(song)) return { name: "youtube", args: { action: "play", query: song.replace(/^["«']|["»'.!]+$/g, "").trim() }, only: true };
   if (!YOUTUBE.test(t) || has(EXCEL, t) || comments || facts) return null;
   const strip = (q: string) => q.replace(/^["«']|["»']$/g, "").trim();
   const THEN = /\s*(?:,|\band\b|\bet\b|\bthen\b|\bpuis\b|و)\s*(?:play|watch|listen|start|open|joue|lance|[ée]coute|mets|(?:شغل|شغّل|خدم|افتح)(?:ه|ها|و|ليا|لي)?)(?:\s+(?:it|the|a|one|any|first|1st|top|video|song|result|la|le|premi[eè]re?|vid[ée]o|un|une|chanson|وحدة|الأول|الأولى|واحد|اول|أول|فيديو|أغنية|شي))*$/i;

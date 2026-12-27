@@ -166,6 +166,7 @@ export function desk({ window, url, icon, folder }) {
   const talk = (t) => ({
     id: String(t?.id ?? "").slice(0, 100), title: String(t?.title ?? "").slice(0, 200), ask: String(t?.ask ?? "").slice(0, 100_000).trim(),
     turns: (Array.isArray(t?.turns) ? t.turns : []).slice(-12).filter((m) => /^(user|assistant)$/.test(m?.role) && m.content).map((m) => ({ role: m.role, content: String(m.content).slice(0, 100_000) })),
+    ...(t?.follow?.id ? { follow: { id: String(t.follow.id).slice(0, 60), yes: String(t.follow.yes).slice(0, 20), no: String(t.follow.no).slice(0, 20) } } : {}),
   });
   const mine = (e) => small && e.sender === small.webContents;
   ipcMain.on("quick:follow", (e, on) => { if (mine(e)) (set.follow = on === true), keepSet(), follow(); });

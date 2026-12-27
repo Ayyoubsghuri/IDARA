@@ -20,7 +20,7 @@ const is = (what: string, ok: unknown, saw: unknown = "") => { console.log(`${ok
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // A stand-in for the models: writes a file through a tool, then answers.
-let tools: string[] = [], asksIt = false;
+let tools: string[] = [], asksIt = false, asksMore = false, lastSaid = "";
 const ollama = http.createServer(async (q, r) => {
   let b = "";
   for await (const c of q) b += c;
@@ -33,6 +33,8 @@ const ollama = http.createServer(async (q, r) => {
   const last = j.messages[j.messages.length - 1];
   const call = asksIt ? { name: "my_hello", arguments: {} } : null;
   asksIt = false;
+  lastSaid = String(last?.content ?? "");
+  if (asksMore) return void r.end(JSON.stringify({ message: { content: "Saved. Would you like me to add prices?" }, done: true }) + "\n");
   r.write(JSON.stringify({ message: call && last ? { content: "", tool_calls: [{ function: call }] } : { content: "C'est fait : liste.txt est prêt. " } }) + "\n");
   r.end(JSON.stringify({ message: {}, done: true }) + "\n");
 }).listen(0, "127.0.0.1");
@@ -140,6 +142,22 @@ try {
   await run;
   is("the window closes its question", heardThere.some((e) => e.type === "phone_answer" && e.id === a.id), heardThere);
   is("an answer counts once", (await ask("POST", "/answer", { body: { id: a.id, ok: true } })).status === 409 && !(await ask("GET", "/chats")).body.asks.length);
+  // An answer that ends with a question: its yes from the phone, the window goes on.
+  asksMore = true;
+  const talk = (messages: object[], session = "c1") => local("/api/chat", { settings: { model: "fake:1b", planFirst: false, reviewWork: false }, session, messages }).then((r) => r.text());
+  const answered = await talk([{ role: "user", content: "write a poem about milk" }]), more = (await ask("GET", "/chat?id=c1")).body.ask;
+  is("the question of an answer comes with Yes and No", /"type":"follow"[^}]*"yes":"Yes","no":"No"/.test(answered) && more?.title === "Would you like me to add prices?" && !more.danger, [answered.slice(-400), more]);
+  is("its yes goes to the window", (await ask("POST", "/answer", { body: { id: more?.id, ok: true } })).status === 200 && (await wait(100), heardThere.some((e) => e.type === "phone_follow" && e.id === more?.id && e.ok === true)) && !(await ask("GET", "/chats")).body.asks.length, heardThere);
+  asksMore = false;
+  const goes = await talk([{ role: "user", content: "write a poem about milk" }, { role: "assistant", content: "Saved. Would you like me to add prices?" }, { role: "user", content: "Yes" }]);
+  is("the model hears what the yes is for", lastSaid.includes("Would you like me to add prices?") && !goes.includes('"follow"'), lastSaid.slice(0, 300));
+  asksMore = true;
+  await talk([{ role: "user", content: "write a poem about milk" }]);
+  await talk([{ role: "user", content: "write a poem about tea" }], "c2");
+  is("only the last one waits", (await ask("GET", "/chats")).body.asks.map((x: any) => x.chat).join() === "c2");
+  asksMore = false;
+  await talk([{ role: "user", content: "write a poem about tea" }, { role: "assistant", content: "Would you like more?" }, { role: "user", content: "no thanks" }], "c2");
+  is("gone when the conversation goes on", !(await ask("GET", "/chats")).body.asks.length);
   // Ready
   const { phoneNews } = await import("../server/phone/phone.ts");
   await writeFile(path.join(box, "resultats", "liste.txt"), "lait\npain");

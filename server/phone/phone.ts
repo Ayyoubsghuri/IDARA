@@ -24,7 +24,7 @@ interface Note { n: number; kind: "done" | "ask" | "file"; title: string; text: 
 interface Said { role: "user" | "assistant"; text: string; files: string[]; sent?: string[]; state?: "working" | "done" | "stopped" | "error"; doing?: string; steps?: Step[]; plan?: Step[]; since?: number }
 /** A piece of a work. at: how far it is, in the words of the tool ("3/19"). */
 interface Step { text: string; about?: string; state: string; at?: string }
-interface Asked { id: string; chat: string; title: string; detail: string; danger: boolean; words: boolean; choices: string[] }
+interface Asked { id: string; chat: string; title: string; detail: string; danger: boolean; words: boolean; choices: string[]; /** The work is over: a yes begins the next one, in the window. */ follow?: boolean }
 interface Chat { id: string; title: string; at: number; messages: Said[]; rev: number }
 
 export const PHONE_FILE = path.resolve(process.env.ORDO_PHONE_FILE || path.join(os.homedir(), ".ordo-phone.json"));
@@ -135,12 +135,25 @@ export const phoneNews = {
     outside()?.news({ title: "IDARA is waiting for you", text: line(a.title, 200) });
     tell({ kind: "ask", title: "IDARA is waiting for you", text: a.title, ...(chats.has(chat) ? { chat } : {}) });
   },
+  /** An answer that ends with a question: its yes or no can come from the phone (done() tells it, after a work that took time). */
+  follow: (e: { id: string; title: string; danger: boolean }, chat: string) => {
+    if (!phonesOn()) return;
+    // Only the last one waits: an old question is not kept for ever.
+    for (const o of [...asks.values()]) if (o.follow) phoneNews.over(o.id);
+    const a: Asked = { id: e.id, chat, title: e.title.slice(0, 400), detail: "", danger: e.danger, words: false, choices: [], follow: true };
+    asks.set(a.id, a);
+    changed(chat);
+  },
+  /** The conversation goes on: what its last answer asked is over. */
+  goOn: (chat: string) => { for (const a of [...asks.values()]) if (a.follow && a.chat === chat) phoneNews.over(a.id); },
   /** Answered, or its work was stopped. */
   over: (id: string) => { const a = asks.get(id); if (a) asks.delete(id), changed(a.chat); },
   done: (d: { chat: string; ask: string; ok: boolean; files: string[]; seconds: number }) => {
     if (d.seconds < 15) return;
     const title = d.ok ? (d.files.length ? `Ready: ${path.basename(d.files[d.files.length - 1])}` : "IDARA has finished") : "IDARA stopped before the end";
     outside()?.news({ title, text: line(d.ask, 200) });
+    const more = [...asks.values()].find((a) => a.follow && a.chat === d.chat);
+    if (more) return tell({ kind: "ask", title: "IDARA asks you", text: more.title, ...(chats.has(d.chat) ? { chat: d.chat } : {}) });
     tell({ kind: "done", title, text: d.ask, ...(chats.has(d.chat) ? { chat: d.chat } : {}), ...(d.ok && d.files.length ? { file: d.files[d.files.length - 1] } : {}) });
   },
 };
@@ -255,6 +268,7 @@ const routes: Record<string, Route> = {
     const b = await bodyOf(req), a = asks.get(String(b.id));
     if (!a) return json(res, { error: "This question is over." }, 409);
     phoneNews.over(a.id);
+    if (a.follow) return tellWindow({ type: "phone_follow", id: a.id, ok: b.ok === true }), json(res, { ok: true });
     tellWindow({ type: "phone_answer", id: a.id });
     await fetch(`http://127.0.0.1:${inner}/api/confirm`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: a.id, ok: b.ok === true, ...(typeof b.text === "string" ? { text: b.text.slice(0, 5000) } : {}) }) });
     json(res, { ok: true });

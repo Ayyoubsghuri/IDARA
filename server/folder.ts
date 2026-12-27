@@ -18,8 +18,8 @@ import type { ToolOutput } from "./files.ts";
 import { electron, htmlToPng, runInPage } from "./render.ts";
 
 // ------------------------------------------------------------------ questions to the user
-/** always: what "a" (yes, and do not ask again for it) covers. choices: a question with an answer in words. */
-export interface Question { title: string; detail: string; danger: boolean; always?: string; choices?: string[]; words?: boolean; /** One of the choices, nothing else. */ pick?: boolean }
+/** danger: it deletes, closes, sends, pays or can break something. must: a key, an account or a talk of the user goes out. always: what "a" (yes, and do not ask again for it) covers. choices: a question with an answer in words. */
+export interface Question { title: string; detail: string; danger: boolean; must?: boolean; always?: string; choices?: string[]; words?: boolean; /** One of the choices, nothing else. */ pick?: boolean }
 export interface Reply { ok: boolean; always?: boolean; text?: string }
 type Ask = (q: Question) => Promise<Reply>;
 let terminal: Ask | null = null;
@@ -28,16 +28,18 @@ export const setAsk = (f: Ask | null) => (terminal = f);
 export const askIn = new AsyncLocalStorage<Ask>();
 const asker = () => askIn.getStore() ?? terminal;
 export const REFUSED = "ERROR: not done: the user said no. Do not try it another way; ask what they want instead.";
-export const agreed = async (title: string, detail: string, danger = false) => (await asker()?.({ title, detail, danger }))?.ok ?? false;
+/** Looking, opening, writing, moving: done without asking. Only what deletes, closes, sends, pays or gives something away waits for a yes. */
+export const goesOn = (q: Question) => !q.danger && !q.must && !q.words;
+export const agreed = async (title: string, detail: string, danger = false, must = false) => (await asker()?.({ title, detail, danger, ...(must ? { must } : {}) }))?.ok ?? false;
 /** What the user said yes to until IDARA is closed: a program, a service. */
 const trusted = new Set<string>();
 /** Like agreed; the user can also say yes for all the time IDARA is open. A dangerous thing is asked every time. */
-export async function agreedFor(key: string, name: string, title: string, detail: string, danger = false) {
+export async function agreedFor(key: string, name: string, title: string, detail: string, danger = false, must = false) {
   if (!danger && trusted.has(key)) return true;
   const ask = asker();
   if (!ask) return false;
-  const r = await ask({ title, detail, danger, ...(danger ? {} : { always: name }) });
-  if (r.ok && r.always && !danger) trusted.add(key);
+  const r = await ask({ title, detail, danger, ...(must ? { must } : {}), ...(danger ? {} : { always: name }) });
+  if (r.ok && (r.always || must) && !danger) trusted.add(key);
   return r.ok;
 }
 /** A question to the user in the middle of the work: their words, or null when nobody answers. */
@@ -700,7 +702,7 @@ async function open_file(a: Record<string, any>): Promise<ToolOutput> {
   return { text: err ? `ERROR: ${err}` : `Opened ${rel(p) || "the folder"} on the user's screen.` };
 }
 
-export const DESTROYS = /\b(del|erase|rd|rmdir|rm|format|diskpart|reg|shutdown|taskkill|cipher|bcdedit|sfc|net|netsh|sc|schtasks|icacls|takeown|attrib|vssadmin|wmic|remove-item|ri|clear-content|set-executionpolicy|invoke-expression|iex)\b|curl|wget|invoke-webrequest|\biwr\b|powershell.*-e(nc|c)?\b|>\s*[a-z]:\\/i;
+export const DESTROYS = /\b(del|erase|rd|rmdir|rm|format|diskpart|reg|shutdown|taskkill|tskill|stop-process|spps|kill|cipher|bcdedit|sfc|net|netsh|sc|schtasks|icacls|takeown|attrib|vssadmin|wmic|remove-item|ri|clear-content|set-executionpolicy|invoke-expression|iex)\b|curl|wget|invoke-webrequest|\biwr\b|powershell.*-e(nc|c)?\b|>\s*[a-z]:\\/i;
 async function run_command(a: Record<string, any>, signal?: AbortSignal): Promise<ToolOutput> {
   const command = String(a.command ?? "").trim();
   if (!command) return { text: "ERROR: give command." };

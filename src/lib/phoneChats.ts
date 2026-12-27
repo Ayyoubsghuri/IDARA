@@ -28,10 +28,10 @@ const brief = (c: Conversation, live: boolean) => ({
   }),
 });
 
-/** The conversations of this window, shown on the phone of the user while one is connected. `answered`: a question was answered there. */
-export function usePhoneChats(list: Conversation[], live: boolean, answered: (id: string) => void) {
-  const now = useRef({ list, live, answered });
-  now.current = { list, live, answered };
+/** The conversations of this window, shown on the phone of the user while one is connected. `answered`: a question was answered there. `followed`: the one at the end of an answer. */
+export function usePhoneChats(list: Conversation[], live: boolean, answered: (id: string) => void, followed: (id: string, ok: boolean) => void) {
+  const now = useRef({ list, live, answered, followed });
+  now.current = { list, live, answered, followed };
   const on = useRef(false), sent = useRef(new Map<string, Conversation>()), wasLive = useRef(false), timer = useRef(0);
   const push = async () => {
     timer.current = 0;
@@ -52,6 +52,7 @@ export function usePhoneChats(list: Conversation[], live: boolean, answered: (id
       const e = JSON.parse(m.data);
       if (e.type === "phone_ready") (on.current = true), sent.current.clear(), soon();
       else if (e.type === "phone_answer") now.current.answered(String(e.id));
+      else if (e.type === "phone_follow") now.current.followed(String(e.id), e.ok === true);
     };
     return () => news.close();
   }, []);

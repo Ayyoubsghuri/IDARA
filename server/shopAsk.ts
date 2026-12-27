@@ -36,7 +36,8 @@ export const isShopping = (t: string) => !OTHER.test(t) && (budgetOf(t).money ||
 /** "Just search any website", said after a request: that request, with this. */
 const GO_ON = /\b(?:web ?sites?|sites?|web|internet|google|online|search|shops?|stores?|cherche\w*|recherche\w*)\b|موقع|مواقع|الانترنت|الإنترنت|قلب|ابحث|كوكل|جوجل/iu;
 export function wholeAsk(asks: string[]): string {
-  const last = (asks[asks.length - 1] ?? "").trim(), before = (asks[asks.length - 2] ?? "").trim();
+  // A yes with the question it answers (followUp.ts) is still only a yes here.
+  const last = (asks[asks.length - 1] ?? "").trim().replace(/^(\S+(?: \S+)?) \([^)]*[?؟]\)$/, "$1"), before = (asks[asks.length - 2] ?? "").trim();
   if (!before || before.length > 400 || last.split(/\s+/).length > 8 || !GO_ON.test(last) || ADDRESS.test(last) || budgetOf(last).money) return last;
   // Words of its own: it is another subject.
   const own = last.toLowerCase().replace(/[^\p{L}\s]/gu, " ").split(/\s+/).filter((w) => w.length > 2 && !GO_ON.test(w) && !/^(?:just|any|all|the|please|use|try|open|inside|other|more|them|yourself|every|some|for|and|you|can|deep|deeper|again|dans|sur|les|des|tous|autres?|plusieurs|juste|n'importe|quel|quels|fais|شي|أي|اي|كل|في|من|غير|فقط|جميع|عافاك)$/iu.test(w));

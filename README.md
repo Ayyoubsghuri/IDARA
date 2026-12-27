@@ -43,7 +43,7 @@ Open a folder, type `cmd` in its address bar, then:
 idara
 ```
 
-It works on the files of that folder. It shows you what it will do and asks before it deletes, moves or runs something, and `/undo` puts the folder back. [All the commands](docs/GUIDE.md#idara-in-the-terminal-cmd)
+It works on the files of that folder. It shows you what it does, asks before it deletes, closes, sends or pays, and `/undo` puts the folder back. (`/yes`: be asked before every step.) [All the commands](docs/GUIDE.md#idara-in-the-terminal-cmd)
 
 ## On your phone
 

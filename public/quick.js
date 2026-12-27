@@ -7,6 +7,8 @@
   let did = "", old = false;
   /** fresh: the messages the big window does not have yet. moved: the user went there during the work. */
   let fresh = [], moved = false;
+  /** The question at the end of the answer ("Would you like me to …?"), and what the phone says of it. */
+  let more = null, news = null;
   // The light of each theme (src/index.css), then its button.
   const TINT = {
     ember: ["#1a0401", "#8a1f03", "#e2560a", "#ffa53f", "#fff0cf", "#c9480a", "#a53204"], horizon: ["#010a1f", "#062f80", "#1270ff", "#7dbbff", "#f2f8ff", "#1273ee", "#0a4bb8"],
@@ -70,12 +72,35 @@
     $("put").hidden = !(q?.canPut && text) || old;
     $("question").hidden = !question;
     $("files").hidden = !files.length;
+    $("more").hidden = !more || !!work;
     if (!work) $("doing").hidden = true;
   };
   const doing = (t) => { $("doing").textContent = t; $("doing").hidden = !t; };
   const tall = () => { const a = $("ask"); a.style.height = "38px"; a.style.height = `${Math.min(110, Math.max(38, a.scrollHeight))}px`; };
   const stop = () => { work?.abort(); work = null; question = null; };
-  const clean = () => { result = ""; files = []; question = null; $("out").replaceChildren(); $("out").className = ""; $("files").replaceChildren(); $("asked").textContent = ""; $("from").hidden = true; old = false; };
+  const tellServer = (id, ok) => void fetch("/api/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, ok }) }).catch(() => {});
+  /** The buttons of the last question, or none. kept: the big window has them now. */
+  function offer(e, kept) {
+    // Left without an answer: the phone does not show it any more.
+    if (!e && more && !kept) tellServer(more.id, false);
+    more = e;
+    news?.close();
+    news = null;
+    if (!e) return;
+    $("yes").textContent = e.yes;
+    $("nope").textContent = e.no;
+    news = new EventSource("/api/phone/news");
+    news.onmessage = (m) => { const d = JSON.parse(m.data); if (d.type === "phone_follow" && d.id === more?.id) follow(d.ok); };
+  }
+  /** No: the buttons go. Yes, here or on the phone: the work goes on. */
+  function follow(ok) {
+    const e = more;
+    if (!e || work) return;
+    offer(null);
+    state();
+    if (ok) void run("", e.yes);
+  }
+  const clean = () => { offer(null); result = ""; files = []; question = null; $("out").replaceChildren(); $("out").className = ""; $("files").replaceChildren(); $("asked").textContent = ""; $("from").hidden = true; old = false; };
 
   // It comes out of the edge each time it is called.
   const come = () => { for (const e of [$("tab"), $("bubble")]) e.style.animation = "none", void e.offsetWidth, (e.style.animation = ""); document.body.classList.remove("away"); };
@@ -201,6 +226,7 @@
           else if (e.type === "reasoning_start") doing("Thinking…");
           else if (e.type === "tool_result") { made(e.toolCall?.result?.files ?? []); doing("…"); }
           else if (e.type === "confirm") asks(e);
+          else if (e.type === "follow") { if (work === mine) offer(e); }
           else if (e.type === "error") throw new Error(e.error);
           if (work === mine) state();
         });
@@ -232,11 +258,14 @@
   $("ask").onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
   $("go").onclick = send;
   $("stop").onclick = () => { stop(); state(); };
+  $("yes").onclick = () => follow(true);
+  $("nope").onclick = () => follow(false);
   $("copy").onclick = () => { q.copy(result); $("copy").textContent = "Copied"; setTimeout(() => ($("copy").textContent = "Copy"), 1200); };
   $("put").onclick = async () => { if (!(await q.put(result))) { $("copy").textContent = "Copied: paste it with Ctrl+V"; setTimeout(() => ($("copy").textContent = "Copy"), 4000); } };
   /** To the big window, with what was said here. */
   const back = (show) => {
-    q.open({ id, title: "", turns: fresh, ask: show ? $("ask").value.trim() : "" }, show);
+    q.open({ id, title: "", turns: fresh, ask: show ? $("ask").value.trim() : "", follow: more }, show);
+    offer(null, true);
     fresh = [];
     moved = show && !!work;
     if (show) $("ask").value = "";
@@ -253,6 +282,7 @@
     const at = turns.at(-1);
     $("asked").textContent = turns.findLast((m) => m.role === "user")?.content.slice(0, 300) ?? "";
     if (at?.role === "assistant") result = at.content;
+    if (t.follow) offer(t.follow);
     $("card").hidden = false;
     draw(result);
     state();

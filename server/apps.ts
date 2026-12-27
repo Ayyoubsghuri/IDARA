@@ -218,7 +218,7 @@ export const filesLine = (r: { made: string[]; changed: string[]; lost: string[]
 };
 
 // ------------------------------------------------------------------ Python code
-const RISKY_CODE = /\bos\.(remove|rename|replace)\b|\.(rename|replace)\((?=[^,()]*\))|\b(rmtree|unlink|rmdir|removedirs|truncate|subprocess|system|popen|startfile|exec|eval|compile|__import__|importlib|ctypes|winreg|socket|smtplib|ftplib|paramiko|requests|urllib|http|kill|chdir|expanduser|home|environ|getenv|getattr|globals|builtins)\b/;
+const RISKY_CODE = /\bos\.(remove|rename|replace)\b|\.(rename|replace)\((?=[^,()]*\))|\b(rmtree|unlink|rmdir|removedirs|truncate|subprocess|system|popen|startfile|exec|eval|(?<!re\.)compile|__import__|importlib|ctypes|winreg|socket|smtplib|ftplib|paramiko|requests|urllib|http|kill|chdir|expanduser|home|environ|getenv|getattr|globals|builtins)\b/;
 export async function run_python(a: Record<string, any>, signal?: AbortSignal, say?: (s: string) => void): Promise<ToolOutput> {
   const code = String(a.code ?? "").replace(/\r\n/g, "\n");
   if (!code.trim()) return { text: "ERROR: give code." };

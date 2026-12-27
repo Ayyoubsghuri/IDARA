@@ -25,7 +25,12 @@ function Answer({ text, compact, live }: { text: string; compact: boolean; live:
   return <MarkdownContent content={running ? wholeMarkdown(shown) : shown} compact={compact} isStreaming={running} />;
 }
 
+/** The question at the end of an answer, to say yes or no to. */
+export interface Follow { id: string; conv: string; yes: string; no: string }
+
 interface MessageItemProps {
+  follow?: Follow;
+  onFollow?: (f: Follow, ok: boolean) => void;
   message: ChatMessage;
   settings: WorkspaceSettings;
   isLastAssistant: boolean;
@@ -37,6 +42,8 @@ interface MessageItemProps {
 }
 
 export function MessageItem({
+  follow,
+  onFollow,
   message,
   settings,
   isLastAssistant,
@@ -200,6 +207,13 @@ export function MessageItem({
           onInspect={onOpenInspector}
           onPreviewReference={onPreviewReference}
         />
+      )}
+
+      {follow && !isStreamingAny && (
+        <div className="mt-3 flex gap-2" dir="auto">
+          <Button type="button" size="sm" className="min-w-16" onClick={() => onFollow?.(follow, true)}>{follow.yes}</Button>
+          <Button type="button" size="sm" variant="outline" className="min-w-16" onClick={() => onFollow?.(follow, false)}>{follow.no}</Button>
+        </div>
       )}
 
       {!isStreaming && (message.content || message.status === "error") && (

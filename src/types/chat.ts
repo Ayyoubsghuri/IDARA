@@ -238,12 +238,15 @@ export interface StreamEventPayload {
     | "board"
     | "templates"
     | "transcript"
-    | "confirm";
+    | "confirm"
+    | "follow";
   /** confirm: the question, and what a yes for good covers */
   title?: string;
   detail?: string;
   danger?: boolean;
   always?: string; choices?: string[];
+  /** follow: the two buttons under an answer that ends with a question */
+  yes?: string; no?: string;
   /** board: changed without opening its tab */
   quiet?: boolean;
   /** reasoning_delta: how many letters of the end it takes the place of (a progress) */

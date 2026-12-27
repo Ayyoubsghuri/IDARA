@@ -3,6 +3,7 @@
  * smaller ones: a question to the user, a plan the user sees, commands that go on in the background, saved ways of working
  * (SKILL.md, the format the other assistants use) and what was said in earlier conversations.
  */
+import { playsInBrowser } from "./toolHints.ts";
 import { execFile, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -268,7 +269,7 @@ const WITH_WINDOW = /\b(calculator|calculatrice|calc|notepad(\+\+)?|bloc[- ]note
 const START = /^\W*(please |can you |could you |peux-tu |svp )?(re)?(open|launch|start|run|ouvre[rz]?|lance[rz]?|d[ée]marre[rz]?)\b(?! (an?|une?|new)\b)|^\W*(افتح|حل|شغل|شغّل)(?!\p{L})/iu;
 const MY_WINDOWS = /\b(which|what|list|show|see|quel(le)?s?)\b.{0,30}\b(windows?|programs?|apps?|fen[êe]tres?|programmes?)\b.{0,30}\b(open|running|ouvert\w*)\b|\b(open|running) (windows|programs|apps)\b|\bfen[êe]tres ouvertes\b|(ال)?نوافذ (ال)?مفتوحة/i;
 /** "open calculator and compute 125 * 48": the program itself is meant, not a file, a site or an answer without it. */
-export const usesProgram = (t: string) => MY_WINDOWS.test(t) || (START.test(t) && WITH_WINDOW.test(t.split(/\b(?:and|then|et|puis)\b| و/)[0]) && !/\b[\w-]+\.(docx?|xlsx?|pptx?|pdf|csv|txt|com|org|net|ma|fr)\b|\b(files?|document|table|report|fichier)\b/i.test(t.split(/\b(?:and|then|et|puis)\b/)[0]));
+export const usesProgram = (t: string) => MY_WINDOWS.test(t) || (!playsInBrowser(t) && START.test(t) && WITH_WINDOW.test(t.split(/\b(?:and|then|et|puis)\b| و/)[0]) && !/\b[\w-]+\.(docx?|xlsx?|pptx?|pdf|csv|txt|com|org|net|ma|fr)\b|\b(files?|document|table|report|fichier)\b/i.test(t.split(/\b(?:and|then|et|puis)\b/)[0]));
 /** "can you control my windows": a question about what IDARA can do. A small model says no by itself. */
 const CAN_CONTROL = /\b(can|could|do|are) (you|u|idara|it)\b.{0,20}\b(control|use|drive|manage|handle|access|operate)\b.{0,20}\b(wind\w*|pc|computer|laptop|desktop|screen|mouse|keyboard|programs?|apps?|software)\b|\b(peux[- ]tu|tu peux|pouvez[- ]vous|vous pouvez)\b.{0,20}\b(contr[ôo]ler|utiliser|piloter)\b.{0,20}\b(wind\w*|pc|ordinateur|[ée]cran|souris|programmes?|logiciels?)\b|(هل|واش|تقدر|يمكنك|تستطيع).{0,30}(تتحكم|التحكم|تحكم|تستعمل|استعمال).{0,20}(ويندوز|حاسوب|كمبيوتر|بيسي|pc|windows|البرامج|الشاشة)/iu;
 export const CAN = "you CAN control the programs of this Windows computer with control_windows: open a program, read its window, click, type, press keys, take its picture. The user is asked first, and passwords and the windows that protect the computer are never touched";

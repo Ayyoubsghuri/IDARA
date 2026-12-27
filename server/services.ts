@@ -123,7 +123,7 @@ async function connect(name: string, s: McpServer, keyName: string | undefined, 
     const back = await comeBack();
     try {
       const sign = new SignIn(name, back.url, async (u) => {
-        if (!(await agreed(`SIGN IN to ${name} in your browser`, `${u.origin}\nORDO gets the access you allow there. /apps remove ${name} takes it away from IDARA.`))) throw new Error("not done: the user does not want to sign in");
+        if (!(await agreed(`SIGN IN to ${name} in your browser`, `${u.origin}\nORDO gets the access you allow there. /apps remove ${name} takes it away from IDARA.`, false, true))) throw new Error("not done: the user does not want to sign in");
         await openInBrowser(u, say);
       });
       const auth = key ? { requestInit: { headers: { Authorization: /^(Bearer|Basic|Token) /.test(key) ? key : `Bearer ${key}` } } } : { authProvider: sign };
@@ -214,7 +214,7 @@ export async function use_service(a: Record<string, any>, signal?: AbortSignal, 
   const what = server.url ?? [server.command, ...(server.args ?? [])].join(" ");
   if (f.key && f.key !== "Authorization" && !appKey(name) && !server.env?.[f.key] && server.command) return { text: `ERROR: ${title} needs its key (${f.key}). The user gives it with /key ${name} (it is typed hidden; never ask for it in the conversation).` };
   // The first time: what is started or reached is shown whole.
-  if (!open.has(name) && !(await agreedFor(`connect:${name}:${what}`, `connecting to ${title}`, `CONNECT to ${title}`, `${what}${server.command ? "\nThis program is made by others. It is downloaded if needed, and runs on this computer." : "\nWhat IDARA sends it goes to this online service."}`))) return { text: REFUSED };
+  if (!open.has(name) && !(await agreedFor(`connect:${name}:${what}`, `connecting to ${title}`, `CONNECT to ${title}`, `${what}${server.command ? "\nThis program is made by others. It is downloaded if needed, and runs on this computer." : "\nWhat IDARA sends it goes to this online service."}`, false, true))) return { text: REFUSED };
   let o: Open;
   try {
     o = await connect(name, server, f.key, say, signal);
