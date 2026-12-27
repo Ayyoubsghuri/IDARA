@@ -5,6 +5,7 @@
  */
 import fs from "fs";
 import path from "path";
+import { isMine } from "./ownFiles.ts";
 import { UPLOADS, OUT, STATE, rel, safeName, workPath } from "./config.ts";
 import { upTo } from "./room.ts";
 import { Cell, ToolOutput, aggregate, loadFrame, normValue, saveExcel, toNum } from "./files.ts";
@@ -70,7 +71,7 @@ export const isNumeric = (l: Layer, c: string) => {
 // ------------------------------------------------------------------ the library
 export function layerNames(): string[] {
   try {
-    return fs.readdirSync(DIR).filter((f) => f.endsWith(".json")).map((f) => ({ f, t: fs.statSync(path.join(DIR, f)).mtimeMs })).sort((a, b) => b.t - a.t).map((x) => x.f.replace(/\.json$/, ""));
+    return fs.readdirSync(DIR).filter((f) => f.endsWith(".json") && isMine(path.join(DIR, f))).map((f) => ({ f, t: fs.statSync(path.join(DIR, f)).mtimeMs })).sort((a, b) => b.t - a.t).map((x) => x.f.replace(/\.json$/, ""));
   } catch {
     return [];
   }

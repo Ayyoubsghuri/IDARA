@@ -1,5 +1,11 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.58.0 (2026-12-27)
+
+- **A new chat starts empty**: no preview, no file, no presentation, video or map of another chat, in the window and for the model. Go back to a chat and its files are there again.
+- To use a file of another chat, attach it or write its full name. The files of your other chats stay under Files, closed until you click.
+- A new document no longer takes the place of one with the same name made in another chat.
+
 ## 1.57.0 (2026-12-27)
 
 - **Works in the Excel file you have open**: open a workbook, press Ctrl + Space and ask: "add a total under this column", "sort by price", "make a chart", "how much is the average". IDARA does it in the open workbook: formulas, values, colours, sorting, filters, tables, charts, rows, columns and sheets.

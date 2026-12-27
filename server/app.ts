@@ -57,6 +57,7 @@ import { QUICK, RESEARCH, THERE, needsWeb } from "./research.ts";
 import { DETAILED, askedLength, askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
 import { CAN, usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
 import { beforeText, excelInFront, forExcel, onExcel } from "./excelLive.ts";
+import { freeName, isMine, notMine, ownFiles } from "./ownFiles.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
 import { forScreen, onScreen, type ScreenWork, theirPlace } from "./screen.ts";
 import { pcReady } from "./windows.ts";
@@ -207,7 +208,7 @@ function workFiles(): string[] {
   for (const dir of [UPLOADS, OUT]) {
     if (!fs.existsSync(dir)) continue;
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.isFile() && !e.name.startsWith(".")) out.push(`${path.basename(dir)}/${e.name}`);
+      if (e.isFile() && !e.name.startsWith(".") && isMine(path.join(dir, e.name))) out.push(`${path.basename(dir)}/${e.name}`);
     }
   }
   return out.slice(-upTo(60, 2000));
@@ -303,7 +304,7 @@ const WANTS_ROWS = /\b(scrap\w*|crawl\w*|prices?|prix)\b|أسعار|اسعار|�
 function recentWork(kind: "videos"): boolean {
   try {
     const dir = path.join(FOLDER_STATE, kind);
-    return fs.readdirSync(dir).some((f) => Date.now() - fs.statSync(path.join(dir, f)).mtimeMs < 3 * 3600e3);
+    return fs.readdirSync(dir).some((f) => isMine(path.join(dir, f)) && Date.now() - fs.statSync(path.join(dir, f)).mtimeMs < 3 * 3600e3);
   } catch {
     return false;
   }
@@ -983,6 +984,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     /** Each conversation has its board. */
     const conv = String(body.session ?? "").slice(0, 100), firstAsk = String((body.messages ?? []).find((m) => m.role === "user")?.content ?? "").replace(/\s+/g, " ").trim();
     readFor.enterWith(ownBoard(conv));
+    // A new conversation starts empty: it sees its own files, not those of the others.
+    const claimFiles = ownFiles(conv, (body.messages ?? []).map((m) => `${String(m.content ?? "")}\n${((m as { made?: string[] }).made ?? []).map((f) => path.basename(String(f).replace(/\\/g, "/"))).join("\n")}`).join("\n"), (body.messages ?? []).flatMap((m) => m.attachments ?? []).map((a) => String(a.name ?? "")));
+    res.on("close", claimFiles);
     const undo = CLI ? null : undoStep(conv);
     const here: Here = { id: boardOf(conv, String(body.shown ?? "")).id, name: firstAsk.slice(0, 48), asked: "" };
     /** What the user took off the board of a recording is not given to the model, whatever it reads. */
@@ -1268,6 +1272,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // "Another docx" must not replace the file it is made from.
       const target = ["filename", "name", "path"].find((k) => typeof args[k] === "string" && /\.\w{3,4}$/.test(String(args[k])));
       if (target && /^(write_report|create_document|create_spreadsheet|create_presentation)$/.test(name) && sources.some((p) => path.basename(p).toLowerCase() === path.basename(String(args[target])).toLowerCase())) args = { ...args, [target]: String(args[target]).replace(/(\.\w+)$/, "_2$1") };
+      args = freeName(name, args);
+      const foreign = notMine(args);
       // The design of a video follows the words of the request, then the model's choice, then the scenes.
       if (name === "create_video") args = { ...args, template: askedTemplate(latestAsk) ?? (TEMPLATE_NAMES.includes(String(args.template)) ? args.template : chooseTemplate(latestAsk, Array.isArray(args.scenes) ? (args.scenes as any[]) : [], String(args.format ?? ""))) };
       // Every video has its music, unless the user does not want it.
@@ -1327,6 +1333,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const same = name === "create_chart" && toolLog.find((l) => l.name === name && l.ok && JSON.stringify([l.args.data, l.args.chartType]) === JSON.stringify([args.data, args.chartType]));
       const result: Awaited<ReturnType<typeof executeTool>> = own
         ? { ...own, links: [] }
+        : foreign
+        ? { ok: false, text: `ERROR: ${foreign} belongs to another conversation, and each conversation has its own files. Work with the files of this one; if there is none, ask the user to attach it or to write its full name.`, links: [] }
         : same
         ? { ok: true, text: "This chart is already made and shown to the user: not made again. Continue with the next step, or answer.", links: [] }
         : box && name === MORE

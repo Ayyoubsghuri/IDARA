@@ -4,6 +4,7 @@ import os from "os";
 import path from "path";
 import { showFigures } from "./videoFigures.ts";
 import { joinVideo, narrate, subtitles, wavOf } from "./audio.ts";
+import { isMine } from "./ownFiles.ts";
 import { dropDir, DATA_DIR, FOLDER_STATE, OUT, fileUrl, rel, safeName, workPath } from "./config.ts";
 import { cssColor } from "./colors.ts";
 import { runInPage, svgToPng } from "./render.ts";
@@ -391,7 +392,7 @@ export const create_video = (a: VideoArgs, say?: (s: string) => void) => makeVid
 
 export async function edit_video(a: Record<string, any>, say?: (s: string) => void): Promise<VideoResult> {
   const dir = path.join(FOLDER_STATE, "videos");
-  const specs = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => path.join(dir, f)).sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs) : [];
+  const specs = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => path.join(dir, f)).filter(isMine).sort((x, y) => fs.statSync(y).mtimeMs - fs.statSync(x).mtimeMs) : [];
   const wanted = a.path ? specFile(workPath(String(a.path).replace(/\?v=\d+$/, ""))) : specs[0];
   if (!wanted || !fs.existsSync(wanted)) return { text: `ERROR: ${a.path ? `${a.path} is not a video made by IDARA` : "no video to edit yet"}. Make one with create_video.` };
   const spec = JSON.parse(fs.readFileSync(wanted, "utf-8"));

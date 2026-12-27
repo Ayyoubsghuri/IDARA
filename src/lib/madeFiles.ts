@@ -16,6 +16,13 @@ export function withoutFiles(list: Conversation[], paths: string[]): Conversatio
   });
 }
 
+/** The files of the panel, each with its conversation: those kept by an older version get the one that speaks of them. */
+export function withConversation<T extends { name: string; conv?: string }>(files: T[], list: Conversation[]): T[] {
+  if (files.every((f) => f.conv)) return files;
+  const said = list.map((c) => ({ id: c.id, text: JSON.stringify(c.messages.map((m) => [m.content, m.attachments?.map((a) => a.name), m.toolCalls?.map((t) => t.result)])) }));
+  return files.map((f) => (f.conv ? f : { ...f, conv: said.find((c) => c.text.includes(JSON.stringify(f.name).slice(1, -1)))?.id ?? "none" }));
+}
+
 /** The files made in the conversations, the last one first, each one once. */
 export function madeFiles(list: Conversation[]): MadeFile[] {
   const last = new Map<string, number>();

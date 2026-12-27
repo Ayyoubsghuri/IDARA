@@ -166,6 +166,8 @@ export interface StudioFile {
   document?: DocumentData;
   /** A work-folder file shown in a frame: 3D map (HTML), SVG map, PDF, image, text. */
   web?: { url: string; path: string; kind: string };
+  /** The conversation it belongs to: another one does not show it. */
+  conv?: string;
 }
 
 export interface WorkspaceSettings {
