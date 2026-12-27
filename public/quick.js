@@ -13,7 +13,6 @@
     let s = {};
     try { s = JSON.parse(localStorage.getItem("ordo_settings_v1") || "{}"); } catch { /* the usual one */ }
     const root = document.documentElement, c = (Object.hasOwn(TINT, s.accent) && TINT[s.accent]) || TINT.ember;
-    root.classList.toggle("dark", s.theme === "dark" || (s.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches));
     ["--o0", "--o1", "--o2", "--o3", "--o4", "--a", "--b"].forEach((n, i) => root.style.setProperty(n, c[i]));
   };
 
@@ -74,8 +73,11 @@
   const stop = () => { work?.abort(); work = null; question = null; };
   const clean = () => { result = ""; files = []; question = null; $("out").replaceChildren(); $("out").className = ""; $("files").replaceChildren(); $("asked").textContent = ""; };
 
+  // It comes out of the edge each time it is called.
+  const come = () => { for (const e of [$("tab"), $("bubble")]) e.style.animation = "none", void e.offsetWidth, (e.style.animation = ""); document.body.classList.remove("away"); };
   function start(t) {
     look();
+    come();
     $("ask").focus();
     // A work goes on when the window is closed: it is still there when the window comes back.
     if (work) return;
@@ -202,9 +204,13 @@
   $("put").onclick = async () => { if (!(await q.put(result))) { $("copy").textContent = "Copied: paste it with Ctrl+V"; setTimeout(() => ($("copy").textContent = "Copy"), 4000); } };
   $("open").onclick = () => q.open([$("ask").value.trim() || $("asked").textContent, text].filter(Boolean).join("\n\n"));
   $("close").onclick = () => q.hide();
+  $("me").onclick = () => $("ask").focus();
+  $("new").onclick = () => { stop(); turns = []; start(""); };
   addEventListener("keydown", (e) => { if (e.key === "Escape") q?.hide(); });
-  // The window is as high as what it shows.
-  new ResizeObserver(() => q?.size(Math.ceil($("box").getBoundingClientRect().height))).observe($("box"));
+  // Beside the tab and the bubble, the clicks go to what is behind.
+  let through = false;
+  addEventListener("mousemove", (e) => { const out = !e.target.closest?.("#tab,#bubble"); if (out !== through) q?.through((through = out)); });
+  q?.onAway?.(() => document.body.classList.add("away"));
   q?.onText(start);
   start("");
 })();

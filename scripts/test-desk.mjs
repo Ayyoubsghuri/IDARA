@@ -1,5 +1,5 @@
 /** electron scripts/test-desk.mjs: closing keeps IDARA near the clock, the small window opens, and on Windows takes a selected text and writes in its place. */
-import { BrowserWindow, app, clipboard } from "electron";
+import { BrowserWindow, app, clipboard, screen } from "electron";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -39,12 +39,16 @@ app.whenReady().then(async () => {
     d.show();
     await wait(400);
     is("shown again", win.isVisible());
-    const quick = new BrowserWindow({ show: false, width: 600, height: 170, webPreferences: { contextIsolation: true, sandbox: true } }), errors = [];
-    quick.webContents.on("console-message", (e) => e.level === "error" && errors.push(e.message));
-    await quick.loadURL(`${url}/quick.html`);
-    const small = await quick.webContents.executeJavaScript("({ ask: Boolean(document.getElementById('ask')), high: document.getElementById('box').offsetHeight, hint: !document.getElementById('hint').hidden })");
-    is("the quick window opens without an error", small.ask && small.hint && small.high > 120 && small.high < 260 && !errors.length, { small, errors });
-    quick.destroy();
+    await d.quick("");
+    await wait(700);
+    const quick = BrowserWindow.getAllWindows().find((w) => /quick\.html/.test(w.webContents.getURL())), at = quick.getBounds(), { workArea: area } = screen.getDisplayMatching(at), look = (code) => quick.webContents.executeJavaScript(code);
+    const small = await look("({ ask: document.activeElement?.id, bubble: document.getElementById('bubble').offsetHeight, hint: !document.getElementById('hint').hidden, bridge: Boolean(window.quick) })");
+    is("the quick key opens the bubble, ready to write", small.ask === "ask" && small.hint && small.bridge && small.bubble > 80 && small.bubble < 220, small);
+    is("its tab is at the right edge of the screen", at.x + at.width === area.x + area.width && at.y >= area.y && at.y + at.height <= area.y + area.height, { at, area });
+    await look("document.getElementById('close').click()");
+    await wait(400);
+    is("closed, then opened again", !quick.isVisible() && (await d.quick("Bonjour"), await wait(400), quick.isVisible()) && (await look("document.getElementById('given').textContent")) === "Bonjour");
+    quick.hide();
     globalThis.ordoDesk.news({ title: "Ready: a.docx", text: "test", always: true });
     globalThis.ordoDesk.awake(true);
     globalThis.ordoDesk.awake(false);
