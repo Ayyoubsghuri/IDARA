@@ -30,7 +30,6 @@ import { SpreadsheetEditor } from "./SpreadsheetEditor";
 import { ChartStudio } from "./ChartStudio";
 import { DocumentEditor } from "./DocumentEditor";
 import { Light } from "@/src/components/brand/Light";
-import { Sticker } from "@/src/components/brand/Sticker";
 import type { MadeFile } from "@/src/lib/madeFiles";
 import { StudioTabs } from "./StudioTabs";
 import { HomePane, MadeRow } from "./HomePane";
@@ -73,7 +72,6 @@ interface FileStudioPaneProps {
   onMake: (prompt: string, board: { id: string; cards: string[] }) => void;
 }
 
-const NAMES: Record<WorkspaceTab, string> = { home: "", board: "Board", files: "Your files", spreadsheet: "Excel", charts: "Charts", document: "PDF", web: "Preview", templates: "Designs", trace: "Every step" };
 
 export function FileStudioPane({
   activeTab,
@@ -189,22 +187,15 @@ export function FileStudioPane({
 
   return (
     <section className={cn("panel flex h-full min-w-0 flex-1 flex-col", onClose && "rounded-none!")}>
-      <Light busy={agentMode !== "idle"} />
+      {activeTab === "home" && <Light busy={agentMode !== "idle"} />}
       {onClose && (
         <div className="night relative flex shrink-0 items-center gap-2 p-2.5 pb-0 text-foreground">
           <div className="bar flex h-11 min-w-0 flex-1 items-center px-1.5"><StudioTabs active={activeTab} onTab={onTabChange} files={files} conversation={activeConversation} designs={Boolean(pick)} /></div>
           <button type="button" onClick={onClose} className="bar grid h-11 w-11 shrink-0 place-items-center text-foreground cursor-pointer" aria-label="Hide file studio" title="Hide file studio"><X className="h-4 w-4" /></button>
         </div>
       )}
-      {activeTab !== "home" && (
-        <div className="studio-head relative flex h-[60px] shrink-0 items-center justify-between gap-4 px-5 text-white">
-          <h2 dir="auto" className="min-w-0 truncate font-display text-[24px] font-medium tracking-[-0.035em]">{conversation.title || NAMES[activeTab]}</h2>
-          {agentMode !== "idle" && <Sticker className="mt-1 rotate-[4deg] text-[15px]!">{agentMode === "working" ? "working on it" : agentMode === "writing" ? "writing" : agentMode === "listening" ? "listening" : "thinking"}</Sticker>}
-        </div>
-      )}
-
       {/* Main Studio Canvas */}
-      <div className={cn("relative min-h-0 flex-1", activeTab !== "home" && "studio-sheet mx-3 mb-3 overflow-hidden rounded-[18px] bg-background")}>
+      <div className="relative min-h-0 flex-1">
       <div ref={canvasRef} className={cn("relay-scroll h-full overflow-y-auto", activeTab !== "home" && activeTab !== "board" && "p-3.5 sm:p-5", activeTab === "board" && "overflow-hidden")}>
         <Safe key={activeTab} what="This panel">
         {activeTab === "board" && <Suspense fallback={null}><BoardPane key={conversation.id} conversation={conversation} settings={settings} onMake={onMake} /></Suspense>}
