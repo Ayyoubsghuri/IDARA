@@ -1,5 +1,5 @@
 /**
- * "Work more": a Word, PowerPoint, PDF or video made page by page.
+ * The most effort: a Word, PowerPoint, PDF or video made page by page.
  * Everything is read first, then a plan says what each page will tell, then each page gets the whole attention of the model: its own
  * data, its own tools, a check of its figures, a second writing when it is weak. The file is built at the end, from finished pages.
  */
@@ -33,7 +33,7 @@ export interface Work {
   /** Recordings already read from beginning to end: their notes within a given room, and for a document its chapters. */
   talk?: { fit: (max: number) => string; title: string; passages?: Array<{ where: string; text: string }>; pages: Array<{ title: string; says: string; notes: string }> };
   /** The files are recordings written down: what was said, and nothing around it. */ spoken?: boolean;
-  /** Without the switch "Work more": what can be checked without the model is, a second reader is not asked for each page. */ brisk?: boolean;
+  /** Without the most effort: what can be checked without the model is, a second reader is not asked for each page. */ brisk?: boolean;
   kind: WorkKind; request: string; /** Paths of the work folder. */ files: string[]; /** What IDARA already knows for sure about the request. */ facts: string[];
   /** The web is read first: a subject of the world, without a file of the user. */ web?: boolean;
   /** The conversation before, for "make it a Word". */ before: string; lang: string | null; native: boolean; off: Set<string>; signal: AbortSignal;

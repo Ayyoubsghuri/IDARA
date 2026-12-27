@@ -1,5 +1,10 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.55.0 (2026-12-27)
+
+- **Effort: Low, Medium, Max** takes the place of "Work more", under the chat box. Low: a quick draft. Medium: planned, made, checked, as before. Max: each page made one by one, as "Work more" did. The thinking stays a choice of its own.
+- In cmd: `/effort low`, `/effort medium`, `/effort max`.
+
 ## 1.54.0 (2026-12-27)
 
 - **The quick window follows what you select**: leave it open and select another text with the mouse. It is taken by itself, and the last button (Explain, Translate…) is done again on it. "Follow what I select" switches this off. (Windows)

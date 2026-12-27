@@ -49,7 +49,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/smartWord.ts`, `server/pdfFigures.ts`, `data/docling/figures.py` | PDF → Word that understands charts and tables |
 | `cli/arabic.mjs` | Arabic in reading order in the window of cmd (Windows draws it backwards) |
 | `server/tables.ts` | Tables of Word and PDF files used as Excel data |
-| `server/workMore.ts` | Work more: the plan, then each page written, checked and improved alone, then the file |
+| `server/workMore.ts` | The most effort: the plan, then each page written, checked and improved alone, then the file |
 | `server/research.ts` | The research before a document or an answer on a subject: searches, facts with their sources |
 | `server/board.ts`, `boardApi.ts` | The Board: cards, layout, previews, answers with their sources, the `board` tool |
 | `server/editPicture.ts` | Work on photos |

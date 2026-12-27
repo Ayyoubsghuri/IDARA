@@ -89,6 +89,8 @@ export type ThemeMode = "light" | "dark" | "system";
 export type AccentPreset = "ember" | "horizon" | "cobalt" | "emerald" | "slate" | "amber";
 export type ChatDensity = "comfortable" | "compact";
 export type ContentWidth = "focused" | "wide";
+/** low: a draft at once. medium: planned, made, checked. max: each page planned, written and checked one by one. */
+export type Effort = "low" | "medium" | "max";
 export type ThinkingLevel = "minimal" | "low" | "medium" | "high";
 export type WorkspaceTab = "home" | "board" | "files" | "spreadsheet" | "charts" | "document" | "web" | "templates" | "trace";
 
@@ -187,8 +189,8 @@ export interface WorkspaceSettings {
   autoExpandToolCalls: boolean;
   systemInstruction: string;
   /** The agent may open and use web pages in the side panel. */
-  /** Word, PowerPoint, PDF and videos made page by page: slower, much better. Off by default. */
-  workMore: boolean;
+  /** How much work goes into a request (not how long the model thinks). */
+  effort: Effort;
   browserTools: boolean;
   /** The agent may make videos. */
   videoTools: boolean;
@@ -211,7 +213,7 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   autoExpandReasoning: false,
   autoExpandToolCalls: false,
   systemInstruction: "",
-  workMore: false,
+  effort: "medium",
   browserTools: true,
   videoTools: true,
   look: 4,

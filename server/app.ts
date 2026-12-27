@@ -117,7 +117,9 @@ interface ClientSettings {
   systemInstruction?: string;
   planFirst?: boolean;
   reviewWork?: boolean;
-  /** Documents made page by page (off by default). */
+  /** How much work goes into it. low: a draft, no plan and no check. max: documents made page by page. */
+  effort?: "low" | "medium" | "max";
+  /** Set from the effort (and by versions before 1.55). */
   workMore?: boolean;
   browserTools?: boolean;
   videoTools?: boolean;
@@ -878,7 +880,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       return;
     }
     ownNames(body.messages);
-    const settings: ClientSettings = body.quick ? windowSettings() : body.settings ?? {};
+    const settings: ClientSettings = { ...(body.quick ? windowSettings() : body.settings) };
+    const draft = settings.effort === "low";
+    if (settings.effort) settings.workMore = settings.effort === "max";
+    if (draft) settings.planFirst = settings.reviewWork = false;
     const level = settings.thinkingLevel === "minimal" ? "low" : settings.thinkingLevel ?? "medium";
     // The model the user picked and what it can do.
     const chosen = await resolveModel(settings.model).catch((e: Error) => e);
@@ -1181,7 +1186,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         options: { num_ctx: NUM_CTX, temperature: 0.6, top_p: 0.95, top_k: 20, num_predict: 6000 },
       };
       let format: unknown = PLAN_SCHEMA;
-      // A plan is a short form to fill in: long thoughts made it slower (minutes), not better. Only "Work more" thinks here.
+      // A plan is a short form to fill in: long thoughts made it slower (minutes), not better. Only the most effort thinks here.
       let think: string | boolean | undefined = settings.workMore || modelInfo.thinking === false || thinkOption === undefined ? thinkOption : noThink(modelInfo);
       let result: { plan: Plan; dropped: string[] } | null = null;
       for (let attempt = 0; attempt < 3 && !result; attempt++) {
@@ -1337,7 +1342,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         if (rounds >= (follows ? 40 : 6)) stuckOn = name;
       }
       // A subject of the world written after one search is what everybody already knows.
-      if (api && result.ok && /^(create_presentation|write_report)$/.test(name) && !QUICK.test(latestAsk) && !box?.warned && needsWeb(latestAsk, (body.messages ?? []).some((m) => (m.attachments ?? []).length > 0), off)) {
+      if (api && result.ok && /^(create_presentation|write_report)$/.test(name) && !draft && !QUICK.test(latestAsk) && !box?.warned && needsWeb(latestAsk, (body.messages ?? []).some((m) => (m.attachments ?? []).length > 0), off)) {
         const looked = toolLog.filter((l) => l.ok && /^(web_search|search_site|web_read|browser_open|browser_look|search_news)$/.test(l.name)).length, own = toolLog.some((l) => l.ok && /^(read_|search_files|file_outline|run_code|look_at_image)/.test(l.name));
         if (looked < 4 && !own) {
           if (box) box.warned = true;
@@ -1662,7 +1667,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         if (sources.length && lastMsg?.role === "user") lastMsg.content += `\n\n(The file the user means is ${sources.map((p) => `"${rel(p)}"`).join(", ")}: ${exact ? "it was searched, the lines found are below; read_document or read_excel gives the rest" : "it is opened below"}.${wanted?.tool === "edit_powerpoint" ? ` Now change it with edit_powerpoint${PICTURE_RE.test(question) ? " (add_images: a picture file, or words about the slide to find a free picture on the web)" : ""}.` : wanted ? ` Now make the .${wanted.ext} file with ${wanted.tool}, under a new name.` : ""})`;
         else if (CLI && lastMsg?.role === "user" && /\b(files?|documents?|docx|word|excel|pdf|fichiers?)\b|ملف|وثيقة/i.test(question)) lastMsg.content += `\n\n(Files of this folder: ${workFiles().slice(0, upTo(40, 2000)).join(", ") || "none"}. You can open and change them with your tools.)`;
       }
-      // "Work more" is on: the document is planned, then written page by page, each with the whole attention of the model.
+      // The most effort: the document is planned, then written page by page, each with the whole attention of the model.
       const hasOwn = Boolean(sources.length || lastHasFiles || hasFiles);
       const canWork = useTools && !direct && !splitAsk && !folder && !deck;
       // Without the switch too, for a model of this computer: a presentation, or a report on a subject of the world. In one go it writes three words for each slide.
@@ -1682,7 +1687,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const asKind = (canWork && (settings.workMore || !api || longFilm) ? workKind(question, target, plan?.tools ?? (api && longFilm ? toolPlan(question, { hasFiles, lastHasFiles, hasVideo: recentWork("videos"), off })?.tools : null) ?? []) : null) ?? ((longTalk || longDoc) && REPORT.test(question) ? "docx" as const : null);
       const asPages = askedPages(question);
       // A long recording does not fit in one request: it is read part by part, whatever the switch.
-      const kind = asKind && (settings.workMore || ((longTalk || longDoc) && asKind !== "video") || (asKind === "video" ? longFilm || (!api && !filmSeconds && !QUICK.test(question) && !askedTemplate(question) && !TALL_RE.test(question) && needsWeb(question, hasOwn, off)) : !api && !QUICK.test(question) && !THERE.test(question) && !(asPages && asPages < 4) && (asKind === "pptx" || needsWeb(question, hasOwn, off)))) ? asKind : null;
+      const kind = asKind && (settings.workMore || ((longTalk || longDoc) && asKind !== "video") || (asKind === "video" ? longFilm || (!api && !filmSeconds && !draft && !QUICK.test(question) && !askedTemplate(question) && !TALL_RE.test(question) && needsWeb(question, hasOwn, off)) : !api && !draft && !QUICK.test(question) && !THERE.test(question) && !(asPages && asPages < 4) && (asKind === "pptx" || needsWeb(question, hasOwn, off)))) ? asKind : null;
       const studies = !kind && !api && canWork && !target && !hasOwn && !trivial && RESEARCH.test(question) && needsWeb(question, false, off);
       if (kind || studies) {
         const uploads = (list: ClientMessage[]) => list.flatMap((m) => m.attachments ?? []).map((a) => `uploads/${path.basename(String(a.name ?? ""))}`).filter((p) => fs.existsSync(path.resolve(WORK, p)));
