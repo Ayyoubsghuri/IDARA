@@ -38,12 +38,12 @@ interface SettingsSheetProps {
 }
 
 const ACCENT_OPTIONS: Array<{ id: AccentPreset; label: string; swatch: string }> = [
-  { id: "ember", label: "Ember", swatch: "bg-[#FF7417]" },
+  { id: "ember", label: "Ember", swatch: "bg-[radial-gradient(circle_at_50%_0%,#440300_30%,#e77702_68%,#fdeee3)]" },
   { id: "horizon", label: "Horizon", swatch: "bg-[radial-gradient(circle_at_50%_0%,#03173f_30%,#1c7dff_68%,#e4f0ff)]" },
-  { id: "cobalt", label: "Cobalt", swatch: "bg-[#2563EB]" },
-  { id: "emerald", label: "Emerald", swatch: "bg-[#059669]" },
-  { id: "slate", label: "Slate", swatch: "bg-[#18181B] dark:bg-[#E4E4E7]" },
-  { id: "amber", label: "Amber", swatch: "bg-[#D97706]" },
+  { id: "cobalt", label: "Cobalt", swatch: "bg-[radial-gradient(circle_at_50%_0%,#16193f_30%,#4a6bf5_68%,#e6ebff)]" },
+  { id: "emerald", label: "Emerald", swatch: "bg-[radial-gradient(circle_at_50%_0%,#00281b_30%,#0ab57a_68%,#e2f7ec)]" },
+  { id: "slate", label: "Slate", swatch: "bg-[radial-gradient(circle_at_50%_0%,#202023_30%,#91949a_68%,#f2f2f4)]" },
+  { id: "amber", label: "Amber", swatch: "bg-[radial-gradient(circle_at_50%_0%,#351800_30%,#e0a105_68%,#fdf1d6)]" },
 ];
 
 export function SettingsSheet({
@@ -88,7 +88,7 @@ export function SettingsSheet({
             </div>
           </section>
 
-          {/* Theme: the sky or fire behind the window, the ball and every colour */}
+          {/* Theme: the sky behind the window, the ball and every colour */}
           <section className="space-y-2.5">
             <h3 className="font-display text-xs font-semibold text-foreground">
               Theme

@@ -259,7 +259,7 @@ IDARA must be running on the computer: once a phone is connected, closing the wi
 - Generated HTML, SVG, PDF and images open in the side panel (*Preview* tab).
 - The reasoning depth selector (Low / Medium / High) controls how much the model thinks before answering.
 - The settings panel lets you turn the tools off or add your own extra instructions.
-- **Themes** (settings panel): *Ember* (fire, the one at the start), *Horizon* (blue sky and stars), *Cobalt*, *Emerald*, *Slate*, *Amber*, each in light (the one at the start) and dark.
+- **Themes** (settings panel): *Ember* (orange, the one at the start), *Horizon* (blue), *Cobalt*, *Emerald*, *Slate* (grey), *Amber*: a night sky with an edge of light, each in its colour, in light (the one at the start) and dark.
 
 ## Troubleshooting
 
