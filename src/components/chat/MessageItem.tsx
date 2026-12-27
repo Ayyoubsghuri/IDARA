@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertCircle, Check, Copy, Loader2, Pencil, RotateCcw, X } from "lucide-react";
+import { AlertCircle, Check, Copy, Pencil, RotateCcw, X } from "lucide-react";
 import { motion } from "framer-motion";
 import { ChatMessage, ReferenceItem, TokensUsed, WorkspaceSettings } from "@/src/types/chat";
 import { BrandMark, OrbSpinner } from "@/src/components/brand/Brand";
@@ -146,8 +146,8 @@ export function MessageItem({
   const hasTools = (message.toolCalls?.length ?? 0) > 0;
   const hasRefs = (message.references?.length ?? 0) > 0;
   const isStreaming = message.status === "streaming";
-  const showWaiting =
-    isStreaming && !message.content && !hasReasoning && !hasTools;
+  const step = isStreaming ? message.toolCalls?.filter((t) => t.status === "running").at(-1) : undefined;
+  const thinking = !message.content || message.reasoning?.some((r) => r.status === "thinking");
 
   return (
     <motion.div
@@ -157,6 +157,11 @@ export function MessageItem({
       className={cn("group relative min-w-0 ps-8", isCompact ? "py-2" : "py-3.5")}
     >
       {isStreaming ? <OrbSpinner className={cn("absolute start-0 h-[22px] w-[22px]", isCompact ? "top-2" : "top-3.5")} /> : <BrandMark className={cn("absolute start-0 h-[22px] w-[22px]", isCompact ? "top-2" : "top-3.5")} />}
+      {isStreaming && (
+        <h2 role="status" className="mb-2 line-clamp-2 pb-1 font-display text-[25px] font-medium leading-[1.12] tracking-[-0.04em]">
+          <bdi>{step ? step.displayName : thinking ? "Thinking" : "Writing"}</bdi> <span className="big-word">now</span>
+        </h2>
+      )}
       {hasReasoning && (
         <ReasoningPanel
           steps={message.reasoning!}
@@ -169,7 +174,7 @@ export function MessageItem({
       )}
 
       {hasTools && (
-        <div className="mb-3">
+        <div className="mb-4 overflow-hidden rounded-[20px] bg-surface py-1">
           {message.toolCalls!.map((tc) => (
             <ToolCallCard
               key={tc.id}
@@ -177,12 +182,6 @@ export function MessageItem({
               defaultOpen={settings.autoExpandToolCalls}
             />
           ))}
-        </div>
-      )}
-
-      {showWaiting && (
-        <div className="flex items-center gap-2 py-1 text-[13px] text-muted-foreground">
-          <span className="thinking-shimmer">IDARA is thinking…</span>
         </div>
       )}
 

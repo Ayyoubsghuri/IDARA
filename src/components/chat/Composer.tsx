@@ -372,9 +372,9 @@ export function Composer({
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
         className={cn(
-          "composer flex min-h-[124px] flex-col justify-between rounded-[26px] transition-[border-color,box-shadow] duration-200",
+          "night composer @container flex min-h-[124px] flex-col justify-between rounded-[26px] transition-[border-color,box-shadow] duration-200",
           isDragging
-            ? "border-accent! ring-4 ring-accent/25"
+            ? "border-white/60! ring-4 ring-white/20"
             : ""
         )}
       >
@@ -535,17 +535,18 @@ export function Composer({
               <TooltipTrigger asChild>
                 <button
                   type="button"
+                  aria-label="Work more"
                   aria-pressed={settings.workMore ?? false}
                   onClick={() => onUpdateSettings({ workMore: !(settings.workMore ?? false) })}
                   className={cn(
                     "inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 text-[12px] font-medium transition-colors cursor-pointer",
                     settings.workMore
-                      ? "border-accent bg-accent-soft text-accent-text"
+                      ? "border-transparent bg-white/90 text-[#111]"
                       : "border-transparent text-subtle-foreground hover:bg-surface-muted hover:text-foreground"
                   )}
                 >
                   <Layers className="h-3.5 w-3.5" />
-                  Work more
+                  <span className="hidden @min-[410px]:inline">Work more</span>
                 </button>
               </TooltipTrigger>
               <TooltipContent className="max-w-64">

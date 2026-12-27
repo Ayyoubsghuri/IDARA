@@ -101,7 +101,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/toolbox.ts` | What an online model is sent: the tools of the request, the others when it fetches them, long results in parts |
 | `server/kept.ts`, `server/apiWork.ts` | Online models: the conversation kept whole, the check before the answer |
 | `server/view.ts` | Pictures of slides, pages and drawings, for a model that sees |
-| `src/components/brand/`, `scripts/build-logo.mjs` | The look: the assistant (logo and icons of every theme and of the phone), the light on the main page, the words |
+| `src/components/brand/`, `scripts/build-logo.mjs` | The look: the assistant (logo and icons of every theme and of the phone), the light behind the files (`Light.tsx`), the ball while the user speaks, the words. The colours of each theme (paper, ink, light, labels) are in `src/index.css` |
 | `server/tools.ts` | Tool declarations given to the model and the dispatcher |
 | `server/prompt.ts` | System prompt = `data/system_prompt.md` + agent instructions |
 | `src/` | React interface (chat, tool trace, File Studio: spreadsheet, chart and document editors) |

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
-  AlertCircle,
-  BarChart3,
+    BarChart3,
   BookA,
   BookOpen,
   CirclePlay,
@@ -9,7 +8,8 @@ import {
   Download,
   MousePointerClick,
   Calculator,
-  CheckCircle2,
+  Check,
+  X,
   Code2,
   ChevronDown,
   Clapperboard,
@@ -281,35 +281,25 @@ export function ToolCallCard({ toolCall, defaultOpen = false }: ToolCallCardProp
   const hasResult = toolCall.result !== undefined;
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="mb-2">
-      <div className="overflow-hidden rounded-xl border border-border bg-surface transition-colors hover:border-border-strong">
+    <Collapsible open={open} onOpenChange={setOpen} >
+      <div>
         <CollapsibleTrigger asChild>
           <button
             type="button"
-            className="flex w-full items-center gap-3 p-2.5 text-left transition-colors hover:bg-surface-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            className="flex w-full items-center gap-3 px-3.5 py-2 text-left transition-colors hover:bg-surface-hover/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
           >
-            {/* Reference-style compact square icon tile */}
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-foreground">
-              {toolCall.status === "running" ? (
-                <Loader2 className="h-4 w-4 animate-spin text-accent-text" />
-              ) : (
-                <Icon className="h-4 w-4 text-muted-foreground" />
-              )}
-            </div>
+            <span className={cn("ink-tile h-7 w-7 rounded-[9px]", toolCall.status === "error" && "bg-danger! text-white!", toolCall.status === "running" && "bg-[var(--mark)]!")}>
+              {toolCall.status === "running" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : toolCall.status === "error" ? <X className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" strokeWidth={2.6} />}
+            </span>
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="truncate font-display text-[13px] font-semibold text-foreground">
                   {toolCall.displayName}
                 </span>
-                {toolCall.status === "error" && (
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0 text-danger" />
-                )}
-                {toolCall.status === "completed" && (
-                  <CheckCircle2 className="h-3 w-3 shrink-0 text-success/80" />
-                )}
+                <Icon className="h-3.5 w-3.5 shrink-0 text-subtle-foreground" aria-hidden="true" />
               </div>
-              <p className="truncate font-mono text-[11px] text-subtle-foreground tabular-nums">
+              <p className="truncate text-[12px] text-muted-foreground tabular-nums">
                 {(toolCall.status === "running" && toolCall.progress) || getToolSubtitle(toolCall)}
                 {toolCall.durationMs ? ` · ${formatDuration(toolCall.durationMs)}` : ""}
               </p>
@@ -332,7 +322,7 @@ export function ToolCallCard({ toolCall, defaultOpen = false }: ToolCallCardProp
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -3 }}
                 transition={{ duration: 0.15, ease: [0.16, 1, 0.3, 1] }}
-                className="border-t border-border px-3 py-2.5"
+                className="px-3.5 pb-3 pt-1"
               >
                 <StructuredToolResult toolCall={toolCall} />
 
