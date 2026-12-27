@@ -1,10 +1,12 @@
 /** npx tsx scripts/test-screen.ts: "write a letter" over an open mail is written in its fields, and nothing is sent. On Windows, in a real browser. */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { type ScreenWork, fieldsOf, forScreen, newMessage, onScreen, openPage, setOpener, theirPlace } from "../server/screen.ts";
+import { type ScreenWork, fieldsOf, forScreen, newMessage, onScreen, theirPlace } from "../server/screen.ts";
+import { openPage, setOpener } from "../server/ownBrowser.ts";
 import { WORK } from "../server/config.ts";
 import { onPc, setPc } from "../server/windows.ts";
 
@@ -71,6 +73,15 @@ if (process.platform === "win32") {
     await wait(600);
     const [r] = await onPc({ steps: [{ do: "windows" }] }), title = r.windows?.find((w) => /Compose Mail/.test(w.title))?.title ?? "", s = decodeURIComponent(/%7B[^\s]*%7D/.exec(title)?.[0] ?? "");
     is(`Chrome opened, subject and letter written, nothing sent (${Math.round((Date.now() - t0) / 1000)} s)`, /Demande/.test(s) && /Bonjour Madame/.test(s) && /"sent":0/.test(s), { told, title, all: r.windows?.map((w) => `${w.program}: ${w.title.slice(0, 60)}`) });
+    let came = "";
+    const site = http.createServer((q, r) => ((came ||= q.url === "/?a=1&b=2" ? String(q.headers["user-agent"]) : ""), r.setHeader("content-type", "text/html"), r.end("<title>The usual browser</title>Hello"))).listen(0, "127.0.0.1");
+    await new Promise((ok) => site.once("listening", ok));
+    await openPage(`http://127.0.0.1:${(site.address() as any).port}/?a=1&b=2`, false);
+    for (let i = 0; i < 20 && !came; i++) await wait(1000);
+    await wait(4000);
+    const [seen] = await onPc({ steps: [{ do: "under" }] });
+    is(`a page opens in the usual browser: ${/Edg|Chrome|Firefox/.exec(came.replace(/Chrome(?=.*Edg)/, ""))?.[0]}, windows: ${seen.windows?.map((w) => `${w.program} "${w.title.slice(0, 40)}"`).join(", ")}`, /Edg|Chrome|Firefox/.test(came), came);
+    site.close();
   } catch (e: any) { is("no error when opening", false, String(e?.stack ?? e)); }
 } else {
   const E = (id: string, role: string, name: string, more: object = {}) => ({ id, role, name, value: "", depth: 3, off: false, enabled: true, password: false, h: 20, ...more });

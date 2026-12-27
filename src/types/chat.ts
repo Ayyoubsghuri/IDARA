@@ -241,7 +241,7 @@ export interface StreamEventPayload {
   title?: string;
   detail?: string;
   danger?: boolean;
-  always?: string;
+  always?: string; choices?: string[];
   /** board: changed without opening its tab */
   quiet?: boolean;
   /** reasoning_delta: how many letters of the end it takes the place of (a progress) */

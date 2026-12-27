@@ -18,7 +18,7 @@ import { electron, htmlToPng, runInPage } from "./render.ts";
 
 // ------------------------------------------------------------------ questions to the user
 /** always: what "a" (yes, and do not ask again for it) covers. choices: a question with an answer in words. */
-export interface Question { title: string; detail: string; danger: boolean; always?: string; choices?: string[]; words?: boolean }
+export interface Question { title: string; detail: string; danger: boolean; always?: string; choices?: string[]; words?: boolean; /** One of the choices, nothing else. */ pick?: boolean }
 export interface Reply { ok: boolean; always?: boolean; text?: string }
 type Ask = (q: Question) => Promise<Reply>;
 let terminal: Ask | null = null;
@@ -40,10 +40,10 @@ export async function agreedFor(key: string, name: string, title: string, detail
   return r.ok;
 }
 /** A question to the user in the middle of the work: their words, or null when nobody answers. */
-export async function askWords(title: string, choices: string[]) {
+export async function askWords(title: string, choices: string[], pick = false) {
   const ask = asker();
   if (!ask) return null;
-  const r = await ask({ title, detail: "", danger: false, words: true, choices });
+  const r = await ask({ title, detail: "", danger: false, words: true, choices, ...(pick ? { pick } : {}) });
   return r.ok ? r.text ?? "" : null;
 }
 export const isReadOnly = () => readOnly;

@@ -56,6 +56,7 @@ import { addMade, boardRoutes } from "./boardApi.ts";
 import { QUICK, RESEARCH, THERE, needsWeb } from "./research.ts";
 import { DETAILED, askedLength, askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
 import { CAN, usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
+import { inTheirBrowser } from "./ownBrowser.ts";
 import { forScreen, onScreen, type ScreenWork, theirPlace } from "./screen.ts";
 import { pcReady } from "./windows.ts";
 import { FOLDER_PROMPT, type Question, type Reply, askIn, beginTurn, endTurn, folderPlan, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
@@ -1251,6 +1252,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     if (!lookAsked && useTools && wantsDeck(latestAsk)) offerDesigns();
     res.on("close", () => pick?.close());
     /** Run one tool and stream its call, result, files and links to the page. */
+    /** The request is only to open a page. */
+    let opensOnly = false;
     const runTool = async (name: string, args: Record<string, unknown>, step: number) => {
       if (name === "news_video") {
         // Its design is the one of the news, unless the user names another.
@@ -1312,11 +1315,16 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         writeSse(res, { type: "tool_status", id, text: "Making the slides…" });
       }
 
+      const said = String([...(body.messages ?? [])].reverse().find((m) => m.role === "user")?.content ?? "");
+      // "Open YouTube", "play a song": in which browser? Only when that is all that is asked: to work on a page, IDARA needs its own.
+      const own = (name === "browser_open" && opensOnly) || (name === "youtube" && args.action === "play" && said.length < 300) ? await askIn.run(askUser, async () => inTheirBrowser({ tool: name, args, ask: said, conv, lang: detectLanguage(said) ?? "", page: await openPage().catch(() => ""), signal: abort.signal, say: (text) => writeSse(res, { type: "tool_status", id, text }) })).catch((e) => ({ ok: false, text: `ERROR: the browser of the user could not be opened: ${e?.message ?? e}` })) : null;
       // A page the user wants to see: its window opens (a hidden one is not drawn).
-      if (CLI && (/^browser_(open|save)$/.test(name) || (name === "youtube" && args.action === "play"))) (globalThis as any).ordoShowBrowser?.();
+      if (CLI && !own && (/^browser_(open|save)$/.test(name) || (name === "youtube" && args.action === "play"))) (globalThis as any).ordoShowBrowser?.();
       // The same chart again (same numbers, another title): the user already has it.
       const same = name === "create_chart" && toolLog.find((l) => l.name === name && l.ok && JSON.stringify([l.args.data, l.args.chartType]) === JSON.stringify([args.data, args.chartType]));
-      const result: Awaited<ReturnType<typeof executeTool>> = same
+      const result: Awaited<ReturnType<typeof executeTool>> = own
+        ? { ...own, links: [] }
+        : same
         ? { ok: true, text: "This chart is already made and shown to the user: not made again. Continue with the next step, or answer.", links: [] }
         : box && name === MORE
           ? { ...box.fetch(args.names), links: [] }
@@ -1631,6 +1639,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const page = useTools && !off.has("browser_open") ? await openPage() : "";
       const direct = useTools && !off.has("browser_open") && !lastHasFiles && folder?.tools[0] !== "open_file" ? directWeb(question, page) : null;
       if (direct?.only) plan = null;
+      opensOnly = Boolean(direct?.only);
       const clear = useTools && !direct ? directSplit(question, (lastUser?.attachments ?? []).filter(isDataFile).map((a) => path.join(UPLOADS, String(a.name ?? ""))))
         ?? directConvert(question, (lastUser?.attachments ?? []).map((a) => path.join(UPLOADS, String(a.name ?? ""))),
           body.messages.flatMap((m) => m.attachments ?? []).filter((a) => a.scan).map((a) => path.join(UPLOADS, String(a.name ?? "")))) : null;

@@ -129,7 +129,7 @@ const asks = new Map<string, Asked>();
 /** The window finished a work, or waits for an answer: said by the computer and on the phone. */
 export const phoneNews = {
   asks: (e: Record<string, any>, chat: string) => {
-    const a: Asked = { id: String(e.id), chat, title: String(e.title ?? "").slice(0, 400), detail: String(e.detail ?? "").slice(0, 4000), danger: Boolean(e.danger), words: Boolean(e.words), choices: (e.choices ?? []).map(String).slice(0, 8) };
+    const a: Asked = { id: String(e.id), chat, title: String(e.title ?? "").slice(0, 400), detail: String(e.detail ?? "").slice(0, 4000), danger: Boolean(e.danger), words: Boolean(e.words) && !e.pick, choices: (e.choices ?? []).map(String).slice(0, 8) };
     asks.set(a.id, a);
     changed(chat);
     outside()?.news({ title: "IDARA is waiting for you", text: line(a.title, 200) });
