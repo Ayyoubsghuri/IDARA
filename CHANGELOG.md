@@ -3,6 +3,7 @@
 ## 1.52.1 (2026-12-27)
 
 - **A clearer bar at the top**: the pages are written straight on the black frame, the open one is white, the buttons are round with a thin line, and "New chat" has its own colour in every theme.
+- **Excel, charts, PDF and the other pages fill the whole right side**: the coloured light stays on Home only.
 
 ## 1.52.0 (2026-12-27)
 
