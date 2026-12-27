@@ -1,5 +1,9 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.52.1 (2026-12-27)
+
+- **A clearer bar at the top**: the pages are written straight on the black frame, the open one is white, the buttons are round with a thin line, and "New chat" has its own colour in every theme.
+
 ## 1.52.0 (2026-12-27)
 
 - **A new design of the window**: a black frame, one bar at the top with every page, the conversation on a calm colour, and the files in front of a coloured light. Each of the six themes has its own pair, by day and by night.

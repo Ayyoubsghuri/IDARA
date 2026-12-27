@@ -35,11 +35,11 @@ export function StudioTabs({ active, onTab, files, conversation, designs }: { /*
           onClick={() => onTab(tab.id)}
           aria-current={active === tab.id ? "page" : undefined}
           className={cn(
-            "relative isolate inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-            active === tab.id ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+            "relative isolate inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            active === tab.id ? "text-[#0f1011]" : "text-foreground/80 hover:bg-white/10 hover:text-foreground"
           )}
         >
-          {active === tab.id && <LiquidPill id={`studio-tabs-${pill}`} className="bg-surface-hover" />}
+          {active === tab.id && <LiquidPill id={`studio-tabs-${pill}`} className="bg-white" />}
           {tab.label}
           {tab.count ? <span className="text-[11px] tabular-nums opacity-60">{tab.count}</span> : null}
         </button>
