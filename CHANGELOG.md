@@ -1,5 +1,9 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.56.0 (2026-12-27)
+
+- **"Open Gmail and write to …" does all of it**: from the small window, IDARA opens a new message in your own browser (Chrome when you name it), waits for it, then writes the subject and the message. Outlook on the web too. It never presses Send. When you name Gmail and no message is open, it opens one. (Windows)
+
 ## 1.55.1 (2026-12-27)
 
 - **Writing in an open mail works in a full inbox**: IDARA stopped reading a long page before it came to the new message, and made a Word file instead. It now goes straight to the fields of the page. When a message is open and it cannot write in it, it says so and makes no file.

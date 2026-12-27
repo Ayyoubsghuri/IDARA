@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { type ScreenWork, fieldsOf, forScreen, onScreen, theirPlace } from "../server/screen.ts";
+import { type ScreenWork, fieldsOf, forScreen, newMessage, onScreen, openPage, setOpener, theirPlace } from "../server/screen.ts";
 import { WORK } from "../server/config.ts";
 import { onPc, setPc } from "../server/windows.ts";
 
@@ -18,6 +18,11 @@ for (const t of ["write a letter in my gmail", "write mail in gmail use my keybo
 is("a letter that names no place may become a file", !theirPlace("write a letter to my landlord"));
 is("a selected text is changed, not written elsewhere", !forScreen("rewrite it shorter", { ...q, selected: true }) && forScreen("write the answer here", { ...q, selected: true }));
 
+const OPENS = "open chrome and open gmail and and open new composer ans write to my future self in 2028 how am i doing in new york";
+is("open Gmail and write: a new message is opened, in Chrome", forScreen(OPENS, q) && newMessage(OPENS)?.always && newMessage(OPENS)?.chrome && /mail\.google\.com.*view=cm/.test(newMessage(OPENS)!.url), newMessage(OPENS));
+is("in French, in Arabic, in Outlook", newMessage("ouvre gmail et écris une lettre à ma mère")?.always && newMessage("افتح الايميل واكتب رسالة شكر")?.always && /outlook/.test(newMessage("open outlook and write to Sara")?.url ?? ""));
+is("in Gmail, without saying to open it: only when none is open", newMessage("write a letter in my gmail")?.always === false);
+is("an answer, a file or a plain letter opens nothing", !newMessage("reply in my gmail that I agree") && !newMessage("write a letter to my landlord") && !newMessage("open word and write a letter"));
 const LETTER = "Bonjour Madame,\n\nJe vous demande un jour de congé.\n\nMerci", asked: string[] = [];
 let lost: string | undefined;
 const work = async (model: (p: string, images: string[]) => any, ask = "write a letter") => { const w: ScreenWork = { ask, before: "", lang: "en", picture: true, online: "", say: () => {}, model: async (p, _f, _n, images) => (asked.push(p), model(p, images)) }; const told = await onScreen(w); lost = w.lost; return told; };
@@ -55,6 +60,18 @@ if (process.platform === "win32") {
     is("its own text is written again, not added", (await state()).s === "Congé", await state());
   } catch (e: any) { is("no error", false, String(e?.stack ?? e)); }
   child.kill();
+  // From an empty desktop: Chrome is opened on the page of a new message, for real.
+  try {
+    const mail = path.join(dir, "new.html");
+    fs.writeFileSync(mail, fs.readFileSync(page, "utf-8").replace("<title>Mail</title>", "<title>Compose Mail - Gmail</title>").replace('title="Mail "', 'title="Compose Mail - Gmail "').replace("My signature", ""));
+    // Chrome never used before shows its welcome first: on the machine of the build only, it is told that it was.
+    if (process.env.CI) { const d = path.join(process.env.LOCALAPPDATA!, "Google", "Chrome", "User Data"); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, "First Run"), ""); }
+    setOpener((_url, chrome) => openPage(String(pathToFileURL(mail)), chrome));
+    const t0 = Date.now(), told = await work((p) => ({ here: true, say: "", write: [{ field: number(p, "Message Body"), text: LETTER }, { field: number(p, "Subject"), text: "Demande" }] }), OPENS);
+    await wait(600);
+    const [r] = await onPc({ steps: [{ do: "windows" }] }), title = r.windows?.find((w) => /Compose Mail/.test(w.title))?.title ?? "", s = decodeURIComponent(/%7B[^\s]*%7D/.exec(title)?.[0] ?? "");
+    is(`Chrome opened, subject and letter written, nothing sent (${Math.round((Date.now() - t0) / 1000)} s)`, /Demande/.test(s) && /Bonjour Madame/.test(s) && /"sent":0/.test(s), { told, title, all: r.windows?.map((w) => `${w.program}: ${w.title.slice(0, 60)}`) });
+  } catch (e: any) { is("no error when opening", false, String(e?.stack ?? e)); }
 } else {
   const E = (id: string, role: string, name: string, more: object = {}) => ({ id, role, name, value: "", depth: 3, off: false, enabled: true, password: false, h: 20, ...more });
   const els = [E("w", "Window", "Gmail", { depth: 0 }), E("a", "Edit", "Address and search bar", { depth: 1 }), E("d", "Document", "Inbox", { depth: 2, ro: true }), E("t", "Text", "Which day do you want?"), E("to", "ComboBox", "To"), E("s", "Edit", "Subject"), E("b", "Edit", "Message Body", { value: "My signature", h: 300 }), E("full", "Edit", "Cc", { value: "x@y.z" }), E("p", "Edit", "Code", { password: true }), E("x", "Button", "Send")];
@@ -75,6 +92,12 @@ if (process.platform === "win32") {
   is("a field found at the end of a long page counts", last.map((x) => x.name).join() === "Subject", last);
   els.splice(5, 2);
   is("no message open: the request goes on as usual", (await work(() => ({ here: false, write: [], say: "" }), ASK)) === null && !lost, lost);
+  let opened = "";
+  setOpener(async (url) => { opened = url; els.push(E("s", "Edit", "Subject") as any, E("b", "Edit", "Message Body", { h: 300 }) as any); });
+  const fill = (p: string) => ({ here: true, say: "", write: [{ field: number(p, "Subject"), text: "2028" }, { field: number(p, "Message Body"), text: LETTER }] });
+  is("opened, then written", /Written in: \*\*Subject\*\*, \*\*Message Body/.test((await work(fill, OPENS)) ?? "") && /google/.test(opened) && /are open already/.test(asked.at(-1)!), asked.at(-1));
+  opened = "";
+  is("a message is open: no second one", /Written in/.test((await work(fill, "write a letter in my gmail")) ?? "") && !opened, opened);
   front = "keepass";
   is("the programs of passwords are not looked at", (await work(() => ({ here: true, write: [], say: "x" }))) === null);
 }
