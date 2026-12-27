@@ -139,7 +139,7 @@ async function inWindow(w: ScreenWork, L: string, target?: Win): Promise<string 
   const win: Win | undefined = target ?? seen?.windows?.[0];
   if (!win || NEVER.test(win.program) || NEVER_TITLE.test(win.title.trim())) return null;
   const who = nameOf(win), file = path.join(os.tmpdir(), `idara-${process.pid}-${Date.now()}.png`);
-  if (w.online && !(await agreedFor(`screen:${win.program}`, `looking at ${who}`, `LOOK at the window "${win.title.slice(0, 80)}"`, `What it shows, and its picture, go to ${w.online}, whose model you chose.`))) { w.refused = true; return null; }
+  if (w.online && !(await agreedFor(`screen:${win.program}`, `looking at ${who}`, `LOOK at the window "${win.title.slice(0, 80)}"`, `What it shows, and its picture, go to ${w.online}, whose model you chose.`, false, true))) { w.refused = true; return null; }
   w.say(`Looking at ${win.title.slice(0, 60)}`);
   desk?.aside?.(true);
   try {

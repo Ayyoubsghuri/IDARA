@@ -1,5 +1,13 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.58.1 (2026-12-27)
+
+- **IDARA asks much less**: seeing the open windows, opening a program, clicking, typing, moving files and running a safe command go straight on, in the small window, the main window and cmd.
+- It still asks before it deletes, closes, sends or pays, before a command that can do harm, and before your keys, your accounts or your screen go to an online service.
+- **Yes and No buttons**: when an answer ends with a question ("Would you like me to …?"), press Yes or No under it, in the small window, in the main window or on your phone. The phone app you have already shows them.
+- **"Open Chrome and play …" plays the song** in Chrome, instead of stopping at the search results.
+- In cmd, `/yes` brings back a question before every step.
+
 ## 1.58.0 (2026-12-27)
 
 - **A new chat starts empty**: no preview, no file, no presentation, video or map of another chat, in the window and for the model. Go back to a chat and its files are there again.

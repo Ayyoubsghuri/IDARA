@@ -59,7 +59,7 @@ const cut = (s, n) => (width(s) > n ? `${[...s].slice(0, Math.max(1, n - 1)).joi
 const top = { folder: "", model: "" };
 /** The name, the model and the folder: they stay at the top of the window. */
 const screen = new Screen(out, width, (n) => [
-  cut2(`  ${LOGO[0]}  ${bold(burning("IDARA", 0, 0.6))} ${dim(VERSION)}`, top.model ? `${dim("   ")}${top.model} ${dim(`· ${state.effort} effort${state.readonly ? " · read-only" : ""}${state.yes ? " · auto-yes" : ""}`)}` : "", n),
+  cut2(`  ${LOGO[0]}  ${bold(burning("IDARA", 0, 0.6))} ${dim(VERSION)}`, top.model ? `${dim("   ")}${top.model} ${dim(`· ${state.effort} effort${state.readonly ? " · read-only" : ""}${state.yes ? "" : " · asks each step"}`)}` : "", n),
   cut2(`  ${LOGO[1]}  `, sand(cut(top.folder, n - 10)), n),
   embers(n),
 ]);
@@ -157,7 +157,7 @@ const COMMANDS = {
   "/undo": "put the folder back as it was before the last request",
   "/history": "what was changed, request by request",
   "/readonly": "look only: nothing can be changed (again to allow changes)",
-  "/yes": "say yes by itself to safe steps; still asks before delete, send, pay or a risky command (again to stop)",
+  "/yes": "ask before every step, or only before it deletes, closes, sends or pays (as at the start)",
   "/model": "choose the model with the arrow keys (/models is the same)",
   "/darija": "another model that puts the Darija of a recording into standard Arabic: /darija, /darija install (Atlas-Chat 9B), /darija off",
   "/key": "use Claude, ChatGPT or Grok with your API key (/key claude, /key claude remove); /key notion: the key of a service",
@@ -377,20 +377,20 @@ const call = async (url, body, signal) => {
 const folder = async (action, more = {}) => (await call("/api/folder", { action, ...more })).json();
 
 // ------------------------------------------------------------------ one request
-const state = { model: "", darija: "", effort: "medium", think: true, readonly: false, yes: false, messages: [], session: "" };
+const state = { model: "", darija: "", effort: "medium", think: true, readonly: false, yes: true, sure: false, messages: [], session: "" };
 /** Each conversation is kept under its own name (search_past finds it again). */
 const newSession = () => (state.session = `${new Date().toISOString().slice(0, 19).replace(/\D/g, "")}-${crypto.randomBytes(3).toString("hex")}`);
 newSession();
 const CONFIG = path.join(os.homedir(), ".ordo-terminal.json");
 try {
   const c = JSON.parse(fs.readFileSync(CONFIG, "utf-8"));
-  Object.assign(state, { model: String(c.model ?? ""), darija: String(c.darija ?? ""), effort: /^(low|medium|max)$/.test(c.effort) ? c.effort : c.more === true ? "max" : c.fast === true ? "low" : "medium", think: c.think !== false, yes: c.yes === true, ...(typeof c.arabic === "boolean" ? { arabic: c.arabic } : {}) });
+  Object.assign(state, { model: String(c.model ?? ""), darija: String(c.darija ?? ""), effort: /^(low|medium|max)$/.test(c.effort) ? c.effort : c.more === true ? "max" : c.fast === true ? "low" : "medium", think: c.think !== false, yes: c.ask !== true, ...(typeof c.arabic === "boolean" ? { arabic: c.arabic } : {}) });
 } catch {
   /* first time */
 }
 const saveConfig = () => {
   try {
-    fs.writeFileSync(CONFIG, JSON.stringify({ model: state.model, effort: state.effort, think: state.think, yes: state.yes, arabic: state.arabic, darija: state.darija }));
+    fs.writeFileSync(CONFIG, JSON.stringify({ model: state.model, effort: state.effort, think: state.think, ask: !state.yes, arabic: state.arabic, darija: state.darija }));
   } catch {
     /* kept for this time only */
   }
@@ -404,7 +404,8 @@ async function confirm(q) {
   const c = q.danger ? red : yellow;
   print(`\n${c("▌")} ${bold(clean(q.title))}`);
   for (const l of clean(q.detail).split("\n")) print(`${c("▌")}   ${l}`);
-  if (state.yes && !q.danger) return print(`${c("▌")} ${dim("yes · auto")}`), { ok: true };
+  // Alone (a scheduled request, a pipe) it takes --yes: nobody sees what is done.
+  if (state.yes && (state.sure || (TTY && !state.task)) && !q.danger && !q.must) return print(`${c("▌")} ${dim("yes · auto")}`), { ok: true };
   if (state.task) return print(`${c("▌")} ${dim("not done: a scheduled request cannot be given a yes")}`), { ok: false };
   if (!TTY) return print(`${c("▌")} ${dim("not done: nobody can answer here (run idara without a pipe)")}`), { ok: false };
   const all = q.always && !q.danger ? clean(q.always) : "";
@@ -823,7 +824,7 @@ async function command(line) {
       state.yes = !state.yes;
       saveConfig();
       screen.top3();
-      print(state.yes ? "  Auto-yes: safe steps run by themselves; delete, send, pay or a risky command still ask. /yes to stop." : "  Auto-yes off: IDARA asks before each step again.");
+      print(state.yes ? "  Safe steps run by themselves. IDARA asks before it deletes, closes, sends, pays or runs a risky command. /yes to be asked each time." : "  IDARA asks before each step. /yes to stop that.");
       return true;
     case "/readonly":
       if (state.system) return print("  This is a folder of Windows: it stays read-only."), true;
@@ -1038,8 +1039,8 @@ async function main() {
       if (!/^(low|medium|max)$/.test(v)) return print(red("--effort needs low, medium or max")), leave(2);
       state.effort = v;
     } else if (a === "--fast") state.effort = "low";
-    else if (a === "--auto") state.yes = true;
-    else if (a === "--yes" || a === "-y") state.yes = true;
+    else if (a === "--auto") state.yes = state.sure = true;
+    else if (a === "--yes" || a === "-y") state.yes = state.sure = true;
     else if (a === "--readonly") state.readonly = true;
     else if (a === "-c" || a === "--continue") resume = true;
     else if (/^--/.test(a)) return print(red(`${a} is not an option.`)), print(HELP), leave(2);

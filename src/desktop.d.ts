@@ -12,7 +12,7 @@ export interface BrowserState {
 export interface Desk { keep: boolean; notify: boolean; quick: boolean; key: string; keys: string[]; problem: string; select: boolean }
 
 /** A conversation that goes from one window to the other. */
-export interface Talk { id: string; title: string; ask: string; turns: Array<{ role: "user" | "assistant"; content: string }> }
+export interface Talk { id: string; title: string; ask: string; turns: Array<{ role: "user" | "assistant"; content: string }>; /** The buttons under its last answer. */ follow?: { id: string; yes: string; no: string } }
 declare global {
   /** API exposed by the desktop app (electron/preload.cjs); undefined in a normal browser. */
   interface Window {

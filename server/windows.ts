@@ -46,10 +46,10 @@ const STRONG_TITLE = /^(settings|param[èe]tres|الإعدادات|registry edit
 export const nameOf = (w: Win) => (/^applicationframehost$/i.test(w.program) ? w.title : w.program);
 const RUN_BOX = /^(run|ex[ée]cuter|تشغيل)$/i;
 const TALKS = /whats\s?app|telegram|slack|teams|discord|signal|outlook|olk|thunderbird|skype|messenger|zoom|gmail|\bmail\b|courrier|instagram|facebook|linkedin|بريد/i;
-const RISKY = /\b(delete|remove|erase|discard|send|submit|publish|post|pay|buy|order|purchase|checkout|subscribe|transfer|confirm|sign (in|up)|log ?in|uninstall|format|reset|share|accept|agree|supprimer|effacer|envoyer|publier|payer|acheter|commander|valider|confirmer|partager|virement|se connecter|s'inscrire|d[ée]sinstaller|r[ée]initialiser|accepter)\b|حذف|إرسال|ارسال|دفع|شراء|نشر|تأكيد|موافق|تسجيل|مشاركة|تحويل/i;
+export const RISKY = /\b(close|exit|quit|end task|fermer|quitter|delete|remove|erase|discard|send|submit|publish|post|pay|buy|order|purchase|checkout|subscribe|transfer|confirm|sign up|uninstall|format (disk|drive)|reset|accept(?! (all )?(the )?cookies)|agree|supprimer|effacer|envoyer|publier|payer|acheter|commander|valider|confirmer|virement|s'inscrire|d[ée]sinstaller|r[ée]initialiser|accepter(?! (tous )?les cookies))\b|إغلاق|اغلاق|خروج|حذف|إرسال|ارسال|دفع|شراء|نشر|تأكيد|موافق|تحويل/i;
 const KEY = /^((ctrl|alt|shift)\+){0,3}([a-z0-9]|f([1-9]|1[0-2])|enter|tab|esc|backspace|delete|space|up|down|left|right|home|end|pageup|pagedown|insert|plus|minus|multiply|divide|comma|period)$/;
 const KEY_NEVER = /^(alt\+(shift\+)?(tab|esc)|ctrl\+esc|ctrl\+shift\+esc|ctrl\+alt\+delete)$/;
-const KEY_STRONG = /(^|\+)delete$|^alt\+f4$|^ctrl\+enter$/;
+export const KEY_STRONG = /(^|\+)delete$|^alt\+f4$|^ctrl\+(shift\+)?(w|f4)$|^ctrl\+(shift\+)?q$|^ctrl\+enter$/;
 const SAME: Record<string, string> = { control: "ctrl", return: "enter", escape: "esc", del: "delete", pgup: "pageup", pgdn: "pagedown", "page down": "pagedown", "page up": "pageup", arrowup: "up", arrowdown: "down", arrowleft: "left", arrowright: "right", spacebar: "space" };
 /** "125*48=" is the keys 1 2 5 multiply 4 8 enter. */
 const SIGNS: Record<string, string> = { "+": "plus", "-": "minus", "−": "minus", "*": "multiply", "×": "multiply", "/": "divide", "÷": "divide", "=": "enter", ".": "period", ",": "comma" };

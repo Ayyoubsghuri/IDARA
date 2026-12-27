@@ -127,7 +127,7 @@ const T: Record<string, Record<string, string>> = {
 export async function onExcel(w: ScreenWork, win: Win): Promise<{ text: string; copy?: string } | null> {
   const t = T[w.lang] ?? T.en;
   if (isReadOnly()) return null;
-  if (w.online && !(await agreedFor("screen:excel", "looking at Excel", `LOOK at the workbook "${win.title.slice(0, 80)}"`, `The cells IDARA reads go to ${w.online}, whose model you chose.`))) return { text: t.no };
+  if (w.online && !(await agreedFor("screen:excel", "looking at Excel", `LOOK at the workbook "${win.title.slice(0, 80)}"`, `The cells IDARA reads go to ${w.online}, whose model you chose.`, false, true))) return { text: t.no };
   w.say("Reading the open workbook");
   const wide = upTo(24, 60), tall = upTo(40, 200), room = upTo(6000, 40_000);
   const [seen] = await hand({ window: win.id, steps: [{ do: "look", rows: tall, cols: wide }] }, w.signal);
