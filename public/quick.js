@@ -3,6 +3,8 @@
   const $ = (id) => document.getElementById(id), q = window.quick;
   /** text: what was selected. turns: this conversation. work: what is running. */
   let text = "", work = null, result = "", turns = [], id = "", last = 0, question = null, files = [];
+  /** did: the last button. old: the answer is about the text selected before. */
+  let did = "", old = false;
   // The light of each theme (src/index.css), then its button.
   const TINT = {
     ember: ["#1a0401", "#8a1f03", "#e2560a", "#ffa53f", "#fff0cf", "#c9480a", "#a53204"], horizon: ["#010a1f", "#062f80", "#1270ff", "#7dbbff", "#f2f8ff", "#1273ee", "#0a4bb8"],
@@ -63,7 +65,7 @@
     $("hint").hidden = !!text || !!work || !$("card").hidden;
     $("given").hidden = $("does").hidden = !text;
     $("foot").hidden = !result || !!work;
-    $("put").hidden = !(q?.canPut && text);
+    $("put").hidden = !(q?.canPut && text) || old;
     $("question").hidden = !question;
     $("files").hidden = !files.length;
     if (!work) $("doing").hidden = true;
@@ -71,11 +73,28 @@
   const doing = (t) => { $("doing").textContent = t; $("doing").hidden = !t; };
   const tall = () => { const a = $("ask"); a.style.height = "38px"; a.style.height = `${Math.min(110, Math.max(38, a.scrollHeight))}px`; };
   const stop = () => { work?.abort(); work = null; question = null; };
-  const clean = () => { result = ""; files = []; question = null; $("out").replaceChildren(); $("out").className = ""; $("files").replaceChildren(); $("asked").textContent = ""; };
+  const clean = () => { result = ""; files = []; question = null; $("out").replaceChildren(); $("out").className = ""; $("files").replaceChildren(); $("asked").textContent = ""; $("from").hidden = true; old = false; };
 
   // It comes out of the edge each time it is called.
   const come = () => { for (const e of [$("tab"), $("bubble")]) e.style.animation = "none", void e.offsetWidth, (e.style.animation = ""); document.body.classList.remove("away"); };
-  function start(t) {
+  const give = (t) => {
+    text = t;
+    turns = [];
+    id = Math.random().toString(36).slice(2, 10);
+    $("given").textContent = t.length > 700 ? `${t.slice(0, 700)}…` : t;
+    $("ask").placeholder = t ? "Or ask something about it" : "Ask IDARA anything";
+  };
+  /** Another text was selected while the window is open: it takes the place of the first, and the last button is done again on it. */
+  function selected(t) {
+    // A work in the user's own words is not cut.
+    if (question || (work && !did) || t === text) return;
+    give(t);
+    if (did) return void run(did, "");
+    old = !$("card").hidden;
+    state();
+  }
+  function start(t, follow) {
+    if (follow !== undefined) $("follow").setAttribute("aria-pressed", String(follow));
     look();
     come();
     $("ask").focus();
@@ -83,14 +102,11 @@
     if (work) return;
     // The same conversation for a while: "another one", "in French".
     if (!t && turns.length && Date.now() - last < 900_000) return void $("ask").select();
-    text = t;
-    turns = [];
-    id = Math.random().toString(36).slice(2, 10);
+    give(t);
+    did = "";
     clean();
     $("card").hidden = true;
-    $("given").textContent = t.length > 700 ? `${t.slice(0, 700)}…` : t;
     $("ask").value = "";
-    $("ask").placeholder = t ? "Or ask something about it" : "Ask IDARA anything";
     tall();
     state();
   }
@@ -147,11 +163,12 @@
   /** what: one of the buttons, on the selected text. ask: a request in the user's words. */
   async function run(what, ask) {
     stop();
+    did = what;
     const mine = (work = new AbortController()), { signal } = mine;
     clean();
     $("card").hidden = false;
     $("asked").textContent = ask;
-    $("ask").value = "";
+    if (!what) $("ask").value = "";
     tall();
     doing("…");
     state();
@@ -161,6 +178,8 @@
       if (!tools) await events("/api/quick", { what, ask, text, to: $("to").value }, signal, (e) => {
         if (e.tools) tools = true;
         else if (e.text) plain(e.text);
+        else if (e.search) doing(`Searching the web: ${e.search}`);
+        else if (e.pages) $("from").replaceChildren("From the web:", ...e.pages.map((p) => link(p.url, new URL(p.url).host.replace(/^www\./, "")))), ($("from").hidden = false);
         else if (e.error) throw new Error(e.error);
       });
       if (tools) {
@@ -212,5 +231,8 @@
   addEventListener("mousemove", (e) => { const out = !e.target.closest?.("#tab,#bubble"); if (out !== through) q?.through((through = out)); });
   q?.onAway?.(() => document.body.classList.add("away"));
   q?.onText(start);
+  q?.onSelected?.(selected);
+  $("follow").hidden = !q?.canPut;
+  $("follow").onclick = () => { const on = $("follow").getAttribute("aria-pressed") !== "true"; $("follow").setAttribute("aria-pressed", String(on)); q.follow(on); };
   start("");
 })();

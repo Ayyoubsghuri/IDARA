@@ -50,6 +50,9 @@
   .row { display:flex; flex-wrap:wrap; gap:7px; align-items:center }
   .chip { border:1px solid var(--line); background:var(--card); border-radius:99px; padding:5px 13px; font-size:13px }
   .chip:hover:not(:disabled) { border-color:var(--o2) }
+  #follow { color:var(--soft) } #follow::before { content:""; display:inline-block; width:8px; height:8px; margin-inline-end:7px; border-radius:50%; border:1px solid var(--soft) }
+  #follow[aria-pressed=true] { color:#fff } #follow[aria-pressed=true]::before { background:var(--o3); border-color:var(--o3) }
+  #from { padding:8px 0 0; display:flex; flex-wrap:wrap; gap:0 10px }
   .main { background:linear-gradient(100deg,var(--b),var(--a)); color:#fff; border-color:transparent }
   select.chip { padding:5px 9px }
   #given { max-height:62px; overflow:auto; color:var(--soft); font-size:12.5px; white-space:pre-wrap; overflow-wrap:anywhere; border-inline-start:3px solid var(--o2); padding-inline-start:10px }
@@ -98,11 +101,13 @@
       <button class="chip" data-do="translate">Translate</button>
       <select class="chip" id="to" aria-label="Language"><option value="Arabic">العربية</option><option value="French">Français</option><option value="English">English</option><option value="Spanish">Español</option></select>
       <button class="chip" data-do="correct">Correct</button><button class="chip" data-do="improve">Improve</button><button class="chip" data-do="summarize">Summarise</button><button class="chip" data-do="explain">Explain</button>
+      <button class="chip" id="follow" aria-pressed="true" title="Another text you select with the mouse is taken by itself" hidden>Follow what I select</button>
     </div>
     <p class="hint" id="hint">Play a song, search the web, open a program, make a file. Select a text first to translate or correct it.</p>
     <div id="card" hidden>
       <p id="asked" dir="auto"></p>
       <div id="out" dir="auto" aria-live="polite"></div>
+      <p id="from" class="hint" hidden></p>
       <p id="doing" dir="auto" hidden></p>
     </div>
     <div id="question" role="group" aria-labelledby="title" hidden>

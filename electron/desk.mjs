@@ -10,11 +10,11 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const KEYS = ["Control+Shift+Space", "Control+Alt+Space", "Alt+Shift+I", "Control+Shift+Y"];
-const FIRST = { keep: false, notify: true, quick: true, key: KEYS[0] };
+const FIRST = { keep: false, notify: true, quick: true, follow: true, key: KEYS[0] };
 
 /** Takes the selected text of the program in front, and writes in it: a small PowerShell that stays ready (Windows). */
 export function hands() {
-  let child = null, waiting = null, buf = "";
+  let child = null, waiting = null, buf = "", chosen = null;
   const stop = () => { child?.kill(); child = null; waiting?.(null); waiting = null; };
   const start = () => {
     if (child || process.platform !== "win32") return;
@@ -28,6 +28,7 @@ export function hands() {
         const l = buf.slice(0, i).trim();
         buf = buf.slice(i + 1);
         if (l === "ready") continue;
+        if (l.startsWith("sel ")) { chosen?.(text(`text ${l.slice(4)}`)); continue; }
         waiting?.(l);
         waiting = null;
       }
@@ -47,7 +48,13 @@ export function hands() {
     });
   };
   const text = (l) => (l?.startsWith("text ") ? Buffer.from(l.slice(5), "base64").toString("utf-8") : "");
-  return { start, stop, take: async () => text(await ask("take", 6000)), put: async (t) => (await ask(`put ${Buffer.from(t, "utf-8").toString("base64")}`, 6000)) === "ok" };
+  /** Tells each text selected with the mouse in another program, until it is called without a function. own: the program that does not count. */
+  const watch = (tell, own = process.pid) => {
+    if (tell) start();
+    chosen = tell || null;
+    child?.stdin.write(tell ? `watch ${own}\n` : "rest\n");
+  };
+  return { start, stop, watch, take: async () => text(await ask("take", 6000)), put: async (t) => (await ask(`put ${Buffer.from(t, "utf-8").toString("base64")}`, 6000)) === "ok" };
 }
 
 export function desk({ window, url, icon, folder }) {
@@ -61,6 +68,13 @@ export function desk({ window, url, icon, folder }) {
   const own = hands(), shown = new Set();
   const state = () => ({ ...set, keys: KEYS, problem, select: process.platform === "win32" });
 
+  const keepSet = () => {
+    try {
+      fs.writeFileSync(FILE, JSON.stringify(set));
+    } catch {
+      /* until it is closed */
+    }
+  };
   const show = () => {
     const w = window();
     if (!w) return;
@@ -98,7 +112,8 @@ export function desk({ window, url, icon, folder }) {
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     w.webContents.on("will-navigate", (e) => e.preventDefault());
     w.on("close", (e) => { if (!leaving) e.preventDefault(), away(); });
-    w.on("closed", () => (small = null));
+    w.on("closed", () => (own.watch(null), (small = null)));
+    w.on("hide", () => own.watch(null));
     w.loadURL(`${url()}/quick.html`);
     return w;
   };
@@ -110,14 +125,18 @@ export function desk({ window, url, icon, folder }) {
     if (w.isDestroyed()) return;
     clearTimeout(going);
     going = null;
+    apart = false;
     // The window is as high as the longest answer: what is empty lets the clicks through.
     const height = Math.min(660, area.height), y = area.y + Math.min(Math.round(area.height * 0.16), area.height - height);
     w.setBounds({ x: area.x + area.width - WIDE, y, width: WIDE, height });
-    w.webContents.send("quick:text", text);
+    w.webContents.send("quick:text", text, set.follow);
     w.show();
     w.focus();
+    follow();
   };
-  let pressing = false;
+  /** While it is on the screen, another text selected with the mouse takes the place of the first. The other program stays in front. */
+  const follow = () => own.watch(set.follow && small?.isVisible() ? (t) => t.trim() && small?.isVisible() && !going && small.webContents.send("quick:selected", t.trim()) : null);
+  let pressing = false, apart = false;
   const pressed = async () => {
     if (pressing) return;
     if (small?.isVisible() && small.isFocused() && !going) return away();
@@ -143,6 +162,7 @@ export function desk({ window, url, icon, folder }) {
     else problem = "Another program already uses this shortcut. Choose another one.";
   };
   const mine = (e) => small && e.sender === small.webContents;
+  ipcMain.on("quick:follow", (e, on) => { if (mine(e)) (set.follow = on === true), keepSet(), follow(); });
   ipcMain.on("quick:hide", (e) => mine(e) && away());
   // Elsewhere than on Windows and Mac the page would not hear the mouse come back.
   ipcMain.on("quick:through", (e, on) => { if (mine(e) && process.platform !== "linux") small.setIgnoreMouseEvents(on === true, { forward: true }); });
@@ -178,6 +198,14 @@ export function desk({ window, url, icon, folder }) {
   };
   globalThis.ordoDesk = {
     news: (n) => { try { news(n); } catch { /* the work is done all the same */ } },
+    /** The small window goes out of the way while IDARA looks at the program behind it and writes there; then it is back, without taking the front. */
+    aside: (on) => {
+      if (!small || on === apart) return;
+      if (on && !small.isVisible()) return;
+      apart = on;
+      if (on) small.hide();
+      else small.showInactive(), follow();
+    },
     /** The computer does not fall asleep while the phone waits for an answer. */
     awake: (on) => {
       awake = Math.max(0, awake + (on ? 1 : -1));
@@ -192,11 +220,7 @@ export function desk({ window, url, icon, folder }) {
     if (!fromWindow(e)) return null;
     for (const k of ["keep", "notify", "quick"]) if (typeof patch?.[k] === "boolean") set[k] = patch[k];
     if (KEYS.includes(patch?.key)) set.key = patch.key;
-    try {
-      fs.writeFileSync(FILE, JSON.stringify(set));
-    } catch {
-      /* until it is closed */
-    }
+    keepSet();
     if ("quick" in patch || "key" in patch) listenKey(), tray?.destroy(), (tray = null);
     drawTray();
     return state();
