@@ -1,5 +1,6 @@
 /** electron scripts/test-desk.mjs: closing keeps IDARA near the clock, the small window opens, and on Windows takes a selected text and writes in its place. */
 import { BrowserWindow, app, clipboard, screen } from "electron";
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -48,6 +49,12 @@ app.whenReady().then(async () => {
     await look("document.getElementById('close').click()");
     await wait(400);
     is("closed, then opened again", !quick.isVisible() && (await d.quick("Bonjour"), await wait(400), quick.isVisible()) && (await look("document.getElementById('given').textContent")) === "Bonjour");
+    quick.webContents.send("quick:selected", "Bonsoir");
+    await wait(300);
+    is("another text selected takes its place", (await look("document.getElementById('given').textContent")) === "Bonsoir");
+    await look("document.getElementById('follow').click()");
+    await wait(300);
+    is("it can be told not to follow, and this is kept", JSON.parse(fs.readFileSync(path.join(folder, "desk.json"), "utf-8")).follow === false);
     quick.hide();
     globalThis.ordoDesk.news({ title: "Ready: a.docx", text: "test", always: true });
     globalThis.ordoDesk.awake(true);
@@ -71,6 +78,28 @@ app.whenReady().then(async () => {
       is("what was copied before is back again", (await clipboard.readText()) === "what the user had copied", (await clipboard.readText()));
       await see("t.setSelectionRange(0, 0)");
       is("nothing selected: nothing is taken", (await h.take()) === "" && (await clipboard.readText()) === "what the user had copied");
+      // The mouse, as a person moves it: a text is drawn over, then another one, while the small window is open.
+      await see("document.body.innerHTML = '<p id=a style=\"font:24px Arial;margin:30px\">The first text</p><p id=b style=\"font:24px Arial;margin:30px\">النص الثاني</p>'");
+      const mouse = async (id, act) => {
+        const r = await see(`(() => { const s = document.createRange(); s.selectNodeContents(${id}); const r = s.getBoundingClientRect(); return { l: r.left - 3, r: r.right + 3, y: r.top + r.height / 2 }; })()`), c = other.getContentBounds();
+        const at = (x) => { const q = screen.dipToScreenPoint({ x: Math.round(c.x + x), y: Math.round(c.y + r.y) }); return `[M]::SetCursorPos(${q.x},${q.y});Start-Sleep -m 150;`; };
+        const mid = (r.l + r.r) / 2, code = act === "click" ? `${at(mid)}[M]::mouse_event(2,0,0,0,[UIntPtr]::Zero);Start-Sleep -m 60;[M]::mouse_event(4,0,0,0,[UIntPtr]::Zero)` : `${at(r.l)}[M]::mouse_event(2,0,0,0,[UIntPtr]::Zero);Start-Sleep -m 150;${at(mid)}${at(r.r)}[M]::mouse_event(4,0,0,0,[UIntPtr]::Zero)`;
+        await new Promise((ok) => execFile("powershell.exe", ["-NoProfile", "-Command", `Add-Type 'using System;using System.Runtime.InteropServices;public class M{[DllImport("user32.dll")]public static extern bool SetCursorPos(int x,int y);[DllImport("user32.dll")]public static extern void mouse_event(uint f,uint x,uint y,uint d,UIntPtr e);}';${code}`], ok));
+        await wait(1500);
+      };
+      const told = [];
+      await clipboard.writeText("what the user had copied");
+      h.watch((t) => told.push(t.trim()), 0);
+      await mouse("a");
+      await mouse("b");
+      is("each text selected with the mouse is told", told.join("|") === "The first text|النص الثاني", told);
+      await mouse("a", "click");
+      is("a click alone tells nothing", told.length === 2, told);
+      is("and what was copied before is still there", (await clipboard.readText()) === "what the user had copied", await clipboard.readText());
+      h.watch(null);
+      await mouse("a");
+      is("not watched any more: nothing is told", told.length === 2, told);
+      is("the orders still work", (await h.take()).trim() === "The first text");
       h.stop();
       other.destroy();
     } else console.log("not Windows: the selected text is not tried here");

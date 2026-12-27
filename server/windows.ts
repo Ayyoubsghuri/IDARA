@@ -11,9 +11,9 @@ import { REFUSED, agreedFor, isReadOnly, type FolderOutput } from "./folder.ts";
 import { upTo } from "./room.ts";
 import { WIN, runProgram, smallEnv } from "./toolkit.ts";
 
-interface Win { id: string; title: string; program: string; front: boolean }
-interface El { id: string; role: string; name: string; value: string; depth: number; off: boolean; enabled: boolean; password: boolean }
-interface Done { do: string; ok: boolean; why?: string; windows?: Win[]; own?: string[]; title?: string; elements?: El[] }
+export interface Win { id: string; title: string; program: string; front: boolean }
+export interface El { id: string; role: string; name: string; value: string; depth: number; off: boolean; enabled: boolean; password: boolean; /** Cannot be written in. */ ro?: boolean; /** How high it is on the screen. */ h?: number }
+interface Done { do: string; ok: boolean; why?: string; windows?: Win[]; own?: string[]; title?: string; elements?: El[]; /** The element that holds the cursor. */ focus?: string; /** What a field holds after it was written. */ value?: string }
 interface Ask { window?: string; program?: string; steps: Array<Record<string, unknown>> }
 export type Pc = (ask: Ask, signal?: AbortSignal) => Promise<Done[]>;
 
@@ -33,14 +33,17 @@ let pc: Pc = byPowerShell;
 let possible = WIN;
 /** For the tests: another hand than PowerShell. */
 export const setPc = (f: Pc) => ((pc = f), (possible = true));
+/** The same hand, for screen.ts. */
+export const onPc: Pc = (ask, signal) => pc(ask, signal);
+export const pcReady = () => possible;
 
 // ------------------------------------------------------------------ what is never touched, what is asked every time
-const NEVER = /^(consent|credentialuibroker|logonui|lockapp|sechealthui|securityhealth\w*|winlogon|ordo|idara|electron|windowsterminal|openconsole|conhost|cmd|powershell|powershell_ise|pwsh|wezterm-gui|alacritty|mintty|conemu\w*|hyper|keepass\w*|1password|bitwarden|dashlane|lastpass)$/i;
+export const NEVER = /^(consent|credentialuibroker|logonui|lockapp|sechealthui|securityhealth\w*|winlogon|ordo|idara|electron|windowsterminal|openconsole|conhost|cmd|powershell|powershell_ise|pwsh|wezterm-gui|alacritty|mintty|conemu\w*|hyper|keepass\w*|1password|bitwarden|dashlane|lastpass)$/i;
 const STRONG_PROGRAMS = /^(systemsettings|regedit|mmc|taskmgr|control|msiexec|setup\w*)$/i;
 /** The apps of the Store all run in one program: there the title says which. */
-const NEVER_TITLE = /^(windows security|s[ée]curit[ée] windows|أمان windows|user account control|contr[ôo]le de compte d'utilisateur)$/i;
+export const NEVER_TITLE = /^(windows security|s[ée]curit[ée] windows|أمان windows|user account control|contr[ôo]le de compte d'utilisateur)$/i;
 const STRONG_TITLE = /^(settings|param[èe]tres|الإعدادات|registry editor|task manager|gestionnaire des t[âa]ches)$/i;
-const nameOf = (w: Win) => (/^applicationframehost$/i.test(w.program) ? w.title : w.program);
+export const nameOf = (w: Win) => (/^applicationframehost$/i.test(w.program) ? w.title : w.program);
 const RUN_BOX = /^(run|ex[ée]cuter|تشغيل)$/i;
 const TALKS = /whats\s?app|telegram|slack|teams|discord|signal|outlook|olk|thunderbird|skype|messenger|zoom|gmail|\bmail\b|courrier|instagram|facebook|linkedin|بريد/i;
 const RISKY = /\b(delete|remove|erase|discard|send|submit|publish|post|pay|buy|order|purchase|checkout|subscribe|transfer|confirm|sign (in|up)|log ?in|uninstall|format|reset|share|accept|agree|supprimer|effacer|envoyer|publier|payer|acheter|commander|valider|confirmer|partager|virement|se connecter|s'inscrire|d[ée]sinstaller|r[ée]initialiser|accepter)\b|حذف|إرسال|ارسال|دفع|شراء|نشر|تأكيد|موافق|تسجيل|مشاركة|تحويل/i;
@@ -142,12 +145,20 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
     const told: string[] = [], send: Array<Record<string, unknown>> = [], pictures: string[] = [];
     let strong = (STRONG_PROGRAMS.test(program) || STRONG_TITLE.test(target.title.trim())) && acts;
     const talks = TALKS.test(program) || TALKS.test(target.title), files = program.toLowerCase() === "explorer";
+    // A click at a place of the picture, for what has no number: nobody can say what is there, so the user is asked each time.
+    const placed = (s: Record<string, any>) => s.do === "click" && !s.ref && !s.id && Number.isFinite(Number(s.x ?? NaN)) && Number.isFinite(Number(s.y ?? NaN));
     // Clicks planned before the window was read: it is read now, and the model goes on with the real numbers.
-    const unread = steps.findIndex((s) => /^(click|type)$/.test(s.do) && ![...(k?.byId.values() ?? [])].some((x) => x.ref === String(s.ref ?? s.id ?? "").replace(/^\[|\]$/g, "")));
+    const unread = steps.findIndex((s) => /^(click|type)$/.test(s.do) && !placed(s) && ![...(k?.byId.values() ?? [])].some((x) => x.ref === String(s.ref ?? s.id ?? "").replace(/^\[|\]$/g, "")));
     const early = unread >= 0;
     if (early) steps = [{ do: "read" }];
     for (const s of steps) {
-      if (s.do === "click" || s.do === "type") {
+      if (placed(s)) {
+        const [x, y] = [s.x, s.y].map((v) => Number(v) > 1 ? Number(v) / 100 : Number(v));
+        if (x < 0 || x > 1 || y < 0 || y > 1) return { text: "ERROR: x and y are parts of the picture of the window, from 0 to 1 (0.5, 0.5 is its middle)." };
+        strong = true;
+        told.push(`${s.double ? "double-click" : "click"} at ${Math.round(x * 100)} % from the left, ${Math.round(y * 100)} % from the top`);
+        send.push({ do: "point", x, y, double: Boolean(s.double) });
+      } else if (s.do === "click" || s.do === "type") {
         const ref = String(s.ref ?? s.id ?? "").replace(/^\[|\]$/g, "");
         const it = [...(k?.byId.values() ?? [])].find((x) => x.ref === ref);
         if (!it) return { text: `ERROR: there is no element ${ref || "(no ref given)"} in what was read of this window. Read it first ({do: "read"}), then use the [e…] numbers.` };
