@@ -40,6 +40,7 @@ function inside(program: string, els: El[]): El[] {
   const out: El[] = [];
   let page = -1;
   for (const e of els) {
+    if (e.page) { out.push(e); continue; }
     if (page >= 0 && e.depth <= page) page = -1;
     if (page >= 0) out.push(e);
     else if (e.role === "Document" && !e.off) page = e.depth;
@@ -71,6 +72,8 @@ function wordsOf(program: string, els: El[], most: number): string {
 }
 
 // ------------------------------------------------------------------ the work
+/** A place where a message is written, and never the box of a search. */
+const SEARCH = /search|recherche|chercher|بحث|ابحث/i, LETTER = /subject|objet|message|body|corps|reply|r[ée]pon|comment|letter|موضوع|رسالة|نص|رد/i;
 const SCHEMA = { type: "object", properties: { here: { type: "boolean" }, write: { type: "array", items: { type: "object", properties: { field: { type: "integer" }, text: { type: "string" } }, required: ["field", "text"] } }, say: { type: "string" } }, required: ["here", "write", "say"] };
 const wrote: Record<string, (f: string) => string> = {
   ar: (f) => `كتبت في: ${f}. لم أرسل شيئا: راجعه ثم أرسله أنت.`, fr: (f) => `Écrit dans : ${f}. Rien n'est envoyé : relisez, puis envoyez vous-même.`, en: (f) => `Written in: ${f}. Nothing was sent: read it, then send it yourself.`,
@@ -82,6 +85,7 @@ export interface ScreenWork {
   /** The company whose model is used, when it is not on this computer. */ online: string;
   model: (prompt: string, format: object, predict: number, images: string[]) => Promise<any>;
   say: (s: string) => void; signal?: AbortSignal;
+  /** Set when a text was to be written in this window and could not be: no file is made in its place. */ lost?: string;
 }
 /** The answer for the user; null when the request is not about the window in front, or there is none. */
 export async function onScreen(w: ScreenWork): Promise<string | null> {
@@ -96,9 +100,12 @@ export async function onScreen(w: ScreenWork): Promise<string | null> {
   desk?.aside?.(true);
   try {
     const [look] = await onPc({ window: win.id, program: win.program, steps: [{ do: "look", file: w.picture ? file : "" }] }, w.signal);
-    if (!look?.ok) return null;
+    const write = WRITE.test(w.ask);
+    if (!look?.ok) { if (write && BROWSER.test(win.program)) w.lost = win.title; return null; }
     const els = look.elements ?? [], fields = fieldsOf(win.program, els, look.focus ?? "", win.id);
     const images = w.picture && fs.existsSync(file) ? [fs.readFileSync(file).toString("base64")] : [];
+    // A message is open: a text to write is for it, and that is not left to the model.
+    const open = write && fields.some((f) => !SEARCH.test(f.name) && (f.here || LETTER.test(f.name)));
     const words = wordsOf(win.program, els, upTo(5000, 24_000));
     const list = fields.map((f) => `${f.n}. "${f.name}"${f.here ? " <- THE CURSOR IS HERE" : ""}${f.way === "again" ? ` (you wrote: "${f.has.slice(0, 1500)}": your new text takes its place)` : f.has ? ` (holds "${f.has.slice(0, 200)}": your text is added ${f.way === "above" ? "above it" : "at the cursor"})` : " (empty)"}`).join("\n");
     w.say(images.length ? "Reading the screen" : "Reading the window");
@@ -115,18 +122,20 @@ ${words}
 ${w.before ? `\nEarlier in this conversation:\n${w.before}\n` : ""}
 The user asks: ${w.ask}
 
-- here: false when the request is not about this window (a song, a file to make, a question that has nothing to do with it), or when no field fits what is to be written. Then write is empty.
+- here: ${open ? "true. The user has a message open in this window and asks for a text: write it in its fields, whatever the text is about." : "false when the request is not about this window (a song, a file to make, a question that has nothing to do with it), or when no field fits what is to be written. Then write is empty."}
 - write: the text for each field that needs one, ready to be used. "field" is its number. The cursor shows where the user wants to begin. A mail that is empty needs its subject (one line) AND its message, each in its own field. A field for an address only gets an address the user gave. A search field gets nothing unless the user asks for a search. Never the same text twice.
 - The text: complete, in the language the user asks for, else that of the conversation in the window, else that of the request. Use the names and facts the window shows; never invent a name, a date or a number: leave it out. Plain text without markdown.
 - say: empty when you write; when the user only asks something about what is on the screen, the answer, in their language.
 - Nothing is sent: the user does it.`, SCHEMA, upTo(3000, 8000), images);
-    if (w.signal?.aborted || !r?.here) return null;
+    if (w.signal?.aborted) return null;
+    if (open) w.lost = win.title;
+    if (!r || (!r.here && !(open && r.write?.length))) return null;
     const todo: Array<{ f: Field; text: string }> = [];
     for (const x of Array.isArray(r.write) ? r.write : []) {
       const f = fields.find((y) => y.n === Number(x?.field)), text = String(x?.text ?? "").replace(/\r/g, "").trim();
       if (f && text && !todo.some((y) => y.f === f)) todo.push({ f, text });
     }
-    if (!todo.length) return String(r.say ?? "").trim() || null;
+    if (!todo.length) return (!open && String(r.say ?? "").trim()) || null;
     // The field of the cursor first: it is there now.
     todo.sort((a, b) => Number(b.f.here) - Number(a.f.here));
     w.say(`Writing in ${todo.map((x) => x.f.name).join(", ")}`);

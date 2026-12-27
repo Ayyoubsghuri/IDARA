@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { fieldsOf, forScreen, onScreen, theirPlace } from "../server/screen.ts";
+import { type ScreenWork, fieldsOf, forScreen, onScreen, theirPlace } from "../server/screen.ts";
 import { WORK } from "../server/config.ts";
 import { onPc, setPc } from "../server/windows.ts";
 
@@ -19,14 +19,16 @@ is("a letter that names no place may become a file", !theirPlace("write a letter
 is("a selected text is changed, not written elsewhere", !forScreen("rewrite it shorter", { ...q, selected: true }) && forScreen("write the answer here", { ...q, selected: true }));
 
 const LETTER = "Bonjour Madame,\n\nJe vous demande un jour de congé.\n\nMerci", asked: string[] = [];
-const work = (model: (p: string, images: string[]) => any) => onScreen({ ask: "write a letter", before: "", lang: "en", picture: true, online: "", say: () => {}, model: async (p, _f, _n, images) => (asked.push(p), model(p, images)) });
+let lost: string | undefined;
+const work = async (model: (p: string, images: string[]) => any, ask = "write a letter") => { const w: ScreenWork = { ask, before: "", lang: "en", picture: true, online: "", say: () => {}, model: async (p, _f, _n, images) => (asked.push(p), model(p, images)) }; const told = await onScreen(w); lost = w.lost; return told; };
 const number = (p: string, name: string) => Number(new RegExp(`(\\d+)\\. "${name}`).exec(p)?.[1]);
 
 if (process.platform === "win32") {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "idara screen ")), page = path.join(dir, "mail.html");
   fs.writeFileSync(page, `<!doctype html><meta charset=utf-8><title>Mail</title><body style="font:16px Arial"><p>Mme Alami asked: which day do you want?</p><input aria-label="Search mail"><br>
-<input id=s aria-label="Subject" style="width:400px" autofocus onfocus="on=1" onblur="on=0"><div id=b contenteditable role=textbox aria-multiline=true aria-label="Message Body" style="height:200px;border:1px solid">My signature</div>
-<input type=password aria-label="Code"><button onclick="sent=1">Send</button>
+<table>${Array.from({ length: 700 }, (_, i) => `<tr><td><input type=checkbox aria-label="Choose ${i}"><td><a href="#${i}">Sender ${i}</a><td><span>Subject of mail ${i}</span><td>10:${i % 60}</tr>`).join("")}</table>
+<div role=dialog aria-label="New Message" style="position:fixed;right:10px;bottom:10px;background:#fff;border:1px solid"><input role=combobox aria-label="To recipients"><br><input id=s aria-label="Subject" style="width:400px" autofocus onfocus="on=1" onblur="on=0"><div id=b contenteditable role=textbox aria-multiline=true aria-label="Message Body" style="height:200px;border:1px solid">My signature</div>
+<input type=password aria-label="Code"><button onclick="sent=1">Send</button></div>
 <script>let sent=0,on=document.activeElement==s?1:0;setInterval(()=>document.title="Mail "+encodeURIComponent(JSON.stringify({s:s.value,b:b.innerText,sent,on})).slice(0,440),200);onkeydown=e=>{if(e.key=="Enter")sent=1}</script>`);
   const edge = ["C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe"].find((f) => fs.existsSync(f))!;
   const child = spawn(edge, [`--user-data-dir=${path.join(dir, "u")}`, "--no-first-run", "--no-default-browser-check", "--window-size=900,700", `--app=${pathToFileURL(page)}`], { stdio: "ignore" });
@@ -65,7 +67,14 @@ if (process.platform === "win32") {
   is("written: the cursor's field first, the letter above the signature, nothing else", steps.map((s) => `${s.do}:${s.id ?? ""}:${s.way ?? ""}`).join() === "under::,look::,put:s:cursor,put:b:above", steps);
   is("the user is told", said === "Written in: **Subject**, **Message Body**. Nothing was sent: read it, then send it yourself.", said);
   is("not about this window: the request goes on as usual", (await work(() => ({ here: false, write: [], say: "" }))) === null);
-  is("a question about the screen is answered", (await work(() => ({ here: true, write: [], say: "A mail." }))) === "A mail.");
+  is("a question about the screen is answered", (await work(() => ({ here: true, write: [], say: "A mail." }), "what is on my screen")) === "A mail." && !lost);
+  const ASK = "write me letter to future me in in 2028 how am i doing in newyork ho things is going";
+  is("a letter about anything goes in the open message, even when the model doubts", (await work((p) => ({ here: false, say: "", write: [{ field: number(p, "Message Body"), text: LETTER }] }), ASK))?.startsWith("Written in: **Message Body**") && /here: true/.test(asked.at(-1)!));
+  is("a message is open and nothing could be written: it is said, no file takes its place", (await work(() => ({ here: false, write: [], say: "" }), ASK)) === null && lost === "Gmail", lost);
+  const last = fieldsOf("chrome", [els[1], els[2], els[3], E("x", "Pane", "", { depth: 1 }), E("s2", "Edit", "Subject", { depth: 99, page: true })] as any, "");
+  is("a field found at the end of a long page counts", last.map((x) => x.name).join() === "Subject", last);
+  els.splice(5, 2);
+  is("no message open: the request goes on as usual", (await work(() => ({ here: false, write: [], say: "" }), ASK)) === null && !lost, lost);
   front = "keepass";
   is("the programs of passwords are not looked at", (await work(() => ({ here: true, write: [], say: "x" }))) === null);
 }

@@ -183,25 +183,46 @@ function LockedOf($element) {
         return [bool]$element.GetCachedPropertyValue([System.Windows.Automation.ValuePattern]::IsReadOnlyProperty)
     } catch { return $false }
 }
+function RowOf($e, [int]$depth, [bool]$page) {
+    $c = $e.Cached
+    $value = ''
+    if (-not $c.IsPassword) { $value = ValueOf $e }
+    if ($value.Length -gt 20000) { $value = $value.Substring(0, 20000) }
+    return @{ id = (IdOf $e); role = ($c.ControlType.ProgrammaticName -replace '^ControlType\.', ''); name = [string]$c.Name; value = $value; depth = $depth
+        off = [bool]$c.IsOffscreen; enabled = [bool]$c.IsEnabled; password = [bool]$c.IsPassword; ro = (LockedOf $e); page = $page
+        h = $(if ($c.BoundingRectangle.IsEmpty) { 0 } else { [int]$c.BoundingRectangle.Height }) }
+}
 function Look([IntPtr[]]$handles) {
     $list = New-Object System.Collections.ArrayList
     foreach ($h in $handles) { Walk ($A::FromHandle($h)) {
         param($e, $depth)
-        try {
-            $c = $e.Cached
-            $value = ''
-            if (-not $c.IsPassword) { $value = ValueOf $e }
-            if ($value.Length -gt 20000) { $value = $value.Substring(0, 20000) }
-            [void]$list.Add(@{ id = (IdOf $e); role = ($c.ControlType.ProgrammaticName -replace '^ControlType\.', ''); name = [string]$c.Name; value = $value; depth = $depth
-                    off = [bool]$c.IsOffscreen; enabled = [bool]$c.IsEnabled; password = [bool]$c.IsPassword; ro = (LockedOf $e)
-                    h = $(if ($c.BoundingRectangle.IsEmpty) { 0 } else { [int]$c.BoundingRectangle.Height }) })
-        } catch { }
+        try { [void]$list.Add((RowOf $e $depth $false)) } catch { }
         return $false
     } }
     return , $list
 }
+# The fields of the page a browser shows, asked for directly: a mail that is being written comes after the hundreds of lines of the inbox,
+# further than a reading from the top goes.
+$isDocument = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document)
+$isField = New-Object System.Windows.Automation.OrCondition(@(
+        (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)),
+        (New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::ComboBox))))
+function PageFields([IntPtr]$h) {
+    $out = @()
+    $all = [System.Windows.Automation.TreeScope]::Descendants
+    $pushed = $cache.Push()
+    try {
+        foreach ($d in $A::FromHandle($h).FindAll($all, $isDocument)) {
+            if ($d.Cached.IsOffscreen) { continue }
+            foreach ($e in $d.FindAll($all, $isField)) { $out += $e }
+            break
+        }
+    } catch { } finally { $cache.Pop() }
+    return , $out
+}
 function Find([IntPtr[]]$handles, [string]$id) {
     $script:found = $null
+    if ($web) { foreach ($e in (PageFields $handles[0])) { if ((IdOf $e) -eq $id) { return $e } } }
     foreach ($h in $handles) {
         try { Walk ($A::FromHandle($h)) { param($e, $depth) if ((IdOf $e) -eq $id) { $script:found = $e; return $true } return $false } } catch { }
         if ($null -ne $script:found) { return $script:found }
@@ -322,6 +343,7 @@ foreach ($step in @($ask.steps)) {
             if ($program -ne $ask.program) { Fail 'this window is not open any more' }
             if ($step.do -eq 'read') { $at = Top $handle } else { $at = InFront $handle }
         }
+        $web = $program -match '^(msedge|chrome|firefox|brave|opera|vivaldi)$'
         switch ($step.do) {
             'windows' { $r.windows = (Windows); $r.own = (Own) }
             'under' { $r.windows = (Under) }
@@ -330,11 +352,15 @@ foreach ($step in @($ask.steps)) {
                 if ($step.file) { try { Picture $at $step.file } catch { } }
                 $r.title = [string]$A::FromHandle($at).Current.Name
                 # A browser only tells the fields of its page once it was asked for them: the first reading wakes it.
-                $web = $program -match '^(msedge|chrome|firefox|brave|opera|vivaldi)$'
                 for ($i = 1; $i -le 8; $i++) {
                     [void](FocusId)
                     $r.elements = (Look @($at))
                     $r.focus = FocusId
+                    if ($web) {
+                        $known = @{}
+                        foreach ($x in $r.elements) { $known[$x.id] = $true }
+                        foreach ($e in (PageFields $at)) { try { if (-not $known[(IdOf $e)]) { [void]$r.elements.Add((RowOf $e 99 $true)) } } catch { } }
+                    }
                     $in = @($r.elements | Where-Object { $_.id -eq $r.focus -and $_.role -ne 'Document' -and $_.role -ne 'Window' -and $_.role -ne 'Pane' }).Count
                     $page = @($r.elements | Where-Object { $_.role -eq 'Document' })
                     $full = $page.Count -and @($r.elements | Where-Object { $_.depth -gt $page[0].depth }).Count
