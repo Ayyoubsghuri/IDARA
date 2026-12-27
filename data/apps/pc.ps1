@@ -17,6 +17,12 @@ Add-Type -Namespace Ordo -Name Native -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint what);
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+[DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr hWnd);
+[DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hWnd, uint next);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+[DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int index);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int most);
+[DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int what, out int value, int size);
 '@
 # Real pixels for the places, the pointer and the pictures on scaled screens.
 [void][Ordo.Native]::SetProcessDPIAware()
@@ -45,6 +51,27 @@ function Windows {
             }
         } catch { }
         try { $w = $walker.GetNextSibling($w) } catch { $w = $null }
+    }
+    return , $all
+}
+# The windows from the front to the back, without those that stay on top (the bar of Windows, the small window of IDARA), the
+# hidden ones and the desktop: the first is what the user is doing.
+function Under {
+    $all = New-Object System.Collections.ArrayList
+    $h = [Ordo.Native]::GetTopWindow([IntPtr]::Zero)
+    while ($h -ne [IntPtr]::Zero -and $all.Count -lt 12) {
+        $style = [Ordo.Native]::GetWindowLong($h, -20)
+        $cloaked = 0
+        [void][Ordo.Native]::DwmGetWindowAttribute($h, 14, [ref]$cloaked, 4)
+        if ([Ordo.Native]::IsWindowVisible($h) -and -not [Ordo.Native]::IsIconic($h) -and ($style -band 0x88) -eq 0 -and $cloaked -eq 0) {
+            $text = New-Object System.Text.StringBuilder 512
+            [void][Ordo.Native]::GetWindowText($h, $text, 512)
+            $name = ProcessOf $h
+            if ($text.Length -gt 0 -and -not ($name -eq 'explorer' -and $text.ToString() -eq 'Program Manager')) {
+                [void]$all.Add(@{ id = [string]$h.ToInt64(); title = $text.ToString(); program = $name; front = ($h -eq [Ordo.Native]::GetForegroundWindow()) })
+            }
+        }
+        $h = [Ordo.Native]::GetWindow($h, 2)
     }
     return , $all
 }
@@ -126,6 +153,7 @@ $cache = New-Object System.Windows.Automation.CacheRequest
 foreach ($p in @($A::NameProperty, $A::ControlTypeProperty, $A::IsEnabledProperty, $A::IsPasswordProperty, $A::IsOffscreenProperty, $A::RuntimeIdProperty, $A::BoundingRectangleProperty, $A::HelpTextProperty)) { $cache.Add($p) }
 $cache.Add([System.Windows.Automation.ValuePattern]::Pattern)
 $cache.Add([System.Windows.Automation.ValuePattern]::ValueProperty)
+$cache.Add([System.Windows.Automation.ValuePattern]::IsReadOnlyProperty)
 $view = [System.Windows.Automation.Automation]::ControlViewCondition
 
 # Goes through a window in a fixed order; $visit gets each element with its depth and says $true to stop.
@@ -146,6 +174,13 @@ function IdOf($element) { return (@($element.GetRuntimeId()) -join '.') }
 function ValueOf($element) {
     try { return [string]$element.GetCachedPropertyValue([System.Windows.Automation.ValuePattern]::ValueProperty) } catch { return '' }
 }
+# Only what says that it can be read and not written; many fields say nothing.
+function LockedOf($element) {
+    try {
+        if ($null -eq $element.GetCachedPattern([System.Windows.Automation.ValuePattern]::Pattern)) { return $false }
+        return [bool]$element.GetCachedPropertyValue([System.Windows.Automation.ValuePattern]::IsReadOnlyProperty)
+    } catch { return $false }
+}
 function Look([IntPtr[]]$handles) {
     $list = New-Object System.Collections.ArrayList
     foreach ($h in $handles) { Walk ($A::FromHandle($h)) {
@@ -156,7 +191,8 @@ function Look([IntPtr[]]$handles) {
             if (-not $c.IsPassword) { $value = ValueOf $e }
             if ($value.Length -gt 20000) { $value = $value.Substring(0, 20000) }
             [void]$list.Add(@{ id = (IdOf $e); role = ($c.ControlType.ProgrammaticName -replace '^ControlType\.', ''); name = [string]$c.Name; value = $value; depth = $depth
-                    off = [bool]$c.IsOffscreen; enabled = [bool]$c.IsEnabled; password = [bool]$c.IsPassword })
+                    off = [bool]$c.IsOffscreen; enabled = [bool]$c.IsEnabled; password = [bool]$c.IsPassword; ro = (LockedOf $e)
+                    h = $(if ($c.BoundingRectangle.IsEmpty) { 0 } else { [int]$c.BoundingRectangle.Height }) })
         } catch { }
         return $false
     } }
@@ -212,6 +248,55 @@ function Write-Text($element, [string]$text, [bool]$add) {
     Start-Sleep -Milliseconds 250
     try { if ($before) { [System.Windows.Forms.Clipboard]::SetText($before) } else { [System.Windows.Forms.Clipboard]::Clear() } } catch { }
 }
+function FocusId { try { return (IdOf $A::FocusedElement) } catch { return '' } }
+# What was copied, to put it back after: texts with their look, files, pictures.
+function Keep {
+    $new = New-Object System.Windows.Forms.DataObject
+    try {
+        $old = [System.Windows.Forms.Clipboard]::GetDataObject()
+        if ($old) { foreach ($f in 'UnicodeText', 'HTML Format', 'Rich Text Format', 'FileDrop', 'Bitmap', 'Preferred DropEffect') { try { if ($old.GetDataPresent($f)) { $d = $old.GetData($f); if ($null -ne $d) { $new.SetData($f, $d) } } } catch { } } }
+    } catch { }
+    return $new
+}
+# Writes in a field and nothing else: no Enter, no button. $way: empty, cursor (where it is), above (before what is there), again (in place of it).
+function Put-Text([IntPtr[]]$handles, [string]$id, [string]$text, [string]$way) {
+    if ((FocusId) -ne $id) {
+        $e = Find $handles $id
+        if ($e.Current.IsPassword) { Fail 'this is a field for a password: the user types it' }
+        try { $e.SetFocus() } catch { }
+        Start-Sleep -Milliseconds 200
+        if ((FocusId) -ne $id) { Pointer $e $false $false; Start-Sleep -Milliseconds 250 }
+    }
+    $e = $A::FocusedElement
+    if ((IdOf $e) -ne $id) { Fail 'the field did not take the cursor: nothing was written' }
+    if ($e.Current.IsPassword) { Fail 'this is a field for a password: the user types it' }
+    if ($way -eq 'again') { Press 'ctrl+a' }
+    if ($way -eq 'above') { Press 'ctrl+home' }
+    $kept = Keep
+    [System.Windows.Forms.Clipboard]::SetText(($text -replace "`r?`n", "`r`n"), [System.Windows.Forms.TextDataFormat]::UnicodeText)
+    if ((FocusId) -eq $id) { Press 'ctrl+v'; $wrote = $true } else { $wrote = $false }
+    Start-Sleep -Milliseconds 450
+    try { if ($kept.GetFormats().Length) { [System.Windows.Forms.Clipboard]::SetDataObject($kept, $true, 5, 60) } else { [System.Windows.Forms.Clipboard]::Clear() } } catch { }
+    if (-not $wrote) { Fail 'the cursor went elsewhere: nothing was written' }
+    $p = TryPattern $e ([System.Windows.Automation.ValuePattern]::Pattern)
+    if ($null -eq $p) { return '' }
+    $now = [string]$p.Current.Value
+    if ($now.Length -gt 20000) { $now = $now.Substring(0, 20000) }
+    return $now
+}
+# A place of the window, in parts of its size: for what has no element.
+function Point([IntPtr]$h, [double]$x, [double]$y, [bool]$double) {
+    $r = $A::FromHandle($h).Current.BoundingRectangle
+    $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $l = [Math]::Max($r.X, $screen.X); $t = [Math]::Max($r.Y, $screen.Y)
+    $w = [Math]::Min($r.X + $r.Width, $screen.X + $screen.Width) - $l
+    $d = [Math]::Min($r.Y + $r.Height, $screen.Y + $screen.Height) - $t
+    [void][Ordo.Native]::SetCursorPos([int]($l + $w * $x), [int]($t + $d * $y))
+    Start-Sleep -Milliseconds 60
+    $times = 1
+    if ($double) { $times = 2 }
+    for ($i = 0; $i -lt $times; $i++) { [Ordo.Native]::mouse_event(0x02, 0, 0, 0, $zero); [Ordo.Native]::mouse_event(0x04, 0, 0, 0, $zero) }
+}
 function Picture([IntPtr]$h, [string]$file) {
     $r = $A::FromHandle($h).Current.BoundingRectangle
     if ($r.IsEmpty -or $r.Width -le 0) { Fail 'this window has no place on the screen' }
@@ -244,12 +329,22 @@ $at = $handle
 foreach ($step in @($ask.steps)) {
     $r = @{ do = $step.do; ok = $true }
     try {
-        if ($step.do -ne 'windows' -and $step.do -ne 'wait') {
+        if (@('windows', 'under', 'wait') -notcontains $step.do) {
             if ($program -ne $ask.program) { Fail 'this window is not open any more' }
             if ($step.do -eq 'read') { $at = Top $handle } else { $at = InFront $handle }
         }
         switch ($step.do) {
             'windows' { $r.windows = (Windows); $r.own = (Own) }
+            'under' { $r.windows = (Under) }
+            'look' {
+                Start-Sleep -Milliseconds 250
+                $r.focus = FocusId
+                if ($step.file) { try { Picture $at $step.file } catch { } }
+                $r.title = [string]$A::FromHandle($at).Current.Name
+                $r.elements = (Look @($at))
+            }
+            'put' { $r.value = [string](Put-Text @($at, $handle) $step.id ([string]$step.text) ([string]$step.way)) }
+            'point' { Point $at ([double]$step.x) ([double]$step.y) ([bool]$step.double) }
             'read' { $r.title = [string]$A::FromHandle($at).Current.Name; $r.elements = (Look (@($at) + (Popups $handle))) }
             'click' { Click (Find (@($at, $handle) + (Popups $handle)) $step.id) $step }
             'type' {
@@ -265,7 +360,7 @@ foreach ($step in @($ask.steps)) {
             'picture' { Picture $at $step.file }
             'wait' { Start-Sleep -Milliseconds ([Math]::Min(30000, [int]$step.ms)) }
         }
-        if (@('click', 'type', 'keys', 'scroll') -contains $step.do) { Start-Sleep -Milliseconds 350 }
+        if (@('click', 'point', 'type', 'keys', 'scroll') -contains $step.do) { Start-Sleep -Milliseconds 350 }
     } catch {
         $r.ok = $false
         $r.why = [string]$_.Exception.Message

@@ -59,6 +59,7 @@ The instructions sent to the model with every request are in `data/system_prompt
 | `server/reader.ts` | Reads documents in a separate process, so that a damaged or gigantic file cannot stop IDARA |
 | `server/search.ts` | Search inside files before reading them (Word, Excel, PDF, PowerPoint, text), and what a file holds |
 | `server/tableShape.ts` | What a table means (list, form, one person per column, cards): each value stays with its name and its person |
+| `server/screen.ts` | "Write a letter" over an open mail: looks at the window in front (`data/apps/pc.ps1`), the model says which field gets which text, never sends |
 | `server/docling.ts`, `data/docling/` | Docling (MIT): installed the first time a PDF is used, reads layout, tables, pictures and scans on the computer |
 | `server/doclingCard.ts` | Docling on an NVIDIA card: PyTorch (BSD) and ONNX Runtime (MIT) for CUDA 13, downloaded when asked, in a folder beside Docling |
 | `server/scan.ts`, `server/scanBoard.ts` | Scans: PaddleOCR-VL 1.8 reads the pieces found by Docling, with llama.cpp; the cards on the board, and the tables for Excel |
