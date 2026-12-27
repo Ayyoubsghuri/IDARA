@@ -1,5 +1,14 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.52.0 (2026-12-27)
+
+- **A new design of the window**: a black frame, one bar at the top with every page, the conversation on a calm colour, and the files in front of a coloured light. Each of the six themes has its own pair, by day and by night.
+- **The main page shows your last files**, one click away, and how many IDARA made this week. While it works, it says there what it is doing. "See all" lists every file made in your conversations.
+- **The steps of a work are in one card**, under a line that says what IDARA does now.
+- The light flows while IDARA works and stands still at rest. The ball is there when you speak.
+- The labels say where your messages go: "private, on your computer" with a model of this computer, or "online model, with Claude" (ChatGPT, Grok).
+- The letters of the window come with IDARA: the same look without the internet.
+
 ## 1.51.0 (2026-12-27)
 
 - **The quick key opens IDARA from the right edge of the screen**: a black tab with a bubble to write in. The answer, the files and the questions are in the bubble. Around it, you can still click on what is behind.

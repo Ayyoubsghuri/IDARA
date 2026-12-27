@@ -38,12 +38,12 @@ interface SettingsSheetProps {
 }
 
 const ACCENT_OPTIONS: Array<{ id: AccentPreset; label: string; swatch: string }> = [
-  { id: "ember", label: "Ember", swatch: "bg-[radial-gradient(circle_at_50%_0%,#440300_30%,#e77702_68%,#fdeee3)]" },
-  { id: "horizon", label: "Horizon", swatch: "bg-[radial-gradient(circle_at_50%_0%,#03173f_30%,#1c7dff_68%,#e4f0ff)]" },
-  { id: "cobalt", label: "Cobalt", swatch: "bg-[radial-gradient(circle_at_50%_0%,#16193f_30%,#4a6bf5_68%,#e6ebff)]" },
-  { id: "emerald", label: "Emerald", swatch: "bg-[radial-gradient(circle_at_50%_0%,#00281b_30%,#0ab57a_68%,#e2f7ec)]" },
-  { id: "slate", label: "Slate", swatch: "bg-[radial-gradient(circle_at_50%_0%,#202023_30%,#91949a_68%,#f2f2f4)]" },
-  { id: "amber", label: "Amber", swatch: "bg-[radial-gradient(circle_at_50%_0%,#351800_30%,#e0a105_68%,#fdf1d6)]" },
+  { id: "ember", label: "Ember", swatch: "bg-[linear-gradient(115deg,#f6d9b4_48%,#ff6a13_48%,#5a2be0)]" },
+  { id: "horizon", label: "Horizon", swatch: "bg-[linear-gradient(115deg,#c4dffb_48%,#1c7dff_48%,#4a3df0)]" },
+  { id: "cobalt", label: "Cobalt", swatch: "bg-[linear-gradient(115deg,#c9dbfb_48%,#2b6bff_48%,#ff6f91)]" },
+  { id: "emerald", label: "Emerald", swatch: "bg-[linear-gradient(115deg,#cfe6b0_48%,#17ae7b_48%,#2f6bff)]" },
+  { id: "slate", label: "Slate", swatch: "bg-[linear-gradient(115deg,#dcdce0_48%,#6b6e78_48%,#a8abb6)]" },
+  { id: "amber", label: "Amber", swatch: "bg-[linear-gradient(115deg,#f8e3a0_48%,#f5a524_48%,#1f9a8a)]" },
 ];
 
 export function SettingsSheet({
@@ -88,7 +88,7 @@ export function SettingsSheet({
             </div>
           </section>
 
-          {/* Theme: the sky behind the window, the ball and every colour */}
+          {/* Theme: the paper, the light and every colour */}
           <section className="space-y-2.5">
             <h3 className="font-display text-xs font-semibold text-foreground">
               Theme
@@ -106,7 +106,7 @@ export function SettingsSheet({
                       : "border-border bg-background text-foreground hover:bg-surface-muted"
                   )}
                 >
-                  <span className={cn("h-3.5 w-3.5 rounded-full ring-1 ring-border-strong", opt.swatch)} />
+                  <span className={cn("h-4 w-6 rounded-[6px] ring-1 ring-border-strong", opt.swatch)} />
                   <span>{opt.label}</span>
                 </button>
               ))}

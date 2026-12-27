@@ -262,7 +262,8 @@ When a text is selected it is taken: translate, correct, improve, sum up, explai
 - Generated HTML, SVG, PDF and images open in the side panel (*Preview* tab).
 - The reasoning depth selector (Low / Medium / High) controls how much the model thinks before answering.
 - The settings panel lets you turn the tools off or add your own extra instructions.
-- **Themes** (settings panel): *Ember* (orange, the one at the start), *Horizon* (blue), *Cobalt*, *Emerald*, *Slate* (grey), *Amber*: a night sky with an edge of light, each in its colour, in light (the one at the start) and dark.
+- **The window**: the bar at the top has every page (Home, Board, Files, Excel, Charts, PDF, Trace). *Home* shows the last files IDARA made, a click opens one; *See all* lists them all. The buttons on the right open the settings, give the whole window to the files, or only to the conversation.
+- **Themes** (settings panel): *Ember* (orange, the one at the start), *Horizon* (blue), *Cobalt*, *Emerald*, *Slate* (grey), *Amber*: each has a calm colour for the conversation and a coloured light behind the files, in light (the one at the start) and dark.
 
 ## Troubleshooting
 

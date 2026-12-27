@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, ".."); // contains dist/, data/ and build/server.mjs
 const PREFERRED_PORT = 37321; // fixed so conversations saved in the browser storage survive restarts
 
-// Behind the native window buttons: nothing, the night of the window goes on under them, in every theme.
+// Behind the native window buttons: nothing, the black frame of the window goes on under them, in every theme.
 const BUTTONS = { color: "#00000000", symbolColor: "#ffffff" };
 // The window's colour before the page is drawn, one pair for each theme.
 const GROUNDS = {
@@ -52,7 +52,9 @@ const colourLinks = ({ look }) => {
     /* the icon stays as it is */
   }
 };
-const TITLEBAR_HEIGHT = 55; // IDARA's top bar is 56px
+const TITLEBAR_HEIGHT = 63; // IDARA's top bar is 64px
+// Behind the page once it is there: the black frame.
+const FRAME = "#0f1011";
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -111,7 +113,7 @@ function createWindow() {
     icon: iconOf(lastLook()),
     titleBarStyle: "hidden",
     ...(isMac
-      ? { trafficLightPosition: { x: 14, y: 20 } }
+      ? { trafficLightPosition: { x: 20, y: 25 } }
       : { titleBarOverlay: { ...BUTTONS, height: TITLEBAR_HEIGHT } }),
     webPreferences: {
       preload: path.join(here, "preload.cjs"),
@@ -182,7 +184,7 @@ ipcMain.on("titlebar:theme", (event, dark, look) => {
     if (now.look !== last.look) w.setIcon(nativeImage.createFromPath(iconOf(now))), colourLinks(now);
     try {
       w.setTitleBarOverlay({ ...BUTTONS, height: TITLEBAR_HEIGHT });
-      w.setBackgroundColor(groundOf(now));
+      w.setBackgroundColor(FRAME);
     } catch {
       /* window without overlay */
     }

@@ -1,6 +1,5 @@
 import { Safe } from "@/src/components/Safe";
-import { lazy, Suspense, useId, useMemo, useRef } from "react";
-import { LiquidPill } from "@/src/components/ui/LiquidPill";
+import { lazy, Suspense, useMemo, useRef } from "react";
 import {
   ArrowUpRight,
   BarChart3,
@@ -9,17 +8,12 @@ import {
   FileSpreadsheet,
   FileText,
   FolderOpen,
-  House,
   Globe,
-  Maximize2,
-  Minimize2,
-  Palette,
-  PanelRight,
   Plus,
   Trash2,
   Upload,
-  Workflow,
   Wrench,
+  X,
 } from "lucide-react";
 import {
   Conversation,
@@ -35,7 +29,11 @@ import { ToolCallCard } from "@/src/components/chat/ToolCallCard";
 import { SpreadsheetEditor } from "./SpreadsheetEditor";
 import { ChartStudio } from "./ChartStudio";
 import { DocumentEditor } from "./DocumentEditor";
-import { HomePane } from "./HomePane";
+import { Light } from "@/src/components/brand/Light";
+import { Sticker } from "@/src/components/brand/Sticker";
+import type { MadeFile } from "@/src/lib/madeFiles";
+import { StudioTabs } from "./StudioTabs";
+import { HomePane, MadeRow } from "./HomePane";
 import type { OrbMode } from "@/src/components/brand/Orb";
 import { useBlurIn } from "@/src/lib/useBlurIn";
 import { WebPreview } from "./WebPreview";
@@ -48,7 +46,6 @@ interface FileStudioPaneProps {
   activeTab: WorkspaceTab;
   agentMode: OrbMode;
   /** How loud the user speaks. */
-  level?: () => number;
   /** The tool at work. */
   doing?: string;
   onTabChange: (tab: WorkspaceTab) => void;
@@ -61,9 +58,11 @@ interface FileStudioPaneProps {
   onCreateChartFromSheet: (file: StudioFile) => void;
   onDeleteFile: (fileId: string) => void;
   activeConversation: Conversation | null;
-  isExpanded: boolean;
-  onToggleExpand: () => void;
-  onClosePane: () => void;
+  /** The files made in every conversation, and the provider the messages go to. */
+  made: MadeFile[];
+  online: string;
+  /** On a narrow window it is a drawer, with its own bar. */
+  onClose?: () => void;
   settings: WorkspaceSettings;
   /** A document asked from the cards of a board. */
   conversation: { id: string; title: string };
@@ -74,10 +73,11 @@ interface FileStudioPaneProps {
   onMake: (prompt: string, board: { id: string; cards: string[] }) => void;
 }
 
+const NAMES: Record<WorkspaceTab, string> = { home: "", board: "Board", files: "Your files", spreadsheet: "Excel", charts: "Charts", document: "PDF", web: "Preview", templates: "Designs", trace: "Every step" };
+
 export function FileStudioPane({
   activeTab,
   agentMode,
-  level,
   doing,
   onTabChange,
   files,
@@ -89,9 +89,9 @@ export function FileStudioPane({
   onCreateChartFromSheet,
   onDeleteFile,
   activeConversation,
-  isExpanded,
-  onToggleExpand,
-  onClosePane,
+  made,
+  online,
+  onClose,
   settings,
   onMake,
   conversation,
@@ -99,7 +99,6 @@ export function FileStudioPane({
   onPicked,
   onDeck,
 }: FileStudioPaneProps) {
-  const pillId = useId();
   const canvasRef = useBlurIn<HTMLDivElement>(activeTab);
   const importInputRef = useRef<HTMLInputElement>(null);
 
@@ -171,28 +170,6 @@ export function FileStudioPane({
     }
   };
 
-  const tabs: Array<{
-    id: WorkspaceTab;
-    label: string;
-    icon: typeof FolderOpen;
-    count?: number;
-  }> = [
-    { id: "home", label: "Home", icon: House },
-    { id: "board", label: "Board", icon: Workflow },
-    { id: "files", label: "Files", icon: FolderOpen, count: files.length },
-    { id: "spreadsheet", label: "Excel", icon: FileSpreadsheet, count: spreadsheets.length },
-    { id: "charts", label: "Charts", icon: BarChart3, count: charts.length },
-    { id: "document", label: "PDF", icon: FileText, count: documents.length },
-    ...(webFiles.length ? [{ id: "web" as WorkspaceTab, label: "Preview", icon: Globe, count: webFiles.length }] : []),
-    ...(pick || currentDeck || activeTab === "templates" ? [{ id: "templates" as WorkspaceTab, label: "Designs", icon: Palette }] : []),
-    {
-      id: "trace",
-      label: "Trace",
-      icon: Wrench,
-      count: trace.tools.length + trace.refs.length,
-    },
-  ];
-
   const getFileMeta = (f: StudioFile) => {
     if (f.type === "spreadsheet" && f.spreadsheet) {
       return `${f.spreadsheet.sheets ? `${f.spreadsheet.sheets.length} sheets · ` : ""}${f.spreadsheet.rows.length} rows × ${f.spreadsheet.columns.length} cols`;
@@ -211,70 +188,27 @@ export function FileStudioPane({
   };
 
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col">
-      {/* Top Studio Tab Bar */}
-      <div className="sky-bar app-titlebar titlebar-end flex h-14 shrink-0 items-center justify-between gap-2 px-3">
-        <div className="glass card-row flex h-9 min-w-0 items-center gap-0.5 overflow-x-auto rounded-full px-[3px]">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onTabChange(tab.id)}
-                className={cn(
-                  "relative isolate inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors whitespace-nowrap cursor-pointer",
-                  active
-                    ? "text-white"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {active && <LiquidPill id={`studio-tabs-${pillId}`} className="bg-[linear-gradient(100deg,var(--bubble-2),var(--bubble-1))]" />}
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span>{tab.label}</span>
-                {tab.count ? (
-                  <span className="font-mono text-[10.5px] tabular-nums opacity-75">
-                    {tab.count}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
+    <section className={cn("panel flex h-full min-w-0 flex-1 flex-col", onClose && "rounded-none!")}>
+      <Light busy={agentMode !== "idle"} />
+      {onClose && (
+        <div className="night relative flex shrink-0 items-center gap-2 p-2.5 pb-0 text-foreground">
+          <div className="bar flex h-11 min-w-0 flex-1 items-center px-1.5"><StudioTabs active={activeTab} onTab={onTabChange} files={files} conversation={activeConversation} designs={Boolean(pick)} /></div>
+          <button type="button" onClick={onClose} className="bar grid h-11 w-11 shrink-0 place-items-center text-foreground cursor-pointer" aria-label="Hide file studio" title="Hide file studio"><X className="h-4 w-4" /></button>
         </div>
-
-        <div className="glass flex h-9 shrink-0 items-center gap-0.5 rounded-full px-1">
-          <button
-            type="button"
-            onClick={onToggleExpand}
-            className="hidden h-7 w-7 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface-hover hover:text-accent-text lg:inline-flex cursor-pointer"
-            aria-label={isExpanded ? "Restore split view" : "Expand studio"}
-            title={isExpanded ? "Restore split view" : "Expand studio"}
-          >
-            {isExpanded ? (
-              <Minimize2 className="h-3.5 w-3.5" />
-            ) : (
-              <Maximize2 className="h-3.5 w-3.5" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={onClosePane}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface-hover hover:text-accent-text cursor-pointer"
-            aria-label="Hide file studio"
-            title="Hide file studio"
-          >
-            <PanelRight className="h-3.5 w-3.5" />
-          </button>
+      )}
+      {activeTab !== "home" && (
+        <div className="studio-head relative flex h-[60px] shrink-0 items-center justify-between gap-4 px-5 text-white">
+          <h2 dir="auto" className="min-w-0 truncate font-display text-[24px] font-medium tracking-[-0.035em]">{conversation.title || NAMES[activeTab]}</h2>
+          {agentMode !== "idle" && <Sticker className="mt-1 rotate-[4deg] text-[15px]!">{agentMode === "working" ? "working on it" : agentMode === "writing" ? "writing" : agentMode === "listening" ? "listening" : "thinking"}</Sticker>}
         </div>
-      </div>
+      )}
 
       {/* Main Studio Canvas */}
-      <div className={cn("relative min-h-0 flex-1", activeTab !== "home" && "mx-2.5 mb-2.5 overflow-hidden rounded-2xl border border-border bg-background")}>
+      <div className={cn("relative min-h-0 flex-1", activeTab !== "home" && "studio-sheet mx-3 mb-3 overflow-hidden rounded-[18px] bg-background")}>
       <div ref={canvasRef} className={cn("relay-scroll h-full overflow-y-auto", activeTab !== "home" && activeTab !== "board" && "p-3.5 sm:p-5", activeTab === "board" && "overflow-hidden")}>
         <Safe key={activeTab} what="This panel">
         {activeTab === "board" && <Suspense fallback={null}><BoardPane key={conversation.id} conversation={conversation} settings={settings} onMake={onMake} /></Suspense>}
-        {activeTab === "home" && <HomePane mode={agentMode} level={level} doing={doing} />}
+        {activeTab === "home" && <HomePane mode={agentMode} doing={doing} made={made} online={online} onAll={() => onTabChange("files")} />}
         {activeTab === "templates" && <TemplatesPane pick={pick} deck={currentDeck} conv={conversation.id} onPicked={onPicked} onDeck={onDeck} />}
         {activeTab === "files" && (
           <div className="mx-auto max-w-3xl space-y-5">
@@ -398,6 +332,15 @@ export function FileStudioPane({
                 })}
               </div>
             )}
+
+            {made.length > 0 && (
+              <div>
+                <h2 className="font-display text-sm font-semibold text-foreground">Made in your conversations</h2>
+                <div className="mt-1 grid grid-cols-1 gap-x-2.5 sm:grid-cols-2">
+                  {made.slice(0, 200).map((f) => <MadeRow key={f.path} file={f} className="mt-2" />)}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -496,9 +439,11 @@ export function FileStudioPane({
                   File generation, calculations, and web searches appear here.
                 </div>
               ) : (
-                trace.tools.map((tc) => (
-                  <ToolCallCard key={tc.id} toolCall={tc} defaultOpen />
-                ))
+                <div className="overflow-hidden rounded-xl border border-border bg-surface py-1">
+                  {trace.tools.map((tc) => (
+                    <ToolCallCard key={tc.id} toolCall={tc} defaultOpen />
+                  ))}
+                </div>
               )}
             </div>
 

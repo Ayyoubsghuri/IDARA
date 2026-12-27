@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
+import { filesOf } from "@/src/lib/madeFiles";
 import type { ChatMessage, Conversation } from "@/src/types/chat";
 
-const filesOf = (r: unknown) => { const f = (r as { files?: unknown } | undefined)?.files; return Array.isArray(f) ? f.map(String) : []; };
 /** What a step is about, in a few words: a file, what is searched, a site. Never a command or the text of a file. */
 function about(a: Record<string, unknown>) {
   const v = ["filename", "path", "file", "excel_path", "query", "site", "place", "title", "description", "url", "urls", "paths"].map((k) => (Array.isArray(a?.[k]) ? (a[k] as unknown[])[0] : a?.[k])).find((x) => typeof x === "string" && x.trim()) as string | undefined;

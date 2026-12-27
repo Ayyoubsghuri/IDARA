@@ -14,7 +14,9 @@ import {
   Presentation,
 } from "lucide-react";
 import { motion } from "framer-motion";
-import { Words } from "@/src/components/brand/Words";
+import { BrandMark } from "@/src/components/brand/Brand";
+
+const chip = "inline-flex h-9 items-center gap-2 rounded-full bg-surface px-3.5 text-[13px] font-medium transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer";
 
 interface StarterPrompt {
   title: string;
@@ -79,7 +81,7 @@ interface EmptyStateProps {
 function ChooseModel({ health, chosen, onRefresh }: { health: Health; chosen: string; onRefresh: () => void }) {
   const button = "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-[12px] font-medium text-muted-foreground hover:text-foreground cursor-pointer";
   return (
-    <div className="glass-card rounded-[18px] p-3.5 text-[12.5px] leading-relaxed text-foreground">
+    <div className="bg-surface rounded-[18px] p-3.5 text-[12.5px] leading-relaxed text-foreground">
       <div className="flex gap-2.5">
         <Cpu className="mt-0.5 h-4 w-4 shrink-0 text-accent-text" />
         <div className="min-w-0 flex-1">
@@ -114,10 +116,10 @@ function ChooseModel({ health, chosen, onRefresh }: { health: Health; chosen: st
   );
 }
 
-/** The question of the first page, in the language of the computer. */
+/** The question of the first page, in the language of the computer; the word between stars is the coloured one. */
 function greeting() {
   const l = navigator.language.slice(0, 2);
-  return l === "ar" ? "ماذا ننجز اليوم؟" : l === "fr" ? "Que faisons-nous aujourd’hui\u00a0?" : "What are we making today?";
+  return l === "ar" ? "ماذا *ننجز* اليوم؟" : l === "fr" ? "Que *faisons*-nous aujourd’hui\u00a0?" : "What are we *making* today?";
 }
 
 export function EmptyState({ model = "", onSelectStarter }: EmptyStateProps) {
@@ -145,51 +147,50 @@ export function EmptyState({ model = "", onSelectStarter }: EmptyStateProps) {
   }, [health, ready, refresh]);
 
   return (
-    <div className="flex flex-col pb-1 pt-6">
-      <h1 lang={navigator.language} className="on-sky max-w-[15ch] font-display text-[clamp(2rem,3.1vw,2.7rem)] font-medium leading-[1.06] tracking-[-0.035em] text-foreground" dir="auto">
-        <Words text={greeting()} step={0.09} />
+    <div className="flex flex-1 flex-col">
+      <div className="mb-4 flex items-center gap-3 text-[13px] leading-snug">
+        <span className="ink-tile h-11 w-11 rounded-full"><BrandMark className="h-6 w-6" /></span>
+        <p className="word-in min-w-0">
+          <span className="block text-muted-foreground">{!health ? "IDARA" : ready ? "IDARA is ready · جاهز" : "IDARA needs a model · اختر نموذجا"}</span>
+          {ready && <span className="block font-semibold">{health?.provider ? `With ${health.label}: messages and file contents are sent to its provider.` : "Your files stay on this computer."}</span>}
+        </p>
+      </div>
+
+      <h1 lang={navigator.language} dir="auto" className="mt-auto max-w-[11ch] font-display text-[clamp(2.3rem,3.9vw,3.5rem)] font-medium leading-[1.03] tracking-[-0.045em]">
+        {greeting().split("*").map((part, i) => <span key={i} className={i % 2 ? "word-in big-word inline-block" : "word-in"} style={{ animationDelay: `${i * 0.12}s` }}>{part}</span>)}
       </h1>
-      <p className="word-in on-sky mt-3 text-[12.5px] leading-relaxed text-muted-foreground" style={{ animationDelay: "0.5s" }}>
-        {ready && (health?.provider ? `With ${health.label}: messages and file contents are sent to its provider. ` : "Runs 100% on this computer. ")}
-        Attach Excel, CSV, Word or PDF files with the + button.
+      <p className="word-in mt-3.5 text-[14px] leading-relaxed text-muted-foreground" style={{ animationDelay: "0.4s" }}>
+        Files, reports, presentations and answers. You ask, it makes it.
       </p>
 
       {health && !ready && <div className="mt-4"><ChooseModel health={health} chosen={model} onRefresh={refresh} /></div>}
 
-      <div className="card-row -mx-4 mt-5 flex gap-2.5 overflow-x-auto px-4 pb-2 pt-1">
+      <div className="mt-4 flex flex-wrap gap-2 pb-1">
         {STARTERS.map((starter, idx) => {
           const Icon = starter.icon;
           return (
             <motion.button
               key={starter.title}
               type="button"
-              initial={{ opacity: 0, y: 14, filter: "blur(10px)" }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-              transition={{ duration: 0.6, delay: 0.35 + idx * 0.08, ease: [0.16, 1, 0.3, 1] }}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, delay: 0.3 + idx * 0.06, ease: [0.16, 1, 0.3, 1] }}
               onClick={() => onSelectStarter(starter.prompt)}
               title={starter.description}
-              className="glass-card group flex h-[134px] w-[158px] shrink-0 flex-col justify-between rounded-[18px] p-3.5 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              className={chip}
             >
-              <Icon className="h-[18px] w-[18px] text-accent" />
-              <span dir="auto" className="block w-full">
-                <span className="block text-start font-display text-[13.5px] font-semibold leading-snug text-foreground">{starter.title}</span>
-                <span className="mt-1 line-clamp-2 block text-start text-[11.5px] leading-snug text-muted-foreground">{starter.description}</span>
-              </span>
+              <Icon className="h-4 w-4" />
+              <span dir="auto">{starter.title}</span>
             </motion.button>
           );
         })}
+        {window.ordoDesktop && (
+          <button type="button" onClick={() => window.ordoDesktop?.openWorkFolder()} title="Ouvrir le dossier IDARA (fichiers) · فتح مجلد الملفات" className={chip}>
+            <FolderOpen className="h-4 w-4" />
+            Dossier · المجلد
+          </button>
+        )}
       </div>
-
-      {window.ordoDesktop && (
-        <button
-          type="button"
-          onClick={() => window.ordoDesktop?.openWorkFolder()}
-          className="glass mt-2 inline-flex items-center gap-1.5 self-start rounded-full px-3 py-1.5 text-[12px] font-medium text-accent-text hover:underline cursor-pointer"
-        >
-          <FolderOpen className="h-3.5 w-3.5" />
-          Ouvrir le dossier IDARA (fichiers) · فتح مجلد الملفات
-        </button>
-      )}
     </div>
   );
 }

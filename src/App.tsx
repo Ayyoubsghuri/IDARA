@@ -6,6 +6,8 @@ import { usePhoneChats } from "@/src/lib/phoneChats";
 import { onOpenFileRequest, requestOpenFile, workPathOf } from "@/src/lib/openFile";
 import { MotionConfig } from "framer-motion";
 import {
+  Maximize2,
+  Minimize2,
   PanelLeft,
   PanelRight,
   Plus,
@@ -25,13 +27,14 @@ import {
 import { PALETTE } from "@/src/lib/palette";
 import type { OrbMode } from "@/src/components/brand/Orb";
 import { BrandMark } from "@/src/components/brand/Brand";
-import { Field } from "@/src/components/brand/Field";
 import { VoiceStage } from "@/src/components/chat/VoiceStage";
 import { cn, deriveConversationTitle, uid } from "@/src/lib/utils";
 import { ConversationsModal } from "@/src/components/chat/ConversationsModal";
 import { EmptyState } from "@/src/components/chat/EmptyState";
 import { MessageItem } from "@/src/components/chat/MessageItem";
 import { Composer } from "@/src/components/chat/Composer";
+import { StudioTabs } from "@/src/components/studio/StudioTabs";
+import { madeFiles } from "@/src/lib/madeFiles";
 import { FileStudioPane } from "@/src/components/studio/FileStudioPane";
 import type { DesignPick } from "@/src/components/studio/TemplatesPane";
 import { AskUser, type Asked } from "@/src/components/chat/AskUser";
@@ -45,6 +48,8 @@ const CONVERSATIONS_KEY = "ordo_conversations_v1";
 const SETTINGS_KEY = "ordo_settings_v1";
 const FILES_KEY = "ordo_studio_files_v1";
 const SEED_KEY = "ordo_seeded_v1";
+
+const barButton = "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer";
 
 function loadSettings(): WorkspaceSettings {
   try {
@@ -900,7 +905,7 @@ export default function App() {
     }
   };
 
-  // What the agent is doing now: it drives the ball on the main page.
+  // What the agent is doing now: it drives the main page and the light.
   const agentMode: OrbMode = useMemo(() => {
     const last = activeConversation?.messages[activeConversation.messages.length - 1];
     if (!isStreaming || last?.role !== "assistant" || last.status !== "streaming") return "idle";
@@ -915,6 +920,12 @@ export default function App() {
     const call = isStreaming ? last?.toolCalls?.filter((c) => c.status === "running").pop() : undefined;
     return call ? call.progress || call.displayName : "";
   }, [activeConversation, isStreaming]);
+
+  /** The files made in every conversation, for the main page. While an answer is written they are read again at each new step, not at each word. */
+  const stepsDone = activeConversation?.messages.at(-1)?.toolCalls?.filter((c) => c.status !== "running").length ?? 0;
+  const made = useMemo(() => madeFiles(conversations), [conversations.length, isStreaming, stepsDone]);
+  /** The provider that gets the messages, or nothing with a model of this computer. */
+  const online = { claude: "Claude", openai: "ChatGPT", xai: "Grok" }[/^(claude|openai|xai):/.exec(settings.model)?.[1] ?? ""] ?? "";
 
   // The user is speaking: the chat gives its place to the ball, which moves with the voice.
   const [voice, setVoice] = useState<{ cancel: () => void; done: () => void; startedAt: number } | null>(null);
@@ -939,94 +950,74 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <TooltipProvider delayDuration={300}>
-        <div className="relative flex h-screen w-full overflow-hidden bg-background text-foreground">
-          <Field scene={isStreaming ? "busy" : activeConversation || voice ? "chat" : "home"} />
-          {/* Left Pane — Agent Chat Stream */}
+        <div className="frame relative flex h-screen w-full flex-col overflow-hidden text-foreground">
+          <header className="night app-titlebar titlebar-start titlebar-end flex h-16 shrink-0 items-center gap-2.5 px-2.5 text-foreground">
+            <div className="bar flex h-11 min-w-0 flex-1 items-center gap-1 pe-2 ps-1.5">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className={barButton}
+                aria-label="Open conversations"
+                title="Conversations"
+              >
+                <PanelLeft className="h-4 w-4" />
+              </button>
+              <span className="flex shrink-0 items-center gap-2 pe-4 ps-1 font-display text-[15px] font-semibold tracking-tight">
+                <BrandMark className="h-6 w-6" />
+                IDARA
+              </span>
+              <div className="hidden min-w-0 lg:block">
+                <StudioTabs active={showRightPane ? workspaceTab : null} onTab={(tab) => { setWorkspaceTab(tab); setShowRightPane(true); }} files={studioFiles} conversation={activeConversation} designs={Boolean(pickHere)} />
+              </div>
+              <span dir="auto" className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground lg:hidden">{activeConversation?.title}</span>
+            </div>
+
+            <div className="bar flex h-11 shrink-0 items-center gap-0.5 px-1.5">
+              <button type="button" onClick={() => setSettingsOpen(true)} className={barButton} aria-label="Customize workspace" title="Customize workspace">
+                <SlidersHorizontal className="h-4 w-4" />
+              </button>
+              {showRightPane && (
+                <button type="button" onClick={() => setIsRightExpanded((prev) => !prev)} className={cn(barButton, "hidden lg:inline-flex")} aria-label={isRightExpanded ? "Restore split view" : "Expand studio"} title={isRightExpanded ? "Show the chat again" : "Only the files"}>
+                  {isRightExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.innerWidth >= 1024) {
+                    setShowRightPane((prev) => !prev);
+                    setIsRightExpanded(false);
+                  } else {
+                    setMobileWorkspaceOpen(true);
+                  }
+                }}
+                className={barButton}
+                aria-label="Toggle file studio"
+                title={showRightPane ? "Only the chat" : "Show the files"}
+              >
+                <PanelRight className="h-4 w-4" />
+              </button>
+              <button type="button" onClick={handleNewChat} className="white-pill ms-1 inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold xl:pe-4 xl:ps-3 cursor-pointer" aria-label="New chat" title="New chat (Ctrl+K)">
+                <Plus className="h-4 w-4" />
+                <span className="hidden whitespace-nowrap xl:inline">New chat</span>
+              </button>
+            </div>
+          </header>
+
+          <div className="flex min-h-0 flex-1 gap-2.5 px-2.5 pb-2.5">
+          {/* The paper: the conversation */}
           <div
             className={cn(
-              "relative z-[1] flex h-full min-w-0 flex-col",
-              isRightExpanded
-                ? "hidden"
-                : showRightPane
-                  ? "w-full lg:w-[400px] xl:w-[450px] lg:shrink-0"
-                  : "mx-auto w-full max-w-3xl"
+              "panel paper flex h-full min-w-0 flex-col",
+              isRightExpanded ? "hidden" : showRightPane ? "w-full lg:w-[clamp(400px,38vw,560px)] lg:shrink-0" : "w-full"
             )}
           >
-            <header
-              className={cn(
-                "sky-bar app-titlebar titlebar-start titlebar-end-sm flex h-14 shrink-0 items-center justify-between gap-2 px-3.5",
-                !showRightPane && "titlebar-end"
-              )}
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSidebarOpen(true)}
-                  className="glass inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-foreground transition-colors hover:text-accent-text cursor-pointer"
-                  aria-label="Open conversations"
-                  title="Conversations"
-                >
-                  <PanelLeft className="h-4 w-4" />
-                </button>
-
-                <span className="glass inline-flex h-9 min-w-0 items-center gap-2 rounded-full pe-3.5 ps-1.5">
-                  <BrandMark className="h-6 w-6" />
-                  <span dir="auto" className="truncate font-display text-[13px] font-semibold tracking-tight text-foreground">
-                    {activeConversation?.title ?? "IDARA"}
-                  </span>
-                </span>
-              </div>
-
-              <div className="glass flex h-9 shrink-0 items-center gap-0.5 rounded-full px-1">
-                <button
-                  type="button"
-                  onClick={handleNewChat}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface-hover hover:text-accent-text cursor-pointer"
-                  aria-label="New chat"
-                  title="New chat (Ctrl+K)"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(true)}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground transition-colors hover:bg-surface-hover hover:text-accent-text cursor-pointer"
-                  aria-label="Customize workspace"
-                  title="Customize workspace"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (window.innerWidth >= 1024) {
-                      setShowRightPane((prev) => !prev);
-                      setIsRightExpanded(false);
-                    } else {
-                      setMobileWorkspaceOpen(true);
-                    }
-                  }}
-                  className={cn(
-                    "inline-flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer",
-                    showRightPane
-                      ? "text-foreground lg:hidden"
-                      : "text-foreground hover:bg-surface-hover hover:text-accent-text"
-                  )}
-                  aria-label="Toggle file studio"
-                  title="Toggle file studio"
-                >
-                  <PanelRight className="h-4 w-4" />
-                </button>
-              </div>
-            </header>
-
-            {voice && <VoiceStage level={voiceLevel} onClose={() => voice.cancel()} onDone={() => voice.done()} startedAt={voice.startedAt} beside={showRightPane && workspaceTab === "home"} />}
-            <div ref={chatBoxRef} className={cn("relay-scroll chat-stream-mask flex-1 overflow-y-auto px-4", voice && "hidden")}>
-              <div ref={chatContentRef} className="flex min-h-full flex-col justify-end py-5">
+            <div className={cn("flex min-h-0 flex-1 flex-col", !showRightPane && "mx-auto w-full max-w-3xl")}>
+            {voice && <VoiceStage level={voiceLevel} onClose={() => voice.cancel()} onDone={() => voice.done()} startedAt={voice.startedAt} />}
+            <div ref={chatBoxRef} className={cn("relay-scroll flex-1 overflow-y-auto px-5", activeConversation && "chat-stream-mask", voice && "hidden")}>
+              <div ref={chatContentRef} className="flex min-h-full flex-col justify-end pb-3 pt-5">
                 {!activeConversation ? (
-                  <div className="my-auto">
+                  <div className="flex flex-1 flex-col">
                     <EmptyState
                       model={settings.model}
                       onSelectStarter={(prompt) => void sendMessage(prompt, [])}
@@ -1051,7 +1042,7 @@ export default function App() {
               </div>
             </div>
 
-            <div className="shrink-0 px-3.5 pb-3.5 pt-2">
+            <div className="shrink-0 px-4 pb-4 pt-1.5">
               <Composer
                 value={inputValue}
                 onChange={setInputValue}
@@ -1072,16 +1063,18 @@ export default function App() {
                 onVoice={handleVoice}
               />
             </div>
+            </div>
           </div>
 
-          {/* Right Pane — File Studio (Excel, Charts, PDF, Files, Trace) */}
+          {/* The light: the files (Excel, Charts, PDF, Files, Trace) */}
           {showRightPane && (
-            <div className="relative z-[1] hidden min-w-0 flex-1 lg:flex">
+            <div className="hidden min-w-0 flex-1 lg:flex">
               <FileStudioPane
                 activeTab={workspaceTab}
                 agentMode={voice ? "listening" : agentMode}
-                level={voiceLevel}
                 doing={doing}
+                made={made}
+                online={online}
                 onTabChange={setWorkspaceTab}
                 files={studioFiles}
                 activeFileId={activeFileId}
@@ -1098,15 +1091,10 @@ export default function App() {
                 onCreateChartFromSheet={handleCreateChartFromSheet}
                 onDeleteFile={handleDeleteStudioFile}
                 activeConversation={activeConversation}
-                isExpanded={isRightExpanded}
-                onToggleExpand={() => setIsRightExpanded((prev) => !prev)}
-                onClosePane={() => {
-                  setIsRightExpanded(false);
-                  setShowRightPane(false);
-                }}
               />
             </div>
           )}
+          </div>
 
           {/* Centered Conversations Modal */}
           <ConversationsModal
@@ -1126,8 +1114,9 @@ export default function App() {
               <FileStudioPane
                 activeTab={workspaceTab}
                 agentMode={voice ? "listening" : agentMode}
-                level={voiceLevel}
                 doing={doing}
+                made={made}
+                online={online}
                 onTabChange={setWorkspaceTab}
                 files={studioFiles}
                 activeFileId={activeFileId}
@@ -1144,9 +1133,7 @@ export default function App() {
                 onCreateChartFromSheet={handleCreateChartFromSheet}
                 onDeleteFile={handleDeleteStudioFile}
                 activeConversation={activeConversation}
-                isExpanded={false}
-                onToggleExpand={() => {}}
-                onClosePane={() => setMobileWorkspaceOpen(false)}
+                onClose={() => setMobileWorkspaceOpen(false)}
               />
             </SheetContent>
           </Sheet>
