@@ -58,8 +58,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     });
     fs.writeFileSync(to("electron", "icons", `${name}.ico`), Buffer.concat([head, ...all.map(([, d]) => d)]));
   }
-  // The phone cuts the icon in the shape it likes: the head stays in the middle (66 of 108).
-  fs.writeFileSync(to("android", "res", "drawable-xxxhdpi", "mark.png"), await png(svg("0 0 512 512", `<g transform="translate(256 256) scale(.62) translate(-256 -266)">${bot(THEMES.ember)}</g>`), 432));
+  // The phone cuts the icon in the shape it likes: the head stays in the middle (66 of 108). Yellow on the dark of the app, so that the opening screen has no circle around it.
+  fs.writeFileSync(to("android", "res", "drawable-xxxhdpi", "mark.png"), await png(svg("0 0 512 512", `<g transform="translate(256 256) scale(.62) translate(-256 -266)">${bot("#FBCB5E", "#202021")}</g>`), 432));
   await browser.close();
   console.log("the logo and the icons are written");
 }

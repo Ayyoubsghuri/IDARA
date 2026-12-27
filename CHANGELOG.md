@@ -1,5 +1,14 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.54.0 (2026-12-27)
+
+- **The quick window follows what you select**: leave it open and select another text with the mouse. It is taken by itself, and the last button (Explain, Translate…) is done again on it. "Follow what I select" switches this off. (Windows)
+- **Explain can look on the web** when the text speaks of something the model does not know well, and shows the sites it read. A question about the text can too. Only the words of the search are sent.
+- **It writes where you are**: with a mail or a form open, press the quick key and say "write a letter to ask for a day off". IDARA looks at the window, sees where the cursor is, and writes the subject and the message in their fields. It never presses Send. It can also answer about what is on the screen. (Windows; also in cmd: "write it in my gmail")
+- **In a program that shows no names for its buttons**, IDARA can click at a place of its picture. It asks each time.
+- **The phone app has a new icon**: the yellow assistant on dark, like the inside of the app. The white circle on its opening screen is gone.
+- On the phone: Settings → Phone → Get the app, once more.
+
 ## 1.53.0 (2026-12-27)
 
 - **A new design of the phone app**: dark, with one strong colour for what matters now. Green: IDARA works, with the step and the time. Red: it waits for your answer, with No and Yes right there.

@@ -1,0 +1,70 @@
+/** npx tsx scripts/test-screen.ts: "write a letter" over an open mail is written in its fields, and nothing is sent. On Windows, in a real browser. */
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { fieldsOf, forScreen, onScreen } from "../server/screen.ts";
+import { onPc, setPc } from "../server/windows.ts";
+
+let bad = 0;
+const is = (what: string, ok: unknown, saw: unknown = "") => { console.log(`${ok ? "ok  " : "BAD "} ${what} ${ok ? "" : JSON.stringify(saw)}`); if (!ok) bad++; };
+const q = { quick: true, selected: false, again: false }, cmd = { ...q, quick: false };
+for (const t of ["write a letter to my landlord", "write mail to ask for a day off", "اكتب رسالة شكر", "réponds-lui que je suis d'accord", "what is on my screen", "جاوب عليه بالموافقة"]) is(`small window, for the screen: ${t}`, forScreen(t, q));
+for (const t of ["write a letter in word", "play weeknd starboy", "what is the weather in Rabat", "make a pdf report", "اكتب تقرير عن الماء"]) is(`small window, not for the screen: ${t}`, !forScreen(t, q));
+for (const t of ["write a letter in my gmail", "reply to him in the open window", "écris une réponse dans mon mail", "write where my cursor is", "write the subject of this mail"]) is(`terminal, for the screen: ${t}`, forScreen(t, cmd));
+for (const t of ["write a letter here", "write a story", "write a python script on my screen"]) is(`terminal, not for the screen: ${t}`, !forScreen(t, cmd));
+is("a selected text is changed, not written elsewhere", !forScreen("rewrite it shorter", { ...q, selected: true }) && forScreen("write the answer here", { ...q, selected: true }));
+
+const LETTER = "Bonjour Madame,\n\nJe vous demande un jour de congé.\n\nMerci", asked: string[] = [];
+const work = (model: (p: string, images: string[]) => any) => onScreen({ ask: "write a letter", before: "", lang: "en", picture: true, online: "", say: () => {}, model: async (p, _f, _n, images) => (asked.push(p), model(p, images)) });
+const number = (p: string, name: string) => Number(new RegExp(`(\\d+)\\. "${name}`).exec(p)?.[1]);
+
+if (process.platform === "win32") {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "idara screen ")), page = path.join(dir, "mail.html");
+  fs.writeFileSync(page, `<!doctype html><meta charset=utf-8><title>Mail</title><body style="font:16px Arial"><p>Mme Alami asked: which day do you want?</p><input aria-label="Search mail"><br>
+<input id=s aria-label="Subject" style="width:400px" autofocus><div id=b contenteditable role=textbox aria-multiline=true aria-label="Message Body" style="height:200px;border:1px solid">My signature</div>
+<input type=password aria-label="Code"><button onclick="sent=1">Send</button>
+<script>let sent=0;setInterval(()=>document.title="Mail "+encodeURIComponent(JSON.stringify({s:s.value,b:b.innerText,sent})).slice(0,440),200);onkeydown=e=>{if(e.key=="Enter")sent=1}</script>`);
+  const edge = ["C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe"].find((f) => fs.existsSync(f))!;
+  const child = spawn(edge, [`--user-data-dir=${path.join(dir, "u")}`, "--no-first-run", "--no-default-browser-check", "--window-size=900,700", `--app=${pathToFileURL(page)}`], { stdio: "ignore" });
+  const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+  const state = async () => { const [r] = await onPc({ steps: [{ do: "windows" }] }); const t = r.windows?.find((w) => /Mail %7B/.test(w.title))?.title ?? ""; try { return JSON.parse(decodeURIComponent(/%7B\S*/.exec(t)![0])); } catch { return { t, all: r.windows?.map((w) => w.title) }; } };
+  try {
+    for (let i = 0; i < 12 && (await state()).sent === undefined; i++) await wait(1000);
+    const [u] = await onPc({ steps: [{ do: "under" }] });
+    is("the browser is seen as the program in front", /^msedge$/i.test(u.windows?.[0]?.program ?? ""), u);
+    let pictures = 0;
+    const said = await work((p, images) => ((pictures = images.length), { here: true, say: "", write: [{ field: number(p, "Message Body"), text: LETTER }, { field: number(p, "Subject"), text: "Demande de congé" }] }));
+    await wait(600);
+    const s = await state(), told = asked.at(-1) ?? "";
+    is("the cursor is seen in the subject", /"Subject" <- THE CURSOR IS HERE/.test(told), told.slice(0, 1500));
+    is("the model gets the picture and the words", pictures === 1 && /which day do you want/.test(told), pictures);
+    is("a field for a password is never offered", !/"Code"/.test(told));
+    is("the subject is written", s.s === "Demande de congé", s);
+    is("the letter is written above the signature", /^Bonjour Madame/.test(s.b ?? "") && /My signature/.test(s.b ?? ""), s);
+    is("nothing was sent", s.sent === 0, s);
+    is("the user is told", /\*\*Subject\*\*.*Nothing was sent/.test(said ?? ""), said);
+    await work((p) => ({ here: true, say: "", write: [{ field: number(p, "Subject"), text: "Congé" }] }));
+    await wait(600);
+    is("its own text is written again, not added", (await state()).s === "Congé", await state());
+  } catch (e: any) { is("no error", false, String(e?.stack ?? e)); }
+  child.kill();
+} else {
+  const E = (id: string, role: string, name: string, more: object = {}) => ({ id, role, name, value: "", depth: 3, off: false, enabled: true, password: false, h: 20, ...more });
+  const els = [E("w", "Window", "Gmail", { depth: 0 }), E("a", "Edit", "Address and search bar", { depth: 1 }), E("d", "Document", "Inbox", { depth: 2, ro: true }), E("t", "Text", "Which day do you want?"), E("to", "ComboBox", "To"), E("s", "Edit", "Subject"), E("b", "Edit", "Message Body", { value: "My signature", h: 300 }), E("full", "Edit", "Cc", { value: "x@y.z" }), E("p", "Edit", "Code", { password: true }), E("x", "Button", "Send")];
+  const f = fieldsOf("chrome", els as any, "s");
+  is("the fields of the page, without the bar, the password, the button or what is filled", f.map((x) => `${x.name}:${x.way}`).join() === "To:empty,Subject:cursor,Message Body:above", f);
+  const steps: any[] = [];
+  let front = "chrome";
+  setPc(async (a) => (steps.push(...a.steps), a.steps.map((s: any) => s.do === "under" ? { do: s.do, ok: true, windows: [{ id: "1", title: "Gmail", program: front, front: true }] } : s.do === "look" ? { do: s.do, ok: true, focus: "s", elements: els as any } : { do: s.do, ok: true, value: s.text })));
+  const said = await work((p) => ({ here: true, say: "", write: [{ field: number(p, "Message Body"), text: LETTER }, { field: number(p, "Subject"), text: "Demande" }, { field: 99, text: "x" }] }));
+  is("written: the cursor's field first, the letter above the signature, nothing else", steps.map((s) => `${s.do}:${s.id ?? ""}:${s.way ?? ""}`).join() === "under::,look::,put:s:cursor,put:b:above", steps);
+  is("the user is told", said === "Written in: **Subject**, **Message Body**. Nothing was sent: read it, then send it yourself.", said);
+  is("not about this window: the request goes on as usual", (await work(() => ({ here: false, write: [], say: "" }))) === null);
+  is("a question about the screen is answered", (await work(() => ({ here: true, write: [], say: "A mail." }))) === "A mail.");
+  front = "keepass";
+  is("the programs of passwords are not looked at", (await work(() => ({ here: true, write: [], say: "x" }))) === null);
+}
+console.log(bad ? `${bad} BAD` : "all right");
+process.exit(bad ? 1 : 0);

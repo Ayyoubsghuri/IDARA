@@ -1158,6 +1158,19 @@ export async function engineList(d: Driver, q: string, also: string[] = []): Pro
   return { found, problem };
 }
 
+/** A quick look on the web, without a page in front of the user when the search gives the text itself. */
+export async function quickLook(words: string): Promise<FoundPage[]> {
+  const net = (await netSearch(words)).filter((p) => !urlProblem(p.url));
+  if (net.length) return net;
+  try {
+    const d = await open(), list = (await engineList(d, words)).found.map((f) => ({ ...f, url: realLink(f.url) })).filter((f) => !urlProblem(f.url)).slice(0, 4);
+    const read = await inParallel(list, 4, (f) => fetchPage(d, f.url, 6000));
+    return list.map((f, i) => ({ ...f, text: read[i]?.text.length > 200 ? passages(read[i].text, words, 4000) : f.about }));
+  } catch {
+    return [];
+  }
+}
+
 const hostOf = (u: string) => { try { return new URL(u).host.replace(/^www\./, ""); } catch { return ""; } };
 /** The page that a search left open in front of the user, and the words of that search. */
 let fromSearch = { url: "", query: "" };

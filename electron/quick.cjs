@@ -2,7 +2,9 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("quick", {
-  onText: (cb) => ipcRenderer.on("quick:text", (_e, text) => cb(String(text))),
+  onText: (cb) => ipcRenderer.on("quick:text", (_e, text, follow) => cb(String(text), follow === true)),
+  onSelected: (cb) => ipcRenderer.on("quick:selected", (_e, text) => cb(String(text))),
+  follow: (on) => ipcRenderer.send("quick:follow", on === true),
   hide: () => ipcRenderer.send("quick:hide"),
   copy: (text) => ipcRenderer.send("quick:copy", String(text)),
   put: (text) => ipcRenderer.invoke("quick:put", String(text)),
