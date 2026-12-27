@@ -49,7 +49,7 @@ const SETTINGS_KEY = "ordo_settings_v1";
 const FILES_KEY = "ordo_studio_files_v1";
 const SEED_KEY = "ordo_seeded_v1";
 
-const barButton = "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer";
+const barButton = "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-[1.5px] border-white/30 text-foreground transition-colors hover:border-white/60 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer";
 
 function loadSettings(): WorkspaceSettings {
   try {
@@ -951,8 +951,8 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <TooltipProvider delayDuration={300}>
         <div className="frame relative flex h-screen w-full flex-col overflow-hidden text-foreground">
-          <header className="night app-titlebar titlebar-start titlebar-end flex h-16 shrink-0 items-center gap-2.5 px-2.5 text-foreground">
-            <div className="bar flex h-11 min-w-0 flex-1 items-center gap-1 pe-2 ps-1.5">
+          <header className="night app-titlebar titlebar-start titlebar-end flex h-16 shrink-0 items-center gap-3 px-3.5 text-foreground">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
@@ -962,8 +962,8 @@ export default function App() {
               >
                 <PanelLeft className="h-4 w-4" />
               </button>
-              <span className="flex shrink-0 items-center gap-2 pe-4 ps-1 font-display text-[15px] font-semibold tracking-tight">
-                <BrandMark className="h-6 w-6" />
+              <span className="flex shrink-0 items-center gap-2 font-display text-[19px] font-bold tracking-tight lg:pe-2">
+                <BrandMark className="h-7 w-7" />
                 IDARA
               </span>
               <div className="hidden min-w-0 lg:block">
@@ -972,7 +972,7 @@ export default function App() {
               <span dir="auto" className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground lg:hidden">{activeConversation?.title}</span>
             </div>
 
-            <div className="bar flex h-11 shrink-0 items-center gap-0.5 px-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
               <button type="button" onClick={() => setSettingsOpen(true)} className={barButton} aria-label="Customize workspace" title="Customize workspace">
                 <SlidersHorizontal className="h-4 w-4" />
               </button>
@@ -997,7 +997,7 @@ export default function App() {
               >
                 <PanelRight className="h-4 w-4" />
               </button>
-              <button type="button" onClick={handleNewChat} className="white-pill ms-1 inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold xl:pe-4 xl:ps-3 cursor-pointer" aria-label="New chat" title="New chat (Ctrl+K)">
+              <button type="button" onClick={handleNewChat} className="go-pill inline-flex h-9 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-bold xl:pe-4 xl:ps-3 cursor-pointer" aria-label="New chat" title="New chat (Ctrl+K)">
                 <Plus className="h-4 w-4" />
                 <span className="hidden whitespace-nowrap xl:inline">New chat</span>
               </button>
