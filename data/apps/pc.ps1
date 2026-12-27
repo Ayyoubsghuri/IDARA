@@ -356,15 +356,18 @@ foreach ($step in @($ask.steps)) {
                     [void](FocusId)
                     $r.elements = (Look @($at))
                     $r.focus = FocusId
+                    # A field that a reading to the end did not meet: the browser has not told all of its page yet.
+                    $partly = $false
                     if ($web) {
+                        $short = $r.elements.Count -lt ($most - 50)
                         $known = @{}
                         foreach ($x in $r.elements) { $known[$x.id] = $true }
-                        foreach ($e in (PageFields $at)) { try { if (-not $known[(IdOf $e)]) { [void]$r.elements.Add((RowOf $e 99 $true)) } } catch { } }
+                        foreach ($e in (PageFields $at)) { try { if (-not $known[(IdOf $e)]) { [void]$r.elements.Add((RowOf $e 99 $true)); if ($short) { $partly = $true } } } catch { } }
                     }
                     $in = @($r.elements | Where-Object { $_.id -eq $r.focus -and $_.role -ne 'Document' -and $_.role -ne 'Window' -and $_.role -ne 'Pane' }).Count
                     $page = @($r.elements | Where-Object { $_.role -eq 'Document' })
-                    $full = $page.Count -and @($r.elements | Where-Object { $_.depth -gt $page[0].depth }).Count
-                    if ($in -or -not $web -or ($full -and $i -ge 4)) { break }
+                    $full = $page.Count -and @($r.elements | Where-Object { -not $_.page -and $_.depth -gt $page[0].depth }).Count
+                    if (-not $web -or ($in -and $full -and -not $partly) -or ($full -and $i -ge 4)) { break }
                     Start-Sleep -Milliseconds 350
                 }
             }
