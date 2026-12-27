@@ -13,7 +13,7 @@ import { type Grid, pdfTables, placeOf } from "./tables.ts";
 
 export const PICTURE = /\.(png|jpe?g|webp|bmp|tiff?)$/i;
 /** A photo is read as a document only when the request speaks of what is written on it. */
-export const READS = /\b(tables?|tableaux?|excel|xlsx?|csv|word|docx?|text|texte|read|lis|lire|scan\w*|ocr|documents?|extra[ciy]\w*|transcri\w*|invoices?|factures?|receipts?|re[çc]us?|letters?|lettres?|pages?|written|[ée]crit\w*|translate|tradui\w*|summar\w*|r[ée]sum\w*)\b|جدول|جداول|إكسل|اكسل|إكسيل|اكسيل|وورد|نص|اقرأ|قراءة|استخر|وثيقة|مستند|فاتورة|رسالة|مكتوب|ترجم|لخص|ملخص|سكان|مسح/i;
+export const READS = /\b(tables?|tableaux?|excel|xlsx?|csv|word|docx?|text|texte|read|lis|lire|scan\w*|ocr|documents?|extra[ciy]\w*|transcri\w*|invoices?|factures?|receipts?|re[çc]us?|letters?|lettres?|pages?|written|[ée]crit\w*|translate|tradui\w*|summar\w*|r[ée]sum\w*)\b|جدول|جداول|إكسل|اكسل|إكسيل|اكسيل|وورد|نص|اقرأ|قراءة|استخر|وثيقة|مستند|فاتورة|رسالة|مكتوب|ترجم|لخص|ملخص|سكان|مسح|فر[ّ]?غ|تفريغ|[اأن]?كتب/i;
 /** In a longer scan the pages have their notes (talk.ts): only its tables get cards here. */
 const MOST_PAGES = 12, MOST_ROWS = 60;
 const AR = /[\u0600-\u06ff]/;

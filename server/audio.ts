@@ -569,4 +569,8 @@ export const AUDIO_DECLARATIONS: any[] = [
 export const AUDIO_TOOLS = AUDIO_DECLARATIONS.map((t) => t.function.name as string);
 export const AUDIO_DISPLAY: Record<string, string> = { transcribe_audio: "Transcribe audio", edit_audio: "Edit audio" };
 /** A request about sound (not one to hear a text). */
+/** "Transcribe this" with a picture or a document attached: what is written on it, not a sound. A sound that is named stays one. */
+export const notSound = (question: string, attached: Array<{ kind?: string }>) =>
+  attached.length > 0 && !attached.some((a) => a.kind === "audio" || a.kind === "video")
+  && !/\b(audios?|sounds?|songs?|music|musique|son|podcasts?|recordings?|enregistrements?|voice|voix|vid[ée]os?|mp[34]|wav|m4a|ogg|opus|flac|webm|mkv|mov)\b|تسجيل|الصوت|صوتي|أوديو|اوديو|فيديو|أغنية|موسيقى/i.test(question.replace(/\[[^\]]*\]/g, " "));
 export const AUDIO_RE = /\b(vocals?|karaoke|instrumentals?|transcri\w*|retranscri\w*|subtitles?|sous[- ]titres?|audios?|podcasts?|recordings?|enregistrements?|voice (note|message|over)s?|mp3|wav|m4a|ogg|opus|flac)\b|تسجيل|كاريوكي|مقطع صوتي|ملف صوتي|الصوت|أوديو|اوديو|فرّ?غ|تفريغ/i;

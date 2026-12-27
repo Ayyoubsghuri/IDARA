@@ -15,7 +15,7 @@
 | **Audio** | French, Arabic and Darija recordings written down, with who speaks, then a report. It also reads texts aloud. |
 | **Videos** | News, maps, figures and presentations as MP4, with music and a voice. |
 | **Web** | Searches, opens the sites and goes through their pages, and puts what it finds in Excel. |
-| **Your phone** | An Android app: ask by voice or in writing, send files both ways, and be told when the work is done. |
+| **Your phone** | An Android app: see your conversations, be told when the work is done, open the result, say yes or no when IDARA asks. |
 | **Your computer** | Sorts and renames files, archives, smaller files, and work in your other programs. |
 
 Ask in your own words:

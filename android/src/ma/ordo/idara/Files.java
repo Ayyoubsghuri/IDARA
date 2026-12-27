@@ -4,16 +4,14 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Environment;
 import android.provider.MediaStore;
-import android.provider.OpenableColumns;
 import android.webkit.MimeTypeMap;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/** Files that come and go: saved in Downloads/IDARA, where every app of the phone finds them. */
+/** Files that come from the computer: saved in Downloads/IDARA, where every app of the phone finds them. */
 final class Files {
   static String type(String name) {
     int i = name.lastIndexOf('.');
@@ -50,26 +48,5 @@ final class Files {
     Intent i = new Intent(Intent.ACTION_SEND).setType(type(name)).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
     i.setClipData(android.content.ClipData.newRawUri(null, u));
     return Intent.createChooser(i, null);
-  }
-  /** Another app gives a file by an address of its own provider: never a path, and never a file of this app. */
-  static boolean fair(Context c, Uri u) {
-    return u != null && ContentResolver.SCHEME_CONTENT.equals(u.getScheme()) && u.getAuthority() != null && !u.getAuthority().contains(c.getPackageName());
-  }
-  static Object[] about(Context c, Uri u) {
-    String name = null;
-    long size = -1;
-    try (Cursor q = c.getContentResolver().query(u, new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
-      if (q != null && q.moveToFirst()) {
-        name = q.getString(0);
-        if (!q.isNull(1)) size = q.getLong(1);
-      }
-    } catch (RuntimeException e) {
-      /* without a name */
-    }
-    if (name == null || name.isEmpty()) {
-      String e = MimeTypeMap.getSingleton().getExtensionFromMimeType(c.getContentResolver().getType(u));
-      name = "phone-" + System.currentTimeMillis() + (e == null ? "" : "." + e);
-    }
-    return new Object[] {name, size};
   }
 }

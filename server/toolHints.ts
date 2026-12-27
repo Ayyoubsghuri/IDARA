@@ -210,7 +210,7 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
   // "The newspaper every morning at 8": a request for later, whatever it is about.
   if (has(SCHEDULE_RE, t) && !/\b(weather|m[ée]t[ée]o|prayer|pri[èe]re|forecast)\b|طقس|الصلاة|^(what|who|when|which|quel\w*|quand|qui|شنو|شكون|متى|فوقاش)(?=\s)/i.test(t)) return { tools: ["schedule_task"], hint: "(This is for a given time: ONE call of schedule_task with action create, request = what to do then without the time, every, time. If no hour is given take 08:00 and say so. Do not do the request itself now.)" };
   if (has(ALOUD_RE, t)) use(["speak"], "read it with speak (path of the document, or text; stop = true to stop)");
-  else if (has(AUDIO_RE, t) && !YOUTUBE.test(t) && (!has(VIDEO_RE, t.replace(/\.(mp4|mov|mkv|webm|avi)\b/gi, "")) || /\b(to|into|en|as) (an? )?(mp3|wav|m4a|audio)\b|\b(sound|audio|son) (of|from|out of|de)\b|\btranscri/i.test(t))) {
+  else if (on("transcribe_audio") && has(AUDIO_RE, t) && !YOUTUBE.test(t) && (!has(VIDEO_RE, t.replace(/\.(mp4|mov|mkv|webm|avi)\b/gi, "")) || /\b(to|into|en|as) (an? )?(mp3|wav|m4a|audio)\b|\b(sound|audio|son) (of|from|out of|de)\b|\btranscri/i.test(t))) {
     if (/\b(vocals?|karaoke|instrumentals?)\b|كاريوكي/i.test(t)) use(["edit_audio"], "take voice and music apart with edit_audio, action separate");
     else if (/\b(cut|trim|crop|split|join|merge|convert|louder|softer|volume|faster|slower|speed|noise|clean|silence|mix|background music|extract|remove|coupe\w*|d[ée]coupe\w*|fusionn\w*|bruit|extrai\w*|plus (fort|vite|lent))\b|قص|قطع|دمج|حول|ضجيج|صمت|سرع|نقص|زيد/i.test(t)) use(["edit_audio"], "change the sound with edit_audio (one call for each change)");
     // A recording attached to the message is written out in it already: again only for a file.
@@ -218,7 +218,7 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
   }
   /** The user's own video: ffmpeg, not the tools that make one. "Cut the video" just made by IDARA is edit_video. */
   const film = on("ffmpeg") && filmWork(question) && !(opts.hasVideo && !FFMPEG_RE.test(t) && !FILM_FILE.test(question));
-  if (film && !tools.has("transcribe_audio") && /\b(subtitles?|captions?|sous[- ]titres?)\b|ترجمة/i.test(t) && !/\.(srt|vtt|ass)\b/i.test(question)) use(["transcribe_audio"], "make its subtitles with transcribe_audio, save_as = srt, then burn them with ffmpeg (-vf subtitles=resultats/NAME.srt)");
+  if (film && on("transcribe_audio") && !tools.has("transcribe_audio") && /\b(subtitles?|captions?|sous[- ]titres?)\b|ترجمة/i.test(t) && !/\.(srt|vtt|ass)\b/i.test(question)) use(["transcribe_audio"], "make its subtitles with transcribe_audio, save_as = srt, then burn them with ffmpeg (-vf subtitles=resultats/NAME.srt)");
   if (film && !tools.has("edit_audio")) use(["ffmpeg"], "work on the video with ffmpeg: first ffmpeg -i FILE to know its length and size when it matters, then ONE command for all of it; the name of the new file last");
   // Rows of a site into Excel: web_scrape goes through the pages itself.
   if (on("automate_browser") && has(AUTOMATE_RE, t) && /\b(automat\w*|playwright|selenium|forms?|formulaires?)\b|[أا]تمت|استمارة/i.test(t)) use(["automate_browser", "browser_open", "browser_look"], "look at the page with browser_open first, then do the repeated steps with ONE script of automate_browser");

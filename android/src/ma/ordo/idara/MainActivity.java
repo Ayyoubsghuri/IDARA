@@ -5,19 +5,16 @@ import android.app.Activity;
 import android.app.KeyguardManager;
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
-import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Insets;
-import android.media.MediaRecorder;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.os.SystemClock;
-import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.View;
 import android.view.WindowInsets;
@@ -30,22 +27,14 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.InputStream;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.FutureTask;
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** The page of the app lies in the app: nothing from the network is ever run in it, and it speaks to the computer only through this class. */
 public final class MainActivity extends Activity {
   private static final String HOME = "https://idara.app/";
-  private static final int SCAN = 1, PICK = 2, PHOTO = 3, LOCK = 4, OPEN = 5, CAM_SCAN = 11, CAM_PHOTO = 12, NOTES = 13, MIC = 14;
+  private static final int SCAN = 1, LOCK = 4, OPEN = 5, CAM_SCAN = 11, NOTES = 13;
   /** The conversation on the screen: no notification for it. */
   static volatile String seen = null;
 
@@ -54,13 +43,8 @@ public final class MainActivity extends Activity {
   private boolean ready, asking;
   private long left = -1;
   private String waiting = "", current = null;
-  /** Files chosen or shared, that wait to be sent. */
-  private final List<Uri> chosen = Collections.synchronizedList(new ArrayList<>());
   private Intent later;
   private String edges = "";
-  /** The voice: kept in a file of the app until it is sent, then removed. */
-  private MediaRecorder voice;
-  private boolean held;
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -148,46 +132,15 @@ public final class MainActivity extends Activity {
   }
   @Override protected void onResume() { super.onResume(); web.onResume(); seen = current; tell("front", true); }
   @Override protected void onPause() { seen = null; tell("front", false); super.onPause(); }
-  @Override protected void onStop() { hold(true); if (!asking) left = SystemClock.elapsedRealtime(); super.onStop(); }
-  @Override protected void onDestroy() { quiet(); heard().delete(); work.shutdownNow(); web.destroy(); super.onDestroy(); }
+  @Override protected void onStop() { if (!asking) left = SystemClock.elapsedRealtime(); super.onStop(); }
+  @Override protected void onDestroy() { work.shutdownNow(); web.destroy(); super.onDestroy(); }
   @Override public void onBackPressed() {
     web.evaluateJavascript("window.back && back()", v -> { if (!"true".equals(v)) moveTaskToBack(true); });
   }
 
   // ---------------------------------------------------------------- what comes from outside
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (ready) take(i); else later = i; }
-  @SuppressWarnings("deprecation")
-  private void take(Intent i) {
-    String a = i.getAction();
-    if (Intent.ACTION_SEND.equals(a) || Intent.ACTION_SEND_MULTIPLE.equals(a)) {
-      if ((i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
-      List<Uri> l = new ArrayList<>();
-      try {
-        if (Intent.ACTION_SEND.equals(a)) l.add(i.getParcelableExtra(Intent.EXTRA_STREAM));
-        else if (i.getParcelableArrayListExtra(Intent.EXTRA_STREAM) != null) l.addAll(i.getParcelableArrayListExtra(Intent.EXTRA_STREAM));
-      } catch (RuntimeException e) {
-        /* not a list of files */
-      }
-      CharSequence t = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
-      // Shown to the user first: nothing leaves the phone before a tap.
-      files(l, t == null ? "" : t.toString(), true);
-    } else if (i.getStringExtra("chat") != null) tell("chat", i.getStringExtra("chat"));
-  }
-  private void files(List<Uri> l, String text, boolean shared) {
-    JSONArray names = new JSONArray();
-    synchronized (chosen) {
-      chosen.clear();
-      for (Uri u : l) if ((Photo.AT.equals(u) && !shared || Files.fair(this, u)) && chosen.size() < 10) {
-        chosen.add(u);
-        names.put(Files.about(this, u)[0]);
-      }
-    }
-    try {
-      if (names.length() > 0 || !text.isEmpty()) tell("files", new JSONObject().put("names", names).put("text", text.length() > 20_000 ? text.substring(0, 20_000) : text).put("shared", shared));
-    } catch (Exception e) {
-      /* never */
-    }
-  }
+  private void take(Intent i) { if (i.getStringExtra("chat") != null) tell("chat", i.getStringExtra("chat")); }
   @Override protected void onActivityResult(int code, int result, Intent d) {
     super.onActivityResult(code, result, d);
     boolean ok = result == RESULT_OK;
@@ -202,74 +155,14 @@ public final class MainActivity extends Activity {
     } else if (code == SCAN) {
       if (ok) give(waiting, d.getStringExtra("code"), null);
       else give(waiting, null, d == null ? "" : d.getStringExtra("error"));
-    } else if (code == PHOTO && ok) files(Collections.singletonList(Photo.AT), "", false);
-    else if (code == PICK && ok && d != null) {
-      List<Uri> l = new ArrayList<>();
-      ClipData c = d.getClipData();
-      if (c != null) for (int i = 0; i < c.getItemCount(); i++) l.add(c.getItemAt(i).getUri());
-      else if (d.getData() != null) l.add(d.getData());
-      files(l, "", false);
     }
   }
   @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
     boolean ok = r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED;
     if (code == CAM_SCAN) { if (ok) scan(); else give(waiting, null, "Without the camera: use “Paste the code”."); }
-    else if (code == CAM_PHOTO) { if (ok) photo(); }
-    else if (code == MIC) { if (ok) listen(); else give(waiting, null, "Let IDARA use the microphone, in the settings of the phone."); }
     else if (code == NOTES) tell("front", true);
   }
   private void scan() { startActivityForResult(new Intent(this, Scan.class), SCAN); }
-  private void photo() {
-    try {
-      Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, Photo.AT).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-      i.setClipData(ClipData.newRawUri(null, Photo.AT));
-      startActivityForResult(i, PHOTO);
-    } catch (ActivityNotFoundException e) {
-      tell("say", "There is no camera app.");
-    }
-  }
-
-  // ---------------------------------------------------------------- the voice
-  private File heard() { return new File(getCacheDir(), "voice.m4a"); }
-  private void listen() {
-    quiet();
-    try {
-      MediaRecorder r = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(this) : new MediaRecorder();
-      r.setAudioSource(MediaRecorder.AudioSource.MIC);
-      r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-      r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-      r.setAudioSamplingRate(44100);
-      r.setAudioEncodingBitRate(96000);
-      r.setOutputFile(heard());
-      r.prepare();
-      r.start();
-      voice = r;
-      held = false;
-      give(waiting, true, null);
-      level();
-    } catch (Exception e) {
-      give(waiting, null, "The microphone does not open. Another app may be using it.");
-    }
-  }
-  private void level() {
-    if (voice == null) return;
-    if (!held) try { tell("level", voice.getMaxAmplitude() / 32767.0); } catch (RuntimeException e) { /* it is only starting */ }
-    web.postDelayed(this::level, 90);
-  }
-  private void hold(boolean on) {
-    if (voice == null || held == on) return;
-    try { if (on) voice.pause(); else voice.resume(); held = on; tell("held", on); } catch (RuntimeException e) { /* as it was */ }
-  }
-  /** false: nothing was recorded. */
-  private boolean quiet() {
-    MediaRecorder r = voice;
-    voice = null;
-    if (r == null) return false;
-    boolean ok = true;
-    try { r.stop(); } catch (RuntimeException e) { ok = false; }
-    r.release();
-    return ok && heard().length() > 2000;
-  }
 
   // ---------------------------------------------------------------- the page
   /** Also before the page is wholly loaded: it asks its first question while it loads. */
@@ -321,47 +214,6 @@ public final class MainActivity extends Activity {
           current = o.isNull("chat") ? null : o.getString("chat");
           seen = hasWindowFocus() ? current : null;
           return true;
-        case "pick":
-          runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK));
-          return true;
-        case "photo":
-          runOnUiThread(() -> { if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) photo(); else requestPermissions(new String[] {Manifest.permission.CAMERA}, CAM_PHOTO); });
-          return true;
-        case "listen":
-          waiting = id;
-          runOnUiThread(() -> { if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen(); else requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, MIC); });
-          return this;
-        case "hold":
-          runOnUiThread(() -> hold(o.optBoolean("on")));
-          return true;
-        case "quiet":
-          runOnUiThread(() -> { quiet(); heard().delete(); });
-          return true;
-        case "voice": {
-          FutureTask<Boolean> end = new FutureTask<>(MainActivity.this::quiet);
-          runOnUiThread(end);
-          File f = heard();
-          try {
-            if (!end.get()) throw new Exception("Nothing was heard.");
-            try (InputStream in = new FileInputStream(f)) { return l.put("voice-" + stamp() + ".m4a", in, f.length(), true, (d, of) -> {}); }
-          } finally { f.delete(); }
-        }
-        case "send": {
-          // Those the user sees on the screen, by their number.
-          JSONArray out = new JSONArray(), which = o.getJSONArray("which");
-          for (int i = 0; i < which.length(); i++) {
-            Uri u = chosen.get(which.getInt(i));
-            Object[] about = Files.about(MainActivity.this, u);
-            String name = Photo.AT.equals(u) ? "photo-" + stamp() + ".jpg" : (String) about[0];
-            try (InputStream in = getContentResolver().openInputStream(u)) {
-              if (in == null) throw new Exception("This file cannot be read: " + name);
-              final long[] last = {0};
-              out.put(l.put(name, in, (Long) about[1], o.optBoolean("chat"), (d, of) -> { if (SystemClock.elapsedRealtime() - last[0] > 200) { last[0] = SystemClock.elapsedRealtime(); tell("progress", of > 0 ? (int) (d * 100 / of) : -1); } }));
-            }
-          }
-          Photo.file(MainActivity.this).delete();
-          return out;
-        }
         case "get": {
           String path = o.getString("path"), name = Files.nameOf(path);
           final long[] last = {0};
@@ -396,7 +248,6 @@ public final class MainActivity extends Activity {
       }
     }
   }
-  private static String stamp() { return new java.text.SimpleDateFormat("yyyy-MM-dd-HHmmss", java.util.Locale.ROOT).format(new java.util.Date()); }
   private String name() {
     String n = Settings.Global.getString(getContentResolver(), Settings.Global.DEVICE_NAME);
     return n != null && !n.isEmpty() ? n : Build.MODEL;

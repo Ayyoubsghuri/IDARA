@@ -7,7 +7,7 @@ import type { Desk } from "@/src/desktop";
 
 interface Phone { id: string; name: string; at: number; seen: number }
 interface State {
-  on: boolean; programs: boolean; app: boolean; pc: string; network: boolean; phones: Phone[]; get: string | null; saved?: string;
+  on: boolean; app: boolean; pc: string; network: boolean; phones: Phone[]; get: string | null; saved?: string;
   join: { code?: string; ask?: { name: string; number: string }; left: number } | null;
 }
 
@@ -84,7 +84,7 @@ export function PhoneSettings({ open }: { open: boolean }) {
     <section className="space-y-3">
       <div>
         <h3 className="font-display text-xs font-semibold text-foreground">Phone · الهاتف</h3>
-        <p className="text-[11px] text-subtle-foreground">Ask IDARA from your Android phone, send it files, be told when a work is done and get the result. It stays between your phone and this computer.</p>
+        <p className="text-[11px] text-subtle-foreground">See your conversations on your Android phone, be told when a work is done, open the result, and say yes or no when IDARA asks. It stays between your phone and this computer.</p>
       </div>
       <Row title="Let my phone connect" about="On the same Wi-Fi only. Only the phones you accept here get in. If Windows asks whether IDARA may use the network, say yes for private networks" on={state.on} set={(v) => void send({ action: v ? "on" : "off" })} />
       {state.on && (
@@ -134,7 +134,6 @@ export function PhoneSettings({ open }: { open: boolean }) {
               <Button variant="ghost" size="sm" aria-label={`Remove ${p.name}`} onClick={() => (sure === p.id ? (setSure(""), void send({ action: "forget", id: p.id })) : setSure(p.id))}>{sure === p.id ? "Remove it?" : <X className="h-3.5 w-3.5" />}</Button>
             </div>
           ))}
-          {state.phones.length > 0 && <Row title="My phone may use programs and commands" about="Off: from the phone IDARA works on files, documents and the web only. On: also programs, commands and your own tools of this computer" on={state.programs} set={(v) => void send({ action: "programs", on: v })} />}
         </>
       )}
       {note && <p dir="auto" className="break-words text-[11px] text-success">{note}</p>}
