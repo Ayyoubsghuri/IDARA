@@ -116,9 +116,10 @@ try {
   is("the window is told that a phone is there", heardThere[0]?.type === "phone_ready", heardThere);
   const say = (m: object[]) => ({ ids: ["c1", "c2"], chats: [{ id: "c1", title: "La liste", at: 5, messages: m }] });
   await local("/api/phone/chats", { ids: ["c2", "c3"], chats: [{ id: "c2", title: "Old", at: 1, messages: [] }, { id: "c3", title: "Gone", at: 2, messages: [] }, { id: "c9", title: "not listed", messages: [] }] });
-  is("the window's conversations are shown", (await local("/api/phone/chats", say([{ role: "user", text: "écris liste.txt" }, { role: "assistant", text: "", state: "working", doing: "Write file", files: ["private.txt"] }]))).ok);
+  is("the window's conversations are shown", (await local("/api/phone/chats", say([{ role: "user", text: "écris liste.txt" }, { role: "assistant", text: "", state: "working", doing: "Write file", files: ["private.txt"], since: Date.now() - 65_000, steps: [{ text: "Search", about: "prix", state: "done" }, { text: "Write file", state: "doing", at: "3/19" }], plan: [{ text: "Find", state: "completed" }, { text: "Write", state: "in_progress" }] }]))).ok);
   let l = (await ask("GET", "/chats")).body;
   is("the last one first, what it does, those deleted are gone", JSON.stringify(l.chats.map((c: any) => [c.id, c.working, c.doing])) === '[["c1",true,"Write file"],["c2",false,""]]', l);
+  is("where the work is: its steps, its plan, its time", l.chats[0].count === 2 && l.chats[0].steps[1].at === "3/19" && l.chats[0].plan.map((x: any) => x.state).join() === "done,doing" && l.chats[0].seconds >= 65 && l.chats[0].seconds < 80 && !l.chats[1].steps, l.chats[0]);
   is("a private file is not offered", (await ask("GET", "/chat?id=c1")).body.messages[1].files.length === 0);
   const now = (await ask("GET", "/hello")).body.now, news1 = ask("GET", `/wait?after=${now}`), later = ask("GET", `/chats?rev=${l.rev}`);
   // The work of the window, with a question in it: the yes comes from the phone.

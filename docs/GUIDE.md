@@ -105,7 +105,7 @@ Android 10 or newer. In the window: Settings → **Phone**.
 2. **Get the app**: scan the code with the camera of the phone. Android asks you to allow this install once, because the app does not come from the Play Store. Do this on your own Wi-Fi: on a shared one, use **Save the app as a file** and copy it to the phone with a cable.
 3. **Connect a phone**: in the app, **Scan the code**. The same four figures show on both screens: say yes on the computer.
 
-The phone is for looking: it shows the conversations of your computer while they are written, and the finished files, to open, save or share. It tells you when a work is done. When IDARA asks something in the middle of a work, you can say yes or no on the phone. Work is given on the computer only: nothing is asked or sent from the phone. To get a file at once: "send it to my phone", or the button on the file.
+The phone is for looking: it shows the conversations of your computer while they are written, and the finished files, to open, save or share. While IDARA works you see its steps, the time and how far it is. It tells you when a work is done. When IDARA asks something in the middle of a work, you can say yes or no on the phone. Work is given on the computer only: nothing is asked or sent from the phone. To get a file at once: "send it to my phone", or the button on the file.
 
 IDARA must be open on the computer. To reach it with the window closed too, switch on *Keep IDARA running when I close it* in the settings (off at first). Phone and computer must be on the same Wi-Fi. Away from home, put a private network such as [Tailscale](https://tailscale.com) on both.
 

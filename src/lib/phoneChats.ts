@@ -1,7 +1,20 @@
 import { useEffect, useRef } from "react";
-import type { Conversation } from "@/src/types/chat";
+import type { ChatMessage, Conversation } from "@/src/types/chat";
 
 const filesOf = (r: unknown) => { const f = (r as { files?: unknown } | undefined)?.files; return Array.isArray(f) ? f.map(String) : []; };
+/** What a step is about, in a few words: a file, what is searched, a site. Never a command or the text of a file. */
+function about(a: Record<string, unknown>) {
+  const v = ["filename", "path", "file", "excel_path", "query", "site", "place", "title", "description", "url", "urls", "paths"].map((k) => (Array.isArray(a?.[k]) ? (a[k] as unknown[])[0] : a?.[k])).find((x) => typeof x === "string" && x.trim()) as string | undefined;
+  return (v && !/\s/.test(v) ? v.replace(/^https?:\/\/(?:www\.)?([^/]+).*$/, "$1").split(/[\\/]/).pop()! : v ?? "").slice(0, 80);
+}
+/** Where a work is: its steps one after the other, and the plan when it made one. */
+function trail(m: ChatMessage, live: boolean) {
+  const calls = m.toolCalls ?? [], plan = calls.filter((t) => t.name === "show_plan").at(-1)?.arguments?.steps;
+  return {
+    steps: calls.filter((t) => t.name !== "show_plan").slice(-60).map((t) => ({ text: t.displayName, about: about(t.arguments), state: t.status === "error" ? "error" : t.status === "running" && live ? "doing" : "done", ...(t.status === "running" && live && t.progress ? { at: t.progress } : {}) })),
+    plan: Array.isArray(plan) ? plan.map((s: any) => ({ text: String(s?.text ?? s?.step ?? s?.content ?? s ?? ""), state: String(s?.state ?? s?.status ?? "todo") })) : [],
+  };
+}
 const brief = (c: Conversation, live: boolean) => ({
   id: c.id, title: c.title, at: c.updatedAt,
   messages: c.messages.map((m) => {
@@ -9,7 +22,8 @@ const brief = (c: Conversation, live: boolean) => ({
     const working = live && m.status === "streaming", step = working ? m.toolCalls?.filter((t) => t.status === "running").at(-1) : undefined;
     return {
       role: m.role, text: [m.content, m.error].filter(Boolean).join("\n\n"), files: [...new Set((m.toolCalls ?? []).flatMap((t) => filesOf(t.result)))],
-      state: working ? "working" : m.status === "error" ? "error" : m.status === "stopped" ? "stopped" : "done", doing: step?.progress || step?.displayName || "",
+      state: working ? "working" : m.status === "error" ? "error" : m.status === "stopped" ? "stopped" : "done", doing: step?.progress || step?.displayName || (working ? (m.content ? "Writing the answer" : m.reasoning?.at(-1)?.status === "thinking" ? "Thinking" : "Getting ready") : ""),
+      ...trail(m, working), since: m.createdAt,
     };
   }),
 });
