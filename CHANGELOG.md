@@ -2,6 +2,7 @@
 
 ## 1.64.3 (2026-12-28)
 
+- The AI is told when it repeats a step that changes nothing, and tries another way. Old screens are taken out of its memory.
 - "Open WhatsApp, click on …, write … and send it" no longer ends with "I did not find where to write": the AI does all the steps.
 - "Try again", "continue", "you didn't do anything" in the small window: IDARA looks at the screen first and goes on from where it is, instead of opening everything again.
 - WhatsApp and other pages in the browser: the AI now sees the whole page (long lists of chats, the box to write in) and can click a name in a list.

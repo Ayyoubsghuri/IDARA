@@ -183,6 +183,21 @@ clear(); checks = [];
   is("  from the start, when they say so", !/how far the work is/.test(r.sent), "");
 }
 answers = []; next = [];
+// ---- A step that does nothing is not done for ever, and old windows are forgotten
+{
+  const { inVain, forgetOldWindows } = await import("../server/didIt.ts");
+  const click = { window: "x", steps: [{ do: "click", ref: "e1" }] }, no = { ok: true, text: "Done: click. Nothing new is seen in it: check" }, yes = { ok: true, text: "New or changed: [e2] Text" };
+  const log = [{ name: "control_windows", args: click, ...no }, { name: "control_windows", args: click, ...no }];
+  is("the same click for nothing is counted", inVain(log, click, no) === 3 && inVain(log, click, yes) === 1 && inVain(log, { ...click, steps: [{ do: "click", ref: "e2" }] }, no) === 1 && inVain([{ name: "control_windows", args: click, ...yes }], click, { ok: true, text: "New or changed: [e3] Text" }) === 1, inVain(log, click, no));
+  const old = Array.from({ length: 5 }, (_, i) => ({ role: "tool", tool_name: "control_windows", content: `Window ${i} ${"x".repeat(3000)}` }));
+  forgetOldWindows(old);
+  is("only the last windows are kept whole", old.map((m) => m.content.length > 2000).join() === "false,false,true,true,true", old.map((m) => m.content.length));
+  clear(); checks = []; answers = ["It did not work."];
+  next = Array.from({ length: 3 }, () => ["control_windows", { window: "Contrat", steps: [{ do: "click", ref: "e999" }] }] as [string, object]);
+  r = await say("click the button here");
+  is("  the model is told", /Do not do it once more/.test(r.sent), r.sent.slice(-900));
+}
+answers = []; next = [];
 // ---- A practice quiz is no exam
 clear(); next = []; checks = [];
 answers = ["I cannot take an English test for you as that would be dishonest."];
