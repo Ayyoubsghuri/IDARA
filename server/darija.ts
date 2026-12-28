@@ -12,6 +12,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { OLLAMA_HOST, ROOT, STATE } from "./config.ts";
+import { heldByLlama, stopLlama } from "./llama.ts";
 import { fetchFiles } from "./downloads.ts";
 import { patientPost } from "./post.ts";
 import { type Card, cardLoad, findCard, isReal, judge, pace, setLast, tryCard, verdict, wantsCard } from "./gpu.ts";
@@ -481,11 +482,12 @@ const needs = (m: Model) => Math.round((m.files.reduce((n, f) => n + f.size, 0) 
 /** The chat models that Ollama holds on the card of this computer, and the memory they take there (MiB). */
 export async function chatOnCard(): Promise<Array<{ name: string; mib: number }>> {
   if (!/^https?:\/\/(127\.|localhost|\[::1\])/i.test(OLLAMA_HOST)) return [];
+  const own = heldByLlama();
   const r: any = await fetch(`${OLLAMA_HOST}/api/ps`, { signal: AbortSignal.timeout(3000) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
-  return (r?.models ?? []).filter((m: any) => m?.size_vram > 0).map((m: any) => ({ name: String(m.name ?? m.model), mib: m.size_vram / 1048576 }));
+  return [...(own ? [own] : []), ...(r?.models ?? []).filter((m: any) => m?.size_vram > 0).map((m: any) => ({ name: String(m.name ?? m.model), mib: m.size_vram / 1048576 }))];
 }
 /** Ollama finishes an answer that is being written before it lets the model go. */
-export const dropChat = (chat: Array<{ name: string }>) => Promise.all(chat.map((c) => fetch(`${OLLAMA_HOST}/api/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: c.name, keep_alive: 0 }), signal: AbortSignal.timeout(10_000) }).then((r) => r.text()).catch(() => "")));
+export const dropChat = (chat: Array<{ name: string }>) => Promise.all([...(chat.some((c) => c.name === heldByLlama()?.name) ? [stopLlama()] : []), ...chat.map((c) => fetch(`${OLLAMA_HOST}/api/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: c.name, keep_alive: 0 }), signal: AbortSignal.timeout(10_000) }).then((r) => r.text()).catch(() => ""))]);
 /** The card with room for this model: the chat model waits outside meanwhile (Ollama takes it back by itself at the next answer). */
 async function roomyCard(bin: string, m: Model, onStatus: (s: string) => void): Promise<Card | null> {
   let card = await findCard(bin);

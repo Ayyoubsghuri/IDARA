@@ -105,5 +105,16 @@ clear();
 next = [["create_spreadsheet", { name: "main.xlsx", columns: ["Month", "Amount"], rows: [["January", 5]] }]];
 await say("make an excel file with January 5", false);
 is("in the main window the side panel stays as it is", !files.length && !opened.length, files);
+// ---- Out of the way while it works in the program behind
+const { control_windows } = await import("../server/windows.ts"), seen: boolean[] = [];
+(globalThis as any).ordoDesk = { aside: (on: boolean) => seen.push(on) };
+const { askIn } = await import("../server/folder.ts"), agree = (f: () => Promise<unknown>) => askIn.run((async () => ({ ok: true })) as any, f);
+await agree(() => control_windows({ window: "Contrat", steps: [{ do: "read" }] }));
+is("reading leaves the small window where it is", !seen.length, seen);
+await agree(() => control_windows({ window: "Contrat", steps: [{ do: "scroll" }] }));
+await agree(() => control_windows({ window: "Contrat", steps: [{ do: "picture" }] }));
+is("it steps aside to scroll and to look, and stays away between two steps", seen.length > 0 && seen.every(Boolean), seen);
+await new Promise((ok) => setTimeout(ok, 900));
+is("  then it is back", seen.at(-1) === false && seen.filter((x) => !x).length === 1, seen);
 console.log(bad ? `${bad} BAD` : "all right");
 process.exit(bad ? 1 : 0);

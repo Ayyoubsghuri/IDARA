@@ -26,6 +26,7 @@ import { DarijaModel } from "./DarijaModel";
 import { DoclingSetting } from "./DoclingSetting";
 import { NetSearch } from "./NetSearch";
 import { DeskSettings, PhoneSettings } from "./PhoneSettings";
+import { EngineSetting } from "./EngineSetting";
 import { SpeechSetting } from "./SpeechSetting";
 import { ApiKeys, LocalTip } from "./ModelsDialog";
 
@@ -331,6 +332,7 @@ export function SettingsSheet({
             <h3 className="font-display text-xs font-semibold text-foreground">AI models · نماذج الذكاء الاصطناعي</h3>
             <ApiKeys onModel={(model) => onUpdateSettings({ model })} />
             <LocalTip />
+            <EngineSetting open={open} model={settings.model} />
           </section>
 
           <Separator />

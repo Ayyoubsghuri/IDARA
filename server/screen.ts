@@ -8,7 +8,7 @@ import path from "node:path";
 import { agreedFor, isReadOnly } from "./folder.ts";
 import { openTheirs } from "./ownBrowser.ts";
 import { upTo } from "./room.ts";
-import { NEVER, NEVER_TITLE, type El, type Win, nameOf, onPc, pcReady } from "./windows.ts";
+import { NEVER, NEVER_TITLE, type El, type Win, nameOf, onPc, pcReady, stepAside } from "./windows.ts";
 
 // ------------------------------------------------------------------ when
 const WRITE = /(?<!\p{L})(write|rewrite|reply|respond|fill( in| out)?|type|compose|draft|answer (him|her|them|this|it|the)|[ée]cri[st]|[ée]crire|r[ée]dige[rz]?|r[ée]pond[sr]?|r[ée]pondre|rempli[sr]|kteb|ktb|jaweb)(?!\p{L})|(?<!\p{L})و?(ا?كتب|أكتب|جاوب|أجب|رد عل|ردّ عل|املأ|عمر ليا|حرر|حرّر|صغ|صيغ)/iu;
@@ -153,14 +153,13 @@ export async function onScreen(w: ScreenWork): Promise<string | null> {
   return await inWindow(w, L, win);
 }
 async function inWindow(w: ScreenWork, L: string, target?: Win): Promise<string | null> {
-  const desk = (globalThis as any).ordoDesk;
   const [seen] = target ? [] : await onPc({ steps: [{ do: "under" }] }, w.signal);
   const win: Win | undefined = target ?? seen?.windows?.[0];
   if (!win || NEVER.test(win.program) || NEVER_TITLE.test(win.title.trim())) return null;
   const who = nameOf(win), file = path.join(os.tmpdir(), `idara-${process.pid}-${Date.now()}.png`);
   if (w.online && !(await agreedFor(`screen:${win.program}`, `looking at ${who}`, `LOOK at the window "${win.title.slice(0, 80)}"`, `What it shows, and its picture, go to ${w.online}, whose model you chose.`, false, true))) { w.refused = true; return null; }
   w.say(`Looking at ${win.title.slice(0, 60)}`);
-  desk?.aside?.(true);
+  const room = stepAside();
   try {
     const [look] = await onPc({ window: win.id, program: win.program, steps: [{ do: "look", file: w.picture ? file : "" }] }, w.signal);
     const write = WRITE.test(w.ask);
@@ -219,6 +218,6 @@ The user asks: ${w.ask}${target ? "\n(The program and the new message are open a
     return out.join("\n\n");
   } finally {
     fs.rmSync(file, { force: true });
-    desk?.aside?.(false);
+    room();
   }
 }
