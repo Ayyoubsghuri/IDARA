@@ -41,7 +41,7 @@ import { REVIEW_SCHEMA, Review, ToolLogEntry, jsonIn, sureResult, fixMessage, in
 import { PLAN_SCHEMA, Plan, decisionReply, parsePlan, planForDisplay, planHint, plannerRequest, plannerSystem, toolSteps } from "./planner.ts";
 import { buildSystemPrompt } from "./prompt.ts";
 import { LANGUAGE_RULE, LeadFilter, detectLanguage } from "./answerFilter.ts";
-import { phoneAction, phoneChats, phoneNews, phonePrefs, phonesOn, phoneModel, phoneStart, phoneState, phoneWindow, windowBusy, windowSettings } from "./phone/phone.ts";
+import { phoneAction, phoneChats, phoneNews, phonePrefs, phoneSmall, phonesOn, phoneModel, phoneStart, phoneState, phoneWindow, windowBusy, windowSettings } from "./phone/phone.ts";
 import { coordinatesIn, describeGis, placesNamed } from "./gis.ts";
 import { ADDRESS, budgetOf, isShopping, manySites, shopWords, sitesAsked, wholeAsk } from "./shopAsk.ts";
 import { UNDO_RE, undoIn, undoStep } from "./undo.ts";
@@ -908,16 +908,22 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     const api = Boolean(modelInfo.provider);
     let said = "", failed = false;
     const madeFiles: string[] = [];
+    let onPhone: ReturnType<typeof phoneSmall> | null = null;
     const writeSse = (to: express.Response, e: Record<string, unknown>) => {
       if (e.type === "text_delta") said += e.text;
       else if (e.type === "error") failed = true;
       else if (e.type === "confirm" && !CLI) phoneNews.asks(e, String(body.session ?? ""));
       else if (e.type === "tool_result") for (const f of ((e.toolCall as any)?.result?.files ?? []) as string[]) if (!madeFiles.includes(f)) madeFiles.push(f);
+      onPhone?.event(e);
       sendSse(to, e);
     };
     /** Keeps the conversation as the model of an API had it. */
     let keepIt = () => {};
     phoneNews.goOn(String(body.session ?? ""));
+    if (!CLI && body.quick && body.session) {
+      const mine = (onPhone = phoneSmall(String(body.session).slice(0, 80), body.messages));
+      res.once("close", () => mine.end(res.writableFinished));
+    }
     if (!api) {
       const l = body.messages ?? [], now = l[l.length - 1], yes = now?.role === "user" && !now.attachments?.length ? yesTo(String(now.content ?? ""), String(l[l.length - 2]?.content ?? "")) : null;
       if (yes) now.content = yes;

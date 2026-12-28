@@ -2,7 +2,7 @@
  * What IDARA does outside its window: the notifications ("it is done"), the small window of the quick key,
  * and the icon near the clock when it goes on with its window closed.
  */
-import { BrowserWindow, Menu, Notification, Tray, app, clipboard, globalShortcut, ipcMain, nativeImage, powerSaveBlocker, screen, shell } from "electron";
+import { BrowserWindow, Menu, Notification, Tray, app, clipboard, globalShortcut, ipcMain, nativeImage, powerMonitor, powerSaveBlocker, screen, shell } from "electron";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -218,23 +218,32 @@ export function desk({ window, url, icon, folder }) {
   });
 
   // ---- notifications
-  const news = ({ title, text, always }) => {
-    const w = window();
-    if (!set.notify || (!always && w?.isVisible() && w.isFocused())) return;
-    if (w?.isVisible() && !w.isFocused()) w.flashFrame(true), w.once("focus", () => w.flashFrame(false));
-    if (!Notification.isSupported()) return;
+  /**
+   * small: the work was asked in the small window. Nothing is said to a user who looks at it already; for a short work (seconds)
+   * with IDARA open behind another window, its button in the taskbar is enough. true: the user of this computer knows.
+   */
+  const news = ({ title, text, always, small: fromSmall, seconds }) => {
+    const w = window(), there = w?.isVisible() && !w.isMinimized();
+    if (!always && ((there && w.isFocused()) || (fromSmall && small && (small.isVisible() || apart)))) return true;
+    if (!set.notify) return false;
+    if (there) w.flashFrame(true), w.once("focus", () => w.flashFrame(false));
+    if (there && !always && seconds < 60) return true;
+    if (!Notification.isSupported()) return false;
     const n = new Notification({ title: String(title).slice(0, 120), body: String(text ?? "").slice(0, 240), icon: icon() });
     // Kept while it is on the screen: a notification that is forgotten no longer answers a click.
     shown.add(n);
     const gone = () => shown.delete(n);
-    n.on("click", () => { gone(); show(); });
+    n.on("click", () => { gone(); if (fromSmall && set.quick) void openSmall(""); else show(); });
     n.on("close", gone);
     n.on("failed", gone);
     n.show();
     if (shown.size > 20) shown.delete(shown.values().next().value);
+    return true;
   };
   globalThis.ordoDesk = {
-    news: (n) => { try { news(n); } catch { /* the work is done all the same */ } },
+    news: (n) => { try { return news(n); } catch { return false; /* the work is done all the same */ } },
+    /** Someone is at this computer: the mouse or a key moved a moment ago. */
+    here: () => powerMonitor.getSystemIdleTime() < 60,
     /** The small window goes out of the way while IDARA looks at the program behind it and writes there; then it is back, without taking the front. */
     aside: (on) => {
       if (!small || on === apart) return;

@@ -125,7 +125,7 @@
     old = !$("card").hidden;
     state();
   }
-  const fold = (on) => document.body.classList.toggle("folded", on);
+  const fold = (on) => { document.body.classList.toggle("folded", on); document.body.classList.remove("ready"); };
   function start(t, follow) {
     fold(false);
     if (follow !== undefined) $("follow").setAttribute("aria-pressed", String(follow));
@@ -247,6 +247,7 @@
     }
     if (work !== mine) return;
     work = null;
+    document.body.classList.toggle("ready", document.body.classList.contains("folded"));
     question = null;
     state();
     if (moved) back(false);
