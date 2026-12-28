@@ -1242,6 +1242,8 @@ export interface ToolExecution {
   studio?: Record<string, unknown>;
   markdown?: string;
   board?: string;
+  /** The files it made were opened again and are right. */
+  proven?: boolean;
 }
 
 /** Names the models use for a tool that exists under another name. */
@@ -1355,6 +1357,7 @@ export async function executeTool(name: string, args: Record<string, unknown>, s
     const paper = script ? await import("./tables.ts") : null, asked = script ? (await import("./board.ts")).hereNow.getStore()?.asked ?? "" : "";
     if (paper?.swapsWords(String(args.code ?? args.command ?? ""), asked)) return { ok: false, text: paper.NOT_YOURS, links: [] };
     const back = paper?.guardPaper();
+    const proof = await import("./proven.ts"), was = await proof.before(name, args);
     const out = await run(name, args);
     if (back?.()) out.text = `${paper!.NOT_YOURS}\n(The table was put back as it was. To compute with it, save the result in another file.)`;
     // Say what was not understood instead of ignoring it in silence.
@@ -1367,8 +1370,11 @@ export async function executeTool(name: string, args: Record<string, unknown>, s
         out.text += `\nSaved as the picture ${rel(file)}.`;
       }
     }
-    const ok = !out.text.startsWith("ERROR");
     if (out.links?.some((p) => /\.xlsx$/i.test(p))) await (await import("./excelLook.ts")).dressNew(out.links);
+    // Its own work, looked at in the file: what is wrong goes back to the model at once.
+    const seen = out.text.startsWith("ERROR") || !out.links?.length ? null : await proof.prove(name, args, out, was).catch(() => null);
+    if (seen) out.text = proof.withProof(out.text, seen);
+    const ok = !out.text.startsWith("ERROR");
     // A model that can see looks at the slides it made, without asking for them.
     let images = (out as FolderOutput).images;
     const deck = ok && whole() && /^(create_presentation|edit_slide|edit_powerpoint)$/.test(name) ? out.links?.find((p) => /\.pptx$/i.test(p) && fs.existsSync(p)) : undefined;
@@ -1386,6 +1392,7 @@ export async function executeTool(name: string, args: Record<string, unknown>, s
       studio: out.studio,
       markdown: out.markdown,
       board: out.board,
+      proven: seen?.proven,
     };
   } catch (err) {
     return { ok: false, text: `ERROR: ${err instanceof Error ? err.message : String(err)}`, links: [] };
