@@ -66,6 +66,34 @@ if (edge) {
   await use([{ do: "keys", keys: ["enter"] }]);
   is("and sends it with Enter", /sent السلام hello/.test(await use([{ do: "wait", seconds: 1 }, { do: "read" }])));
 }
+// ---- A page of chats as WhatsApp makes them: no buttons, names that are clicked, a field that comes after a long list
+if (edge) {
+  fs.writeFileSync(path.join(box, "chats.html"), `<title>chats page</title><div id=l></div><div id=c></div><script>for(let i=0;i<150;i++){const d=document.createElement("div"),n=i==120?"Sara Example":"Person number "+i;d.innerHTML="<div><span>"+n+"</span></div><div><span>last message of a long talk "+i+"</span></div>";d.onmousedown=()=>{l.style.display="none";c.innerHTML="<header><span>Talk with "+n+"</span></header><div contenteditable role=textbox aria-label='Type a message' style='border:1px solid;height:50px'></div><p id=o>nothing sent</p>";c.querySelector("[role]").onkeydown=e=>{if(e.key=="Enter"){e.preventDefault();o.textContent="sent: "+e.target.innerText.trim();e.target.innerText=""}}};l.append(d)}</script>`);
+  spawn(edge, [`--user-data-dir=${path.join(box, "profile")}`, "--new-window", String(pathToFileURL(path.join(box, "chats.html")))], { stdio: "ignore" });
+  const { control_windows } = await import("../server/windows.ts"), { askIn } = await import("../server/folder.ts");
+  const use = async (steps: object[]) => (await askIn.run((async () => ({ ok: true })) as any, () => control_windows({ window: "chats page", steps }))).text;
+  let t = "";
+  for (let i = 0; i < 12 && !/Window "chats page/.test(t); i++) { await wait(1500); t = await use([{ do: "read" }]); }
+  is("the first reading of the page has its content", /Person number 0/.test(t) && /more things of the page are not on the screen/.test(t), t.slice(0, 1500));
+  t = await use([{ do: "read", find: "Sara Example" }]);
+  const who = /\[(e\d+)\] \w+ "Sara Example/.exec(t)?.[1];
+  is("a name far down in the list has its number", who, t.slice(0, 900));
+  t = await use([{ do: "click", ref: who }]);
+  const box2 = /\[(e\d+)\] \w+ "Type a message"/.exec(t)?.[1];
+  is("a click on the name opens the talk, and its field is told", /Talk with Sara Example/.test(t) && box2, t.slice(0, 1200));
+  await use([{ do: "type", ref: box2, text: "hello from here" }]);
+  await use([{ do: "keys", keys: ["enter"] }]);
+  t = await use([{ do: "read" }]);
+  is("written and sent", /sent: hello from here/.test(t), t.slice(-900));
+  // An editor that takes nothing: never told as written, and Enter is not pressed.
+  fs.writeFileSync(path.join(box, "deaf.html"), `<title>deaf page</title><div id=m contenteditable role=textbox aria-label="Type a message" style="border:1px solid;height:50px"></div><p id=o>nothing sent</p><script>m.addEventListener("beforeinput",e=>e.preventDefault());m.addEventListener("paste",e=>e.preventDefault());m.addEventListener("keydown",e=>{if(e.key=="Enter")o.textContent="sent an empty one"})</script>`);
+  spawn(edge, [`--user-data-dir=${path.join(box, "profile")}`, "--new-window", String(pathToFileURL(path.join(box, "deaf.html")))], { stdio: "ignore" });
+  const deaf = async (steps: object[]) => (await askIn.run((async () => ({ ok: true })) as any, () => control_windows({ window: "deaf page", steps }))).text;
+  t = "";
+  for (let i = 0; i < 12 && !/Type a message/.test(t); i++) { await wait(1500); t = await deaf([{ do: "read" }]); }
+  const d = await deaf([{ do: "type", ref: /\[(e\d+)\] \w+ "Type a message"/.exec(t)?.[1], text: "lost words", enter: true }]);
+  is("a text that did not go in is told so, and not sent", /^ERROR/.test(d) && /NOT in the field/.test(d) && !/sent an empty one/.test(await deaf([{ do: "read" }])), d);
+}
 // ---- Full screen with the key of the player, and out of it
 if (edge) {
   fs.writeFileSync(path.join(box, "tube.html"), `<title>Song of the test - YouTube</title><body style="background:#333"><script>addEventListener("keydown",e=>{if(e.key==="f")document.fullscreenElement?document.exitFullscreen():document.body.requestFullscreen()})</script>`);

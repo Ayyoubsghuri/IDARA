@@ -16,6 +16,7 @@ const is = (what: string, ok: unknown, saw: unknown = "") => { console.log(`${ok
 const q = { selected: false, again: false };
 for (const t of ["write a letter to my landlord", "write mail to ask for a day off", "اكتب رسالة شكر", "réponds-lui que je suis d'accord", "what is on my screen", "جاوب عليه بالموافقة"]) is(`small window, for the screen: ${t}`, forScreen(t, q));
 for (const t of ["write a letter in word", "play weeknd starboy", "what is the weather in Rabat", "make a pdf report", "اكتب تقرير عن الماء"]) is(`small window, not for the screen: ${t}`, !forScreen(t, q));
+for (const t of ['open whatsapp and click on Sara Example and write on message telling him "hi, I write this as a test" and send it', "write hello to Sara and send it", "ouvre whatsapp et écris bonjour à Sara", "حل واتساب واكتب سلام لسارة وصيفطها"]) is(`more than writing, for the model with its hands: ${t}`, !forScreen(t, q) && !forScreen(t, { ...q, again: true }));
 for (const t of ["write a letter in my gmail", "write mail in gmail use my keyboard", "écris une réponse dans mon mail"]) is(`in their own window or nowhere: ${t}`, forScreen(t, q) && theirPlace(t));
 is("a letter that names no place may become a file", !theirPlace("write a letter to my landlord"));
 is("a selected text is changed, not written elsewhere", !forScreen("rewrite it shorter", { ...q, selected: true }) && forScreen("write the answer here", { ...q, selected: true }));

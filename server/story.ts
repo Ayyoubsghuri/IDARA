@@ -72,7 +72,7 @@ export function tidyStories() {
   } catch { /* none yet */ }
 }
 
-const GO = /\b(?:continue[rz]?|go on|go ahead|carry on|keep going|proceed|resume|complete[dr]?|finish(?:ed)?|incomplete|try again|retry|redo|again|the rest|where (?:you|u) (?:stopped|left)|vas-y|termine[rz]?|finis(?:sez)?|compl[eè]te[rz]?|la suite|le reste|reprends|r[ée]essaie|refais|encore|pas (?:fini|termin[ée]|complet))(?!\p{L})|(?:^|\s)(?:و)?(?:كمل|كمّل|أكمل|اكمل|كملها?|كمليها|أتمم|اتمم|تابع|واصل|استمر|زيد كمل|الباقي|عاود|أعد المحاولة|ما ?كملتي?ش\p{L}*|مكملتي?ش|لم تكمل\p{L}*|ناقص)(?!\p{L})/iu;
+const GO = /\b(?:(?:did ?n[o']?t|did not|haven'?t|have not) (?:do|does|done|dop?|send|sent|write|click|open|work|finish)\w*(?: (?:any|no)thing)?|nothing (?:happened|was (?:sent|done|written))|not (?:sent|done|written|working)|rien (?:fait|envoy[ée]|[ée]crit)|continue[rz]?|go on|go ahead|carry on|keep going|proceed|resume|complete[dr]?|finish(?:ed)?|incomplete|try again|retry|redo|again|the rest|where (?:you|u) (?:stopped|left)|vas-y|termine[rz]?|finis(?:sez)?|compl[eè]te[rz]?|la suite|le reste|reprends|r[ée]essaie|refais|encore|pas (?:fini|termin[ée]|complet))(?!\p{L})|(?:^|\s)(?:و)?(?:كمل|كمّل|أكمل|اكمل|كملها?|كمليها|أتمم|اتمم|تابع|واصل|استمر|زيد كمل|الباقي|عاود|أعد المحاولة|ما ?كملتي?ش\p{L}*|مكملتي?ش|ما ?درتي? والو|ما ?صيفطتي?ش\p{L}*|لم تفعل شيئا?|لم ترسل\p{L}*|لم تكمل\p{L}*|ناقص)(?!\p{L})/iu;
 const LITTLE = new Set("a an the it this that them these those all of to and but so please pls plz just now then ok okay yes you u i me my your we is are was not no n't dont don't didnt didn't did do does have has had havent haven't isnt isn't still yet what whatever which with for from on in at up task work job request thing things one rest part it's its lets let's hey bro dude idara want need can could would should tell told said ask asked everything le la les l un une de du des et mais donc ce ça ca cela tu vous n ne pas je moi il elle est c'est s'il te vous plait plaît stp svp maintenant tout toute travail tâche demande راه را دابا عافاك من فضلك هذا هاد هادشي هذه العمل المهمة الطلب لي ليا و في ما لا".split(" "));
 /** "Continue", "complete it", "you didn't finish": no subject of its own, it is about the request before. */
 export function goesOn(said: string): boolean {
@@ -81,6 +81,10 @@ export function goesOn(said: string): boolean {
   const own = t.toLowerCase().replace(new RegExp(GO.source, "giu"), " ").replace(/['’]/g, "'").match(/[\p{L}\p{N}'.]+/gu)?.map((w) => w.replace(/^['.]+|['.]+$/g, "")).filter((w) => w && !LITTLE.has(w)) ?? [];
   return own.length <= 1;
 }
+/** They want it from the beginning, not from where it stands. */
+export const fromStart = (said: string) => /\b(?:from (?:the )?(?:start|beginning|scratch|zero)|start over|depuis le d[ée]but|[àa] z[ée]ro)\b|من الأول|من الاول|من البداية|من الصفر/i.test(said);
+/** The work of a program that was stopped or doubted: where it stands is on the screen. */
+export const FROM_HERE = "\n\n(What was asked before is taken up again. The open window was read just now, below. FIRST see in it, and in the steps above, how far the work is: a page or a program that is open, a conversation that is open, a text that is in its field, an answer that is ticked is DONE. Do not open it again and do not go back to the start: take the first step that is still missing, in the window as it is. Believe the window, not what was said before: what you do not see there was not done.)";
 /** Short words after a work are mostly about it: "make it blue", "and the second one?". */
 export const speaksOfIt = (said: string) => said.trim().split(/\s+/).length <= 14;
 /** The steps of a turn as the model itself made them: calls and results, in the room there is. The last ones are kept longest. */

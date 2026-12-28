@@ -286,6 +286,8 @@ function Wheel([IntPtr]$h, [int]$lines) {
 function TryPattern($element, $pattern) { try { return $element.GetCurrentPattern($pattern) } catch { return $null } }
 function Click($element, $step) {
     if ($step.double -or $step.right) { Pointer $element ([bool]$step.double) ([bool]$step.right); return }
+    # The rows and names of a page (a list of chats) listen to the mouse, not to what Windows calls a choice.
+    if ($web -and ([string]$element.Current.ControlType.ProgrammaticName) -match '\.(Text|Group|ListItem|DataItem|Custom|Image)$') { Pointer $element $false $false; return }
     $p = TryPattern $element ([System.Windows.Automation.InvokePattern]::Pattern)
     if ($null -ne $p) { try { $p.Invoke(); return } catch { } }
     $p = TryPattern $element ([System.Windows.Automation.TogglePattern]::Pattern)
@@ -296,6 +298,34 @@ function Click($element, $step) {
     if ($null -ne $p) { try { if ([string]$p.Current.ExpandCollapseState -eq 'Collapsed') { $p.Expand() } else { $p.Collapse() }; return } catch { } }
     Pointer $element $false $false
 }
+# What a field holds, without its spaces; nothing when it does not say.
+function HoldsOf($element) {
+    $all = $null
+    $p = TryPattern $element ([System.Windows.Automation.ValuePattern]::Pattern)
+    if ($null -ne $p) { try { $all = [string]$p.Current.Value } catch { } }
+    if (-not $all) { $p = TryPattern $element ([System.Windows.Automation.TextPattern]::Pattern); if ($null -ne $p) { try { $all = [string]$p.DocumentRange.GetText(20000) } catch { } } }
+    if ($null -eq $all) { return $null }
+    return ($all -replace '[\s\u200b-\u200f\ufeff]+', '')
+}
+# Written in a page, and seen there: some editors drop what comes in. Once more with the mouse, then it is said.
+function Write-Seen($id, [IntPtr[]]$handles, [string]$text, [bool]$add) {
+    $want = $text -replace '[\s\u200b-\u200f\ufeff]+', ''
+    if ($want.Length -gt 60) { $want = $want.Substring(0, 60) }
+    for ($try = 1; $try -le 2; $try++) {
+        $e = Find $handles $id
+        if ($try -eq 2) { Pointer $e $false $false; Start-Sleep -Milliseconds 250 }
+        Write-Text $e $text $add
+        for ($i = 1; $i -le 6; $i++) {
+            $has = $null
+            try { $has = HoldsOf (Find $handles $id) } catch { return }
+            if ($null -eq $has -or -not $want -or $has.Contains($want)) { return }
+            Start-Sleep -Milliseconds 150
+        }
+        # Something else is there now: writing again could double it.
+        if ($add) { break }
+    }
+    Fail 'the text is NOT in the field: nothing was written or sent. Click the field first, then type again'
+}
 function Write-Text($element, [string]$text, [bool]$add) {
     $c = $element.Current
     if ($c.IsPassword) { Fail 'this is a field for a password: the user types it' }
@@ -304,6 +334,7 @@ function Write-Text($element, [string]$text, [bool]$add) {
     if (-not $web -and -not $add -and $null -ne $p -and -not $p.Current.IsReadOnly) { try { $p.SetValue($text); return } catch { } }
     try { $element.SetFocus() } catch { Pointer $element $false $false }
     Start-Sleep -Milliseconds 80
+    if ($web -and -not $element.Current.HasKeyboardFocus) { Pointer $element $false $false; Start-Sleep -Milliseconds 150 }
     if ($add) { Press 'ctrl+end' } else { Press 'ctrl+a' }
     # Through the clipboard, so that Arabic and signs arrive as they are; what was in it comes back after.
     $before = $null
@@ -462,11 +493,30 @@ foreach ($step in @($ask.steps)) {
                 }
             }
             'put' { $r.value = [string](Put-Text @($at, $handle) $step.id ([string]$step.text) ([string]$step.way)) }
-            'read' { $r.title = [string]$A::FromHandle($at).Current.Name; $r.elements = (Look (@($at) + (Popups $handle))) }
+            'read' {
+                $r.title = [string]$A::FromHandle($at).Current.Name
+                # A browser tells its page only once it was asked: read again until the page is there and says the same twice.
+                $before = -1
+                for ($i = 1; $i -le 6; $i++) {
+                    $r.elements = (Look (@($at) + (Popups $handle)))
+                    if (-not $web) { break }
+                    $page = @($r.elements | Where-Object { $_.role -eq 'Document' })
+                    $count = $r.elements.Count
+                    if ($page.Count -and $count -eq $before -and @($r.elements | Where-Object { $_.depth -gt $page[0].depth }).Count) { break }
+                    $before = $count
+                    Start-Sleep -Milliseconds 300
+                }
+                # The fields that are further than the reading goes: where a message is written.
+                if ($web) {
+                    $seen = @{}
+                    foreach ($x in $r.elements) { $seen[$x.id] = $true }
+                    foreach ($e in (PageFields $at)) { try { if (-not $seen[(IdOf $e)]) { [void]$r.elements.Add((RowOf $e 9 $true)) } } catch { } }
+                }
+            }
             'click' { Click (Find (@($at, $handle) + (Popups $handle)) $step.id) $step }
             'type' {
                 $e = Find @($at, $handle) $step.id
-                Write-Text $e ([string]$step.text) ([bool]$step.add)
+                if ($web -and -not $e.Current.IsPassword) { Write-Seen $step.id @($at, $handle) ([string]$step.text) ([bool]$step.add) } else { Write-Text $e ([string]$step.text) ([bool]$step.add) }
                 if ($step.enter) { try { $e.SetFocus() } catch { }; [void](InFront $handle); Press 'enter' }
             }
             'keys' {

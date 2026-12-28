@@ -164,6 +164,25 @@ answers = []; next = [];
   is("a file said to be made is still looked for", /x\.docx/.test(withoutPlans("I created x.docx for you.")) && !withoutPlans("I will read gg.docx again.").trim(), withoutPlans("I created x.docx for you."));
   is("same again, in the words people use", ["ok do same for A1", "et pour A1", "what about A1", "نفس الشيء ل A1"].every(sameAgain) && !sameAgain("make a report"), "");
 }
+clear(); next = []; checks = []; answers = ["It is sent."];
+r = await say('open whatsapp and click on Sara Example and write on message telling her "hi, I am testing" and send it');
+is("open, click, write and send: the model has the hands for it", r.tools.includes("control_windows") && !/did not find where/.test(r.text), [r.tools, r.text.slice(-500)]);
+// ---- "Try again": from where the window is, not from the start
+clear(); checks = [];
+{
+  const session = `s${Math.random()}`, first = "open whatsapp and send hello to Sara", before = [{ role: "user", content: first }, { role: "assistant", content: "I have sent it." }];
+  next = [["control_windows", { window: "Contrat", steps: [{ do: "keys", keys: ["a"] }] }]]; answers = ["I have sent it."];
+  await say(first, true, { session, before: [] });
+  for (const again of ["try again", "you didnt dop anything", first]) {
+    clear(); next = []; answers = ["It is there."];
+    r = await say(again, true, { session, before });
+    is(`"${again}": the window is looked at first, nothing is opened again`, /see in it, and in the steps above, how far the work is/.test(r.sent) && /Shop lease/.test(r.sent) && !opened.length && /hello to Sara/.test(r.sent), [opened, r.sent.slice(-900)]);
+  }
+  next = []; answers = ["ok"];
+  r = await say("try again from the start", true, { session, before });
+  is("  from the start, when they say so", !/how far the work is/.test(r.sent), "");
+}
+answers = []; next = [];
 // ---- A practice quiz is no exam
 clear(); next = []; checks = [];
 answers = ["I cannot take an English test for you as that would be dishonest."];
