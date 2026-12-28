@@ -40,5 +40,21 @@ Do not say that it is done before you have seen it. If one thing really cannot b
 const LEFT: Record<string, string> = { en: "Not finished. Still missing:", fr: "Pas terminé. Il manque encore :", ar: "لم يكتمل العمل. ما زال ينقص:" };
 /** For the user, when it could not be finished: never told as done. */
 export const notDone = (d: Did, lang: string) => `⚠️ ${LEFT[lang] ?? LEFT.en}\n${d.left.map((x) => `- ${x}`).join("\n")}`;
+/** The same step in a window that did nothing the time before either: how many times in a row by now, this one counted. */
+export function inVain(log: Array<{ name: string; args: Record<string, any>; ok: boolean; text: string }>, args: Record<string, any>, now: { ok: boolean; text: string }): number {
+  const nothing = (r: { ok: boolean; text: string }) => !r.ok || /^ERROR|Nothing new is seen in it/m.test(r.text), key = JSON.stringify(args.steps ?? args);
+  const still = (r: { ok: boolean; text: string }) => nothing(r) || r.text.slice(0, 4000) === now.text.slice(0, 4000);
+  let n = 1;
+  for (const l of [...log].reverse()) {
+    if (l.name !== "control_windows" || JSON.stringify(l.args.steps ?? l.args) !== key || !still(l) || nothing(l) !== nothing(now)) break;
+    n++;
+  }
+  return n;
+}
+export const IN_VAIN = "\nNOTE: this is the same step as before, and again it changed nothing. Do not do it once more: read the window and take another way (another element, find with a word, scroll, a key).";
+/** What a window showed some steps ago is not on the screen any more: it only fills the memory of a small model, and its lines are taken for the present. */
+export function forgetOldWindows(messages: Array<{ role: string; content: string; tool_name?: string }>, keep = 3) {
+  for (const m of messages.filter((x) => x.role === "tool" && x.tool_name === "control_windows" && x.content.length > 1500).slice(0, -keep)) m.content = `${m.content.slice(0, 700)}\n(the rest is removed: the window has changed since; read it again to see it)`;
+}
 /** Steps that change something: a window that was only read needs no check. */
 export const actsIn = (name: string, args: Record<string, any>) => name === "youtube" || name === "browser_open" || (name === "control_windows" && Array.isArray(args.steps) && args.steps.some((s: any) => /^(open|click|type|keys)$/i.test(String(s?.do ?? s?.action ?? ""))));

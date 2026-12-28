@@ -87,7 +87,7 @@ import { fit, lessRoom, tooLong } from "./context.ts";
 import { given, modelIsApi, spend, spent, upTo, whole } from "./room.ts";
 import { MORE, REST, Toolbox, inParts, lighten, readRest, wantedTools } from "./toolbox.ts";
 import { keepTalk, recall, toolsOf } from "./kept.ts";
-import { DID_SCHEMA, type Did, actsIn, didOf, didPrompt, goOn, notDone } from "./didIt.ts";
+import { DID_SCHEMA, type Did, IN_VAIN, actsIn, forgetOldWindows, inVain, didOf, didPrompt, goOn, notDone } from "./didIt.ts";
 import { TAKES_FOR_EXAM, practiceAsk, practiceHow } from "./practice.ts";
 import { onlySays, sameAgain, sameNote, withoutPlans } from "./sameAgain.ts";
 import { asksLeave, checkMessage, folderList } from "./apiWork.ts";
@@ -1420,6 +1420,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const times = again ? toolLog.filter((l) => l.files.includes(again)).length + 1 : 0;
       if (result.ok && times >= 5) stuckOn = again;
       if (result.ok && times >= 3) result.text += `\nNOTE: you have now written ${again} ${times} times. If it contains what the user asked, do not write it again: answer.`;
+      if (name === "control_windows") {
+        const vain = inVain(toolLog, args, result);
+        if (vain >= 2) result.text += IN_VAIN;
+        if (vain >= 5) stuckOn = name;
+      }
       // The same call with the same result, again and again: it goes round in circles (an API model has a hundred steps).
       if (whole()) {
         const rounds = toolLog.filter((l) => l.name === name && l.text.startsWith(result.text.slice(0, 2000)) && JSON.stringify(l.args) === JSON.stringify(args)).length + 1;
@@ -2539,6 +2544,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           const old = (names: string[], keep: number) =>
             messages.filter((m) => m.role === "tool" && names.includes(String(m.tool_name)) && m.content.includes("--- PAGE CONTENT") && m.content.length > 400).slice(0, -keep);
           for (const m of old(["browser_open", "browser_do", "browser_look", "browser"], 2)) m.content = `${m.content.split("--- PAGE CONTENT")[0].trim().slice(0, 380)} (page content removed: it is no longer on screen)`;
+          forgetOldWindows(messages as any);
           // What was searched and read is kept longer: the answer is made from it.
           for (const m of old(["web_search", "search_site", "web_read"], 3)) m.content = `${m.content.slice(0, 1800)}\n(rest removed; read it again with web_read if needed)\n--- END OF PAGE CONTENT ---`;
         }
