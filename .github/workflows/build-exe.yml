@@ -71,6 +71,10 @@ jobs:
         shell: bash
         run: npx tsx scripts/test-new-chat.ts
 
+      - name: A short reply goes on with the request before, also after a stop
+        shell: bash
+        run: npx tsx scripts/test-talk.ts
+
       - name: It asks before it closes or deletes, not before it looks
         timeout-minutes: 5
         run: npx tsx scripts/test-ask.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-ask-app.ts

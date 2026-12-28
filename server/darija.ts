@@ -296,13 +296,16 @@ function listenLive(e: Engine, audio: Float32Array): Promise<string> {
 }
 
 /** What is said, piece by piece, with its time in seconds (16 kHz mono, -1 to 1). Null when this computer has no speech engine. */
-export async function listenTo(audio: Float32Array, onStatus: (s: string) => void, parts = pieces(audio), which: keyof typeof MODELS = "fihria"): Promise<Array<{ from: number; to: number; text: string }> | null> {
+export async function listenTo(audio: Float32Array, onStatus: (s: string) => void, parts = pieces(audio), which: keyof typeof MODELS = "fihria", anew = false): Promise<Array<{ from: number; to: number; text: string }> | null> {
   const m = MODELS[which];
   if (!llamaServer()) return null;
   const live = m !== FIHRIA, total = parts.reduce((n, p) => n + p.length, 0);
   // What is done stays done when the work goes on elsewhere.
-  const texts: Array<string | undefined> = parts.map(() => undefined);
-  let done = 0;
+  // Of a long recording it is also kept on the disk: closed in the middle, it goes on from there.
+  const long = total / RATE > 60, heard = path.join(STATE, "heard"), nameOf = (p: Float32Array) => path.join(heard, `${crypto.createHash("sha1").update(which).update(new Uint8Array(p.buffer, p.byteOffset, p.byteLength)).digest("hex")}.txt`);
+  const texts: Array<string | undefined> = parts.map((p) => { if (long && !anew) try { return fs.readFileSync(nameOf(p), "utf-8"); } catch { /* not heard yet */ } return undefined; });
+  let done = parts.reduce((n, p, i) => n + (texts[i] === undefined ? 0 : p.length), 0);
+  if (done) onStatus(`${Math.round((100 * done) / total)}% was heard before, going on from there`);
   return withEngine(m, onStatus, total / RATE > 60, async (e) => {
     const began = Date.now(), before = done, todo = parts.map((_, i) => i).filter((i) => texts[i] === undefined), all = new AbortController();
     const tell = (i: number) => {
@@ -326,6 +329,7 @@ export async function listenTo(audio: Float32Array, onStatus: (s: string) => voi
         tell(i);
         (live ? listenLive(e, parts[i]) : listen(e, parts[i], all.signal)).then((text) => {
           texts[i] = text;
+          if (long) try { fs.mkdirSync(heard, { recursive: true }); fs.writeFileSync(nameOf(parts[i]), text); } catch { /* it is only heard again */ }
           done += parts[i].length;
           speed.done(parts[i].length / RATE, Date.now() / 1000);
         }).catch((err) => {
