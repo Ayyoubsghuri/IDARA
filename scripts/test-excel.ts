@@ -6,6 +6,7 @@ import path from "node:path";
 import { DATA_DIR, WORK } from "../server/config.ts";
 import { type Did, checked, doubts, forExcel, goesOnInExcel, onExcel, setHand } from "../server/excelLive.ts";
 import { type Question, askIn } from "../server/folder.ts";
+import { directWeb } from "../server/toolHints.ts";
 import { setPc } from "../server/windows.ts";
 
 fs.mkdirSync(WORK, { recursive: true });
@@ -47,6 +48,11 @@ if (!spawnSync(shell, ["-NoProfile", "-c", "1"]).error) {
   is("written in its cells, short rows too", b.did[0]?.range === "F1:H2" && b.did[0].cells?.values[0].join() === "A,1,true" && b.did[1]?.range === "F9", b.did.slice(0, 2));
   is("a formula fills its range, its error is seen", b.did[2]?.range === "E2:E4" && b.did[2].cells?.values.flat().join() === "42,42,42" && b.did[3]?.cells?.values[0][0] === "#NAME?", b.did.slice(2, 4));
   for (const l of ["borders A1:E1 line 1 weight 2 color 0", "sort A1:D4 by B1:B4 order 2 head 1", "filter 1 Rabat", "chart 5", "data A1:B4", "insert rows A3:A4", "delete columns C1", "rule 5 3", "rule duplicate", "deleted, alerts False", "table A1:D4"]) is(`Excel was asked: ${l}`, b.log.includes(l), b.log);
+  const s = run([{ do: "write", range: "A5", values: [["rabat ", 7, 1, 1], ["x/y:z", 1, 1, 1]] }, { do: "split", range: "A1:D6", column: "A" }, { do: "read", sheet: "Rabat", range: "A1:D9", rows: 9, cols: 4 }, { do: "read", sheet: "Agadir", range: "A1:D2", rows: 9, cols: 4 }, { do: "read", range: "A1:D6", rows: 9, cols: 4 }]);
+  is("a sheet for each city, with all its rows", /^4 new sheets, 5 rows: Rabat \(2\), .*, Agadir \(1\), x y z \(1\)$/.test(s.did[1]?.name ?? "") && s.did[2]?.cells?.values.slice(0, 4).map((l) => l[1]).join() === "Qty,2,7,", [s.did, s.log]);
+  is("its formulas become their results, the first sheet stays", s.did[3]?.cells?.formulas[1][2] === 42 && s.did[4]?.cells?.values.length === 6 && s.log.includes("Data: activate"), [s.did[3], s.log]);
+  const s1 = run([{ do: "split", range: "A1:D2", column: "A" }, LOOK]);
+  is("one value only: said, nothing is made", s1.did.length === 1 && /one value only/.test(s1.did[0].why ?? ""), s1.did);
   is("the copy is there", fs.existsSync(path.join(dir, "نسخة copy.xlsx")));
   const e = run([{ do: "write", sheet: "Locked", range: "A1", values: [["x"]] }, LOOK]), n = run([{ do: "read", sheet: "Nope" }]);
   is("a failure is told and stops the rest", e.did.length === 1 && /protected/.test(e.did[0].why ?? "") && /no sheet 'Nope'/.test(n.did[0]?.why ?? ""), [e.did, n.did]);
@@ -88,6 +94,11 @@ r = await go([{ here: true, steps: [], done: true, say: "There are no duplicates
 is("an answer without a change stays an answer", r?.text === "There are no duplicates.", r);
 for (const t of ["you sure", "are you sure?", "nothing changed", "it didn't work", "t'es sûr ?", "rien n'a changé", "واش متأكد", "do it again"]) is(`the work before is doubted: ${t}`, doubts(t) && goesOnInExcel(t));
 is("another subject leaves the workbook", !goesOnInExcel("play a song") && !goesOnInExcel("thanks") && !doubts("add a total") && goesOnInExcel("in red"));
+r = await askIn.run(async () => ({ ok: true }), () => { let i = 0; steps = []; prompts = []; return onExcel({ ask: "split it so each sheet have commune", before: "", lang: "en", picture: false, online: "", say: () => {}, model: async (p: string) => { prompts.push(p); if (!i++) JSON.parse('{"steps":[[1,2'); return { here: true, steps: [{ do: "split", range: "A1:B4", column: "A" }], done: true, say: "One sheet for each." }; } } as any, win); });
+is("a cut answer is asked again, shorter", r?.text === "One sheet for each." && steps.some((x) => x.do === "split") && /was cut/.test(prompts[1]), [r, steps]);
+r = await askIn.run(async () => ({ ok: true }), () => onExcel({ ask: "split", before: "", lang: "en", picture: false, online: "", say: () => {}, model: async () => JSON.parse("{[") } as any, win));
+is("never an error of the program for the user", /too much for one go/.test(r?.text ?? "") && !/JSON/.test(r?.text ?? ""), r);
+is("continue stays with the workbook, or the work", goesOnInExcel("continue") && forExcel("split it by commune") && directWeb("continue", "https://example.com/a") === null && directWeb("continue", "https://www.youtube.com/watch?v=x")?.name === "browser_do");
 steps = []; prompts = []; let nth = 0; setPc(async () => []);
 r = await askIn.run(async () => ({ ok: true }), () => onExcel({ ask: "you sure", before: "User: add borders\nYou: Borders added.", lang: "en", picture: false, online: "", say: () => {}, model: async (p: string) => (prompts.push(p), [{ here: true, steps: [], done: true, say: "Yes, it is there." }, { here: true, steps: [{ do: "format", range: "A1:B4", border: true }], done: true, say: "Done again." }][nth++]) } as any, win));
 is("'you sure' does the work again", r?.text === "Done again." && steps.some((s) => s.do === "format") && /did not work/.test(prompts[0]), [r, steps]);

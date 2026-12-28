@@ -203,6 +203,77 @@ foreach ($step in @($ask.steps)) {
                 if ($step.name) { $new.Name = [string]$step.name }
                 $r.name = [string]$new.Name
             }
+            'split' {
+                # One sheet for each value of a column, with the title row, the look and the widths. The first sheet stays as it is.
+                $to = RangeOf $sheet $step
+                $c = ColumnIn $to ([string]$step.column)
+                $n = [int]$to.Rows.Count; $w = [int]$to.Columns.Count
+                if ($sheet.FilterMode) { Fail 'a filter hides rows, they would be lost: take the filter off first (step filter without column)' }
+                if ($n -lt 2) { Fail 'there is no row under the titles' }
+                $values = $to.Columns.Item($c).Value2
+                $groups = New-Object System.Collections.Specialized.OrderedDictionary ([StringComparer]::OrdinalIgnoreCase)
+                $before = ''
+                for ($i = 2; $i -le $n; $i++) {
+                    $v = $values.GetValue($i, 1)
+                    $key = ([string]$v).Trim()
+                    if ($key -eq '') {
+                        if ($xl.WorksheetFunction.CountA($to.Rows.Item($i)) -eq 0) { continue }
+                        # Joined cells: only the first one holds the value.
+                        if ($before -ne '' -and $to.Rows.Item($i).Columns.Item($c).MergeCells -eq $true) { $key = $before } else { $key = '(empty)' }
+                    }
+                    $before = $key
+                    if (-not $groups.Contains($key)) { [void]$groups.Add($key, (New-Object System.Collections.ArrayList)) }
+                    [void]$groups[$key].Add($i)
+                }
+                if ($groups.Count -lt 2) { Fail "column $($step.column) holds one value only: choose another column" }
+                if ($groups.Count -gt 150) { Fail "column $($step.column) holds $($groups.Count) different values, too many sheets (150 at most)" }
+                $taken = @{}; foreach ($s in $book.Worksheets) { $taken[([string]$s.Name).ToLower()] = 1 }
+                $made = New-Object System.Collections.ArrayList; $told = New-Object System.Collections.ArrayList; $moved = 0
+                $xl.ScreenUpdating = $false
+                try {
+                    foreach ($key in @($groups.Keys)) {
+                        $new = $book.Worksheets.Add($none, $book.Worksheets.Item($book.Worksheets.Count))
+                        [void]$made.Add($new)
+                        $base = ($key -replace '[\[\]:*?/\\]', ' ' -replace '\s+', ' ').Trim().Trim("'").Trim()
+                        if ($base -eq '' -or $base -eq 'History') { $base = "Sheet $base".Trim() }
+                        $name = $base; $k = 2
+                        for (;;) {
+                            if ($name.Length -gt 31) { $name = $name.Substring(0, 31).Trim() }
+                            if (-not $taken.ContainsKey($name.ToLower())) { break }
+                            $end = " ($k)"; $k++
+                            $name = $base.Substring(0, [Math]::Min($base.Length, 31 - $end.Length)).Trim() + $end
+                        }
+                        $taken[$name.ToLower()] = 1
+                        $new.Name = $name
+                        $new.DisplayRightToLeft = [bool]$sheet.DisplayRightToLeft
+                        $rows = @(1) + @($groups[$key]); $at = 1; $i = 0; $full = 0
+                        while ($i -lt $rows.Count) {
+                            $j = $i; while ($j + 1 -lt $rows.Count -and $rows[$j + 1] -eq $rows[$j] + 1) { $j++ }
+                            $part = $to.Rows.Item($rows[$i]).Resize($j - $i + 1, $w)
+                            $place = $new.Range("A$at")
+                            [void]$part.Copy($place)
+                            $full += [int]$xl.WorksheetFunction.CountA($part)
+                            # A formula would point to other cells there: its result is kept.
+                            if ($part.HasFormula -ne $false) { [void]$part.Copy(); [void]$place.PasteSpecial(-4163) }
+                            $at += $j - $i + 1; $i = $j + 1
+                        }
+                        if ([int]$xl.WorksheetFunction.CountA($new.Range('A1').Resize($at - 1, $w)) -lt $full) { throw 'some cells did not arrive in the new sheets, so they were taken away again' }
+                        for ($j = 1; $j -le $w; $j++) { $new.Columns.Item($j).ColumnWidth = $to.Columns.Item($j).ColumnWidth }
+                        $moved += $rows.Count - 1
+                        if ($told.Count -lt 40) { [void]$told.Add("$name ($($rows.Count - 1))") }
+                    }
+                } catch {
+                    $xl.DisplayAlerts = $false
+                    try { foreach ($s in $made) { try { [void]$s.Delete() } catch { } } } finally { $xl.DisplayAlerts = $true }
+                    throw
+                } finally {
+                    try { $xl.CutCopyMode = 0 } catch { }
+                    try { [void]$sheet.Activate() } catch { }
+                    $xl.ScreenUpdating = $true
+                }
+                $r.count = $moved
+                $r.name = "$($made.Count) new sheets, $moved rows: $($told -join ', ')"
+            }
             'rename_sheet' { $sheet.Name = [string]$step.name }
             'delete_sheet' { $xl.DisplayAlerts = $false; try { [void]$sheet.Delete() } finally { $xl.DisplayAlerts = $true } }
             'show' { [void]$sheet.Activate(); [void](RangeOf $sheet $step).Select() }

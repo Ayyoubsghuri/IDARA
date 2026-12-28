@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 public class FBox { public object LineStyle, Weight, Bold, Italic, Size; object color; public Action<object> Seen; public object Color { get { return color; } set { color = value; if (Seen != null) Seen(value); } } }
 public class FRule { public int DupeUnique; public FBox Interior = new FBox(); }
 public class FRules { public FSheet S; public FRule Add(int a, int b, object c) { S.Log("rule " + b + " " + c); return new FRule(); } public FRule AddUniqueValues() { S.Log("rule duplicate"); return new FRule(); } }
-public class FCols : IEnumerable { public FRange R; public bool Rows; public int Count { get { return Rows ? R.H : R.W; } } public FRange Item(int i) { return new FRange(R.S, R.Row, R.Column + i - 1, R.H, 1); } public object AutoFit() { R.S.Log("fit " + R.Address(false, false)); return true; } public IEnumerator GetEnumerator() { for (int i = 1; i <= Count; i++) yield return Item(i); } }
+public class FCols : IEnumerable { public FRange R; public bool Rows; public int Count { get { return Rows ? R.H : R.W; } } public FRange Item(int i) { return Rows ? new FRange(R.S, R.Row + i - 1, R.Column, 1, R.W) : new FRange(R.S, R.Row, R.Column + i - 1, R.H, 1); } public object AutoFit() { R.S.Log("fit " + R.Address(false, false)); return true; } public IEnumerator GetEnumerator() { for (int i = 1; i <= Count; i++) yield return Item(i); } }
 public class FEntire { public FRange R; public string K; public object Insert() { R.S.Log("insert " + K + " " + R.Address(false, false)); return true; } public object Delete() { R.S.Log("delete " + K + " " + R.Address(false, false)); return true; } }
 public class FRange : IEnumerable {
     public IEnumerator GetEnumerator() { for (int i = 0; i < H; i++) for (int j = 0; j < W; j++) yield return new FRange(S, Row + i, Column + j, 1, 1); }
@@ -16,6 +16,12 @@ public class FRange : IEnumerable {
     public FEntire EntireRow { get { return new FEntire { R = this, K = "rows" }; } } public FEntire EntireColumn { get { return new FEntire { R = this, K = "columns" }; } }
     public FSheet Worksheet { get { return S; } } public FRules FormatConditions { get { return new FRules { S = S }; } }
     public double Top { get { return Row * 15.0; } } public double Left { get { return Column * 60.0; } } public double Width { get { return W * 60.0; } }
+    public bool MergeCells { get { return false; } }
+    public object HasFormula { get { for (int i = 0; i < H; i++) for (int j = 0; j < W; j++) { var t = Get(Row + i, Column + j, true) as string; if (t != null && t.StartsWith("=")) return null; } return false; } }
+    static FRange Held;
+    public object Copy() { Held = this; return true; }
+    public object PasteSpecial(int kind) { for (int i = 0; i < Held.H; i++) for (int j = 0; j < Held.W; j++) { var v = Held.Get(Held.Row + i, Held.Column + j, false); if (v != null) S.C[(Row + i) * 1000 + Column + j] = v; } S.Log("values " + Address(false, false)); return true; }
+    public object Copy(object to) { var t = (FRange)to; for (int i = 0; i < H; i++) for (int j = 0; j < W; j++) { object v; if (S.C.TryGetValue((Row + i) * 1000 + Column + j, out v)) t.S.C[(t.Row + i) * 1000 + t.Column + j] = v; } t.S.Log("copied " + Address(false, false) + " to " + t.Address(false, false)); return true; }
     public FRange Resize(int h, int w) { return new FRange(S, Row, Column, h, w); }
     static string L(int n) { return (n > 26 ? L((n - 1) / 26) : "") + (char)(65 + (n - 1) % 26); }
     public string Address(bool a, bool b) { string x = L(Column) + Row; return H == 1 && W == 1 ? x : x + ":" + L(Column + W - 1) + (Row + H - 1); }
@@ -34,7 +40,7 @@ public class FTables : ArrayList { public FSheet S; public FTable Add(int a, obj
 public class FTitle { public string Text; } public class FChart { public FSheet S; public bool HasTitle; public FTitle ChartTitle = new FTitle(); public void SetSourceData(object r) { S.Log("data " + ((FRange)r).Address(false, false)); } }
 public class FShape { public string Name = "Chart 1"; public FChart Chart; } public class FShapes { public FSheet S; public FShape AddChart2(int a, int kind, double l, double t, double w, double h) { S.Log("chart " + kind); return new FShape { Chart = new FChart { S = S } }; } }
 public class FSheet {
-    public FBook B; public string Name; public bool ProtectContents, AutoFilterMode; public int Visible = -1; public Dictionary<int, object> C = new Dictionary<int, object>(); public FTables ListObjects; public FShapes Shapes;
+    public FBook B; public string Name; public bool ProtectContents, AutoFilterMode, FilterMode, DisplayRightToLeft; public FCols Columns { get { return UsedRange.Columns; } } public int Visible = -1; public Dictionary<int, object> C = new Dictionary<int, object>(); public FTables ListObjects; public FShapes Shapes;
     public FSheet(FBook b, string n) { B = b; Name = n; ListObjects = new FTables { S = this }; Shapes = new FShapes { S = this }; }
     public void Log(string s) { Console.Error.WriteLine("XL " + Name + ": " + s); }
     public FRange UsedRange { get { int r0 = 9999, c0 = 999, r1 = 1, c1 = 1; foreach (int k in C.Keys) { r0 = Math.Min(r0, k / 1000); r1 = Math.Max(r1, k / 1000); c0 = Math.Min(c0, k % 1000); c1 = Math.Max(c1, k % 1000); } if (C.Count == 0) r0 = c0 = 1; return new FRange(this, r0, c0, r1 - r0 + 1, c1 - c0 + 1); } }
@@ -46,7 +52,7 @@ public class FSheet {
 public class FSheets : IEnumerable { public FBook B; public ArrayList All = new ArrayList(); public int Count { get { return All.Count; } } public IEnumerator GetEnumerator() { return All.GetEnumerator(); } public FSheet Item(int i) { return (FSheet)All[i - 1]; } public FSheet Add(object a, object after) { var s = new FSheet(B, "Sheet9"); All.Add(s); return s; } }
 public class FBook { public FApp X; public string Name = "sales.xlsx"; public bool ReadOnly; public FSheets Worksheets; public FSheet ActiveSheet; public void SaveCopyAs(string f) { System.IO.File.WriteAllText(f, "copy"); } }
 public class FFunctions { public double CountA(object o) { var r = (FRange)o; int n = 0; for (int i = 0; i < r.H; i++) for (int j = 0; j < r.W; j++) if (r.S.C.ContainsKey((r.Row + i) * 1000 + r.Column + j)) n++; return n; } }
-public class FApp { public object Selection; public bool DisplayAlerts = true; public FFunctions WorksheetFunction = new FFunctions(); }
+public class FApp { public object Selection; public bool DisplayAlerts = true, ScreenUpdating = true; public int CutCopyMode; public FFunctions WorksheetFunction = new FFunctions(); }
 public class FWindow {
     public FApp Application = new FApp(); public FBook Parent;
     public FWindow() {
