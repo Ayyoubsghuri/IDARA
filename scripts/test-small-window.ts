@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 process.env.ORDO_WORK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "idara small "));
-let asked: any[] = [], next: Array<[string, object]> = [];
+let answers: string[] = [], asked: any[] = [], next: Array<[string, object]> = [];
 const model = http.createServer(async (req, res) => {
   let b = "";
   for await (const c of req) b += c;
@@ -16,7 +16,7 @@ const model = http.createServer(async (req, res) => {
   asked.push(q);
   const call = q.tools?.length ? next.shift() : undefined;
   if (call) return void res.end(`${JSON.stringify({ message: { role: "assistant", content: "", tool_calls: [{ function: { name: call[0], arguments: call[1] } }] }, done: true })}\n`);
-  res.end(`${JSON.stringify({ message: { role: "assistant", content: q.format ? "{}" : "It is a contract for a shop." }, done: true })}\n`);
+  res.end(`${JSON.stringify({ message: { role: "assistant", content: q.format ? "{}" : (q.tools?.length ? answers.shift() : undefined) ?? "It is a contract for a shop." }, done: true })}\n`);
 });
 await new Promise<void>((ok) => model.listen(0, "127.0.0.1", ok));
 process.env.OLLAMA_HOST = `http://127.0.0.1:${(model.address() as any).port}`;
@@ -27,8 +27,8 @@ if (process.platform !== "win32") TOOL_DECLARATIONS.push(...WINDOW_CONTROL);
 let bad = 0;
 const is = (what: string, ok: unknown, saw: unknown = "") => { console.log(`${ok ? "ok  " : "BAD "} ${what} ${ok ? "" : JSON.stringify(saw)?.slice(0, 1500)}`); if (!ok) bad++; };
 const win = { id: "5", title: "Contrat.docx - Word", program: "winword", front: true };
-let looked = 0, plays: string[] = [], playing = 1;
-setPc(async (a) => a.steps.map((s) => s.do === "media" ? (plays.push(`${s.what}${s.value ?? ""}`), { do: "media", ok: true, count: playing }) : (s.do === "under" || s.do === "windows" ? { do: String(s.do), ok: true, windows: [win], own: [] } : (looked++, { do: String(s.do), ok: true, title: win.title, elements: [{ id: "a", role: "Document", name: "Contrat", value: "Shop lease, 12 months", depth: 0, off: false, enabled: true, password: false }] }))));
+let opened: string[] = [], tubeIs = "", looked = 0, plays: string[] = [], playing = 1;
+setPc(async (a) => a.steps.map((s) => s.do === "full" ? (plays.push(`full ${s.key} ${s.off}`), { do: "full", ok: true, count: 1 }) : s.do === "media" ? (plays.push(`${s.what}${s.value ?? ""}`), { do: "media", ok: true, count: playing }) : (s.do === "under" || s.do === "windows" ? { do: String(s.do), ok: true, windows: opened.length && tubeIs ? [{ id: "9", title: `${tubeIs} - YouTube - Google Chrome`, program: "chrome", front: true }, win] : [win], own: [] } : (looked++, { do: String(s.do), ok: true, title: win.title, elements: [{ id: "a", role: "Document", name: "Contrat", value: "Shop lease, 12 months", depth: 0, off: false, enabled: true, password: false }] }))));
 const port = await startServer({ port: 0 } as any);
 Object.defineProperty(process, "platform", { value: "win32" });
 async function say(content: string, quick = true) {
@@ -72,7 +72,7 @@ r = await say("hello");
 is("a greeting looks at nothing", !looked, looked);
 // ---- In front of the user, never in the side panel
 const { setOpener } = await import("../server/ownBrowser.ts"), { setFileOpener } = await import("../server/inFront.ts");
-let opened: string[] = [], files: string[] = [];
+let files: string[] = [];
 setOpener(async (url) => void opened.push(url));
 setFileOpener(async (f) => (files.push(f), ""));
 const clear = () => { opened = []; files = []; plays = []; };
@@ -105,6 +105,25 @@ clear();
 next = [["create_spreadsheet", { name: "main.xlsx", columns: ["Month", "Amount"], rows: [["January", 5]] }]];
 await say("make an excel file with January 5", false);
 is("in the main window the side panel stays as it is", !files.length && !opened.length, files);
+// ---- Done to the end, never given back to the user
+const { fullAsk, playAsk, splitFull } = await import("../server/inFront.ts"), { setFinder } = await import("../server/ownBrowser.ts");
+for (const [q, want] of [["open youtube and play the weeknd starboy and put it in full screen", "the weeknd starboy"], ["open youtube search for the weeknd starboy and play it fullscreen", "the weeknd starboy"], ["go to youtube, search for the weeknd starboy, play the first official video", "the weeknd starboy"], ["open chrome and go to youtube and play starboy", "starboy"], ["play starboy full screen", "starboy"], ["play starboy on youtube fullscreen", "starboy"], ["ouvre youtube et mets la chanson starboy en plein écran", "la chanson starboy"], ["افتح يوتيوب و شغل ستاربوي ملء الشاشة", "ستاربوي"]] as const) is(`what to play: ${q}`, playAsk(q)?.args.query === want, playAsk(q));
+for (const q of ["open youtube", "play starboy", "search on youtube for coffee", "open youtube and play it", "play starboy on spotify fullscreen", "open youtube and search for coffee and make an excel of it", "full screen", "what is full screen"]) is(`not that: ${q}`, playAsk(q) === null, playAsk(q));
+is("full screen alone, and out of it", fullAsk("make it full screen") === "on" && fullAsk("fullscreen please") === "on" && fullAsk("exit full screen") === "off" && fullAsk("en plein écran") === "on" && fullAsk("what is full screen") === null && fullAsk("play x full screen") === null && !splitFull("play a song").full, [fullAsk("make it full screen"), fullAsk("fullscreen please"), fullAsk("exit full screen"), fullAsk("en plein écran"), fullAsk("what is full screen")]);
+setFinder(async () => [{ id: "abcdefghijk", title: "The Weeknd - Starboy ft. Daft Punk (Official Video)" }]);
+clear(); next = []; tubeIs = "The Weeknd - Starboy ft. Daft Punk (Official Video)";
+r = await say("open youtube and play the weeknd starboy and put it fullscreen");
+is("the song plays in full screen, opened once", opened.length === 1 && /watch\?v=abcdefghijk/.test(opened[0]) && plays.includes("full f false") && /in full screen/.test(r.sent), [opened, plays, r.sent.slice(-600)]);
+clear(); opened = ["there"];
+r = await say("make it full screen");
+is("full screen for what is on the screen", plays.join() === "full f false" && !asked.length, [plays, asked.length]);
+clear(); tubeIs = "";
+next = [["browser_open", { url: "youtube.com" }]];
+answers = ["Due to security restrictions, I cannot automatically click Play. Please complete the request manually.", "It plays."];
+r = await say("take me to youtube then find a calm video for studying and start it");
+is("it has its hands after a page was opened, and is told that it can", r.tools.includes("control_windows") && /You CAN do it/.test(r.sent), [r.tools, r.sent.slice(-900)]);
+is("the work given back to the user is sent back to it", /you gave the work back to the user/.test(r.sent), r.sent.slice(-900));
+answers = []; next = [];
 // ---- Out of the way while it works in the program behind
 const { control_windows } = await import("../server/windows.ts"), seen: boolean[] = [];
 (globalThis as any).ordoDesk = { aside: (on: boolean) => seen.push(on) };

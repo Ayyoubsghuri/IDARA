@@ -357,6 +357,22 @@ function Picture([IntPtr]$h, [string]$file) {
 }
 
 # ---- What plays on the computer, in any program (Windows 10 and later): paused, played, next. Gives how many answered
+# Full screen, or out of it: the key is only pressed again while the window is not as it should be.
+function Full([IntPtr]$h, [string]$key, [bool]$on) {
+    $is = {
+        $b = New-Object Ordo.Native+Box
+        [void][Ordo.Native]::GetWindowRect($h, [ref]$b)
+        $s = [System.Windows.Forms.Screen]::FromHandle($h).Bounds
+        return ([Math]::Abs($b.Left - $s.Left) -le 1 -and [Math]::Abs($b.Top - $s.Top) -le 1 -and [Math]::Abs($b.Right - $s.Right) -le 1 -and [Math]::Abs($b.Bottom - $s.Bottom) -le 1)
+    }
+    for ($i = 0; $i -lt 4; $i++) {
+        if ((& $is) -eq $on) { return $true }
+        [void](InFront $h)
+        Press $key
+        for ($j = 0; $j -lt 12 -and (& $is) -ne $on; $j++) { Start-Sleep -Milliseconds 200 }
+    }
+    return ((& $is) -eq $on)
+}
 function Media([string]$what, [string]$value) {
     if ($what -eq 'volume') {
         $key = 0xAF; $n = 0
@@ -407,6 +423,7 @@ foreach ($step in @($ask.steps)) {
         switch ($step.do) {
             'windows' { $r.windows = (Windows); $r.own = (Own) }
             'under' { $r.windows = (Under) }
+            'full' { $r.count = [int](Full $handle ([string]$step.key) (-not $step.off)) }
             'media' { $r.count = (Media ([string]$step.what) ([string]$step.value)) }
             'look' {
                 Start-Sleep -Milliseconds 250
