@@ -82,11 +82,13 @@ export async function ensureOllamaRunning(ollama, log = () => {}) {
   if ((await ollamaUp()) && !(ollama && (await stopOldOllama()))) return true;
   if (!ollama) return false;
   log("Ollama is not running: starting it in the background…");
+  // The conversation at half its size in memory: more of the model fits on the graphics card. What the user set goes first.
+  const lean = { OLLAMA_FLASH_ATTENTION: "1", OLLAMA_KV_CACHE_TYPE: "q8_0", ...process.env };
   // On Windows a detached program has no console: each program Ollama starts would then open (and close) a black window.
   // Started this way it has a hidden one that they share, and it goes on when IDARA is closed.
   const child = process.platform === "win32"
-    ? spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Start-Process -FilePath $env:ORDO_OLLAMA -ArgumentList serve -WindowStyle Hidden"], { stdio: "ignore", windowsHide: true, env: { ...process.env, ORDO_OLLAMA: ollama } })
-    : spawn(ollama, ["serve"], { detached: true, stdio: "ignore", windowsHide: true });
+    ? spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Start-Process -FilePath $env:ORDO_OLLAMA -ArgumentList serve -WindowStyle Hidden"], { stdio: "ignore", windowsHide: true, env: { ...lean, ORDO_OLLAMA: ollama } })
+    : spawn(ollama, ["serve"], { detached: true, stdio: "ignore", windowsHide: true, env: lean });
   child.on("error", () => {});
   child.unref();
   for (let i = 0; i < 30; i++) {
