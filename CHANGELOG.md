@@ -4,6 +4,7 @@
 
 - **The small window is about what is open on your screen.** It reads the window behind it before it answers, works in that window, and no longer asks which file you mean. Opening, playing, searching the web or making a new file work as before.
 - With Excel in front, it works in that open file first, however you say it.
+- An open Excel file is found even when an invisible overlay of another program lies over it. If none is open, IDARA says what it sees on the screen.
 
 ## 1.60.2 (2026-12-28)
 

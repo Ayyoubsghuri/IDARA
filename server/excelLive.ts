@@ -12,7 +12,7 @@ import { upTo } from "./room.ts";
 import { saysChanged } from "./followUp.ts";
 import type { ScreenWork } from "./screen.ts";
 import { runProgram, smallEnv } from "./toolkit.ts";
-import { type Win, onPc, pcReady } from "./windows.ts";
+import { NEVER, type Win, onPc, pcReady } from "./windows.ts";
 
 // ------------------------------------------------------------------ when
 const ABOUT = /\b(excel|cells?|cellules?|columns?|colonnes?|rows?|lignes?|sheets?|feuilles?|tab(le|leau)s?|formulas?|formules?|charts?|graph\w*|sort|split|s[ée]pare[rz]?|divise[rz]?|trie[rz]?|tri|filter|filtre[rz]?|sums?|somme|totals?|totaux|average|moyenne|max(imum)?|min(imum)?|count|compte[rz]?|calcul\w*|multipl\w+|divid\w+|subtract|percent\w*|pourcentage|duplicates?|doublons?|bold|gras|format\w*|colou?rs?|couleurs?|highlight|surligne[rz]?|borders?|bordures?|headers?|en-?t[êe]tes?|numbers?|nombres?|dates?|fill|rempli[sr]?|insert|ins[èe]re[rz]?|delete|supprime[rz]?|remove|enl[èe]ve[rz]?|clear|efface[rz]?|replace|remplace[rz]?|add|ajoute[rz]?|merge|empty|vides?|here|ici|this|these|ces?|highest|lowest|biggest|plus (grand|petit)|how (many|much)|combien|check|v[ée]rifie[rz]?|fix|corrige[rz]?)\b|(خلي|خان|عمود|أعمدة|سطر|أسطر|صف|صفوف|جدول|ورقة|اكسل|إكسل|معادل|صيغة|مجموع|جمع|احسب|حسب|معدل|متوسط|رتب|ترتيب|فرز|صف[ّي]|لون|غامق|مبيان|رسم|كرر|مكرر|احذف|حيد|امسح|زيد|أضف|ضيف|بدل|استبدل|هنا|هذا|هاد|شحال|كم|أكبر|أصغر|نسبة)/iu;
@@ -34,6 +34,14 @@ export async function excelInFront(signal?: AbortSignal, ask = ""): Promise<Win 
   const [seen] = await onPc({ steps: [{ do: "under" }] }, signal), all = seen?.windows ?? [], isExcel = (w?: Win) => !!w && /^excel$/i.test(w.program);
   // Something small can lie over it (a message, a player): the user who names Excel means the last one used.
   return isExcel(all[0]) ? all[0] : (NAMED.test(ask) && all.find(isExcel)) || null;
+}
+/** Excel is meant and none is seen: the user is told what is on the screen, not that IDARA cannot see it. */
+export async function noExcel(ask: string, lang: string, signal?: AbortSignal): Promise<string | null> {
+  if (!pcReady() || !/excel|اكسل|إكسل/i.test(ask)) return null;
+  const [seen] = await onPc({ steps: [{ do: "under" }] }, signal), all = (seen?.windows ?? []).filter((w) => !NEVER.test(w.program)).slice(0, 4).map((w) => `"${w.title.slice(0, 60)}"`).join(", ");
+  return lang === "ar" ? `لا أرى ملف Excel مفتوحا على شاشتك.${all ? ` ما أراه: ${all}.` : ""} افتح الملف، انقر داخل الجدول، ثم اطلب مني من جديد.`
+    : lang === "fr" ? `Je ne vois pas de fichier Excel ouvert à l'écran.${all ? ` Ce que je vois : ${all}.` : ""} Ouvrez-le, cliquez dans le tableau, puis redemandez-moi.`
+    : `I do not see an Excel file open on your screen.${all ? ` What I see: ${all}.` : ""} Open it, click inside the table, then ask me again.`;
 }
 /** "Give me the path of the file, and the range": both are in front of it. */
 const ASKS = /\b(provide|specify|tell me|give me|share|send|upload|attach|need|which|what)\b.{0,60}\b(path|file|workbook|range|cells?)\b|\b(indique[rz]?|pr[ée]cise[rz]?|donne[rz]?|fourni\w*|envoye[rz]?|quel(le)?s?)\b.{0,60}\b(chemin|fichier|classeur|plage|cellules?)\b|(حدد|أعطني|اعطني|تزويدي|زودني|أرسل|ارسل|أي|ما هو|ما هي).{0,60}(مسار|ملف|نطاق|خلايا)/i;

@@ -58,11 +58,11 @@ import { addMade, boardRoutes } from "./boardApi.ts";
 import { QUICK, RESEARCH, THERE, needsWeb } from "./research.ts";
 import { DETAILED, askedLength, askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
 import { CAN, usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
-import { beforeText, excelInFront, forExcel, goesOnInExcel, onExcel } from "./excelLive.ts";
+import { beforeText, excelInFront, forExcel, noExcel, goesOnInExcel, onExcel } from "./excelLive.ts";
 import { freeName, isMine, notMine, ownFiles } from "./ownFiles.ts";
 import { followUp, saysChanged, yesTo } from "./followUp.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
-import { forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
+import { aboutWindow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
 import { pcReady, RISKY, type Win } from "./windows.ts";
 import { FOLDER_PROMPT, type Question, type Reply, agreedFor, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
@@ -1560,6 +1560,15 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             writeSse(res, { type: "text_delta", text: `${done.text}${done.copy ? `\n\n${beforeText(lang ?? "")} **${path.basename(done.copy)}**` : ""}` });
             return finish();
           }
+        }
+      }
+
+      // A file made in this conversation can be the one that is meant.
+      if (!notHere && !CLI && body.quick && !hasFiles && !body.board && forExcel(question) && aboutWindow(question) && !body.messages.some((m) => /\.(xlsx?|xlsm|csv)\b/i.test(String(m.content ?? "")))) {
+        const told = await noExcel(question, lang ?? "", abort.signal).catch(() => null);
+        if (told) {
+          writeSse(res, { type: "text_delta", text: told });
+          return finish();
         }
       }
 

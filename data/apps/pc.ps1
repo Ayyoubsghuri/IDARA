@@ -22,6 +22,8 @@ Add-Type -Namespace Ordo -Name Native -MemberDefinition @'
 [DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr hWnd);
 [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hWnd, uint next);
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+[StructLayout(LayoutKind.Sequential)] public struct Box { public int Left, Top, Right, Bottom; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out Box box);
 [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int index);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int most);
 [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int what, out int value, int size);
@@ -65,11 +67,15 @@ function Under {
         $style = [Ordo.Native]::GetWindowLong($h, -20)
         $cloaked = 0
         [void][Ordo.Native]::DwmGetWindowAttribute($h, 14, [ref]$cloaked, 4)
-        if ([Ordo.Native]::IsWindowVisible($h) -and -not [Ordo.Native]::IsIconic($h) -and ($style -band 0x88) -eq 0 -and $cloaked -eq 0) {
+        if ([Ordo.Native]::IsWindowVisible($h) -and -not [Ordo.Native]::IsIconic($h) -and ($style -band 0x080000A8) -eq 0 -and $cloaked -eq 0) {
+            # What lies over the screen without being a window for the user: an overlay (clicks go through it, it never takes the cursor), a strip.
+            $box = New-Object Ordo.Native+Box
+            [void][Ordo.Native]::GetWindowRect($h, [ref]$box)
             $text = New-Object System.Text.StringBuilder 512
             [void][Ordo.Native]::GetWindowText($h, $text, 512)
             $name = ProcessOf $h
-            if ($text.Length -gt 0 -and -not ($name -eq 'explorer' -and $text.ToString() -eq 'Program Manager')) {
+            $small = ($box.Right - $box.Left) -lt 120 -or ($box.Bottom - $box.Top) -lt 80
+            if ($text.Length -gt 0 -and -not $small -and $name -notmatch '^(TextInputHost|ShellExperienceHost|StartMenuExperienceHost|SearchHost|NVIDIA (Overlay|Share|app)|RTSS|GameBar\w*|Widgets)$' -and -not ($name -eq 'explorer' -and $text.ToString() -eq 'Program Manager')) {
                 [void]$all.Add(@{ id = [string]$h.ToInt64(); title = $text.ToString(); program = $name; front = ($h -eq [Ordo.Native]::GetForegroundWindow()) })
             }
         }
