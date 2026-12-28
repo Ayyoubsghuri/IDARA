@@ -3,6 +3,7 @@
 ## 1.60.2 (2026-12-28)
 
 - **The first answer starts sooner.** Your local model is loaded when IDARA opens, right after the splash screen, while you write your first question.
+- In cmd, what you type while IDARA still works is kept for your next line. It was lost before.
 
 ## 1.60.1 (2026-12-28)
 

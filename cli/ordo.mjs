@@ -441,7 +441,12 @@ async function question(q) {
 async function request(text) {
   state.messages.push({ role: "user", content: text });
   const stop = new AbortController();
-  const watch = () => (onKey = (k) => (k === "\x1b" || k === "\x03") && stop.abort());
+  // What is typed while IDARA works is the start of the next line, it is not lost.
+  let early = "";
+  const watch = () => (onKey = (k) => {
+    if (k === "\x1b" || k === "\x03") stop.abort();
+    else if (!k.startsWith("\x1b")) early += k;
+  });
   keys(true);
   watch();
   const answer = new Answer();
@@ -528,6 +533,7 @@ async function request(text) {
           answer.push(e.text);
         } else if (e.type === "confirm") {
           to("tool");
+          early = "";
           const reply = await (e.words ? question(e) : confirm(e));
           keys(true);
           watch();
@@ -547,6 +553,7 @@ async function request(text) {
   spin.stop();
   onKey = null;
   keys(false);
+  if (early && TTY && !stop.signal.aborted && !state.task) process.stdin.unshift(Buffer.from(early));
   if (stop.signal.aborted) {
     print(yellow("  Stopped."));
     // What was already changed is known a moment later.

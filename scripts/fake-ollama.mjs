@@ -35,5 +35,7 @@ http.createServer(async (req, res) => {
   const done = messages.slice(asked + 1).filter((m) => m.role === "tool").length;
   const message = done < calls.length ? { content: "", tool_calls: [{ function: calls[done] }] } : { content: "Finished: تم" };
   res.write(`${JSON.stringify({ message })}\n`);
+  // The last words are there a moment before the end: what is typed meanwhile must not be lost.
+  await new Promise((r) => setTimeout(r, 300));
   res.end(`${JSON.stringify({ message: {}, done: true })}\n`);
 }).listen(Number(process.env.PORT ?? 11499), "127.0.0.1");
