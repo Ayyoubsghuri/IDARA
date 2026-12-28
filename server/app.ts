@@ -58,7 +58,7 @@ import { addMade, boardRoutes } from "./boardApi.ts";
 import { QUICK, RESEARCH, THERE, needsWeb } from "./research.ts";
 import { DETAILED, askedLength, askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
 import { CAN, usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
-import { beforeText, excelInFront, forExcel, noExcel, goesOnInExcel, onExcel } from "./excelLive.ts";
+import { answersIt, beforeText, excelInFront, forExcel, noExcel, goesOnInExcel, onExcel } from "./excelLive.ts";
 import { freeName, isMine, notMine, ownFiles } from "./ownFiles.ts";
 import { followUp, saysChanged, yesTo } from "./followUp.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
@@ -1544,7 +1544,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (pcReady() && !CLI && body.quick && !lastHasFiles && !body.board && (forExcel(question) || goesOnInExcel(question))) {
         // Another window came between: the workbook of this conversation is still the one that is meant.
         // With Excel in front, every request is for it first; the model says when it is about something else.
-        const had = onExcelAt.get(conv), win = (await excelInFront(abort.signal, question).catch(() => null)) ?? (had && Date.now() - had.at < 900_000 ? had.win : null);
+        const had = onExcelAt.get(conv), win = (await excelInFront(abort.signal, answersIt(question, String([...body.messages].reverse().find((m) => m.role === "assistant")?.content ?? "")) ? `${question}\n${asksBefore.at(-1) ?? ""}` : question).catch((e) => (console.error("Excel was not looked for:", String(e?.message ?? e).slice(0, 300)), null))) ?? (had && Date.now() - had.at < 900_000 ? had.win : null);
         if (win) {
           notHere = true;
           const id = "excel_1", startedAt = Date.now(), base = { id, name: "control_windows", displayName: "Working in Excel", kind: "function", arguments: {}, startedAt };
@@ -1730,7 +1730,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const trivial = !lastHasFiles && !plan && question.trim().split(/\s+/).length <= 3;
       // "open hespress.com", "scroll down": done at once, no planning round.
       // The small window is always about what is open behind it.
-      const behind = useTools && !CLI && body.quick && !body.board && !lastHasFiles && !hasFiles && !notHere && !/<text>/.test(question) ? await windowBehind(question, abort.signal).catch(() => null) : null;
+      const behind = useTools && !CLI && body.quick && !body.board && !lastHasFiles && !hasFiles && !/<text>/.test(question) ? await windowBehind(question, abort.signal).catch(() => null) : null;
       const seenWin = behind && (!modelInfo.provider || (await askIn.run(askUser, () => agreedFor(`screen:${behind.program}`, `looking at ${behind.program}`, `LOOK at the window "${behind.title.slice(0, 80)}"`, `What it shows goes to ${modelInfo.provider}, whose model you chose.`, false, true)))) ? behind : null;
       if (seenWin) off.delete("control_windows");
       // Over an open window a local model has the hands for that window, not IDARA's own files and makers: it would take those instead. A file of IDARA that is named keeps them.
