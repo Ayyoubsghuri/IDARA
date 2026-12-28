@@ -44,6 +44,8 @@ export const MAP_RE = /\b(maps?|cartes?( g[ée]ographique)?|itin[ée]raires?|rou
 export const GIS_RE = /\b(gis|sig|geo ?json|topojson|kml|kmz|gpx|shape ?files?|shp|gpkg|geo ?packages?|qgis|arcgis|layers?|couches?|gps|coordinates?|coordonn[ée]es|lat(itude)?s?|lon(gitude)?s?|lambert|utm|geo ?data|map data|donn[ée]es g[ée]ographiques|points? (on|in|sur)( the| la)? (map|carte))\b|\.(geojson|kml|kmz|gpx|shp|gpkg)\b|طبقة|طبقات|الطبقات|إحداثيات|احداثيات|الإحداثيات|الاحداثيات|خط (ال)?(طول|عرض)|نظم المعلومات الجغرافية|معطيات جغرافية|بيانات جغرافية|(نقط|مواقع) (على|ف|في) ?ال?خريطة/i;
 export const DASH_RE = /\b(dash ?boards?|tableau de bord|kpis?|overview)\b|لوحة (ال)?(قيادة|تحكم|معلومات|مؤشرات)|مؤشرات/i;
 const WORD = /\b(word|docx|letter|lettre|report|rapport|memo|note de service|courrier|document)\b|وورد|رسالة|مراسلة|تقرير|مذكرة|وثيقة|طلب خطي/i;
+/** Lines around the cells of a table. */
+const BORDERS = /\bborders?\b|\bbordures?\b|\bgrid ?lines?\b|\bquadrillage\b|(ال)?حدود.{0,20}جدول|إطار|اطار/i;
 const EXCEL = /\b(excel|xlsx|spreadsheet|sheet|tableau|classeur|csv)\b|اكسل|إكسل|اكسيل|جدول/i;
 const CHART = /\b(chart|graph|graphique|diagramme|histogramme|plot|camembert|pie)\b|مبيان|رسم بياني|مخطط|منحنى/i;
 const OTHERFILE = /\b(word|docx|power ?point|pptx|slides?|pdf|excel|xlsx|report|rapport)\b|وورد|بوربوينت|عرض تقديمي|تقرير|اكسل|إكسل/i;
@@ -290,7 +292,7 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
     if (has(TEMPLATE, t)) use(["fill_word_template", "mail_merge"], "fill the template with fill_word_template, or one file per Excel row with mail_merge");
     else if (/\.docx\b|\bword\b|وورد/i.test(t) && has(EDITWORD, t)) use(["edit_word"], "edit the Word file with edit_word (keeps its formatting)");
     if (/\.pptx\b|power ?point|بوربوينت|شرائح|slides?/i.test(t) && (has(EDITWORD, t) || has(PICTURE_RE, t))) use(["read_document", "edit_powerpoint", "edit_slide"], has(PICTURE_RE, t) ? "read the slides with read_document, then put the pictures on them with edit_powerpoint add_images (the user's picture file, or words about each slide to find a free picture on the web)" : "read the slides with read_document, then edit the PowerPoint with edit_powerpoint (keeps its design)");
-    if (has(EXCEL, t) && has(EDITWORD, t) && !/\.docx\b|\bword\b|وورد/i.test(t)) use(["edit_excel"], "edit the Excel file with edit_excel (keeps its formatting)");
+    if (((has(EXCEL, t) && has(EDITWORD, t)) || BORDERS.test(t)) && !/\.docx\b|\bword\b|وورد/i.test(t)) use(["edit_excel"], "edit the Excel file with edit_excel (keeps its formatting)");
     use(["split_excel", "filter_excel", "transform_excel", "merge_excel", "group_stats", "join_excel", "pivot_table", "add_column", "compare_excel", "clean_excel", "run_code"],
       "then do the task with the file tools (split_excel, filter_excel, transform_excel, merge_excel, join_excel, pivot_table, add_column, compare_excel, clean_excel, group_stats), or with run_code for anything else");
   }

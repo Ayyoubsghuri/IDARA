@@ -381,7 +381,12 @@ export async function edit_excel(args: { path: string; sheet?: string; operation
         break;
       }
       case "style": {
-        const range = String(o.range ?? o.cell ?? "");
+        for (const [k, to] of [["borders", "border"], ["background", "fill"], ["background_color", "fill"], ["font_color", "color"], ["borderColor", "border_color"]]) if (o[k] !== undefined && o[to] === undefined) o[to] = o[k];
+        const lines = o.border !== undefined && o.border !== null && !/^(false|none|no|0|)$/i.test(String(o.border));
+        if (o.bold === undefined && o.border === undefined && !["color", "size", "fill", "number_format", "align", "width"].some((k) => o[k])) throw new Error("style needs what to change: bold, fill, color, size, number_format, align, border or width");
+        // Without a range: the whole table, its header too.
+        const range = String(o.range || o.cell || `A${hr}:${ws.getColumn(lastCol()).letter}${lastRow()}`).replace(/^.*!/, "").replace(/\$/g, "");
+        if (!/^[A-Z]{1,3}\d+(:[A-Z]{1,3}\d+)?$/i.test(range)) throw new Error(`'${range}' is not a range like A1:D10`);
         const [a, b] = range.split(":");
         const A = ws.getCell(a), B = ws.getCell(b ?? a);
         for (let r = Number(A.row); r <= Number(B.row); r++)
@@ -391,10 +396,11 @@ export async function edit_excel(args: { path: string; sheet?: string; operation
             if (o.fill) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: argb(o.fill) } };
             if (o.number_format) cell.numFmt = String(o.number_format);
             if (o.align) cell.alignment = { ...cell.alignment, horizontal: o.align };
-            if (o.border) cell.border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } };
+            if (lines) { const l = { style: "thin", color: { argb: argb(o.border_color ?? "#000000") } }; cell.border = { top: l, left: l, bottom: l, right: l } as any; }
+            else if (o.border !== undefined) cell.border = {};
           }
         if (o.width) for (let c = Number(A.col); c <= Number(B.col); c++) ws.getColumn(c).width = Number(o.width);
-        log.push(`style on ${range}`);
+        log.push(`style on ${range}${lines ? ": black lines around every cell (the preview beside the chat does not draw them: they are seen when the file is opened in Excel)" : ""}`);
         break;
       }
       case "highlight_rows": {

@@ -1,5 +1,12 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.58.2 (2026-12-28)
+
+- **"Add borders to the table" in Excel gives borders you can see**: thin black lines around every cell, also on a table that had very pale ones. In an open workbook and in Excel files.
+- **IDARA no longer says "done" when nothing changed in Excel**: it does the work, or says that it could not.
+- **"You sure?", "nothing changed", "in red"**: short replies stay with the open workbook. When you doubt, it does the work again instead of making another file.
+- A failed file is told in plain words, without the names of internal tools.
+
 ## 1.58.1 (2026-12-27)
 
 - **IDARA asks much less**: seeing the open windows, opening a program, clicking, typing, moving files and running a safe command go straight on, in the small window, the main window and cmd.

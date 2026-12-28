@@ -148,7 +148,15 @@ foreach ($step in @($ask.steps)) {
                 if ($step.number) { $to.NumberFormat = [string]$step.number }
                 if ($step.align) { $to.HorizontalAlignment = @{ left = -4131; center = -4108; right = -4152 }[[string]$step.align] }
                 if ($null -ne $step.wrap) { $to.WrapText = [bool]$step.wrap }
-                if ($null -ne $step.border) { if ($step.border) { $to.Borders.LineStyle = 1 } else { $to.Borders.LineStyle = -4142 } }
+                if ($null -ne $step.border) { 
+                    if (-not $step.border) { $to.Borders.LineStyle = -4142 }
+                    else {
+                        # Black (or the colour asked) and thin: a table with pale lines would look the same as before.
+                        $to.Borders.LineStyle = 1; $to.Borders.Weight = 2
+                        $to.Borders.Color = $(if ($step.line) { Color $step.line } else { 0 })
+                        if ([string]$to.Borders.LineStyle -eq '-4142') { throw 'Excel did not put the borders' }
+                    }
+                }
                 if ($step.width) { $to.ColumnWidth = [double]$step.width }
                 if ($step.fit) { [void]$to.Columns.AutoFit() }
             }
