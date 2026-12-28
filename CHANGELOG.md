@@ -1,5 +1,9 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.60.3 (2026-12-28)
+
+- With Excel in front, everything you ask in the small window is done in that open file first, however you say it.
+
 ## 1.60.2 (2026-12-28)
 
 - **The first answer starts sooner.** Your local model is loaded when IDARA opens, right after the splash screen, while you write your first question.
