@@ -106,14 +106,31 @@ export const stopLlama = async (): Promise<void> => { if (running) await end(run
 /** The model it holds, for the work that needs the graphics card. */
 export const heldByLlama = () => (running && !gone(running.proc) ? { name: running.name, mib: running.size / 1048576 } : null);
 
+/**
+ * The conversation is kept at half its size (8 bits), so more of the model fits on the graphics card.
+ * It follows the setting the user gave Ollama, if any. A model that cannot do it is loaded without.
+ */
+const small = () => { const t = String(process.env.OLLAMA_KV_CACHE_TYPE ?? "").trim().toLowerCase(); return /^(f16|q8_0|q4_0)$/.test(t) ? t : "q8_0"; };
+const full = new Set<string>();
 async function start(name: string, signal?: AbortSignal): Promise<Running> {
+  if (small() === "f16" || full.has(name)) return startWith(name, [], signal);
+  try {
+    return await startWith(name, ["--flash-attn", "on", "--cache-type-k", small(), "--cache-type-v", small()], signal);
+  } catch (e) {
+    if (signal?.aborted || !(e instanceof Refused)) throw e;
+    const r = await startWith(name, [], signal);
+    full.add(name);
+    return r;
+  }
+}
+async function startWith(name: string, kept: string[], signal?: AbortSignal): Promise<Running> {
   const bin = llamaServer()!, f = await filesOf(name);
   if (running) await end(running);
   await emptyOllama();
   const port = await freePort(), key = crypto.randomBytes(16).toString("hex");
   const args = ["-m", f.model, ...(f.eyes ? ["--mmproj", f.eyes] : []), ...f.extra.flatMap((x) => ["--lora", x]),
     // What goes on the card is left to it ("fit"): all of the model when there is room, else the experts of a big model wait in the memory of the computer.
-    "--jinja", "-c", String(NUM_CTX), "-np", "1", "--cache-ram", String(Math.min(2048, Math.floor(os.totalmem() / 1048576 / 16))),
+    "--jinja", ...kept, "-c", String(NUM_CTX), "-np", "1", "--cache-ram", String(Math.min(2048, Math.floor(os.totalmem() / 1048576 / 16))),
     // The number of threads is its own choice (the real cores), as with Ollama.
     "--host", "127.0.0.1", "--port", String(port)];
   const proc = spawn(bin, args, { cwd: path.dirname(bin), windowsHide: true, stdio: ["ignore", "ignore", "pipe"], env: { ...process.env, LLAMA_API_KEY: key } });
