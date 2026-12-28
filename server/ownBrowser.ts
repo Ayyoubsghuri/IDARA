@@ -43,11 +43,11 @@ export async function findVideos(query: string, signal?: AbortSignal): Promise<V
   return out.slice(0, 20);
 }
 
-export interface Open { tool: string; args: Record<string, any>; ask: string; conv: string; lang: string; /** The page open in IDARA's browser. */ page: string; signal?: AbortSignal; say?: (t: string) => void }
+export interface Open { tool: string; args: Record<string, any>; ask: string; conv: string; lang: string; /** The page open in IDARA's browser. */ page: string; /** Asked in the small window: in front of the user, always. */ front?: boolean; signal?: AbortSignal; say?: (t: string) => void }
 /** What was done in the browser of the user; null: IDARA's own browser does it, as usual. */
 export async function inTheirBrowser(o: Open): Promise<{ ok: boolean; text: string } | null> {
   const play = o.tool === "youtube", named = namedBrowser(o.ask), had = chosen.get(o.conv), W = WORDS[o.lang] ?? WORDS.en;
-  let which = named ?? (had && Date.now() - had.at < 3_600_000 ? had.which : null);
+  let which = o.front ? "mine" : named ?? (had && Date.now() - had.at < 3_600_000 ? had.which : null);
   // A video is on in IDARA already: the next one goes there.
   if (!which && play && /youtu\.?be/.test(o.page)) which = "idara";
   if (!which) {
@@ -55,7 +55,7 @@ export async function inTheirBrowser(o: Open): Promise<{ ok: boolean; text: stri
     if (said === null) return { ok: false, text: "Not opened: the user closed the question (their browser, or IDARA's). Say in one sentence that nothing was opened. Do not open it another way." };
     which = said === W[1] || namedBrowser(said) === "mine" ? "mine" : "idara";
   }
-  chosen.set(o.conv, { which, at: Date.now() });
+  if (!o.front) chosen.set(o.conv, { which, at: Date.now() });
   if (chosen.size > 200) chosen.delete(chosen.keys().next().value!);
   if (which === "idara") return null;
   const chrome = CHROME.test(o.ask), only = "It is in the user's OWN browser: IDARA cannot pause it, press or read there. Say in one short sentence what was opened there.";
@@ -72,6 +72,8 @@ export async function inTheirBrowser(o: Open): Promise<{ ok: boolean; text: stri
   if (!/^[a-z][\w+.-]*:/i.test(url)) url = `https://${url}`;
   if (!/^https?:\/\/[^\s"<>]+$/i.test(url)) return { ok: false, text: "ERROR: this is not the address of a page." };
   if (o.signal?.aborted) return { ok: false, text: "Stopped." };
+  // Never two songs at once.
+  if (play) await (await import("./inFront.ts")).quiet(o.signal);
   await openTheirs(url, chrome);
   return { ok: true, text: play ? (title ? `Opened on YouTube: "${title}" ${url}. ${only}` : `The video was not found by itself: the results of YouTube were opened, the user picks one. ${only}`) : `Opened: ${url}. ${only}` };
 }

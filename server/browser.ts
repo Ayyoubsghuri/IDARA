@@ -340,6 +340,9 @@ export async function openPage(): Promise<string> {
   return /^https?:/.test(url) ? url.slice(0, 200) : "";
 }
 
+/** A video or a song on in IDARA's own browser stops. */
+export const pauseOwn = () => Promise.all(tabs.filter((t) => t.alive()).map((t) => evaluate(t, "document.querySelectorAll('video,audio').forEach((v) => v.pause())").catch(() => null)));
+
 export async function closeBrowser() {
   driver = null;
   for (const t of tabs.splice(0)) await t.close().catch(() => {});

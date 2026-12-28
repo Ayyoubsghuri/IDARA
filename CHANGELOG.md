@@ -1,5 +1,13 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.62.0 (2026-12-28)
+
+- **The small window works in front of you, on your computer.** Songs, videos and pages open in your own browser, never in IDARA's side panel, and it no longer asks which browser.
+- One song at a time: what was playing is paused first, and the same request never opens a second video.
+- "Pause", "resume", "next song" and "louder" work for whatever is playing on the computer.
+- A file made from the small window opens in Word, Excel or its own program.
+- Without a file in your request, the small window has only the tools that control the computer and answer questions.
+
 ## 1.61.0 (2026-12-28)
 
 - **Each tool checks its own work.** The file it wrote is opened again right away. If nothing changed, a value is missing or the file is broken, the AI is told and fixes it at the next step.

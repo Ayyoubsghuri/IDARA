@@ -62,7 +62,8 @@ import { answersIt, beforeText, excelInFront, forExcel, noExcel, goesOnInExcel, 
 import { freeName, isMine, notMine, ownFiles } from "./ownFiles.ts";
 import { followUp, saysChanged, yesTo } from "./followUp.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
-import { OWN_FILES, WITH_WINDOW, aboutWindow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
+import { IN_PANEL, ON_PC, doMedia, mediaAsk, showFile } from "./inFront.ts";
+import { NEW_FILE, OWN_FILES, aboutWindow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
 import { pcReady, RISKY, type Win } from "./windows.ts";
 import { FOLDER_PROMPT, type Question, type Reply, agreedFor, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
@@ -605,6 +606,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     summarize: () => "Sum up the text in its own language: the few points that matter, short.",
     explain: (to) => `Explain the text simply, in ${to}, in a few sentences.`,
   };
+  // A file made from the small window opens in its own program, not in the window of IDARA.
+  if (!CLI) app.post("/api/quick/open", async (req, res) => {
+    res.json({ ok: await showFile(String(req.body?.path ?? "")).catch(() => false) });
+  });
   if (!CLI) app.post("/api/quick", async (req, res) => {
     const { what = "", text = "", ask = "", to = "Arabic", model = "" } = req.body ?? {};
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
@@ -1286,6 +1291,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     /** Run one tool and stream its call, result, files and links to the page. */
     /** The request is only to open a page. */
     let opensOnly = false;
+    /** Asked in the small window: on the computer, in front of the user, never in the side panel. */
+    const small = !CLI && body.quick === true, shownHere = new Map<string, string>();
+    if (small) for (const n of IN_PANEL) off.add(n);
     const runTool = async (name: string, args: Record<string, unknown>, step: number) => {
       if (name === "news_video") {
         // Its design is the one of the news, unless the user names another.
@@ -1320,7 +1328,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (!off.has("web_search") && !ADDRESS.test(wholeAsked) && !(lastFiles(body.messages))) {
         const shop = isShopping(wholeAsked), many = shop || manySites(wholeAsked), n = sitesAsked(wholeAsked), b = budgetOf(wholeAsked), went = toolLog.some((l) => l.name === "web_scrape" || (l.name === "web_search" && l.args.sites));
         const words = String(args.search ?? args.query ?? "").trim();
-        if (shop && !went && !api && /^(web_search|search_files|search_site|browser_open)$/.test(name)) (name = "web_scrape"), (args = { search: shopWords(words || wholeAsked, wholeAsked), what: "products" });
+        if (shop && !small && !went && !api && /^(web_search|search_files|search_site|browser_open)$/.test(name)) (name = "web_scrape"), (args = { search: shopWords(words || wholeAsked, wholeAsked), what: "products" });
         else if (many && !shop && !went && !api && /^(search_files|search_site)$/.test(name)) (name = "web_search"), (args = { query: words || shopWords(wholeAsked) });
         if (shop && name === "web_scrape" && !went) {
           // Addresses that no page gave are a guess.
@@ -1351,7 +1359,16 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
 
       const said = String([...(body.messages ?? [])].reverse().find((m) => m.role === "user")?.content ?? "");
       // "Open YouTube", "play a song": in which browser? Only when that is all that is asked: to work on a page, IDARA needs its own.
-      const own = (name === "browser_open" && opensOnly) || (name === "youtube" && args.action === "play" && said.length < 300) ? await askIn.run(askUser, async () => inTheirBrowser({ tool: name, args, ask: said, conv, lang: detectLanguage(said) ?? "", page: await openPage().catch(() => ""), signal: abort.signal, say: (text) => writeSse(res, { type: "tool_status", id, text }) })).catch((e) => ({ ok: false, text: `ERROR: the browser of the user could not be opened: ${e?.message ?? e}` })) : null;
+      if (small && name === "youtube") {
+        // The results are a page like another; what is said under a video is read by the hands, in the window.
+        const act = String(args.action ?? "").toLowerCase(), words = String(args.query ?? "").trim();
+        if (act === "search" && words) (name = "browser_open"), (args = { url: `https://www.youtube.com/results?search_query=${encodeURIComponent(words)}` });
+        else args = { ...args, action: "play" };
+      }
+      // A second call for the same request would play a second song over the first.
+      const once = small && /^(browser_open|youtube)$/.test(name) ? (name === "youtube" ? "play" : String(args.url ?? "")) : "";
+      const own = once && shownHere.has(once) ? { ok: true, text: `Already done, not opened a second time: ${shownHere.get(once)}` } : small && once ? await inTheirBrowser({ tool: name, args, ask: said, conv, lang: "", page: "", front: true, signal: abort.signal, say: (text) => writeSse(res, { type: "tool_status", id, text }) }).catch((e) => ({ ok: false, text: `ERROR: the browser of the user could not be opened: ${e?.message ?? e}` })) : (name === "browser_open" && opensOnly) || (name === "youtube" && args.action === "play" && said.length < 300) ? await askIn.run(askUser, async () => inTheirBrowser({ tool: name, args, ask: said, conv, lang: detectLanguage(said) ?? "", page: await openPage().catch(() => ""), signal: abort.signal, say: (text) => writeSse(res, { type: "tool_status", id, text }) })).catch((e) => ({ ok: false, text: `ERROR: the browser of the user could not be opened: ${e?.message ?? e}` })) : null;
+      if (once && own?.ok) shownHere.set(once, own.text);
       // A page the user wants to see: its window opens (a hidden one is not drawn).
       if (CLI && !own && (/^browser_(open|save)$/.test(name) || (name === "youtube" && args.action === "play"))) (globalThis as any).ordoShowBrowser?.();
       // The same chart again (same numbers, another title): the user already has it.
@@ -1373,6 +1390,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         : name === "control_windows" && process.platform !== "win32"
           ? { ok: false, text: "ERROR: control_windows works only on Windows.", links: [] }
         // Not in the short list of a local model, but it asked for one by its name: done (the user is asked anyway).
+        : small && off.has(name) && !CONTROL_TOOLS.has(name)
+          ? { ok: false, text: `ERROR: ${name} is not used from the small window: work on the user's screen, with control_windows, or say in one sentence what cannot be done here.`, links: [] }
         : off.has(name) && !((CLI || name === "control_windows") && CONTROL_TOOLS.has(name))
           ? { ok: false, text: `ERROR: ${name} is switched off in the settings (Customize). Tell the user they can switch it on there.`, links: [] }
           : await hereNow.run(here, () => askIn.run(askUser, () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text }))));
@@ -1541,6 +1560,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       };
       if (!CLI && UNDO_RE.test(question) && !lastUser?.attachments?.length) {
         writeSse(res, { type: "text_delta", text: undoIn(conv, lang) });
+        return finish();
+      }
+
+      // "Pause", "next song", "louder": what plays on the computer, in any program.
+      const media = small && useTools && !lastHasFiles && !/<text>/.test(question) ? mediaAsk(question, directWeb(question, "https://www.youtube.com/watch?v=x")) : null;
+      const heardIt = media ? await doMedia(media, lang ?? "", abort.signal).catch(() => null) : null;
+      if (heardIt) {
+        writeSse(res, { type: "text_delta", text: heardIt });
         return finish();
       }
 
@@ -1740,11 +1767,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const seenWin = behind && (!modelInfo.provider || (await askIn.run(askUser, () => agreedFor(`screen:${behind.program}`, `looking at ${behind.program}`, `LOOK at the window "${behind.title.slice(0, 80)}"`, `What it shows goes to ${modelInfo.provider}, whose model you chose.`, false, true)))) ? behind : null;
       if (seenWin) off.delete("control_windows");
       // Over an open window a local model has the hands for that window, not IDARA's own files and makers: it would take those instead. A file of IDARA that is named keeps them.
-      const onlyHere = Boolean(seenWin) && !api && !OWN_FILES.test(question) && !namedFiles(question).length;
-      if (onlyHere) {
-        for (const t of TOOL_DECLARATIONS) if (!WITH_WINDOW.has(t.function.name)) off.add(t.function.name);
-        if (plan) plan = null;
-      }
+      // From the small window it is the same with nothing open: only the hands on the computer, unless a file is spoken of.
+      const onlyHere = small && useTools && !body.board && !hasFiles && !lastHasFiles && !OWN_FILES.test(question) && !NEW_FILE.test(question) && !namedFiles(question).length;
+      if (onlyHere) for (const t of TOOL_DECLARATIONS) if (!ON_PC.has(t.function.name)) off.add(t.function.name);
+      if (small && plan && (seenWin && onlyHere || plan.tools.some((n) => off.has(n)))) plan = null;
       const folder = seenWin ? { tools: ["control_windows"], steps: [forWindow(seenWin)] } : useTools && !api ? withControl(folderPlan(question), modelInfo.provider ? "" : question) : null;
       // The work on the files of the folder is clear by itself: no planning round.
       if (folder) plan = { tools: [...folder.tools, ...(plan?.tools ?? [])], hint: `(${[...folder.steps, folder.tools.includes("control_windows") && usesProgram(question) ? "" : plan?.hint.replace(/^\(|\)$/g, "")].filter(Boolean).join("; ")}.)` };
@@ -1754,7 +1780,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         const then = moreAfter(question) ? plan : null;
         plan = { tools: [...named, ...(then?.tools ?? [])], hint: `(The user has a tool of their own for this: call ${named.join(" or ")}, not another tool that does the same${then ? `; then: ${then.hint.replace(/^\(|\)$/g, "")}` : ""}.)` };
       }
-      const page = useTools && !off.has("browser_open") ? await openPage() : "";
+      const page = useTools && !small && !off.has("browser_open") ? await openPage() : "";
       const direct = useTools && !off.has("browser_open") && !lastHasFiles && folder?.tools[0] !== "open_file" ? directWeb(question, page) : null;
       if (direct?.only) plan = null;
       opensOnly = Boolean(direct?.only);
@@ -2440,6 +2466,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         }
       }
 
+      // The file that was made comes in front, in Word, Excel, or the program it belongs to.
+      const last = small && !abort.signal.aborted ? toolLog.filter((l) => l.ok && l.proven && l.files.length).at(-1)?.files.at(-1) : undefined;
+      if (last) await showFile(last).catch(() => false);
       if (!abort.signal.aborted) finish();
     } catch (err) {
       if (!abort.signal.aborted) writeSse(res, { type: "error", error: friendlyError(err instanceof Error ? err.message : String(err)) });

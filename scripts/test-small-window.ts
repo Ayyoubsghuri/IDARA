@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 process.env.ORDO_WORK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "idara small "));
-let asked: any[] = [];
+let asked: any[] = [], next: Array<[string, object]> = [];
 const model = http.createServer(async (req, res) => {
   let b = "";
   for await (const c of req) b += c;
@@ -14,6 +14,8 @@ const model = http.createServer(async (req, res) => {
   if (req.url !== "/api/chat") return void res.end("{}");
   const q = JSON.parse(b);
   asked.push(q);
+  const call = q.tools?.length ? next.shift() : undefined;
+  if (call) return void res.end(`${JSON.stringify({ message: { role: "assistant", content: "", tool_calls: [{ function: { name: call[0], arguments: call[1] } }] }, done: true })}\n`);
   res.end(`${JSON.stringify({ message: { role: "assistant", content: q.format ? "{}" : "It is a contract for a shop." }, done: true })}\n`);
 });
 await new Promise<void>((ok) => model.listen(0, "127.0.0.1", ok));
@@ -25,8 +27,8 @@ if (process.platform !== "win32") TOOL_DECLARATIONS.push(...WINDOW_CONTROL);
 let bad = 0;
 const is = (what: string, ok: unknown, saw: unknown = "") => { console.log(`${ok ? "ok  " : "BAD "} ${what} ${ok ? "" : JSON.stringify(saw)?.slice(0, 1500)}`); if (!ok) bad++; };
 const win = { id: "5", title: "Contrat.docx - Word", program: "winword", front: true };
-let looked = 0;
-setPc(async (a) => a.steps.map((s) => (s.do === "under" || s.do === "windows" ? { do: String(s.do), ok: true, windows: [win], own: [] } : (looked++, { do: String(s.do), ok: true, title: win.title, elements: [{ id: "a", role: "Document", name: "Contrat", value: "Shop lease, 12 months", depth: 0, off: false, enabled: true, password: false }] }))));
+let looked = 0, plays: string[] = [], playing = 1;
+setPc(async (a) => a.steps.map((s) => s.do === "media" ? (plays.push(`${s.what}${s.value ?? ""}`), { do: "media", ok: true, count: playing }) : (s.do === "under" || s.do === "windows" ? { do: String(s.do), ok: true, windows: [win], own: [] } : (looked++, { do: String(s.do), ok: true, title: win.title, elements: [{ id: "a", role: "Document", name: "Contrat", value: "Shop lease, 12 months", depth: 0, off: false, enabled: true, password: false }] }))));
 const port = await startServer({ port: 0 } as any);
 Object.defineProperty(process, "platform", { value: "win32" });
 async function say(content: string, quick = true) {
@@ -68,5 +70,40 @@ r = await say("what is the capital of France", false);
 is("in the main window nothing of the screen is looked at", !looked && !/Shop lease/.test(r.sent), looked);
 r = await say("hello");
 is("a greeting looks at nothing", !looked, looked);
+// ---- In front of the user, never in the side panel
+const { setOpener } = await import("../server/ownBrowser.ts"), { setFileOpener } = await import("../server/inFront.ts");
+let opened: string[] = [], files: string[] = [];
+setOpener(async (url) => void opened.push(url));
+setFileOpener(async (f) => (files.push(f), ""));
+const clear = () => { opened = []; files = []; plays = []; };
+for (const q of ["play blinding lights on youtube", "open youtube and play blinding lights", "شغل ليا أغنية ديال نعمان لحلو ف يوتيوب"]) {
+  clear();
+  next = [["youtube", { action: "play", query: "blinding lights" }], ["youtube", { action: "play", query: "blinding lights official" }]];
+  r = await say(q);
+  is(`one song, in the user's own browser: ${q}`, opened.length === 1 && /youtube\.com\/(watch|results)/.test(opened[0]), opened);
+  is("  what played before stops first, and nothing is asked", plays.includes("pause") && !/"type":"confirm"/.test(r.text), [plays, r.text.slice(0, 500)]);
+}
+next = [];
+for (const q of ["open hespress.com", "search on youtube for coffee"]) { clear(); r = await say(q); is(`in front: ${q}`, opened.length === 1, [opened, r.text.slice(-500)]); }
+clear();
+next = [["browser_do", { steps: [{ do: "scroll" }] }], ["web_scrape", { search: "x" }]];
+r = await say("play something nice");
+is("IDARA's own browser is not offered, and refused when it is called", !r.tools.some((n) => /^(browser_do|browser_look|web_scrape|open_in_studio|board|automate_browser)$/.test(n)) && /not used from the small window/.test(r.text), r.tools);
+next = [];
+for (const [q, w] of [["pause", "pause"], ["next song", "next"], ["louder", "volume+20"], ["resume", "play"], ["حبس", "pause"]]) { clear(); r = await say(q); is(`what plays on the computer: ${q}`, plays[0] === w && !asked.length, [plays, asked.length]); }
+clear(); playing = 0;
+r = await say("pause");
+is("nothing plays that Windows knows of: the model looks at the window", asked.length > 0 && r.tools.includes("control_windows"), r.tools);
+clear();
+next = [["create_spreadsheet", { name: "months.xlsx", columns: ["Month", "Amount"], rows: [["January", 5]] }]];
+r = await say("make an excel file with January 5");
+is("the file that was made opens in its own program", files.length === 1 && /months\.xlsx$/.test(files[0]), [files, r.text.slice(-600)]);
+clear(); next = [];
+const got = async (p: string) => (await (await fetch(`http://127.0.0.1:${port}/api/quick/open`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: p }) })).json()).ok;
+is("a file is opened from its button, a program never is", (await got("resultats/months.xlsx")) === true && (await got("a.exe")) === false && (await got("a.bat")) === false && files.length === 1, files);
+clear();
+next = [["create_spreadsheet", { name: "main.xlsx", columns: ["Month", "Amount"], rows: [["January", 5]] }]];
+await say("make an excel file with January 5", false);
+is("in the main window the side panel stays as it is", !files.length && !opened.length, files);
 console.log(bad ? `${bad} BAD` : "all right");
 process.exit(bad ? 1 : 0);

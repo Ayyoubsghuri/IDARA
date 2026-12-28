@@ -194,8 +194,9 @@
       files.push(f);
       const b = el("button", f.split("/").pop());
       b.className = "chip";
-      b.title = "Open in IDARA";
-      b.onclick = () => q?.file(f);
+      b.title = "Open";
+      // In its own program, in front; a kind of file that has none here, in IDARA.
+      b.onclick = () => void fetch("/api/quick/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: f }) }).then((r) => r.json()).catch(() => null).then((r) => r?.ok || q?.file(f));
       $("files").append(b);
     }
   }

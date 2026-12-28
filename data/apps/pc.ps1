@@ -332,6 +332,36 @@ function Picture([IntPtr]$h, [string]$file) {
     $g.Dispose(); $g2.Dispose(); $bitmap.Dispose(); $out.Dispose()
 }
 
+# ---- What plays on the computer, in any program (Windows 10 and later): paused, played, next. Gives how many answered
+function Media([string]$what, [string]$value) {
+    if ($what -eq 'volume') {
+        $key = 0xAF; $n = 0
+        if ($value -match '^([+-])(\d+)$') { if ($Matches[1] -eq '-') { $key = 0xAE }; $n = [int]$Matches[2] }
+        elseif ($value -match '^\d+$') { 1..50 | ForEach-Object { [Ordo.Native]::keybd_event(0xAE, 0, 0, $zero); [Ordo.Native]::keybd_event(0xAE, 0, 2, $zero) }; $n = [int]$value }
+        else { return 0 }
+        # Each press is two points of a hundred.
+        for ($i = 0; $i -lt [Math]::Min(50, [Math]::Round($n / 2)); $i++) { [Ordo.Native]::keybd_event($key, 0, 0, $zero); [Ordo.Native]::keybd_event($key, 0, 2, $zero) }
+        return 1
+    }
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $as = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+    $wait = { param($op, $type) $t = $as.MakeGenericMethod($type).Invoke($null, @($op)); if (-not $t.Wait(3000)) { Fail 'Windows did not answer' }; $t.Result }
+    $class = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+    $all = & $wait ($class::RequestAsync()) $class
+    $done = 0
+    if ($what -eq 'pause') {
+        foreach ($s in @($all.GetSessions())) {
+            if ([string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Playing' -and (& $wait ($s.TryPauseAsync()) ([bool]))) { $done++ }
+        }
+        return $done
+    }
+    $s = $all.GetCurrentSession()
+    if ($null -eq $s) { return 0 }
+    $op = switch ($what) { 'play' { $s.TryPlayAsync() } 'next' { $s.TrySkipNextAsync() } 'previous' { $s.TrySkipPreviousAsync() } default { return 0 } }
+    if (& $wait $op ([bool])) { return 1 }
+    return 0
+}
+
 # ---- The steps, in order; the first that fails stops the rest
 $ask = $env:ORDO_STEPS | ConvertFrom-Json
 $results = New-Object System.Collections.ArrayList
@@ -345,7 +375,7 @@ $at = $handle
 foreach ($step in @($ask.steps)) {
     $r = @{ do = $step.do; ok = $true }
     try {
-        if (@('windows', 'under', 'wait') -notcontains $step.do) {
+        if (@('windows', 'under', 'wait', 'media') -notcontains $step.do) {
             if ($program -ne $ask.program) { Fail 'this window is not open any more' }
             if ($step.do -eq 'read') { $at = Top $handle } else { $at = InFront $handle }
         }
@@ -353,6 +383,7 @@ foreach ($step in @($ask.steps)) {
         switch ($step.do) {
             'windows' { $r.windows = (Windows); $r.own = (Own) }
             'under' { $r.windows = (Under) }
+            'media' { $r.count = (Media ([string]$step.what) ([string]$step.value)) }
             'look' {
                 Start-Sleep -Milliseconds 250
                 if ($step.file) { try { Picture $at $step.file } catch { } }
