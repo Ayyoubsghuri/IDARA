@@ -93,12 +93,20 @@ let place: Rect | null = null;
 let size = { width: 1000, height: VIEW.height };
 let ipcReady = false;
 
+const SIZED = ["resize", "restore", "show", "maximize", "unmaximize"];
+
 const mainWindow = (): any => (globalThis as any).ordoMainWindow?.() ?? null;
+
+/** The last real size of the window. Minimised, Windows says it has none: the waiting page would then lie over all of IDARA when it comes back. */
+let inside = [0, 0];
 
 function layout() {
   const win = mainWindow();
   if (!win) return;
-  const [w, h] = win.getContentSize();
+  const now = win.getContentSize();
+  if (!win.isMinimized() && now[0] > 200 && now[1] > 200) inside = now;
+  else if (!inside[0]) { const b = win.getNormalBounds(); inside = [b.width, b.height]; }
+  const [w, h] = inside;
   for (const p of panels) {
     if (p.view.webContents?.isDestroyed()) continue;
     // In a terminal this window only holds the page.
@@ -190,8 +198,9 @@ async function electronDriver(e: any): Promise<Driver> {
   };
   wc.on("enter-html-full-screen", full(true));
   wc.on("leave-html-full-screen", full(false));
-  const onResize = () => (me.full || !place) && layout();
-  win.on("resize", onResize);
+  // Every tab, also when one is shown: the others wait in the corner, which has moved.
+  const onResize = () => layout();
+  for (const ev of SIZED) win.on(ev, onResize);
   // IDARA's own page reloaded: its panel has to ask for the place again.
   const onReload = (_ev: any, _url: string, inPage: boolean, isMain: boolean) => {
     if (isMain && !inPage) {
@@ -229,7 +238,7 @@ async function electronDriver(e: any): Promise<Driver> {
     },
     close: async () => {
       if (!win.isDestroyed()) {
-        win.off("resize", onResize);
+        for (const ev of SIZED) win.off(ev, onResize);
         win.webContents.off("did-start-navigation", onReload);
         if (me.full) win.setFullScreen(false);
         win.contentView.removeChildView(view);

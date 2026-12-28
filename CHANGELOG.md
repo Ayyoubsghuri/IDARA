@@ -1,5 +1,9 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.60.5 (2026-12-28)
+
+- The web page IDARA uses no longer covers the whole window when you open IDARA again after it worked minimised.
+
 ## 1.60.4 (2026-12-28)
 
 - In the small window, a local model works with the program open on your screen, not with IDARA's own file tools. Name a file or a folder to use those.

@@ -58,6 +58,8 @@ jobs:
         run: |
           node node_modules/electron/install.js
           npx electron scripts/test-desk.mjs
+          if ($LASTEXITCODE) { exit 1 }
+          npx electron scripts/test-page-place.mjs
 
       - name: Writing in the program in front, never sending
         timeout-minutes: 8
