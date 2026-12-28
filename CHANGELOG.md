@@ -1,5 +1,12 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.64.3 (2026-12-28)
+
+- "Open WhatsApp, click on …, write … and send it" no longer ends with "I did not find where to write": the AI does all the steps.
+- "Try again", "continue", "you didn't do anything" in the small window: IDARA looks at the screen first and goes on from where it is, instead of opening everything again.
+- WhatsApp and other pages in the browser: the AI now sees the whole page (long lists of chats, the box to write in) and can click a name in a list.
+- After writing in a page, IDARA looks whether the text is really in the box. If not, it tries again, and never says "sent" for a text that is not there.
+
 ## 1.64.2 (2026-12-28)
 
 - "Do the same for …" works: IDARA keeps the tools and the file of your request before. When the model only says "I will read the file", it is told to do it.

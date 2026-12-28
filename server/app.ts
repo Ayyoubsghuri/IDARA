@@ -19,7 +19,7 @@ import path from "path";
 import { dropDir, safeName, API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
 import { openPage, quickLook, setBrowserConsent } from "./browser.ts";
 import { netOn, setNet } from "./netSearch.ts";
-import { beginStory, forgetStories, goesOn as goesOnWith, replay, speaksOfIt, tidyStories, told as toldStory } from "./story.ts";
+import { FROM_HERE, beginStory, forgetStories, fromStart, goesOn as goesOnWith, replay, speaksOfIt, tidyStories, told as toldStory } from "./story.ts";
 import { hasLength, hasRules, partsNote, partsOf, wantsShort } from "./parts.ts";
 import { goFurther, setFurther, subjectOf, wantsInfo } from "./webKnow.ts";
 import { clearAll, whatThereIs, trashMade } from "./clear.ts";
@@ -1644,7 +1644,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           writeSse(res, { type: "text_delta", text: told });
           return finish();
         }
-        if (theirPlace(question) || work.lost) {
+        // No field to write in: the model looks for it with its hands. Only a mailbox that asks to sign in stays with the user.
+        if (work.lost === "new" || ((theirPlace(question) || work.lost) && !useTools)) {
           writeSse(res, { type: "text_delta", text: work.lost === "new" ? (lang === "ar" ? "فتحت البريد لكن لم تظهر رسالة جديدة. سجّل الدخول في المتصفح إن لزم، ثم اطلب مني من جديد." : lang === "fr" ? "J'ai ouvert votre messagerie, mais aucun nouveau message n'est apparu. Connectez-vous dans le navigateur si besoin, puis redemandez-moi." : "I opened your mail, but no new message appeared. Sign in there if it asks, then ask me again.") : lang === "ar" ? "لم أجد أين أكتب. افتح الرسالة في برنامجك، انقر داخل الخانة، ثم اطلب مني من جديد." : lang === "fr" ? "Je n'ai pas trouvé où écrire. Ouvrez le message dans votre programme, cliquez dans le champ, puis redemandez-moi." : "I did not find where to write. Open the message in your own program, click in the field, then ask me again." });
           return finish();
         }
@@ -1653,6 +1654,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // "In Arabic" after a document: that document, all of it, in Arabic. Written anew, it would tell less, or something else.
       /** "Complete it", "continue": the request before says what is meant, and which tools it needs. */
       const past1 = story?.last ?? null, said1 = question;
+      const plain = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      /** The same words once more in the small window: they want it to work this time, from where it stands. */
+      const saidTwice = small && !lastHasFiles && asksBefore.length > 0 && plain(said1).length > 8 && plain(said1) === plain(asksBefore[asksBefore.length - 1]);
       const onVideo = past1?.end === "done" && /^\W*(?:continue|كمل)\W*$/i.test(question) && /^(youtube|browser_)/.test(past1.steps.at(-1)?.name ?? "");
       const goingOn = !api && lastUser && !lastUser.attachments?.length && asksBefore.length && !onVideo && goesOnWith(question) ? past1?.task || [...asksBefore].reverse().find((a) => a.trim() && !goesOnWith(a)) || "" : "";
       if (goingOn) {
@@ -1787,9 +1791,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const trivial = !lastHasFiles && !plan && question.trim().split(/\s+/).length <= 3;
       // "open hespress.com", "scroll down": done at once, no planning round.
       // The small window is always about what is open behind it.
-      const behind = useTools && !CLI && body.quick && !body.board && !lastHasFiles && !hasFiles && !/<text>/.test(question) ? await windowBehind(question, abort.signal).catch(() => null) : null;
+      const takenUp = small && Boolean(goingOn || saidTwice) && !fromStart(said1) && Boolean(past1?.steps.some((s) => /^(control_windows|browser_open|youtube)$/.test(s.name))) && !playAsk(question);
+      const behind = useTools && !CLI && body.quick && !body.board && !lastHasFiles && !hasFiles && !/<text>/.test(question) ? await windowBehind(question, abort.signal, takenUp).catch(() => null) : null;
       const seenWin = behind && (!modelInfo.provider || (await askIn.run(askUser, () => agreedFor(`screen:${behind.program}`, `looking at ${behind.program}`, `LOOK at the window "${behind.title.slice(0, 80)}"`, `What it shows goes to ${modelInfo.provider}, whose model you chose.`, false, true)))) ? behind : null;
       if (seenWin) off.delete("control_windows");
+      if (takenUp && seenWin && lastMsg?.role === "user") lastMsg.content += FROM_HERE;
       // Over an open window a local model has the hands for that window, not IDARA's own files and makers: it would take those instead. A file of IDARA that is named keeps them.
       // From the small window it is the same with nothing open: only the hands on the computer, unless a file is spoken of.
       const onlyHere = small && useTools && !body.board && !hasFiles && !lastHasFiles && !OWN_FILES.test(question) && !NEW_FILE.test(question) && !namedFiles(question).length;
@@ -1811,7 +1817,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         plan = { tools: [...named, ...(then?.tools ?? [])], hint: `(The user has a tool of their own for this: call ${named.join(" or ")}, not another tool that does the same${then ? `; then: ${then.hint.replace(/^\(|\)$/g, "")}` : ""}.)` };
       }
       const page = useTools && !small && !off.has("browser_open") ? await openPage() : "";
-      const direct = useTools && !off.has("browser_open") && !lastHasFiles && folder?.tools[0] !== "open_file" ? (small ? playAsk(question) : null) ?? directWeb(question, page) : null;
+      const direct = useTools && !(takenUp && seenWin) && !off.has("browser_open") && !lastHasFiles && folder?.tools[0] !== "open_file" ? (small ? playAsk(question) : null) ?? directWeb(question, page) : null;
       if (direct?.only) plan = null;
       opensOnly = Boolean(direct?.only);
       const clear = useTools && !direct ? directSplit(question, (lastUser?.attachments ?? []).filter(isDataFile).map((a) => path.join(UPLOADS, String(a.name ?? ""))))
@@ -2389,7 +2395,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             nudged = true;
             if (held) (held = ""), (wrote = wroteBefore);
             else if (!holdBack) writeSse(res, { type: "text_delta", text: "\n\n" });
-            messages.push({ role: "user", content: "(Automatic check, not a message of the user: you gave the work back to the user, and it is yours. Nothing forbids it: do the steps that are left now with control_windows on the window that is open: read it, click and type with its [e…] numbers, press keys (on YouTube: f = full screen, k = play). Then say in one sentence what is done. A message the user asked to send: find the person in the list or with the search, open the conversation, write the text, then press Enter or Send: IDARA itself shows the user what goes out and asks them. You have the permission, and the user is signed in unless the window shows a sign-in page. Only a password or a payment stays with the user.)" + (lang ? LANGUAGE_HINT[lang] : "") });
+            messages.push({ role: "user", content: "(Automatic check, not a message of the user: you gave the work back to the user, and it is yours. Nothing forbids it, and a web page is clicked like any program: every [e…] number can be clicked, a name in a list of chats too, and what is not in the list is found with the step read and find = the name: do the steps that are left now with control_windows on the window that is open: read it, click and type with its [e…] numbers, press keys (on YouTube: f = full screen, k = play). Then say in one sentence what is done. A message the user asked to send: find the person in the list or with the search, open the conversation, write the text, then press Enter or Send: IDARA itself shows the user what goes out and asks them. You have the permission, and the user is signed in unless the window shows a sign-in page. Only a password or a payment stays with the user.)" + (lang ? LANGUAGE_HINT[lang] : "") });
             continue;
           }
           // The work in a window: looked at on the screen before it is said to be done, and gone on with until it is.

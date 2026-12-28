@@ -18,10 +18,17 @@ const HERE = /\b(here|ici|hna)\b|هنا/i;
 const SEE = /\b(what|explain|look|see|read|sum up|summari[sz]e|help|que|qu'est|explique|regarde|vois|lis|r[ée]sume)\b.{0,40}\b(on|at|sur|dans) (my|the|this|l'|mon |cet )\s?([ée]cran|screen)\b|(شنو|ماذا|ما|اشرح|شرح|شوف|لخص|اقرأ).{0,30}(الشاشة|شاشتي)/i;
 /** The user names their own window: it is there or nowhere, never another browser. */
 export const theirPlace = (ask: string) => PLACE.test(ask);
+/** More than a text in the field that is open: a program to open, a person to click, a message to send. The model does these with its hands. */
+const HANDS = /\b(?:click|press|tap|scroll|select|choose|clique[rz]?|appuie|s[ée]lectionne)\b|\b(?:and|then|&)\s+(?:then )?(?:send|submit)\b|^\W*(?:please\W+)?send\b|\b(?:et|puis)\s+(?:l')?envo(?:ie|yer)\b|\benvoie-(?:le|la|lui)\b|(?<!\p{L})و?(?:اضغط|كليكي|انقر|أرسل|ارسل|صيفط|ابعث)/iu;
+export const needsHands = (ask: string) => {
+  const t = ask.replace(/<text>[\s\S]*<\/text>|"[^"]*"|“[^”]*”|«[^»]*»/g, " ").trim();
+  return !newMessage(t) && !MAILBOX.test(t) && (HANDS.test(t) || (OPEN.test(t) && !HERE.test(t)));
+};
 /** Is it for the program behind the small window? A text to write goes there first. */
 export function forScreen(ask: string, o: { selected: boolean; again: boolean }): boolean {
   const t = ask.replace(/<text>[\s\S]*<\/text>/, " ").trim();
   if (!t || t.length > 3000) return false;
+  if (needsHands(ask)) return false;
   if (SEE.test(t)) return true;
   if (FILE.test(t)) return false;
   if (o.again && t.length < 160) return true;
@@ -41,8 +48,8 @@ export const WITH_WINDOW = new Set(["control_windows", "web_search", "web_read",
 /** The request speaks of files on the disk, not of the window. */
 export const OWN_FILES = /\b(?:folders?|dossiers?|director(?:y|ies)|(?:my|these|those|all|both|two|mes|ces|les|deux) (?:\w+ )?(?:files|pdfs?|documents|fichiers|pictures|images|photos))\b|\b(?:in|from|with|dans|avec) (?:idara|ordo)\b|مجلد|ملفاتي|هاد الملفات|هذه الملفات/i;
 /** The window behind the small one, when the request is for it and IDARA may use it. */
-export async function windowBehind(ask: string, signal?: AbortSignal): Promise<Win | null> {
-  if (!pcReady() || !aboutWindow(ask)) return null;
+export async function windowBehind(ask: string, signal?: AbortSignal, always = false): Promise<Win | null> {
+  if (!pcReady() || (!always && !aboutWindow(ask))) return null;
   const [seen] = await onPc({ steps: [{ do: "under" }] }, signal), win = seen?.windows?.[0];
   return win && !NEVER.test(win.program) && !NEVER_TITLE.test(win.title.trim()) ? win : null;
 }

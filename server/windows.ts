@@ -89,10 +89,11 @@ function lines(window: string, els: El[], only: boolean, find = ""): string[] {
     const old = k.byId.get(el.id);
     const ref = old?.ref ?? `e${++k.n}`;
     now.set(el.id, { ref, el });
-    if (el.off || !(el.name || el.value || ACTS.test(el.role))) continue;
+    // What is further down the page is only told when it is looked for: a click scrolls to it.
+    if ((el.off && !words.length) || !(el.name || el.value || ACTS.test(el.role))) continue;
     if (only && old && old.el.name === el.name && old.el.value === el.value && old.el.enabled === el.enabled && (old.el.on ?? 0) === (el.on ?? 0) && !old.el.off) continue;
     if (words.length && !words.some((w) => `${el.name} ${el.value} ${el.role}`.toLowerCase().includes(w))) continue;
-    out.push(`${"  ".repeat(only || words.length ? 0 : Math.min(el.depth, 10))}[${ref}] ${el.role}${el.name ? ` "${short(el.name, upTo(80, 600))}"` : ""}${el.password ? " (password: the user types it)" : el.value && el.value !== el.name ? ` = "${short(el.value, upTo(100, 20_000))}"` : ""}${el.on === 1 ? (/^(CheckBox|RadioButton)$/.test(el.role) ? " (ticked)" : " (selected)") : el.on === 0 && /^(CheckBox|RadioButton)$/.test(el.role) ? " (not ticked)" : ""}${el.enabled ? "" : " (off)"}`);
+    out.push(`${"  ".repeat(only || words.length ? 0 : Math.min(el.depth, 10))}[${ref}] ${el.role}${el.name ? ` "${short(el.name, upTo(80, 600))}"` : ""}${el.password ? " (password: the user types it)" : el.value && el.value !== el.name ? ` = "${short(el.value, upTo(100, 20_000))}"` : ""}${el.on === 1 ? (/^(CheckBox|RadioButton)$/.test(el.role) ? " (ticked)" : " (selected)") : el.on === 0 && /^(CheckBox|RadioButton)$/.test(el.role) ? " (not ticked)" : ""}${el.enabled ? "" : " (off)"}${el.off ? " (further down or up: a click scrolls to it)" : ""}`);
   }
   k.byId = now;
   return out;
@@ -100,7 +101,10 @@ function lines(window: string, els: El[], only: boolean, find = ""): string[] {
 const cut = (l: string[], most: number) => {
   let n = 0;
   const i = l.findIndex((x) => (n += x.length + 1) > most);
-  return i < 0 ? l.join("\n") : `${l.slice(0, i).join("\n")}\n… ${l.length - i} more: read with find to look for something`;
+  if (i < 0) return l.join("\n");
+  // Where one writes is always told: in a page it comes after the long lists.
+  const fields = l.slice(i).filter((x) => /^\s*\[e\d+\] (?:Edit|ComboBox)\b/.test(x)).slice(0, 8).map((x) => x.trim().slice(0, 200));
+  return `${l.slice(0, i).join("\n")}\n… ${l.length - i} more lines: read with find (a name, a word of a button) shows them with their numbers${fields.length ? `\nFields further down:\n${fields.join("\n")}` : ""}`;
 };
 const list = (w: Win[]) => w.map((x) => `- "${short(x.title, 120)}" (${x.program})${x.front ? " in front" : ""}`).join("\n") || "(no window)";
 
@@ -228,7 +232,8 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
       }
       if (r.do === "read") {
         const l = lines(target.id, r.elements ?? [], Boolean(s.changes), String(s.find ?? ""));
-        out.push(s.changes ? `Done: ${told.join("; ")}.\nWindow "${r.title}". ${l.length ? `New or changed:\n${cut(l, upTo(4000, 60_000))}` : "Nothing new is seen in it: check that it worked (read, or picture)."}` : `Window "${r.title}" (${program}):\n${cut(l, most) || "(nothing that can be read: try picture)"}`);
+        const hidden = s.changes || s.find ? 0 : (r.elements ?? []).filter((e) => e.off && e.name && /^(Text|Button|Hyperlink|Edit|CheckBox|RadioButton|ListItem|DataItem)$/.test(e.role)).length;
+        out.push(s.changes ? `Done: ${told.join("; ")}.\nWindow "${r.title}". ${l.length ? `New or changed:\n${cut(l, upTo(4000, 60_000))}` : "Nothing new is seen in it: check that it worked (read, or picture)."}` : `Window "${r.title}" (${program}). Every [e…] can be clicked, a Text or a name in a list too:\n${cut(l, most) || (s.find ? `(nothing with "${short(String(s.find), 60)}" in it: other words, or scroll and read again)` : "(nothing that can be read: try picture)")}${hidden ? `\n(${hidden} more things of the page are not on the screen: scroll, or read with find to get their numbers.)` : ""}`);
       }
     }
     for (const f of pictures) if (fs.existsSync(f)) {
