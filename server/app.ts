@@ -78,6 +78,7 @@ import { TONGUE, otherTongue, translateText } from "./translateDoc.ts";
 import { chooseCard, gpuState } from "./gpu.ts";
 import { findNames, keepNames, knownNames, onlyWriting } from "./speakers.ts";
 import { forgetFailed, llamaServer } from "./darija.ts";
+import { loadAhead } from "./ready.ts";
 import { doclingCard, doclingState, installDocling, removeDocling, warmDocling } from "./docling.ts";
 import { AUDIO_TOOLS, clockOf, hearFile, keepText, nameVoices, notSound, samplesOf, saveText, speakersAsked, timed } from "./audio.ts";
 import { type Transcript, pcmToFloat as samplesOfPcm, transcribePcm, transcribeSamples } from "./transcribe.ts";
@@ -583,6 +584,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     app.get("/api/phone", (_req, res) => void res.json(phoneState()));
     app.get("/api/phone/news", (_req, res) => phoneWindow(res));
     app.post("/api/phone/prefs", (req, res) => (phonePrefs(req.body), void res.json({ ok: true })));
+    app.post("/api/ready", (req, res) => { res.json({ ok: true }); void loadAhead(req.body?.model); });
     app.post("/api/talks/forget", (req, res) => { forgetStories((Array.isArray(req.body?.ids) ? req.body.ids : []).map(String)); res.json({ ok: true }); });
     tidyStories();
     app.post("/api/phone/chats", (req, res) => void res.json({ on: phoneChats(req.body ?? {}) }));

@@ -1,3 +1,4 @@
+import { splashGone } from "./splash.ts";
 import { Safe } from "@/src/components/Safe";
 import { chooseBoard, chosenBoard } from "./lib/boards";
 import { useStickToBottom } from "@/src/lib/useStickToBottom";
@@ -302,6 +303,21 @@ export default function App() {
     turns: (activeConversation?.messages ?? []).filter((m) => m.status !== "streaming" && m.content.trim() && (m.role === "user" || m.role === "assistant")).slice(-12).map((m) => ({ role: m.role as "user" | "assistant", content: m.content })),
   });
   useEffect(() => window.ordoDesktop?.desk?.onFile?.((path) => requestOpenFile(`/files/${path.split("/").map(encodeURIComponent).join("/")}`)), []);
+
+  /** The model is loaded while the user writes the first question: after the splash screen, and only once the window is looked at. */
+  const modelNow = useRef(settings.model);
+  modelNow.current = settings.model;
+  useEffect(() => {
+    let off = false;
+    const load = () => {
+      if (off || document.hidden) return;
+      off = true;
+      document.removeEventListener("visibilitychange", load);
+      void fetch("/api/ready", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: modelNow.current }) }).catch(() => {});
+    };
+    void splashGone.then(() => { if (!off) document.addEventListener("visibilitychange", load), load(); });
+    return () => { off = true; document.removeEventListener("visibilitychange", load); };
+  }, []);
 
   // The chat follows new text by itself (useStickToBottom); a new message or another
   // conversation always goes to the end, even if the user had scrolled up.

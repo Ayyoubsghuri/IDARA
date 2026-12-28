@@ -11,12 +11,15 @@ let bad = 0;
 const is = (what: string, ok: unknown, saw: unknown = "") => { console.log(`${ok ? "ok  " : "BAD "} ${what} ${ok ? "" : JSON.stringify(saw)?.slice(0, 1500)}`); if (!ok) bad++; };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** What the model answers, one after the other; it then says "Done." hang: it never ends. */
+let held: object[] = [], loads: any[] = [];
 let next: Array<Record<string, any> | "hang"> = [], got: any[] = [];
 const ollama = http.createServer(async (q, r) => {
   let b = "";
   for await (const c of q) b += c;
   if (q.url === "/api/tags") return void r.end(JSON.stringify({ models: [{ name: "fake:1b", size: 1, details: {} }] }));
   if (q.url === "/api/show") return void r.end(JSON.stringify({ capabilities: ["completion", "tools"], details: {} }));
+  if (q.url === "/api/ps") return void r.end(JSON.stringify({ models: held }));
+  if (q.url === "/api/generate") return void (loads.push(JSON.parse(b)), r.end("{}"));
   if (q.url !== "/api/chat") return void r.end("{}");
   const j = JSON.parse(b);
   if (j.format) return void r.end(JSON.stringify({ message: { content: "{}" }, done: true }) + "\n");
@@ -46,7 +49,17 @@ const u = (content: string) => ({ role: "user", content }), a = (content: string
 const call = (name: string, args: object) => ({ content: "", tool_calls: [{ function: { name, arguments: args } }] });
 const files = path.join(box, "resultats");
 const TASK = "make an excel file with the villages and their number of families";
+const ready = async (model: string) => { loads = []; await fetch(`http://127.0.0.1:${port}/api/ready`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model }) }); await wait(400); return loads; };
 try {
+  await ready("fake:1b");
+  is("the model is loaded ahead, with the room of a question", loads.length === 1 && loads[0].model === "fake:1b" && !loads[0].prompt, loads);
+  const room = loads[0]?.options?.num_ctx;
+  is("an online model loads nothing here", !(await ready("claude:test-model")).length, loads);
+  held = [{ name: "other:7b" }];
+  is("Ollama is busy: nothing is moved", !(await ready("fake:1b")).length, loads);
+  held = [];
+  await chat("t0", [u("hello")]);
+  is("the question has the same room: it is not loaded twice", room === got[0]?.options?.num_ctx, [room, got[0]?.options]);
   // Cut off after its first file.
   next = [call("create_spreadsheet", { name: "villages.xlsx", columns: ["Village", "Families"], rows: [["Ait Test", 41], ["Oued Essai", 17]] }), "hang"];
   await chat("t1", [u(TASK)], 3500);
