@@ -37,14 +37,19 @@ export async function excelInFront(signal?: AbortSignal, ask = ""): Promise<Win 
 }
 /** Excel is meant and none is seen: the user is told what is on the screen, not that IDARA cannot see it. */
 export async function noExcel(ask: string, lang: string, signal?: AbortSignal): Promise<string | null> {
-  if (!pcReady() || !/excel|اكسل|إكسل/i.test(ask)) return null;
+  if (!pcReady() || !NAMED.test(ask)) return null;
   const [seen] = await onPc({ steps: [{ do: "under" }] }, signal), all = (seen?.windows ?? []).filter((w) => !NEVER.test(w.program)).slice(0, 4).map((w) => `"${w.title.slice(0, 60)}"`).join(", ");
+  // "Borders" can be for the Word table in front: only with nothing seen at all is it said here.
+  if (all && !/excel|اكسل|إكسل/i.test(ask)) return null;
   return lang === "ar" ? `لا أرى ملف Excel مفتوحا على شاشتك.${all ? ` ما أراه: ${all}.` : ""} افتح الملف، انقر داخل الجدول، ثم اطلب مني من جديد.`
     : lang === "fr" ? `Je ne vois pas de fichier Excel ouvert à l'écran.${all ? ` Ce que je vois : ${all}.` : ""} Ouvrez-le, cliquez dans le tableau, puis redemandez-moi.`
     : `I do not see an Excel file open on your screen.${all ? ` What I see: ${all}.` : ""} Open it, click inside the table, then ask me again.`;
 }
 /** "Give me the path of the file, and the range": both are in front of it. */
-const ASKS = /\b(provide|specify|tell me|give me|share|send|upload|attach|need|which|what)\b.{0,60}\b(path|file|workbook|range|cells?)\b|\b(indique[rz]?|pr[ée]cise[rz]?|donne[rz]?|fourni\w*|envoye[rz]?|quel(le)?s?)\b.{0,60}\b(chemin|fichier|classeur|plage|cellules?)\b|(حدد|أعطني|اعطني|تزويدي|زودني|أرسل|ارسل|أي|ما هو|ما هي).{0,60}(مسار|ملف|نطاق|خلايا)/i;
+const ASKS = /\b(provide|specify|tell me|give me|share|send|upload|attach|need|which|what)\b.{0,60}\b(path|file|document|sheet|workbook|range|cells?)\b|\b(indique[rz]?|pr[ée]cise[rz]?|donne[rz]?|fourni\w*|envoye[rz]?|quel(le)?s?)\b.{0,60}\b(chemin|fichier|classeur|plage|cellules?)\b|(حدد|أعطني|اعطني|تزويدي|زودني|أرسل|ارسل|أي|ما هو|ما هي).{0,60}(مسار|ملف|نطاق|خلايا)/i;
+
+/** A few words after a question of IDARA: the answer to it. */
+export const answersIt = (ask: string, said: string) => ask.trim().length < 80 && (/[?؟]/.test(said) || ASKS.test(said));
 
 // ------------------------------------------------------------------ the hand
 type Cell = string | number | boolean;
@@ -163,6 +168,8 @@ export async function onExcel(w: ScreenWork, win: Win): Promise<{ text: string; 
   let tries = 0, doubted = 0;
   /** It says that it changed something, and Excel changed nothing: it is told so, twice at most. */
   const again = doubts(w.ask);
+  /** "simple line", after "which border do you want?": the answer to what was asked. */
+  const lastSaid = /(?:^|\n)You: (?![\s\S]*\nYou: )([\s\S]*)$/.exec(w.before)?.[1] ?? "", answers = !again && answersIt(w.ask, lastSaid);
   const empty = (say: string) => {
     if (changed || !(saysChanged(say) || (again && doubted++ < 1))) return false;
     trouble = "no step changed anything";
@@ -170,9 +177,10 @@ export async function onExcel(w: ScreenWork, win: Win): Promise<{ text: string; 
     return ++tries <= 2;
   };
   /** It asks the user for what is open here, or takes the request for another place: told so once. */
+  const named = NAMED.test(w.ask) || (GO_ON.test(w.ask) || answers ? NAMED.test(w.before) : false);
   const inHere = (r: any) => {
     const say = String(r.say ?? ""), asks = ASKS.test(say) && !(Array.isArray(r.steps) && r.steps.length) && !saysChanged(say);
-    if (changed || lost || !(asks || (r.here === false && NAMED.test(w.ask)))) return false;
+    if (changed || lost || !(asks || (r.here === false && (named || answers)))) return false;
     lost = true;
     told.push(`${asks ? `You said "${say.slice(0, 150)}". ` : ""}Do not ask which file or which range: the request is for the workbook "${book}", open now, sheet "${seen.active}". When the user names no cells, it is the selection if several cells are selected, else the whole table with its titles (used cells: ${seen.sheets!.find((x) => x.name === seen.active)?.used ?? "see above"}). Give the steps that do it.`);
     return true;
@@ -190,7 +198,7 @@ ${grid(seen.cells!, room)}
 </sheet>
 ${w.before ? `\nEarlier in this conversation (what the user asks now is NOT done yet, whatever was said there):\n${w.before}\n` : ""}
 The user asks: ${w.ask}
-${again ? "The user looked and does not see what you said was done: their last request above did not work. Do that request now, with its steps, as if nothing had been done, in this open workbook.\n" : GO_ON.test(w.ask) ? "Their last request above is not finished: do it now, with its steps.\n" : ""}${told.length ? `\nDone so far, with what Excel answered:\n${told.join("\n").slice(-room)}\n` : ""}
+${again ? "The user looked and does not see what you said was done: their last request above did not work. Do that request now, with its steps, as if nothing had been done, in this open workbook.\n" : GO_ON.test(w.ask) ? "Their last request above is not finished: do it now, with its steps.\n" : answers ? "This may be the answer to your last question above: then do the request they made before it, now, in this open workbook, with this detail.\n" : ""}${told.length ? `\nDone so far, with what Excel answered:\n${told.join("\n").slice(-room)}\n` : ""}
 Steps (range like B2:D10, without the name of the sheet; sheet only for another sheet than the one in front):
 - read: range. compute: formula, gives one result without writing it (for a question: never count in your head).
 - formula: range + formula. The formula is for the first cell, Excel adapts it to the others: range D2:D40, formula "=B2*C2". English names, commas.
@@ -214,7 +222,14 @@ Rules: do only what is asked, nothing more. A calculated value is a formula, so 
     if (w.signal?.aborted) break;
     if (!r) { trouble = "the model gave no steps"; break; }
     if (inHere(r)) continue;
-    if (r.here === false && !changed && (lost || !told.length)) return null;
+    if (r.here === false && !changed && (lost || !told.length)) {
+      if (!named) return null;
+      // Excel is named and is open: the usual tools would only ask for a file.
+      trouble = "the model gave no steps";
+      if (++tries > 2) break;
+      told.push(`It IS for this workbook: the user names it, and it is open. Set here = true and give the steps for: ${w.ask}`);
+      continue;
+    }
     const steps: Step[] = [];
     let wrong = "";
     for (const x of (Array.isArray(r.steps) ? r.steps : []).slice(0, 25)) { const s = checked(x); if (typeof s === "string") { wrong = s; break; } steps.push(s); }

@@ -3,6 +3,7 @@
 ## 1.60.4 (2026-12-28)
 
 - In the small window, a local model works with the program open on your screen, not with IDARA's own file tools. Name a file or a folder to use those.
+- A short answer like "simple line" goes on with the work in your open Excel. IDARA no longer asks for the file there: if it cannot do it, it says so.
 
 ## 1.60.3 (2026-12-28)
 

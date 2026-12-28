@@ -123,7 +123,18 @@ for (const t of ["make it look professional", "put lines everywhere", "زوق ه
 is("Excel is named: it is told that it is here", r?.text === "Borders added." && prompts.length === 2, [r, prompts.length]);
 r = await over("see waht excel im opening in windiws and use that", [{ here: false, steps: [], done: true, say: "" }, lines]);
 is("'see what Excel I have open and use that' is for the workbook", forExcel("see waht excel im opening in windiws and use that") && r?.text === "Borders added.", r);
-is("still not here: goes on as usual, no endless round", (await over("add borders to excel", [{ here: false, steps: [], done: true, say: "" }])) === null && prompts.length === 2, prompts.length);
+r = await over("add borders to excel", [{ here: false, steps: [], done: true, say: "" }]);
+is("Excel is named and the model never does it: said so, no endless round, never the usual tools", r && /could not/.test(r.text) && prompts.length <= 5, [r, prompts.length]);
+is("a song is not for Excel: goes on as usual", (await over("how much is 5 dollars in dirham", [{ here: false, steps: [], done: true, say: "" }])) === null && prompts.length === 1, prompts.length);
+{
+  const talk = "User: add borders to the table\nYou: Please provide the file or document you want me to add the borders to. Which style?";
+  const reply = (ask: string, answers: any[]) => { steps = []; prompts = []; let i = 0; return askIn.run(async () => ({ ok: true }), () => onExcel({ ask, before: talk, lang: "en", picture: false, online: "", say: () => {}, model: async (p: string) => (prompts.push(p), answers[Math.min(i++, answers.length - 1)]) } as any, win)); };
+  is("'simple line' after a question goes to Excel", goesOnInExcel("simple line"));
+  r = await reply("simple line", [{ here: false, steps: [], done: true, say: "" }, lines]);
+  is("'simple line' does the request before it, in the open workbook", r?.text === "Borders added." && /answer to your last question/.test(prompts[0]) && prompts.length === 2, [r, prompts.length]);
+  r = await reply("simple line", [{ here: true, steps: [], done: true, say: "Please provide the file or document you want me to add the simple line border to. Tell me its name." }, lines]);
+  is("asking for the file is sent back", r?.text === "Borders added." && prompts.length === 2, [r, prompts.length]);
+}
 r = await over("which file has the most rows", [{ here: true, steps: [], done: true, say: "Rabat has the most." }]);
 is("an answer is not taken for a question", r?.text === "Rabat has the most." && prompts.length === 1, [r, prompts.length]);
 const { pcReady } = await import("../server/windows.ts");
