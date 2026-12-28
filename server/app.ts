@@ -61,7 +61,7 @@ import { freeName, isMine, notMine, ownFiles } from "./ownFiles.ts";
 import { followUp, saysChanged, yesTo } from "./followUp.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
 import { forScreen, onScreen, type ScreenWork, theirPlace } from "./screen.ts";
-import { pcReady, RISKY } from "./windows.ts";
+import { pcReady, RISKY, type Win } from "./windows.ts";
 import { FOLDER_PROMPT, type Question, type Reply, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
 import { allowWebPictures } from "./pictures.ts";
@@ -316,7 +316,7 @@ const settled = (t: string) => (t.slice(-1800).match(/(^|[\n.)\]*] *)(all good|d
 
 /** Ask the model (of Ollama, or of a provider) and read its answer as it comes. Calls the callbacks for thinking and content chunks; returns the full assistant message. */
 /** When IDARA last wrote on the screen, by conversation: "make it shorter" is about that. */
-const onScreenAt = new Map<string, number>(), onExcelAt = new Map<string, number>();
+const onScreenAt = new Map<string, number>(), onExcelAt = new Map<string, { at: number; win: Win }>();
 
 async function streamChat(
   body: Record<string, unknown>,
@@ -1522,8 +1522,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       }
 
       // Over a workbook that is open in Excel: in its cells.
-      if (pcReady() && !CLI && body.quick && !lastHasFiles && !body.board && (forExcel(question) || (Date.now() - (onExcelAt.get(conv) ?? 0) < 900_000 && goesOnInExcel(question)))) {
-        const win = await excelInFront(abort.signal).catch(() => null);
+      if (pcReady() && !CLI && body.quick && !lastHasFiles && !body.board && (forExcel(question) || (Date.now() - (onExcelAt.get(conv)?.at ?? 0) < 900_000 && goesOnInExcel(question)))) {
+        // Another window came between: the workbook of this conversation is still the one that is meant.
+        const had = onExcelAt.get(conv), win = (await excelInFront(abort.signal).catch(() => null)) ?? (had && Date.now() - had.at < 900_000 ? had.win : null);
         if (win) {
           const id = "excel_1", startedAt = Date.now(), base = { id, name: "control_windows", displayName: "Working in Excel", kind: "function", arguments: {}, startedAt };
           writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } });
@@ -1534,7 +1535,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           const files = done?.copy ? [rel(done.copy)] : [];
           writeSse(res, { type: "tool_result", toolCall: { ...base, status: "completed", result: { output: done?.text ?? "not about the open workbook", files }, durationMs: Date.now() - startedAt } });
           if (done) {
-            onExcelAt.set(conv, Date.now());
+            onExcelAt.set(conv, { at: Date.now(), win });
             writeSse(res, { type: "text_delta", text: `${done.text}${done.copy ? `\n\n${beforeText(lang ?? "")} **${path.basename(done.copy)}**` : ""}` });
             return finish();
           }

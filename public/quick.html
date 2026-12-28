@@ -18,20 +18,29 @@
   [hidden] { display:none!important }
 
   /* A piece of the edge of the screen, and what comes out of it. The rest of the window lets the clicks through (quick.js). */
-  #box { position:relative; height:100%; padding:14px 108px 14px 14px; pointer-events:none }
-  #tab { position:absolute; right:0; top:14px; width:78px; height:352px; padding:52px 0 0; display:flex; flex-direction:column; align-items:center; gap:7px; pointer-events:none; animation:come .34s cubic-bezier(.2,.9,.25,1) both }
+  /* --t: how far down the tab is in this window. The bubble starts beside it, and goes up when it needs the room. .left: at the left edge of the screen. */
+  #box { --t:14px; position:relative; height:100%; padding:14px 108px 14px 14px; pointer-events:none; display:flex; flex-direction:column }
+  #box::before { content:""; flex:0 1 calc(var(--t) - 14px); min-height:0 }
+  #tab { position:absolute; right:0; top:var(--t); width:78px; height:352px; padding:52px 0 0; display:flex; flex-direction:column; align-items:center; gap:7px; pointer-events:none; animation:come .34s cubic-bezier(.2,.9,.25,1) both }
   #tab > svg { position:absolute; inset:0; width:78px; height:352px; fill:#000; pointer-events:auto }
   #tab button { position:relative; pointer-events:auto; width:64px; padding:4px 0 2px; display:grid; justify-items:center; gap:3px; font-size:11.5px; line-height:15px; color:var(--soft); border-radius:14px }
   #tab button:hover { color:#fff }
   #tab button:not(.me) i { width:34px; height:34px; border-radius:50%; display:grid; place-items:center; background:#ffffff17; color:#fff }
   #tab button:not(.me):hover i { background:#ffffff2e }
   #tab button i svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
-  #tab .me { color:#fff; font-weight:600 }
-  #bubble { position:relative; display:flex; flex-direction:column; gap:10px; max-height:100%; padding:14px; border-radius:24px; background:#000; box-shadow:0 12px 26px -10px #000a; pointer-events:auto; transform-origin:calc(100% + 24px) 70px; animation:out .3s .1s cubic-bezier(.2,.9,.25,1) both }
-  #bubble > .tip { position:absolute; left:calc(100% - 1px); top:52px; width:23px; height:40px; fill:#000 }
+  #tab .me { color:#fff; font-weight:600; touch-action:none; user-select:none }
+  .drag, .drag * { cursor:grabbing!important }
+  .left #box { padding:14px 14px 14px 108px }
+  .left #tab { right:auto; left:0; --out:-100% } .left #tab > svg { transform:scaleX(-1) }
+  .left #bubble { transform-origin:-24px 70px }
+  .left #tip { right:auto; left:85px; transform:scaleX(-1); animation:none }
+  .folded #bubble, .folded #tip { display:none }
+  #bubble { flex:none; position:relative; display:flex; flex-direction:column; gap:10px; max-height:100%; padding:14px; border-radius:24px; background:#000; box-shadow:0 12px 26px -10px #000a; pointer-events:auto; transform-origin:calc(100% + 24px) 70px; animation:out .3s .1s cubic-bezier(.2,.9,.25,1) both }
+  #tip { position:absolute; right:86px; top:calc(var(--t) + 52px); width:23px; height:40px; fill:#000; animation:out .3s .1s cubic-bezier(.2,.9,.25,1) both }
+  .away #tip { display:none }
   .away #tab { animation:come .15s ease-in reverse both }
   .away #bubble { animation:out .13s ease-in reverse both }
-  @keyframes come { from { transform:translateX(100%) } }
+  @keyframes come { from { transform:translateX(var(--out,100%)) } }
   @keyframes out { from { opacity:0; transform:scale(.55) } }
   #bubble > * { flex:none }
   .bot { width:38px; height:38px }
@@ -85,13 +94,13 @@
 <div id="box">
   <nav id="tab" aria-label="IDARA">
     <svg viewBox="0 0 78 352" aria-hidden="true"><path d="M78 0C78 27 65 38 47 38H28A28 28 0 0 0 0 66V286A28 28 0 0 0 28 314H47C65 314 78 325 78 352Z"/></svg>
-    <button class="me" id="me" title="Write to IDARA"><svg class="bot" viewBox="72 88 368 368"><path d="M176 104H336Q432 104 432 200V276Q432 372 336 372H252L176 434Q152 452 152 424V370Q80 356 80 276V200Q80 104 176 104Z" fill="var(--o2)"/><g class="eyes" fill="#fff"><rect x="170" y="190" width="52" height="100" rx="26"/><rect x="290" y="190" width="52" height="100" rx="26"/></g></svg>IDARA</button>
+    <button class="me" id="me" title="Click: close or open the bubble. Drag: move it, to the other side too"><svg class="bot" viewBox="72 88 368 368"><path d="M176 104H336Q432 104 432 200V276Q432 372 336 372H252L176 434Q152 452 152 424V370Q80 356 80 276V200Q80 104 176 104Z" fill="var(--o2)"/><g class="eyes" fill="#fff"><rect x="170" y="190" width="52" height="100" rx="26"/><rect x="290" y="190" width="52" height="100" rx="26"/></g></svg>IDARA</button>
     <button id="new" title="A new conversation"><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i>New</button>
     <button id="open" title="Go on in the big window, with this conversation"><i><svg viewBox="0 0 24 24"><path d="M9 5H5v14h14v-4M13 5h6v6M19 5l-9 9"/></svg></i>Main</button>
     <button id="close" title="Close (Esc)"><i><svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></i>Close</button>
   </nav>
+  <svg id="tip" viewBox="0 0 23 40" aria-hidden="true"><path d="M0 0C3 9 10 14 23 20C10 26 3 31 0 40Z"/></svg>
   <div id="bubble">
-    <svg class="tip" viewBox="0 0 23 40" aria-hidden="true"><path d="M0 0C3 9 10 14 23 20C10 26 3 31 0 40Z"/></svg>
     <div id="bar">
       <textarea id="ask" dir="auto" rows="1" placeholder="Ask IDARA anything"></textarea>
       <button class="go" id="go" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>

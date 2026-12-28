@@ -96,8 +96,18 @@ export function desk({ window, url, icon, folder }) {
     tray.on("click", show);
   };
 
-  // ---- the small window: a tab at the right edge of the screen, with a bubble to write in
-  const WIDE = 540;
+  // ---- the small window: a tab at the edge of the screen (the right one at first), with a bubble to write in
+  const WIDE = 540, TAB = 352, EDGE = 14;
+  /** The window beside the edge the user chose, with its tab at the height they chose. It is as high as the longest answer: what is empty lets the clicks through. */
+  const place = (area) => {
+    const height = Math.min(660, area.height), most = Math.max(0, area.height - TAB), fit = (n, to) => Math.round(Math.min(Math.max(0, n), Math.max(0, to)));
+    const tab = Number.isFinite(set.at) ? fit(set.at * area.height, most) : fit(area.height * 0.16, area.height - height) + EDGE;
+    const y = fit(tab - EDGE, area.height - height), left = set.left === true;
+    small.setBounds({ x: left ? area.x : area.x + area.width - WIDE, y: area.y + y, width: WIDE, height });
+    small.webContents.send("quick:place", { left, top: tab - y });
+    return area.y + tab;
+  };
+  let grab = 0;
   let going = null;
   /** It goes back into the edge, then it is hidden. */
   const away = () => {
@@ -127,9 +137,7 @@ export function desk({ window, url, icon, folder }) {
     clearTimeout(going);
     going = null;
     apart = false;
-    // The window is as high as the longest answer: what is empty lets the clicks through.
-    const height = Math.min(660, area.height), y = area.y + Math.min(Math.round(area.height * 0.16), area.height - height);
-    w.setBounds({ x: area.x + area.width - WIDE, y, width: WIDE, height });
+    place(area);
     w.webContents.send("quick:text", text, set.follow);
     w.show();
     w.focus();
@@ -170,6 +178,13 @@ export function desk({ window, url, icon, folder }) {
   });
   const mine = (e) => small && e.sender === small.webContents;
   ipcMain.on("quick:follow", (e, on) => { if (mine(e)) (set.follow = on === true), keepSet(), follow(); });
+  ipcMain.on("quick:drag", (e, what) => {
+    if (!mine(e)) return;
+    const at = screen.getCursorScreenPoint(), { workArea: area } = screen.getDisplayNearestPoint(at);
+    if (what === "start") return void (grab = at.y - place(area));
+    if (what === "move") (set.left = at.x < area.x + area.width / 2), (set.at = Math.min(1, Math.max(0, (at.y - grab - area.y) / area.height))), place(area);
+    else keepSet();
+  });
   ipcMain.on("quick:hide", (e) => mine(e) && away());
   // Elsewhere than on Windows and Mac the page would not hear the mouse come back.
   ipcMain.on("quick:through", (e, on) => { if (mine(e) && process.platform !== "linux") small.setIgnoreMouseEvents(on === true, { forward: true }); });

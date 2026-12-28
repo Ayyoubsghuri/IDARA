@@ -227,24 +227,28 @@ foreach ($step in @($ask.steps)) {
                 }
                 if ($groups.Count -lt 2) { Fail "column $($step.column) holds one value only: choose another column" }
                 if ($groups.Count -gt 150) { Fail "column $($step.column) holds $($groups.Count) different values, too many sheets (150 at most)" }
-                $taken = @{}; foreach ($s in $book.Worksheets) { $taken[([string]$s.Name).ToLower()] = 1 }
+                $taken = @{}; $free = @{}
+                foreach ($s in $book.Worksheets) {
+                    $low = ([string]$s.Name).ToLower(); $taken[$low] = 1
+                    # An empty sheet with the right name is filled, not doubled.
+                    if ($s.Visible -eq -1 -and [string]$s.Name -ne [string]$sheet.Name -and -not $s.ProtectContents -and $xl.WorksheetFunction.CountA($s.UsedRange) -eq 0) { $free[$low] = $s }
+                }
                 $made = New-Object System.Collections.ArrayList; $told = New-Object System.Collections.ArrayList; $moved = 0
                 $xl.ScreenUpdating = $false
                 try {
                     foreach ($key in @($groups.Keys)) {
-                        $new = $book.Worksheets.Add($none, $book.Worksheets.Item($book.Worksheets.Count))
-                        [void]$made.Add($new)
                         $base = ($key -replace '[\[\]:*?/\\]', ' ' -replace '\s+', ' ').Trim().Trim("'").Trim()
                         if ($base -eq '' -or $base -eq 'History') { $base = "Sheet $base".Trim() }
-                        $name = $base; $k = 2
+                        $name = $base; $k = 2; $new = $null
                         for (;;) {
                             if ($name.Length -gt 31) { $name = $name.Substring(0, 31).Trim() }
+                            if ($free.ContainsKey($name.ToLower())) { $new = $free[$name.ToLower()]; $free.Remove($name.ToLower()); break }
                             if (-not $taken.ContainsKey($name.ToLower())) { break }
                             $end = " ($k)"; $k++
                             $name = $base.Substring(0, [Math]::Min($base.Length, 31 - $end.Length)).Trim() + $end
                         }
                         $taken[$name.ToLower()] = 1
-                        $new.Name = $name
+                        if ($null -eq $new) { $new = $book.Worksheets.Add($none, $book.Worksheets.Item($book.Worksheets.Count)); [void]$made.Add($new); $new.Name = $name }
                         $new.DisplayRightToLeft = [bool]$sheet.DisplayRightToLeft
                         $rows = @(1) + @($groups[$key]); $at = 1; $i = 0; $full = 0
                         while ($i -lt $rows.Count) {
@@ -272,7 +276,7 @@ foreach ($step in @($ask.steps)) {
                     $xl.ScreenUpdating = $true
                 }
                 $r.count = $moved
-                $r.name = "$($made.Count) new sheets, $moved rows: $($told -join ', ')"
+                $r.name = "$($groups.Count) sheets, $moved rows: $($told -join ', ')"
             }
             'rename_sheet' { $sheet.Name = [string]$step.name }
             'delete_sheet' { $xl.DisplayAlerts = $false; try { [void]$sheet.Delete() } finally { $xl.DisplayAlerts = $true } }

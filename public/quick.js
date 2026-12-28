@@ -116,7 +116,7 @@
   /** Another text was selected while the window is open: it takes the place of the first, and the last button is done again on it. */
   function selected(t) {
     // A work in the user's own words is not cut.
-    if (question || (work && !did) || t === text) return;
+    if (question || (work && !did) || t === text || document.body.classList.contains("folded")) return;
     // What was said about the texts before stays, for the big window.
     const kept = fresh, same = id;
     give(t);
@@ -125,7 +125,9 @@
     old = !$("card").hidden;
     state();
   }
+  const fold = (on) => document.body.classList.toggle("folded", on);
   function start(t, follow) {
+    fold(false);
     if (follow !== undefined) $("follow").setAttribute("aria-pressed", String(follow));
     look();
     come();
@@ -160,6 +162,7 @@
   function asks(e) {
     if (e.pick) e = { ...e, words: false };
     question = e;
+    fold(false);
     $("title").textContent = e.title || "IDARA asks before it goes on";
     $("detail").textContent = e.detail || "";
     $("detail").hidden = !e.detail;
@@ -288,12 +291,35 @@
     state();
   });
   $("close").onclick = () => q.hide();
-  $("me").onclick = () => $("ask").focus();
+  // A click on IDARA closes the bubble, or opens it. Dragged, it goes along the edge of the screen, or to the other one.
+  let drag = null;
+  const me = $("me");
+  me.onpointerdown = (e) => { if (e.button === 0) (drag = { x: e.screenX, y: e.screenY, on: false }), me.setPointerCapture(e.pointerId); };
+  me.onpointermove = (e) => {
+    if (!drag) return;
+    if (!drag.on && Math.hypot(e.screenX - drag.x, e.screenY - drag.y) > 6) (drag.on = true), document.body.classList.add("drag"), q?.drag?.("start");
+    if (drag.on) q?.drag?.("move");
+  };
+  me.onpointerup = me.onpointercancel = (e) => {
+    const was = drag;
+    drag = null;
+    document.body.classList.remove("drag");
+    if (was?.on) q?.drag?.("end"), (dropped = e.type === "pointerup");
+  };
+  let dropped = false;
+  me.onclick = () => {
+    // The click that ends a drag is not one.
+    if (dropped) return void (dropped = false);
+    const shut = !document.body.classList.contains("folded");
+    fold(shut);
+    if (!shut) $("ask").focus();
+  };
+  q?.onPlace?.(({ left, top }) => { document.body.classList.toggle("left", left); $("box").style.setProperty("--t", `${top}px`); });
   $("new").onclick = () => { stop(); turns = []; start(""); };
   addEventListener("keydown", (e) => { if (e.key === "Escape") q?.hide(); });
   // Beside the tab and the bubble, the clicks go to what is behind.
   let through = false;
-  addEventListener("mousemove", (e) => { const out = !e.target.closest?.("#tab,#bubble"); if (out !== through) q?.through((through = out)); });
+  addEventListener("mousemove", (e) => { if (drag) return; const out = !e.target.closest?.("#tab,#bubble"); if (out !== through) q?.through((through = out)); });
   q?.onAway?.(() => document.body.classList.add("away"));
   q?.onText(start);
   q?.onSelected?.(selected);
