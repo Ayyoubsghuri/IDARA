@@ -62,7 +62,7 @@ import { answersIt, beforeText, excelInFront, forExcel, noExcel, goesOnInExcel, 
 import { freeName, isMine, notMine, ownFiles } from "./ownFiles.ts";
 import { followUp, saysChanged, yesTo } from "./followUp.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
-import { FULL_SAID, GIVES_BACK, IN_PANEL, ON_PC, doMedia, fullAsk, fullScreen, mediaAsk, playAsk, showFile } from "./inFront.ts";
+import { FULL_SAID, GIVES_BACK, IN_PANEL, ON_PC, doMedia, fullAsk, fullScreen, mediaAsk, playAsk, showFile, titleInFront } from "./inFront.ts";
 import { NEW_FILE, OWN_FILES, aboutWindow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
 import { pcReady, RISKY, type Win } from "./windows.ts";
 import { FOLDER_PROMPT, type Question, type Reply, agreedFor, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
@@ -87,6 +87,7 @@ import { fit, lessRoom, tooLong } from "./context.ts";
 import { given, modelIsApi, spend, spent, upTo, whole } from "./room.ts";
 import { MORE, REST, Toolbox, inParts, lighten, readRest, wantedTools } from "./toolbox.ts";
 import { keepTalk, recall, toolsOf } from "./kept.ts";
+import { DID_SCHEMA, type Did, actsIn, didOf, didPrompt, goOn, notDone } from "./didIt.ts";
 import { asksLeave, checkMessage, folderList } from "./apiWork.ts";
 // Plain JavaScript module shared with the desktop app and the terminal.
 import { OLLAMA_DOWNLOAD, findOllama } from "../scripts/setup-core.mjs";
@@ -2064,7 +2065,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       setScheduleConsent(question);
       // A web task is many small steps (open, read, click, type...).
       const onWeb = (names: string[]) => names.some((n) => BROWSER_TOOLS.includes(n));
-      let maxSteps = whole() ? API_STEPS : onWeb(likely.map((t) => t.function.name)) ? MAX_STEPS * 2 : MAX_STEPS;
+      /** The looks at the window at the end, and what the last one found missing. */
+      let screenLooks = 0, lookedAt = -1, lacks: Did | null = null;
+      const hands = small && useTools && pcReady() && !direct?.only;
+      let maxSteps = whole() ? API_STEPS : hands ? MAX_STEPS * 3 : onWeb(likely.map((t) => t.function.name)) ? MAX_STEPS * 2 : MAX_STEPS;
       const reviewOn = useTools && !readNow && (settings.reviewWork ?? true) && (!light || parts.length > 2) && !direct?.only && !(folder && !agentPlan && !FILE_WORK.test(question));
       messages.push(...opened);
       if (opened.length) toolsRan = true;
@@ -2200,7 +2204,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         /** An API model is asked once to look at what it made before the user does. */
         const willCheck = api && reviewOn && !reviews && toolLog.some((l) => l.ok && l.files.length) && !sureResult(toolLog);
         const mayAsk = api && Boolean(target) && !nudged && !toolLog.some((l) => l.ok && l.files.length);
-        const holdBack = light || Boolean(seeks && further < 2 && (goFurther() || (looks && !toolLog.length))) || Boolean(plan && !toolsRan && !nudged) || willReview || willCheck || mayAsk || (!api && useTools && forced < 3 && (!made() || sources.length > 0));
+        const holdBack = light || (hands && toolLog.some((l) => actsIn(l.name, l.args))) || Boolean(seeks && further < 2 && (goFurther() || (looks && !toolLog.length))) || Boolean(plan && !toolsRan && !nudged) || willReview || willCheck || mayAsk || (!api && useTools && forced < 3 && (!made() || sources.length > 0));
         let held = "";
         const emit = (t: string) => {
           if (!t) return;
@@ -2360,8 +2364,41 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             nudged = true;
             if (held) (held = ""), (wrote = wroteBefore);
             else if (!holdBack) writeSse(res, { type: "text_delta", text: "\n\n" });
-            messages.push({ role: "user", content: "(Automatic check, not a message of the user: you gave the work back to the user, and it is yours. Nothing forbids it: do the steps that are left now with control_windows on the window that is open: read it, click and type with its [e…] numbers, press keys (on YouTube: f = full screen, k = play). Then say in one sentence what is done. Only a password, a payment or a send stays with the user.)" + (lang ? LANGUAGE_HINT[lang] : "") });
+            messages.push({ role: "user", content: "(Automatic check, not a message of the user: you gave the work back to the user, and it is yours. Nothing forbids it: do the steps that are left now with control_windows on the window that is open: read it, click and type with its [e…] numbers, press keys (on YouTube: f = full screen, k = play). Then say in one sentence what is done. A message the user asked to send: find the person in the list or with the search, open the conversation, write the text, then press Enter or Send: IDARA itself shows the user what goes out and asks them. You have the permission, and the user is signed in unless the window shows a sign-in page. Only a password or a payment stays with the user.)" + (lang ? LANGUAGE_HINT[lang] : "") });
             continue;
+          }
+          // The work in a window: looked at on the screen before it is said to be done, and gone on with until it is.
+          if (hands && (toolLog.some((l) => actsIn(l.name, l.args)) || (seenWin && (saysChanged(shown) || GIVES_BACK.test(shown)))) && screenLooks < 5) {
+            const idle = lookedAt === toolLog.length;
+            if (!idle) {
+              screenLooks++;
+              lookedAt = toolLog.length;
+              const id = `look_${screenLooks}`, startedAt = Date.now(), base = { id, name: "control_windows", displayName: "Checking the result", kind: "function", arguments: {}, startedAt };
+              writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } });
+              const used = toolLog.filter((l) => l.ok && l.name === "control_windows" && l.args.window).at(-1)?.args.window;
+              const read = (window: unknown) => askIn.run(askUser, () => executeTool("control_windows", { ...(window ? { window } : {}), steps: [{ do: "wait", seconds: 0.6 }, { do: "read" }] }, abort.signal)).then((r) => (r.ok ? r.text : ""), () => "");
+              // The page may have another name after the work: then what is in front, under the small window.
+              const now: string = (used ? await read(used) : "") || (await titleInFront(abort.signal).then(read, () => "")) || (seenWin && (await read(seenWin.title))) || "";
+              const shot = now.slice(0, upTo(7000, 30_000));
+              const did = now ? didOf(await askJson(didPrompt({ ask: question, parts, before: asksBefore.slice(-2).join("\n"), answer: shown, steps: toolLog.slice(-upTo(12, 40)).map((l) => `- ${l.name} ${JSON.stringify(l.args).slice(0, 250)}: ${l.ok ? "" : "FAILED: "}${l.text.replace(/\s+/g, " ").slice(0, 300)}`), window: shot }), DID_SCHEMA, 1200).catch(() => null)) : null;
+              if (abort.signal.aborted) break;
+              lacks = did?.left.length ? did : null;
+              writeSse(res, { type: "tool_result", toolCall: { ...base, status: "completed", result: { output: lacks ? `Missing:\n${lacks.left.join("\n")}` : did ? "All of it is there" : "The window could not be read", files: [] }, durationMs: Date.now() - startedAt } });
+              if (lacks && screenLooks < 5 && step < maxSteps - 2) {
+                if (held) (held = ""), (wrote = wroteBefore);
+                else if (!holdBack) writeSse(res, { type: "text_delta", text: "\n\n" });
+                messages.push({ role: "user", content: goOn(lacks, shot) + (lang ? LANGUAGE_HINT[lang] : "") });
+                continue;
+              }
+            }
+            // It was told what is missing and did nothing more, or it did not manage: said as it is.
+            if (lacks) {
+              const text = notDone(lacks, lang ?? "");
+              if (holdBack) held = GIVES_BACK.test(shown) || saysChanged(shown) ? text : `${held}\n\n${text}`;
+              else writeSse(res, { type: "text_delta", text: `\n\n${text}` });
+              release();
+              break;
+            }
           }
           // No reviewer looks at a small thing: when its last step failed, the model is told, or it says that it worked.
           const last = toolLog[toolLog.length - 1];

@@ -165,6 +165,8 @@ foreach ($p in @($A::NameProperty, $A::ControlTypeProperty, $A::IsEnabledPropert
 $cache.Add([System.Windows.Automation.ValuePattern]::Pattern)
 $cache.Add([System.Windows.Automation.ValuePattern]::ValueProperty)
 $cache.Add([System.Windows.Automation.ValuePattern]::IsReadOnlyProperty)
+$toggled = [System.Windows.Automation.TogglePattern]::ToggleStateProperty; $selected = [System.Windows.Automation.SelectionItemPattern]::IsSelectedProperty
+$cache.Add($toggled); $cache.Add($selected)
 $view = [System.Windows.Automation.Automation]::ControlViewCondition
 
 # Goes through a window in a fixed order; $visit gets each element with its depth and says $true to stop.
@@ -192,13 +194,22 @@ function LockedOf($element) {
         return [bool]$element.GetCachedPropertyValue([System.Windows.Automation.ValuePattern]::IsReadOnlyProperty)
     } catch { return $false }
 }
+# Ticked or chosen: 1, not: 0; nothing for what cannot be.
+function StateOf($e) {
+    foreach ($p in $toggled, $selected) {
+        $v = $e.GetCachedPropertyValue($p, $true)
+        if ($v -is [bool]) { return [int]$v }
+        if ($v -is [System.Windows.Automation.ToggleState]) { return [int]([string]$v -eq 'On') }
+    }
+    return $null
+}
 function RowOf($e, [int]$depth, [bool]$page) {
     $c = $e.Cached
     $value = ''
     if (-not $c.IsPassword) { $value = ValueOf $e }
     if ($value.Length -gt 20000) { $value = $value.Substring(0, 20000) }
     return @{ id = (IdOf $e); role = ($c.ControlType.ProgrammaticName -replace '^ControlType\.', ''); name = [string]$c.Name; value = $value; depth = $depth
-        off = [bool]$c.IsOffscreen; enabled = [bool]$c.IsEnabled; password = [bool]$c.IsPassword; ro = (LockedOf $e); page = $page
+        off = [bool]$c.IsOffscreen; enabled = [bool]$c.IsEnabled; password = [bool]$c.IsPassword; ro = (LockedOf $e); page = $page; on = (StateOf $e)
         h = $(if ($c.BoundingRectangle.IsEmpty) { 0 } else { [int]$c.BoundingRectangle.Height }) }
 }
 function Look([IntPtr[]]$handles) {
@@ -289,7 +300,8 @@ function Write-Text($element, [string]$text, [bool]$add) {
     $c = $element.Current
     if ($c.IsPassword) { Fail 'this is a field for a password: the user types it' }
     $p = TryPattern $element ([System.Windows.Automation.ValuePattern]::Pattern)
-    if (-not $add -and $null -ne $p -and -not $p.Current.IsReadOnly) { try { $p.SetValue($text); return } catch { } }
+    # In a page the text is pasted: many pages do not notice a text that is put in from outside, and their button to send stays off.
+    if (-not $web -and -not $add -and $null -ne $p -and -not $p.Current.IsReadOnly) { try { $p.SetValue($text); return } catch { } }
     try { $element.SetFocus() } catch { Pointer $element $false $false }
     Start-Sleep -Milliseconds 80
     if ($add) { Press 'ctrl+end' } else { Press 'ctrl+a' }

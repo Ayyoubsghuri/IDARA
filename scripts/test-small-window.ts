@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 process.env.ORDO_WORK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "idara small "));
-let answers: string[] = [], asked: any[] = [], next: Array<[string, object]> = [];
+let checks: object[] = [], looksAt: string[] = [], answers: string[] = [], asked: any[] = [], next: Array<[string, object]> = [];
 const model = http.createServer(async (req, res) => {
   let b = "";
   for await (const c of req) b += c;
@@ -16,7 +16,7 @@ const model = http.createServer(async (req, res) => {
   asked.push(q);
   const call = q.tools?.length ? next.shift() : undefined;
   if (call) return void res.end(`${JSON.stringify({ message: { role: "assistant", content: "", tool_calls: [{ function: { name: call[0], arguments: call[1] } }] }, done: true })}\n`);
-  res.end(`${JSON.stringify({ message: { role: "assistant", content: q.format ? "{}" : (q.tools?.length ? answers.shift() : undefined) ?? "It is a contract for a shop." }, done: true })}\n`);
+  res.end(`${JSON.stringify({ message: { role: "assistant", content: q.format ? (/You check a work/.test(b) ? (looksAt.push(q.messages[0].content), JSON.stringify(checks.shift() ?? { asked: [{ part: "all", seen: "it", done: true }], next: "" })) : "{}") : (q.tools?.length ? answers.shift() : undefined) ?? "It is a contract for a shop." }, done: true })}\n`);
 });
 await new Promise<void>((ok) => model.listen(0, "127.0.0.1", ok));
 process.env.OLLAMA_HOST = `http://127.0.0.1:${(model.address() as any).port}`;
@@ -124,6 +124,26 @@ r = await say("take me to youtube then find a calm video for studying and start 
 is("it has its hands after a page was opened, and is told that it can", r.tools.includes("control_windows") && /You CAN do it/.test(r.sent), [r.tools, r.sent.slice(-900)]);
 is("the work given back to the user is sent back to it", /you gave the work back to the user/.test(r.sent), r.sent.slice(-900));
 answers = []; next = [];
+// ---- Looked at on the screen before it is said to be done
+clear(); looksAt = [];
+const click = ["control_windows", { window: "Contrat", steps: [{ do: "keys", keys: ["a"] }] }] as [string, object];
+next = [click];
+checks = [{ asked: [{ part: "answer question 1", seen: "ticked", done: true }, { part: "answer question 2", seen: "nothing is ticked", done: false }], next: "click the second answer" }];
+answers = ["I have answered all the questions."];
+const again = say("answer question 1 and answer question 2");
+r = await again;
+is("not finished: the model goes back to work with the window as it is now", looksAt.length >= 1 && /Shop lease/.test(looksAt[0]) && /NOT finished/.test(r.sent) && /click the second answer/.test(r.sent) && /\[e\d+\]/.test(r.sent.split("NOT finished")[1] ?? ""), [looksAt.length, r.sent.slice(-900)]);
+is("  it did nothing more: said as not finished, never as done", /Not finished/.test(r.text) && /answer question 2/.test(r.text) && !/I have answered all/.test(r.text), r.text.slice(-900));
+clear(); looksAt = []; next = [click]; checks = []; answers = ["All is answered."];
+r = await say("answer question 1 and answer question 2");
+is("finished: looked at once, then said", looksAt.length === 1 && /All is answered/.test(r.text) && !/Not finished/.test(r.text), [looksAt.length, r.text.slice(-500)]);
+clear(); looksAt = []; next = []; answers = [];
+r = await say("what is this about");
+is("a question needs no check", !looksAt.length, looksAt.length);
+answers = ["I cannot send the message for you: I do not have permission to automatically send messages due to security and privacy protocols."]; checks = [];
+r = await say("send hello to Sara here");
+is("'I may not send': it is told that it may, and how", /You have the permission/.test(r.sent) && /gave the work back/.test(r.sent), r.sent.slice(-700));
+answers = []; next = []; checks = [];
 // ---- Out of the way while it works in the program behind
 const { control_windows } = await import("../server/windows.ts"), seen: boolean[] = [];
 (globalThis as any).ordoDesk = { aside: (on: boolean) => seen.push(on) };

@@ -72,6 +72,8 @@ export function playAsk(ask: string): { name: string; args: Record<string, unkno
   if (query.length < 2 || /^(?:it|something|music|any\w*|a (?:song|video)|une chanson|quelque chose|شي حاجة)$/i.test(query) || /\b(?:and|then|et|puis)\s+(?:get|make|save|give|tell|extract|download|open|pause|write|search|send|go|fais|donne|t[ée]l[ée]charge)\b/i.test(query)) return null;
   return { name: "youtube", args: { action: "play", query }, only: true };
 }
+/** The window the user has under the small one. */
+export const titleInFront = async (signal?: AbortSignal) => (await onPc({ steps: [{ do: "under" }] }, signal))[0]?.windows?.[0]?.title;
 const BROWSER = /^(?:chrome|msedge|firefox|brave|opera|vivaldi|chromium)$/i, plainTitle = (t: string) => t.normalize("NFKC").replace(/\s+/g, " ").toLowerCase();
 /** The video in front goes full screen (or out of it), as with the key of its player. title: of a page that was just opened, waited for. */
 export async function fullScreen(o: { title?: string; off?: boolean; opened?: boolean; signal?: AbortSignal; wait?: number }): Promise<boolean> {
@@ -95,7 +97,7 @@ export async function fullScreen(o: { title?: string; off?: boolean; opened?: bo
 }
 export const FULL_SAID: Record<string, [string, string]> = { en: ["Full screen.", "Out of full screen."], fr: ["Plein écran.", "Plein écran quitté."], ar: ["ملء الشاشة.", "تم الخروج من ملء الشاشة."] };
 /** It hands the work back: "please click Play yourself", "due to security restrictions I cannot…". */
-export const GIVES_BACK = /\bmanually\b|\bby hand\b|\byourself\b|security restrictions|please (?:complete|click|press|type|do)\b|\b(?:cannot|can't|can not|unable to|not able to)\b.{0,40}\b(?:click|press|play|type|scroll|control|interact|switch|search|open|automatically|directly)|manuellement|vous-m[êe]me|toi-m[êe]me|je ne peux pas|يدوي|بنفسك|لا يمكنني|لا أستطيع|ما نقدرش/i;
+export const GIVES_BACK = /\bmanually\b|\bby hand\b|\byourself\b|(?:security|privacy) (?:restrictions|protocols|reasons|policies)|(?:do not|don't) have (?:the )?permission|please (?:complete|click|press|type|do)\b|\b(?:cannot|can't|can not|unable to|not able to)\b.{0,40}\b(?:click|press|play|type|scroll|control|interact|switch|search|open|send|write|automatically|directly)|manuellement|vous-m[êe]me|toi-m[êe]me|je ne peux pas|يدوي|بنفسك|لا يمكنني|لا أستطيع|ما نقدرش/i;
 
 const SHOWN = /\.(docx?|xlsx?|csv|pptx?|pdf|png|jpe?g|webp|gif|mp4|mp3|wav|txt|md)$/i;
 let opener = async (file: string): Promise<string> => { const e = await electron(); return e ? await e.shell.openPath(file) : "no desktop"; };
