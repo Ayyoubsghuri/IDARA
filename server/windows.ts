@@ -13,7 +13,7 @@ import { WIN, runProgram, smallEnv } from "./toolkit.ts";
 
 export interface Win { id: string; title: string; program: string; front: boolean }
 export interface El { /** A field of the page, found further than the reading goes. */ page?: boolean; id: string; role: string; name: string; value: string; depth: number; off: boolean; enabled: boolean; password: boolean; /** Cannot be written in. */ ro?: boolean; /** How high it is on the screen. */ h?: number }
-interface Done { do: string; ok: boolean; why?: string; windows?: Win[]; own?: string[]; title?: string; elements?: El[]; /** The element that holds the cursor. */ focus?: string; /** What a field holds after it was written. */ value?: string }
+interface Done { do: string; ok: boolean; why?: string; windows?: Win[]; own?: string[]; title?: string; elements?: El[]; /** The element that holds the cursor. */ focus?: string; /** What a field holds after it was written. */ value?: string; /** How many programs that play something answered. */ count?: number }
 interface Ask { window?: string; program?: string; steps: Array<Record<string, unknown>> }
 export type Pc = (ask: Ask, signal?: AbortSignal) => Promise<Done[]>;
 
