@@ -39,7 +39,7 @@ import { appKey } from "./keys.ts";
 import { apiChat, apiModel, apiModels, apiRoom, hidesTools, isProvider, isSaid, removeKey, setKey } from "./providers.ts";
 import { patientPost } from "./post.ts";
 import { addGguf, foundGguf, ggufState, stopGguf } from "./gguf.ts";
-import { REVIEW_SCHEMA, Review, ToolLogEntry, jsonIn, sureResult, fixMessage, inspectFiles, parseReview, producedFiles, reviewForDisplay, reviewRequest, reviewerSystem } from "./reviewer.ts";
+import { REVIEW_SCHEMA, Review, ToolLogEntry, jsonIn, sureResult, fixMessage, allProven, inspectFiles, parseReview, producedFiles, reviewForDisplay, reviewRequest, reviewerSystem } from "./reviewer.ts";
 import { PLAN_SCHEMA, Plan, decisionReply, parsePlan, planForDisplay, planHint, plannerRequest, plannerSystem, toolSteps } from "./planner.ts";
 import { buildSystemPrompt } from "./prompt.ts";
 import { LANGUAGE_RULE, LeadFilter, detectLanguage } from "./answerFilter.ts";
@@ -1403,7 +1403,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         if (isRead(p) && (await showScan(p, args.path, here.id)).fresh) writeSse(res, { type: "board", id: here.id, quiet: true });
       } catch { /* the result is there all the same */ }
       result.text = forget(result.text);
-      toolLog.push({ name, args, ok: result.ok, text: result.text, files: result.links.map((l) => l.path) });
+      toolLog.push({ name, args, ok: result.ok, text: result.text, files: result.links.map((l) => l.path), proven: result.proven });
       if (result.studio) writeSse(res, { type: "file_created", file: result.studio });
       if (result.board) writeSse(res, { type: "board", id: result.board });
       if (result.links.length) {
@@ -1445,8 +1445,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const failed = toolLog.filter((t, i) => !t.ok && i > good).map((t) => `${t.name} failed: ${t.text.slice(0, 200)}`);
       const auto = [...files.auto, ...failed.slice(-3)];
       // One thing asked for, and its tool succeeded. Several: a tool that worked says nothing of the others.
-      if (!auto.length && !o.parts?.length && !o.rules && sureResult(toolLog)) {
-        say(`✓ the tools succeeded, their numbers come from the data${files.text ? ", the files are there" : ""}\n\n→ PASS: the work is complete.`);
+      const proven = !o.parts?.length && !o.rules && allProven(toolLog);
+      if (proven && auto.length) {
+        say(`${auto.map((a) => `✗ ${a}`).join("\n")}\n\n→ FIX: back to work.`);
+        writeSse(res, { type: "reasoning_done", stepId, durationMs: Date.now() - started });
+        return { verdict: "fix", checks: [], fixes: auto };
+      }
+      if (!auto.length && !o.parts?.length && !o.rules && (proven || sureResult(toolLog))) {
+        say(`✓ ${proven ? "each tool opened its own file again: it is right" : "the tools succeeded, their numbers come from the data"}${files.text ? ", the files are there" : ""}\n\n→ PASS: the work is complete.`);
         writeSse(res, { type: "reasoning_done", stepId, durationMs: Date.now() - started });
         return { verdict: "pass", checks: [], fixes: [] };
       }

@@ -1,5 +1,10 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.61.0 (2026-12-28)
+
+- **Each tool checks its own work.** The file it wrote is opened again right away. If nothing changed, a value is missing or the file is broken, the AI is told and fixes it at the next step.
+- **Answers come sooner after a file is made.** The AI no longer reads the whole work a second time when the tools have already checked it. It still does when you ask for several things at once, or set rules ("in 5 lines", "without dates").
+
 ## 1.60.5 (2026-12-28)
 
 - The web page IDARA uses no longer covers the whole window when you open IDARA again after it worked minimised.

@@ -25,6 +25,8 @@ export interface ToolLogEntry {
   ok: boolean;
   text: string;
   files: string[];
+  /** The tool opened its files again: they are right. */
+  proven?: boolean;
 }
 
 export interface Review {
@@ -122,6 +124,12 @@ const SURE = /^(gis_|make_chart|edit_video|news_video|news_pdf|search_news|open_
 export function sureResult(log: ToolLogEntry[]): boolean {
   const last = log[log.length - 1];
   return Boolean(last?.ok && log.length <= 6 && log.every((t) => SURE.test(t.name) && !t.args.values));
+}
+
+/** Every tool checked its own work, the last word is a success, and nothing is left that only a reader could see. */
+export function allProven(log: ToolLogEntry[]): boolean {
+  const last = log[log.length - 1];
+  return Boolean(last?.ok && log.some((t) => t.proven) && log.every((t, i) => t.proven || (SURE.test(t.name) && t.ok) || log.slice(i + 1).some((n) => n.proven && (!t.ok || t.files.some((f) => n.files.includes(f))))));
 }
 
 /** The last complete JSON object with this key written in a text. */

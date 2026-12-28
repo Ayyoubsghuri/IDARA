@@ -81,6 +81,10 @@ jobs:
         shell: bash
         run: npx tsx scripts/test-parts.ts
 
+      - name: Each tool opens its own file again
+        shell: bash
+        run: npx tsx scripts/test-proven.ts
+
       - name: It asks before it closes or deletes, not before it looks
         timeout-minutes: 5
         run: npx tsx scripts/test-ask.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-ask-app.ts

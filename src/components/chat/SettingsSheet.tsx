@@ -209,7 +209,7 @@ export function SettingsSheet({
               <div>
                 <p className="text-xs font-medium text-foreground">Check the work · مراجعة العمل</p>
                 <p className="text-[11px] text-subtle-foreground">
-                  Reviews files and answers against the request and quality standards, and fixes problems before showing them
+                  Each tool opens its own file again and mistakes are fixed at once. The AI reads the whole work again only when you ask for several things, or set rules
                 </p>
               </div>
               <Switch
