@@ -11,7 +11,7 @@ public class FEntire { public FRange R; public string K; public object Insert() 
 public class FRange : IEnumerable {
     public IEnumerator GetEnumerator() { for (int i = 0; i < H; i++) for (int j = 0; j < W; j++) yield return new FRange(S, Row + i, Column + j, 1, 1); }
     public FSheet S; public int Row, Column, H, W; public FBox Font = new FBox(), Interior = new FBox(), Borders = new FBox(); public object NumberFormat, HorizontalAlignment, WrapText, ColumnWidth;
-    public FRange(FSheet s, int r, int c, int h, int w) { S = s; Row = r; Column = c; H = h; W = w; Borders.Seen = v => S.Log("borders " + Address(false, false) + " line " + Borders.LineStyle + " weight " + Borders.Weight + " color " + v); }
+    public FRange(FSheet s, int r, int c, int h, int w) { S = s; Row = r; Column = c; H = h; W = w; Interior.Seen = v => S.Log("fill " + Address(false, false) + " " + v); Borders.Seen = v => S.Log("borders " + Address(false, false) + " line " + Borders.LineStyle + " weight " + Borders.Weight + " color " + v); }
     public FCols Rows { get { return new FCols { R = this, Rows = true }; } } public FCols Columns { get { return new FCols { R = this }; } }
     public FEntire EntireRow { get { return new FEntire { R = this, K = "rows" }; } } public FEntire EntireColumn { get { return new FEntire { R = this, K = "columns" }; } }
     public FSheet Worksheet { get { return S; } } public FRules FormatConditions { get { return new FRules { S = S }; } }

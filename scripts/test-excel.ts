@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DATA_DIR, WORK } from "../server/config.ts";
-import { type Did, checked, doubts, excelInFront, forExcel, goesOnInExcel, onExcel, setHand } from "../server/excelLive.ts";
+import { type Did, checked, doubts, excelInFront, filled, forExcel, goesOnInExcel, onExcel, setHand } from "../server/excelLive.ts";
 import { type Question, askIn } from "../server/folder.ts";
 import { directWeb } from "../server/toolHints.ts";
 import { setPc } from "../server/windows.ts";
@@ -48,6 +48,9 @@ if (!spawnSync(shell, ["-NoProfile", "-c", "1"]).error) {
   is("written in its cells, short rows too", b.did[0]?.range === "F1:H2" && b.did[0].cells?.values[0].join() === "A,1,true" && b.did[1]?.range === "F9", b.did.slice(0, 2));
   is("a formula fills its range, its error is seen", b.did[2]?.range === "E2:E4" && b.did[2].cells?.values.flat().join() === "42,42,42" && b.did[3]?.cells?.values[0][0] === "#NAME?", b.did.slice(2, 4));
   for (const l of ["borders A1:E1 line 1 weight 2 color 0", "sort A1:D4 by B1:B4 order 2 head 1", "filter 1 Rabat", "chart 5", "data A1:B4", "insert rows A3:A4", "delete columns C1", "rule 5 3", "rule duplicate", "deleted, alerts False", "table A1:D4"]) is(`Excel was asked: ${l}`, b.log.includes(l), b.log);
+  const h = run([{ do: "write", range: "A5", values: [["rabat ", 7, 1, 1], ["Rabat centre", 1, 1, 1], ["RABAT", 3, 1, 1]] }, { do: "highlight", range: "A1:D7", column: "A", when: "equal", value: "Rabat", fill: "#FFF2A8" }, { do: "highlight", range: "A:D", column: "A", when: "equal", value: "فاس", fill: "#FFF2A8" }, { do: "highlight", range: "A1:D7", column: "A", when: "equal", value: "centre", fill: "#FFF2A8" }, { do: "highlight", range: "A1:D7", column: "B", when: "greater", value: "4", fill: "#FFF2A8" }, { do: "highlight", range: "A1:D7", column: "B", when: "duplicate", fill: "#FFF2A8" }, { do: "highlight", range: "A1:D7", column: "A", when: "equal", value: "Oujda", fill: "#FFF2A8" }]);
+  is("whole rows are coloured where a column holds the word", h.did.slice(1, 6).map((d) => d.count).join() === "3,1,1,2,2" && ["fill A2:D2 ", "fill A5:D5 ", "fill A7:D7 ", "fill A3:D3 ", "fill A6:D6 "].every((x) => h.log.includes(x)) && !h.log.includes("fill A1:"), [h.did, h.log]);
+  is("  no such row: said, not told as done", h.did[6]?.ok === false && /no row has that/.test(h.did[6].why ?? ""), h.did[6]);
   const s = run([{ do: "write", range: "A5", values: [["rabat ", 7, 1, 1], ["x/y:z", 1, 1, 1]] }, { do: "split", range: "A1:D6", column: "A" }, { do: "read", sheet: "Rabat", range: "A1:D9", rows: 9, cols: 4 }, { do: "read", sheet: "Agadir", range: "A1:D2", rows: 9, cols: 4 }, { do: "read", range: "A1:D6", rows: 9, cols: 4 }]);
   is("a sheet for each city, with all its rows", /^4 sheets, 5 rows: Rabat \(2\), .*, Agadir \(1\), x y z \(1\)$/.test(s.did[1]?.name ?? "") && s.did[2]?.cells?.values.slice(0, 4).map((l) => l[1]).join() === "Qty,2,7,", [s.did, s.log]);
   is("its formulas become their results, the first sheet stays", s.did[3]?.cells?.formulas[1][2] === 42 && s.did[4]?.cells?.values.length === 6 && s.log.includes("Data: activate"), [s.did[3], s.log]);
@@ -84,6 +87,16 @@ full = 0; r = await go([{ here: true, steps: [{ do: "delete", range: "A2:A3" }],
 is("deleting is always asked", asked.length === 1 && asked[0].danger && /delete the rows of A2:A3/.test(asked[0].detail) && r?.text === "Deleted.", [r, asked]);
 r = await go([{ here: true, steps: [{ do: "compute", formula: "SUM(B2:B4)" }], done: true, say: "guess" }, { here: true, steps: [], done: true, say: "8 in all." }]);
 is("a question is counted by Excel, nothing is copied or changed", r?.text === "8 in all." && !r.copy && /= 8/.test(prompts[1]), [r, prompts[1]?.slice(-400)]);
+{
+  // "color rows taht ahve …" and a small model that says only "highlight"
+  const seen = { active: "Data", sheets: [{ name: "Data", used: "A1:D9", locked: false, hidden: false, tables: [] }], cells: { row: 1, col: 1, rows: 9, cols: 4, formulas: [], values: [["Commune", "النوع", "Qty", "x"], ["Agadir", "جماعة حضرية", 5, ""], ["Fes", "جماعة قروية", 9, ""], ["Rabat", "جماعة حضرية", 2, ""]] } } as any;
+  const f = (x: object, ask: string) => checked(filled({ do: "highlight", ...x }, ask, seen)) as any, ask = "color rows taht ahve جماعة حضرية";
+  for (const x of [{}, { range: "B:B", when: "equal" }, { range: "B1:B9", value: "جماعه حضريه" }, { range: "A1:D9", find: "جماعة حضرية", fill: "yellow" }]) { const s = f(x, ask); is(`left out by the model, found again: ${JSON.stringify(x)}`, s.column === "B" && s.value === "جماعة حضرية" && s.range === "A1:D9" && s.when === "equal", s); }
+  is("  only the rows that were chosen", f({ range: "B2:B3" }, ask).range === "A2:D3", f({ range: "B2:B3" }, ask));
+  is("  the cells alone when no row is asked", !f({ range: "B1:B9" }, "color جماعة حضرية").column && f({ range: "B1:B9" }, "color جماعة حضرية").value === '="جماعة حضرية"', f({ range: "B1:B9" }, "color جماعة حضرية"));
+  is("  a number in the request", f({ range: "C1:C9", when: "greater" }, "color the rows above 4").value === "4" && f({ range: "C1:C9", when: "greater" }, "color the rows above 4").column === "C", f({ range: "C1:C9", when: "greater" }, "color the rows above 4"));
+  is("  nothing to find it with: it is told how", /like value/.test(f({ range: "A1:D9" }, "color some rows")), f({ range: "A1:D9" }, "color some rows"));
+}
 fail = "=SOMME(B2:B4)"; r = await go([{ here: true, steps: [{ ...sum, formula: fail }], done: true, say: "wrong" }, { here: true, steps: [sum], done: true, say: "Right." }]);
 is("a formula that gives an error is put right", r?.text === "Right." && /GIVES #NAME\?/.test(prompts[1]), [r, prompts[1]?.slice(-300)]);
 r = await go([{ here: true, steps: [], done: true, say: "I have added borders to the table." }, { here: true, steps: [{ do: "format", range: "A1:B4", borders: "all" }], done: true, say: "Borders added." }]);
