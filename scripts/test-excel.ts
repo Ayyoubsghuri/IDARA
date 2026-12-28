@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DATA_DIR, WORK } from "../server/config.ts";
-import { type Did, checked, doubts, forExcel, goesOnInExcel, onExcel, setHand } from "../server/excelLive.ts";
+import { type Did, checked, doubts, excelInFront, forExcel, goesOnInExcel, onExcel, setHand } from "../server/excelLive.ts";
 import { type Question, askIn } from "../server/folder.ts";
 import { directWeb } from "../server/toolHints.ts";
 import { setPc } from "../server/windows.ts";
@@ -110,6 +110,23 @@ const e1 = await edit_excel({ path: "resultats/borders test.xlsx", operations: [
 is("borders in a file: the whole table, black", back.worksheets[0].getCell("B3").border?.bottom?.color?.argb === "FF000000" && back.worksheets[0].getCell("A1").border?.top?.style === "thin", [e1.text, back.worksheets[0].getCell("B3").border]);
 is("a style that changes nothing is an error", /needs what to change/.test(await edit_excel({ path: "resultats/borders test.xlsx", operations: [{ op: "style", range: "A1:B3" }] as any }).then((x) => x.text, (e) => String(e))));
 fs.rmSync(file, { force: true });
+// "add borders to excel": the file and the table are open in front, it never asks for them.
+const lines = { here: true, steps: [{ do: "format", range: "A1:B4", border: true }], done: true, say: "Borders added." };
+is("'add borders to excel' is for the workbook", forExcel("add borders to excel"));
+for (const say of ["Please provide me with the name/path of the Excel file and the range (e.g., A1:F10) where you want to add the borders.", "Quel est le chemin du fichier Excel ?", "يرجى تزويدي بمسار ملف الإكسل"]) {
+  r = await go([{ here: true, steps: [], done: true, say }, lines]);
+  is(`it does not ask for what is open: ${say.slice(0, 30)}`, r?.text === "Borders added." && steps.some((x) => x.do === "format" && x.range === "A1:B4") && /used cells: A1:B4/.test(prompts[1]), [r, steps]);
+}
+const over = (ask: string, answers: any[]) => { steps = []; prompts = []; let i = 0; return askIn.run(async () => ({ ok: true }), () => onExcel({ ask, before: "", lang: "en", picture: false, online: "", say: () => {}, model: async (p: string) => (prompts.push(p), answers[Math.min(i++, answers.length - 1)]) } as any, win)); };
+r = await over("add borders to excel", [{ here: false, steps: [], done: true, say: "" }, lines]);
+is("Excel is named: it is told that it is here", r?.text === "Borders added." && prompts.length === 2, [r, prompts.length]);
+is("still not here: goes on as usual, no endless round", (await over("add borders to excel", [{ here: false, steps: [], done: true, say: "" }])) === null && prompts.length === 2, prompts.length);
+r = await over("which file has the most rows", [{ here: true, steps: [], done: true, say: "Rabat has the most." }]);
+is("an answer is not taken for a question", r?.text === "Rabat has the most." && prompts.length === 1, [r, prompts.length]);
+const { pcReady } = await import("../server/windows.ts");
+setPc(async () => [{ do: "under", ok: true, windows: [{ id: "9", title: "Player", program: "player" }, { ...win }] }] as any);
+is("Excel under something small is found when it is named, else not", pcReady() && (await excelInFront(undefined, "add borders to excel"))?.id === "1" && (await excelInFront(undefined, "delete this")) === null, pcReady());
+setPc(async () => []);
 is("not about the workbook: goes on as usual", (await go([{ here: false, steps: [], done: true, say: "" }])) === null);
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(bad ? `${bad} BAD` : "all right");
