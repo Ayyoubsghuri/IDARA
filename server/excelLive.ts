@@ -3,6 +3,7 @@
  * does them, in the open workbook. The user is asked before cells that hold something are changed or removed; a copy of the workbook is
  * kept before the first change. It is never saved or closed here.
  */
+import { partsOf } from "./parts.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -226,6 +227,8 @@ export async function onExcel(w: ScreenWork, win: Win): Promise<{ text: string; 
     told.push(`${asks ? `You said "${say.slice(0, 150)}". ` : ""}Do not ask which file or which range: the request is for the workbook "${book}", open now, sheet "${seen.active}". When the user names no cells, it is the selection if several cells are selected, else the whole table with its titles (used cells: ${seen.sheets!.find((x) => x.name === seen.active)?.used ?? "see above"}). Give the steps that do it.`);
     return true;
   };
+  const asks = partsOf(w.ask);
+  let lookedAgain = false, saidFirst = "";
   let lost = false, copy: string | undefined, changed = false, trouble = "", said = "", overwrite = false;
   for (let round = 0; round < 6 && !w.signal?.aborted; round++) {
     let r: any;
@@ -276,7 +279,7 @@ Rules: do only what is asked, nothing more. A calculated value is a formula, so 
     let wrong = "";
     for (const x of (Array.isArray(r.steps) ? r.steps : []).slice(0, 25)) { const s = checked(filled(x, w.ask, seen)); if (typeof s === "string") { wrong = s; break; } steps.push(s); }
     if (wrong) { told.push(`Nothing of this turn was done: ${wrong}.`); trouble = wrong; continue; }
-    if (!steps.length) { said = String(r.say ?? "").trim(); if (empty(said)) continue; if (trouble && !changed && saysChanged(said)) break; if (!said && !changed && !told.length) trouble = "the model gave no steps"; else trouble = ""; break; }
+    if (!steps.length) { said = String(r.say ?? "").trim() || saidFirst; if (empty(said)) continue; if (trouble && !changed && saysChanged(said)) break; if (!said && !changed && !told.length) trouble = "the model gave no steps"; else trouble = ""; break; }
 
     // What holds something already: counted by Excel, not believed.
     const over = steps.filter((s) => s.do === "write" || s.do === "formula").map((s) => {
@@ -315,6 +318,14 @@ Rules: do only what is asked, nothing more. A calculated value is a formula, so 
     }
     said = String(r.say ?? "").trim();
     if (r.done && !trouble && empty(said)) continue;
+    // Several things asked at once: a small model does the first and forgets the others. The sheet is looked at again before it is said.
+    if (r.done && !trouble && changed && !lookedAgain && asks.length > 1) {
+      lookedAgain = true;
+      saidFirst = said;
+      const [n] = await hand({ window: win.id, book, steps: [{ do: "look", rows: tall, cols: wide }] }, w.signal);
+      told.push(`Check before you finish. The user asked for ${asks.length} things:\n${asks.map((p, i) => `${i + 1}. ${p}`).join("\n")}\nWhat was done is above.${n?.ok && n.cells ? ` The sheet "${n.active}" as it is now:\n${grid(n.cells, Math.floor(room / 2))}` : ""}\nIf one of them is missing, give its steps now. If all are done: no steps, done = true, and say what was done.`);
+      continue;
+    }
     if (r.done && !trouble && said && !steps.some((s) => s.do === "compute" || s.do === "read")) break;
   }
   if (!trouble && !changed && saysChanged(said)) trouble = "no step changed anything";

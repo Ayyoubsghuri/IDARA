@@ -49,6 +49,23 @@ if (edge) {
   is("the page behind scrolls while the mouse is over another window", s[0]?.ok && parseInt(now.slice(5), 10) > 100, [w?.title, now, s]);
   cover.kill();
 }
+// ---- A page with answers to tick and a message to write: what is ticked is seen, the page notices the text
+if (edge) {
+  fs.writeFileSync(path.join(box, "quiz.html"), `<title>quiz page</title><p>Question 1</p><label><input type=radio name=a>sides</label><label><input type=radio name=a>shades</label><label><input type=checkbox>agree to rules</label><div id=m contenteditable role=textbox aria-label="Type a message" style="border:1px solid;height:60px"></div><button id=s disabled>Go now</button><p id=o>nothing</p><script>m.addEventListener("input",()=>{s.disabled=!m.innerText.trim();o.textContent="heard "+m.innerText.trim()});m.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();o.textContent="sent "+m.innerText.trim();m.innerText=""}})</script>`);
+  spawn(edge, [`--user-data-dir=${path.join(box, "profile")}`, "--new-window", String(pathToFileURL(path.join(box, "quiz.html")))], { stdio: "ignore" });
+  const { control_windows } = await import("../server/windows.ts"), { askIn } = await import("../server/folder.ts");
+  const use = async (steps: object[]) => (await askIn.run((async () => ({ ok: true })) as any, () => control_windows({ window: "quiz page", steps }))).text;
+  let t = "";
+  for (let i = 0; i < 12 && !/RadioButton "shades/.test(t); i++) { await wait(1500); t = await use([{ do: "read" }]); }
+  const ref = (re: RegExp) => new RegExp(`\\[(e\\d+)\\] ${re.source}`).exec(t)?.[1];
+  is("answers that are not ticked are seen so", /RadioButton "shades" \(not ticked\)|RadioButton "shades".*\(not ticked\)/.test(t), t.slice(-900));
+  const c = await use([{ do: "click", ref: ref(/RadioButton "shades/) }, { do: "click", ref: ref(/CheckBox "agree/) }]);
+  is("a click ticks them, and it is told", /"shades".*\(ticked\)/.test(c) && /"agree to rules".*\(ticked\)/.test(c), c.slice(0, 900));
+  const w1 = await use([{ do: "type", ref: ref(/\w+ "Type a message"/), text: "السلام hello" }]), seenNow = await use([{ do: "wait", seconds: 1 }, { do: "read" }]);
+  is("the page notices a text that is written", /heard السلام hello/.test(seenNow), [w1.slice(0, 500), seenNow.slice(-700)]);
+  await use([{ do: "keys", keys: ["enter"] }]);
+  is("and sends it with Enter", /sent السلام hello/.test(await use([{ do: "wait", seconds: 1 }, { do: "read" }])));
+}
 // ---- Full screen with the key of the player, and out of it
 if (edge) {
   fs.writeFileSync(path.join(box, "tube.html"), `<title>Song of the test - YouTube</title><body style="background:#333"><script>addEventListener("keydown",e=>{if(e.key==="f")document.fullscreenElement?document.exitFullscreen():document.body.requestFullscreen()})</script>`);

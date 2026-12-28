@@ -97,6 +97,12 @@ is("a question is counted by Excel, nothing is copied or changed", r?.text === "
   is("  a number in the request", f({ range: "C1:C9", when: "greater" }, "color the rows above 4").value === "4" && f({ range: "C1:C9", when: "greater" }, "color the rows above 4").column === "C", f({ range: "C1:C9", when: "greater" }, "color the rows above 4"));
   is("  nothing to find it with: it is told how", /like value/.test(f({ range: "A1:D9" }, "color some rows")), f({ range: "A1:D9" }, "color some rows"));
 }
+{
+  let i = 0; steps = []; prompts = [];
+  const answers = [{ here: true, steps: [{ do: "format", range: "A1:B1", bold: true }], done: true, say: "Done." }, { here: true, steps: [{ do: "sort", range: "A1:B4", column: "B" }], done: true, say: "Bold titles, sorted by Qty." }];
+  const two = await askIn.run(async () => ({ ok: true }), () => onExcel({ ask: "make the titles bold and sort by Qty", before: "", lang: "en", picture: false, online: "", say: () => {}, model: async (p: string) => (prompts.push(p), answers[Math.min(i++, 1)]) } as any, win));
+  is("two things asked: the sheet is looked at again and the second one is done", two?.text === "Bold titles, sorted by Qty." && steps.map((s) => s.do).join() === "look,copy,format,look,sort" && /2\. sort by Qty/.test(prompts[1]), [two, steps.map((s) => s.do)]);
+}
 fail = "=SOMME(B2:B4)"; r = await go([{ here: true, steps: [{ ...sum, formula: fail }], done: true, say: "wrong" }, { here: true, steps: [sum], done: true, say: "Right." }]);
 is("a formula that gives an error is put right", r?.text === "Right." && /GIVES #NAME\?/.test(prompts[1]), [r, prompts[1]?.slice(-300)]);
 r = await go([{ here: true, steps: [], done: true, say: "I have added borders to the table." }, { here: true, steps: [{ do: "format", range: "A1:B4", borders: "all" }], done: true, say: "Borders added." }]);

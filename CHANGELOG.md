@@ -1,5 +1,12 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.64.0 (2026-12-28)
+
+- **Small window: the work is checked on the screen before IDARA says it is done.** It reads the window again, compares it with what you asked, and goes on with what is missing. What it cannot finish is said, never told as done.
+- Excel: when you ask for several things at once, the sheet is looked at again and the forgotten ones are done.
+- IDARA now sees which boxes and answers are ticked.
+- "Send this to … on WhatsApp" is done: IDARA finds the person, writes the message, and asks you once before it goes out.
+
 ## 1.63.0 (2026-12-28)
 
 - **Choose what runs your local models: Ollama or llama.cpp.** Settings, AI models (in cmd: `/engine`). Ollama stays the default. llama.cpp comes with IDARA and uses the models you already have in Ollama, so nothing is downloaded again.

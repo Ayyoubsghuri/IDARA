@@ -12,7 +12,7 @@ import { upTo } from "./room.ts";
 import { WIN, runProgram, smallEnv } from "./toolkit.ts";
 
 export interface Win { id: string; title: string; program: string; front: boolean }
-export interface El { /** A field of the page, found further than the reading goes. */ page?: boolean; id: string; role: string; name: string; value: string; depth: number; off: boolean; enabled: boolean; password: boolean; /** Cannot be written in. */ ro?: boolean; /** How high it is on the screen. */ h?: number }
+export interface El { /** A field of the page, found further than the reading goes. */ page?: boolean; id: string; role: string; name: string; value: string; depth: number; off: boolean; enabled: boolean; password: boolean; /** Cannot be written in. */ ro?: boolean; /** How high it is on the screen. */ h?: number; /** Ticked, chosen. */ on?: number | null }
 interface Done { do: string; ok: boolean; why?: string; windows?: Win[]; own?: string[]; title?: string; elements?: El[]; /** The element that holds the cursor. */ focus?: string; /** What a field holds after it was written. */ value?: string; /** How many programs that play something answered. */ count?: number }
 interface Ask { window?: string; program?: string; steps: Array<Record<string, unknown>> }
 export type Pc = (ask: Ask, signal?: AbortSignal) => Promise<Done[]>;
@@ -90,9 +90,9 @@ function lines(window: string, els: El[], only: boolean, find = ""): string[] {
     const ref = old?.ref ?? `e${++k.n}`;
     now.set(el.id, { ref, el });
     if (el.off || !(el.name || el.value || ACTS.test(el.role))) continue;
-    if (only && old && old.el.name === el.name && old.el.value === el.value && old.el.enabled === el.enabled && !old.el.off) continue;
+    if (only && old && old.el.name === el.name && old.el.value === el.value && old.el.enabled === el.enabled && (old.el.on ?? 0) === (el.on ?? 0) && !old.el.off) continue;
     if (words.length && !words.some((w) => `${el.name} ${el.value} ${el.role}`.toLowerCase().includes(w))) continue;
-    out.push(`${"  ".repeat(only || words.length ? 0 : Math.min(el.depth, 10))}[${ref}] ${el.role}${el.name ? ` "${short(el.name, upTo(80, 600))}"` : ""}${el.password ? " (password: the user types it)" : el.value && el.value !== el.name ? ` = "${short(el.value, upTo(100, 20_000))}"` : ""}${el.enabled ? "" : " (off)"}`);
+    out.push(`${"  ".repeat(only || words.length ? 0 : Math.min(el.depth, 10))}[${ref}] ${el.role}${el.name ? ` "${short(el.name, upTo(80, 600))}"` : ""}${el.password ? " (password: the user types it)" : el.value && el.value !== el.name ? ` = "${short(el.value, upTo(100, 20_000))}"` : ""}${el.on === 1 ? (/^(CheckBox|RadioButton)$/.test(el.role) ? " (ticked)" : " (selected)") : el.on === 0 && /^(CheckBox|RadioButton)$/.test(el.role) ? " (not ticked)" : ""}${el.enabled ? "" : " (off)"}`);
   }
   k.byId = now;
   return out;
