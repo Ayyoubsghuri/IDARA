@@ -1,0 +1,58 @@
+/** npx tsx scripts/test-small-window.ts: what is said in the small window is about the window open behind it: it is read first, and never asked for. */
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+
+process.env.ORDO_WORK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "idara small "));
+let asked: any[] = [];
+const model = http.createServer(async (req, res) => {
+  let b = "";
+  for await (const c of req) b += c;
+  if (req.url === "/api/tags") return void res.end(JSON.stringify({ models: [{ name: "small:1b", size: 1, details: {} }] }));
+  if (req.url === "/api/show") return void res.end(JSON.stringify({ capabilities: ["completion", "tools"], details: {} }));
+  if (req.url !== "/api/chat") return void res.end("{}");
+  const q = JSON.parse(b);
+  asked.push(q);
+  res.end(`${JSON.stringify({ message: { role: "assistant", content: q.format ? "{}" : "It is a contract for a shop." }, done: true })}\n`);
+});
+await new Promise<void>((ok) => model.listen(0, "127.0.0.1", ok));
+process.env.OLLAMA_HOST = `http://127.0.0.1:${(model.address() as any).port}`;
+const { startServer } = await import("../server/app.ts"), { setPc } = await import("../server/windows.ts");
+// On another system the tool for the windows is not in the list: here it is, as on Windows.
+const { TOOL_DECLARATIONS } = await import("../server/tools.ts"), { WINDOW_CONTROL } = await import("../server/control.ts");
+if (process.platform !== "win32") TOOL_DECLARATIONS.push(...WINDOW_CONTROL);
+let bad = 0;
+const is = (what: string, ok: unknown, saw: unknown = "") => { console.log(`${ok ? "ok  " : "BAD "} ${what} ${ok ? "" : JSON.stringify(saw)?.slice(0, 1500)}`); if (!ok) bad++; };
+const win = { id: "5", title: "Contrat.docx - Word", program: "winword", front: true };
+let looked = 0;
+setPc(async (a) => a.steps.map((s) => (s.do === "under" || s.do === "windows" ? { do: String(s.do), ok: true, windows: [win], own: [] } : (looked++, { do: String(s.do), ok: true, title: win.title, elements: [{ id: "a", role: "Document", name: "Contrat", value: "Shop lease, 12 months", depth: 0, off: false, enabled: true, password: false }] }))));
+const port = await startServer({ port: 0 } as any);
+Object.defineProperty(process, "platform", { value: "win32" });
+async function say(content: string, quick = true) {
+  asked = []; looked = 0;
+  const res = await fetch(`http://127.0.0.1:${port}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content }], quick, session: `s${Math.random()}`, settings: { model: "small:1b" } }), signal: AbortSignal.timeout(40_000) });
+  const reader = res.body!.getReader(), dec = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    text += dec.decode(value, { stream: true });
+    // The user says yes to the look.
+    for (const m of text.matchAll(/data: (\{"type":"confirm".*\})\n/g)) void fetch(`http://127.0.0.1:${port}/api/confirm`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: JSON.parse(m[1]).id, ok: true, always: true }) }).catch(() => {});
+  }
+  const last = [...asked].reverse().find((q: any) => !q.format && q.messages.length > 1);
+  return { text, sent: JSON.stringify(last?.messages ?? []), tools: (last?.tools ?? []).map((t: any) => t.function.name) as string[] };
+}
+let r = await say("what is this about");
+is("the open window is read before the model answers", looked > 0 && /Shop lease, 12 months/.test(r.sent), [looked, r.sent.slice(-900), r.text.slice(-600)]);
+is("the model knows which window it is, and may use it", /Contrat\.docx - Word/.test(r.sent) && /Never ask which file/.test(r.sent) && r.tools.includes("control_windows"), r.tools);
+is("the user gets the answer", /contract/.test(r.text), r.text.slice(-400));
+r = await say("make the title bold");
+is("a work is for that window too", looked > 0 && /do the work IN it/.test(r.sent), r.sent.slice(-600));
+r = await say("what is the capital of France", false);
+is("in the main window nothing of the screen is looked at", !looked && !/Shop lease/.test(r.sent), looked);
+r = await say("hello");
+is("a greeting looks at nothing", !looked, looked);
+console.log(bad ? `${bad} BAD` : "all right");
+process.exit(bad ? 1 : 0);

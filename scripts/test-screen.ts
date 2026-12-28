@@ -5,7 +5,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { type ScreenWork, fieldsOf, forScreen, newMessage, onScreen, theirPlace } from "../server/screen.ts";
+import { type ScreenWork, aboutWindow, fieldsOf, forScreen, forWindow, newMessage, onScreen, theirPlace, windowBehind } from "../server/screen.ts";
 import { openPage, setOpener } from "../server/ownBrowser.ts";
 import { WORK } from "../server/config.ts";
 import { onPc, setPc } from "../server/windows.ts";
@@ -19,6 +19,18 @@ for (const t of ["write a letter in word", "play weeknd starboy", "what is the w
 for (const t of ["write a letter in my gmail", "write mail in gmail use my keyboard", "écris une réponse dans mon mail"]) is(`in their own window or nowhere: ${t}`, forScreen(t, q) && theirPlace(t));
 is("a letter that names no place may become a file", !theirPlace("write a letter to my landlord"));
 is("a selected text is changed, not written elsewhere", !forScreen("rewrite it shorter", { ...q, selected: true }) && forScreen("write the answer here", { ...q, selected: true }));
+
+for (const t of ["make the title bold", "what does this say", "add borders", "sum up this page", "translate it", "make a chart here", "make this word title red", "لخص ليا هادشي", "شنو مكتوب هنا", "corrige les fautes"]) is(`about the window behind: ${t}`, aboutWindow(t));
+for (const t of ["play weeknd starboy", "open youtube", "what is the weather in Rabat", "make a powerpoint about water", "search for laptops", "hello", "افتح يوتيوب", "اكتب ليا تقرير عن الماء", "crée une vidéo sur Fès", "remind me tomorrow"]) is(`about something else: ${t}`, !aboutWindow(t));
+if (process.platform !== "win32") {
+  const seen = (program: string, title: string) => setPc(async () => [{ do: "under", ok: true, windows: [{ id: "5", title, program, front: false }] }] as any);
+  seen("winword", "Contrat.docx - Word");
+  const w = await windowBehind("make the title bold");
+  is("the window behind is found, and named to the model", w?.id === "5" && /Contrat\.docx/.test(forWindow(w)) && /Never ask which file/.test(forWindow(w)), w);
+  is("a request for something else does not look at it", (await windowBehind("play a song")) === null);
+  seen("keepass", "Passwords"); is("a safe of passwords is never looked at", (await windowBehind("what is this")) === null);
+  seen("idara", "IDARA"); is("IDARA itself is not the window", (await windowBehind("what is this")) === null);
+}
 
 const OPENS = "open chrome and open gmail and and open new composer ans write to my future self in 2028 how am i doing in new york";
 is("open Gmail and write: a new message is opened, in Chrome", forScreen(OPENS, q) && newMessage(OPENS)?.always && newMessage(OPENS)?.chrome && /mail\.google\.com.*view=cm/.test(newMessage(OPENS)!.url), newMessage(OPENS));

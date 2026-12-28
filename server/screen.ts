@@ -29,6 +29,21 @@ export function forScreen(ask: string, o: { selected: boolean; again: boolean })
   return PLACE.test(t) || !o.selected || HERE.test(t);
 }
 
+/** What is said in the small window is about the window behind it, unless it says another thing: open, play, search the web, make a new file. */
+const AWAY = /^\W*(?:(?:please|can you|could you|svp|stp|عافاك|من فضلك)\W+)*(?:open|launch|start|play|go to|download|search|google|look up|remind|schedule|every (?:day|week|morning)|ouvre[sz]?|lance[sz]?|joue[sz]?|mets|t[ée]l[ée]charge[rz]?|cherche[rz]?|recherche[rz]?|rappelle|hi|hello|hey|thanks?|thank you|ok|bonjour|salut|merci)(?!\p{L})|^\W*(?:افتح|فتح|حل|شغل|خدم|ابحث|بحث|قلب|حمل|ذكرني|فكرني|سلام|السلام|مرحبا|شكرا)(?!\p{L})|\b(?:weather|m[ée]t[ée]o|news|on the (?:web|internet)|sur (?:le web|internet)|youtube)\b|الطقس|الأخبار|الانترنت|الإنترنت|يوتيوب/iu;
+const NEW_FILE = /\b(?:make|create|generate|prepare|write|build|fais|faire|cr[ée]e[rz]?|g[ée]n[èe]re[rz]?|pr[ée]pare[rz]?)\b(?: me| moi)? (?:an?|une?|new|the|le|la)\b.{0,40}\b(?:files?|fichier|docx?|word|pdf|xlsx|excel|pptx?|power ?point|slides?|presentation|pr[ée]sentation|video|vid[ée]o|picture|image|report|rapport)\b|(?:اكتب|أنشئ|انشئ|صاوب|دير|اعمل|حضر).{0,20}(?:ملف|وورد|بوربوينت|عرض تقديمي|تقرير|فيديو|صورة)/i;
+export const aboutWindow = (ask: string) => {
+  const t = ask.replace(/<text>[\s\S]*<\/text>/, " ").trim();
+  return t.length > 2 && t.length < 3000 && !AWAY.test(t) && (!NEW_FILE.test(t) || HERE.test(t));
+};
+/** The window behind the small one, when the request is for it and IDARA may use it. */
+export async function windowBehind(ask: string, signal?: AbortSignal): Promise<Win | null> {
+  if (!pcReady() || !aboutWindow(ask)) return null;
+  const [seen] = await onPc({ steps: [{ do: "under" }] }, signal), win = seen?.windows?.[0];
+  return win && !NEVER.test(win.program) && !NEVER_TITLE.test(win.title.trim()) ? win : null;
+}
+export const forWindow = (win: Win) => `the user speaks over the window "${win.title.slice(0, 100).replace(/"/g, "'")}" (${nameOf(win)}), open on their screen: "this", "it", "here" and every file not named are what it shows. What it shows is read below. Answer from it, or do the work IN it with control_windows, window = a part of its title, with the [e…] numbers. Never ask which file, its path or which program, and never make a new file in its place. Only a request that has clearly nothing to do with this window is done as usual`;
+
 // ------------------------------------------------------------------ a new message, opened for the user
 const OPEN = /\b(open|launch|start|go to|ouvre[sz]?|ouvrir|lance[sz]?|va sur)\b|(?<!\p{L})(ا?فتح|حل|دخل ل|شغل)/iu;
 const MAILBOX = /\b(g-?mail|outlook|hotmail|e-?mails?|mails?|composer|messagerie)\b|جيميل|ايميل|إيميل|بريد|اوتلوك|أوتلوك/i, NAMED = /\b(g-?mail|outlook|hotmail)\b|جيميل|اوتلوك|أوتلوك/i;
