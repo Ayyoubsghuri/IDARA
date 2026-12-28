@@ -9,14 +9,16 @@ const t = pty.spawn(win ? "cmd.exe" : "sh", [], { name: "xterm-256color", cols: 
 let buf = "";
 let all = "";
 let ended = false;
-t.onData((d) => ((buf += d), (all += d)));
+let last = 0;
+t.onData((d) => ((buf += d), (all += d), (last = Date.now())));
 t.onExit(() => (ended = true));
 // The Windows console sends cursor moves in place of spaces: the text is compared without any space.
 // eslint-disable-next-line no-control-regex
 const plain = (s) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07/g, "");
-const wait = async (re, what) => {
+// The lines above are drawn again with every new line: what is waited for counts once the screen is still.
+const wait = async (re, what, still = 600) => {
   for (let i = 0; i < 400; i++) {
-    if (re.test(plain(buf).replace(/\s+/g, ""))) return void (buf = "");
+    if (Date.now() - last >= still && re.test(plain(buf).replace(/\s+/g, ""))) return void (buf = "");
     await new Promise((r) => setTimeout(r, 100));
   }
   console.log(plain(all).slice(-3000));
@@ -53,8 +55,8 @@ await wait(/Undone.*›/, "undo");
 check(has("notes.txt"), "undo = back");
 calls([{ name: "run_command", arguments: { command: win ? "ping -n 60 127.0.0.1" : "sleep 60" } }]);
 type("run the command ping\r");
-await wait(/Doit\?/, "the question for the command");
-type("y");
+// Nothing is deleted or closed: it does not ask.
+await wait(/RUNthiscommand.*yes·auto/, "the command starts without a question", 0);
 await new Promise((r) => setTimeout(r, 2500));
 type("\x1b");
 await wait(/Stopped.*›/, "Esc");
@@ -63,6 +65,11 @@ calls([]);
 type("hello\r");
 await wait(/hello.*Finished.*›/, "typing after Esc");
 check(true, "typing after Esc");
+type("again\r");
+await wait(/again.*Finished/, "an answer", 0);
+type("/effort low\r");
+await wait(/Effort:low.*›/, "what is typed before the end of the answer");
+check(true, "typed before the end of the answer = not lost");
 type("سلام عليكم\r");
 // In the order in which it is seen, when the window does not do it.
 await wait(/(سلام|م\ufefcس).*Finished.*›/, "Arabic");
