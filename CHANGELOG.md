@@ -2,7 +2,7 @@
 
 ## 1.63.0 (2026-12-28)
 
-- **Choose what runs your local models: Ollama or llama.cpp.** Settings, AI models (in cmd: `/engine`). llama.cpp comes with IDARA and uses the models you already have in Ollama, so nothing is downloaded again.
+- **Choose what runs your local models: Ollama or llama.cpp.** Settings, AI models (in cmd: `/engine`). Ollama stays the default. llama.cpp comes with IDARA and uses the models you already have in Ollama, so nothing is downloaded again.
 - **Test speed** gives both the same work with your model and shows which one is faster on your computer.
 - The small window steps aside while IDARA clicks, scrolls, types or takes a picture behind it, then comes back. Scrolling now always moves the page, even when your mouse is over the small window.
 - The conversation takes half the memory, so more of the model fits on your graphics card: with llama.cpp, and with Ollama when IDARA starts it.
