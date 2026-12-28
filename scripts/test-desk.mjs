@@ -46,6 +46,27 @@ app.whenReady().then(async () => {
     const small = await look("({ ask: document.activeElement?.id, bubble: document.getElementById('bubble').offsetHeight, hint: !document.getElementById('hint').hidden, bridge: Boolean(window.quick) })");
     is("the quick key opens the bubble, ready to write", small.ask === "ask" && small.hint && small.bridge && small.bubble > 80 && small.bubble < 220, small);
     is("its tab is at the right edge of the screen", at.x + at.width === area.x + area.width && at.y >= area.y && at.y + at.height <= area.y + area.height, { at, area });
+    // A click on IDARA closes the bubble and opens it; dragged, it keeps its side and its height.
+    const seen = () => look("getComputedStyle(document.getElementById('bubble')).display !== 'none'");
+    await look("document.getElementById('me').click()");
+    const shut = await seen();
+    await look("document.getElementById('me').click()");
+    is("a click on IDARA closes the bubble, another opens it", !shut && (await seen()) && quick.isVisible());
+    const real = screen.getCursorScreenPoint, go = async (x, y, what) => { screen.getCursorScreenPoint = () => ({ x: Math.round(x), y: Math.round(y) }); await look(`quick.drag("${what}")`); await wait(250); };
+    const tab = async () => { const b = quick.getBounds(), r = await look("(() => { const t = document.getElementById('tab').getBoundingClientRect(), u = document.getElementById('bubble').getBoundingClientRect(); return { x: t.x, y: t.y, b: t.bottom, u: u.top, v: u.bottom, l: u.left, w: innerHeight }; })()"); return { ...r, sx: b.x + r.x, sy: b.y + r.y, bot: b.y + r.b, b }; };
+    const t0 = await tab(), cx = area.x + area.width - 30, cy = t0.sy + 70;
+    await go(cx, cy, "start");
+    await go(area.x + 40, area.y + area.height - 5, "move");
+    await go(area.x + 40, area.y + area.height - 5, "end");
+    const t1 = await tab();
+    is("dragged to the other side, down to the bottom: all on the screen", t1.b.x === area.x && t1.x === 0 && Math.abs(t1.bot - area.y - area.height) <= 1 && t1.v <= t1.w && t1.u >= 0 && t1.l > 78, [t1, area]);
+    is("its place is kept", JSON.parse(fs.readFileSync(path.join(folder, "desk.json"), "utf-8")).left === true);
+    await go(area.x + 40, area.y + area.height - 5, "start");
+    await go(cx, area.y + 200, "move");
+    await go(cx, area.y + 200, "end");
+    const t2 = await tab();
+    is("and back to the right side, higher", t2.b.x + t2.b.width === area.x + area.width && t2.sy < t1.sy && t2.sy >= area.y, [t2, area]);
+    screen.getCursorScreenPoint = real;
     await look("document.getElementById('close').click()");
     await wait(400);
     is("closed, then opened again", !quick.isVisible() && (await d.quick("Bonjour"), await wait(400), quick.isVisible()) && (await look("document.getElementById('given').textContent")) === "Bonjour");

@@ -12,6 +12,9 @@ contextBridge.exposeInMainWorld("quick", {
   open: (talk, show) => ipcRenderer.send("quick:open", talk, show !== false),
   /** The conversation of the big window, to go on here. */
   onTalk: (cb) => ipcRenderer.on("quick:talk", (_e, talk) => cb(talk)),
+  /** The tab is dragged with the mouse: "start", "move", "end". */
+  drag: (what) => ipcRenderer.send("quick:drag", String(what)),
+  onPlace: (cb) => ipcRenderer.on("quick:place", (_e, at) => cb({ left: at?.left === true, top: Number(at?.top) || 0 })),
   onAway: (cb) => ipcRenderer.on("quick:away", () => cb()),
   through: (on) => ipcRenderer.send("quick:through", on === true),
   link: (url) => ipcRenderer.send("quick:link", String(url)),

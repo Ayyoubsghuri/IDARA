@@ -1,5 +1,11 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.59.0 (2026-12-28)
+
+- **Small window: click IDARA to close the bubble**, click again to open it.
+- **Drag IDARA** to the other side of the screen, or up and down. It stays where you put it.
+- Excel: your next words stay with the same workbook, also when another window came in front. "It's empty" makes IDARA do the work again, and the empty sheets it left are filled.
+
 ## 1.58.2 (2026-12-28)
 
 - **"Add borders to the table" in Excel gives borders you can see**: thin black lines around every cell, also on a table that had very pale ones. In an open workbook and in Excel files.
