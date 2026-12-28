@@ -1,5 +1,13 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.60.0 (2026-12-28)
+
+- **The chat goes on naturally with local models.** The model now remembers what it did for your last request and what it found, not only the words.
+- **"Complete it", "continue", "you didn't finish"** go on with your last request, with the right tools.
+- A web search left over from an earlier message no longer starts again in the next one.
+- **Continue where it stopped**: a button when a work was stopped, failed, or IDARA was closed in the middle. The finished steps are kept, also after a restart.
+- A long recording that was cut off is not heard again from the start.
+
 ## 1.59.1 (2026-12-28)
 
 - **Phone: you see what the small window is doing**, its steps and its answer.

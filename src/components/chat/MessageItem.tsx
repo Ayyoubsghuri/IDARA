@@ -36,6 +36,8 @@ interface MessageItemProps {
   isLastAssistant: boolean;
   isStreamingAny: boolean;
   onRegenerate: () => void;
+  /** It was cut off: the work goes on from there. */
+  onContinue?: () => void;
   onEditResend: (messageId: string, newText: string) => void;
   onOpenInspector: () => void;
   onPreviewReference?: (ref: ReferenceItem) => void;
@@ -49,6 +51,7 @@ export function MessageItem({
   isLastAssistant,
   isStreamingAny,
   onRegenerate,
+  onContinue,
   onEditResend,
   onOpenInspector,
   onPreviewReference,
@@ -213,6 +216,13 @@ export function MessageItem({
         <div className="mt-3 flex gap-2" dir="auto">
           <Button type="button" size="sm" className="min-w-16" onClick={() => onFollow?.(follow, true)}>{follow.yes}</Button>
           <Button type="button" size="sm" variant="outline" className="min-w-16" onClick={() => onFollow?.(follow, false)}>{follow.no}</Button>
+        </div>
+      )}
+
+      {onContinue && isLastAssistant && !isStreamingAny && (message.status === "stopped" || message.status === "error") && (
+        <div className="mt-3 flex items-center gap-3">
+          <Button type="button" size="sm" onClick={onContinue}>Continue where it stopped</Button>
+          <span className="text-[12px] text-subtle-foreground">What was finished is kept.</span>
         </div>
       )}
 

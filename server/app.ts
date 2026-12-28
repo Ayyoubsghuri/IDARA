@@ -19,7 +19,8 @@ import path from "path";
 import { dropDir, safeName, API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, PORT, CLI, FOLDER_STATE, PREVIEW_DIR, ROOT, UPLOADS, WORK, ensureWorkDirs, rel } from "./config.ts";
 import { openPage, quickLook, setBrowserConsent } from "./browser.ts";
 import { netOn, setNet } from "./netSearch.ts";
-import { goFurther, subjectOf, wantsInfo } from "./webKnow.ts";
+import { beginStory, forgetStories, goesOn as goesOnWith, replay, speaksOfIt, tidyStories, told as toldStory } from "./story.ts";
+import { goFurther, setFurther, subjectOf, wantsInfo } from "./webKnow.ts";
 import { clearAll, whatThereIs, trashMade } from "./clear.ts";
 import { addMine, calledByName, moreAfter, listMine, switchMine, toolsFolder } from "./mine.ts";
 import { playedNames } from "./webSites.ts";
@@ -581,6 +582,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     app.get("/api/phone", (_req, res) => void res.json(phoneState()));
     app.get("/api/phone/news", (_req, res) => phoneWindow(res));
     app.post("/api/phone/prefs", (req, res) => (phonePrefs(req.body), void res.json({ ok: true })));
+    app.post("/api/talks/forget", (req, res) => { forgetStories((Array.isArray(req.body?.ids) ? req.body.ids : []).map(String)); res.json({ ok: true }); });
+    tidyStories();
     app.post("/api/phone/chats", (req, res) => void res.json({ on: phoneChats(req.body ?? {}) }));
     app.post("/api/phone", async (req, res) => {
       try {
@@ -909,12 +912,16 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     let said = "", failed = false;
     const madeFiles: string[] = [];
     let onPhone: ReturnType<typeof phoneSmall> | null = null;
+    // A look at the web that was left over from the request before is not wanted any more.
+    setFurther(null);
+    const story = body.session ? beginStory(String(body.session).slice(0, 100), body.messages.filter((m) => m.role === "user").map((m) => String(m.content ?? ""))) : null;
     const writeSse = (to: express.Response, e: Record<string, unknown>) => {
       if (e.type === "text_delta") said += e.text;
       else if (e.type === "error") failed = true;
       else if (e.type === "confirm" && !CLI) phoneNews.asks(e, String(body.session ?? ""));
       else if (e.type === "tool_result") for (const f of ((e.toolCall as any)?.result?.files ?? []) as string[]) if (!madeFiles.includes(f)) madeFiles.push(f);
       onPhone?.event(e);
+      story?.event(e);
       sendSse(to, e);
     };
     /** Keeps the conversation as the model of an API had it. */
@@ -1256,7 +1263,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       return result?.plan ?? null;
     };
 
-    const latestAsk = (body.messages ?? []).filter((m) => m.role === "user").pop()?.content ?? "";
+    let latestAsk = (body.messages ?? []).filter((m) => m.role === "user").pop()?.content ?? "";
     here.asked = latestAsk;
     /** Files the request names. */
     let sources: string[] = [];
@@ -1495,8 +1502,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // "In Arabic" after a presentation or a PDF: the request before, in this language.
       const other = !again && lastUser && !lastUser.attachments?.length && asksBefore.length ? otherTongue(lastUser.content ?? "") : null;
       if (other && wantedFile(asksBefore[asksBefore.length - 1]) && !body.messages.slice(-4).some((m) => m.role === "assistant" && madeIn(String(m.content ?? ""))?.endsWith(".docx"))) lastUser!.content = `${asksBefore[asksBefore.length - 1]} in ${TONGUE[other]}`;
-      const question = lastUser?.content ?? "";
-      const lang = detectLanguage(question);
+      let question = lastUser?.content ?? "";
+      let lang = detectLanguage(question);
       // Data files (a voice note is not one: its transcript is the request).
       const isDataFile = (a: ClientAttachment) => Boolean(a?.data || a?.saved) && a.kind !== "audio" && a.kind !== "video";
       const hasFiles = body.messages.some((m) => m.role === "user" && (m.attachments ?? []).some(isDataFile));
@@ -1570,6 +1577,17 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       }
 
       // "In Arabic" after a document: that document, all of it, in Arabic. Written anew, it would tell less, or something else.
+      /** "Complete it", "continue": the request before says what is meant, and which tools it needs. */
+      const past1 = story?.last ?? null, said1 = question;
+      const onVideo = past1?.end === "done" && /^\W*(?:continue|كمل)\W*$/i.test(question) && /^(youtube|browser_)/.test(past1.steps.at(-1)?.name ?? "");
+      const goingOn = !api && lastUser && !lastUser.attachments?.length && asksBefore.length && !onVideo && goesOnWith(question) ? past1?.task || [...asksBefore].reverse().find((a) => a.trim() && !goesOnWith(a)) || "" : "";
+      if (goingOn) {
+        question = latestAsk = here.asked = asks[asks.length - 1] = goingOn;
+        if (!/[\u0600-\u06ff]/.test(said1)) lang = detectLanguage(goingOn);
+        if (story) story.now.task = goingOn;
+        // Cut off in the middle: its finished steps count for this one, they are not done again.
+        if (past1 && past1.end !== "done") for (const s of past1.steps) toolLog.push({ ...s });
+      }
       const tongue = lastUser && !lastUser.attachments?.length && body.messages.length > 2 ? otherTongue(question) : null;
       const lastMade = tongue ? [...body.messages].reverse().filter((m) => m.role === "assistant").slice(0, 3).map((m) => madeIn(String(m.content ?? ""))).find(Boolean) : undefined;
       if (tongue && lastMade?.endsWith(".docx")) {
@@ -1652,6 +1670,15 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const instructions = (tools?: string[]) => buildSystemPrompt([CLI ? FOLDER_PROMPT : "", CLI && api ? controlPrompt() : "", !CLI && api && process.platform === "win32" ? `- ${CAN[0].toUpperCase()}${CAN.slice(1)}. Use it only when no other tool reaches the program: read before you act, check what changed, and do only what the user asked.` : "", settings.systemInstruction].filter(Boolean).join("\n\n"), lang && !api ? LANGUAGE_RULE[lang] : undefined, api, tools);
       const built = await buildMessages(past ? history.slice(-1) : history, instructions());
       const messages: OllamaMessage[] = past ? [built[0], ...(past as OllamaMessage[]), ...built.slice(1)] : built;
+      // What it did for the request before, at its place: a model that sees only the words has forgotten its own work.
+      if (past1 && !past) {
+        const steps = replay(past1, upTo(6000, 40_000), (n) => !off.has(n) && TOOL_DECLARATIONS.some((t) => t.function.name === n)) as OllamaMessage[], at = messages.length - 1;
+        const answered = messages[at - 1]?.role === "assistant";
+        if (messages[at - (answered ? 2 : 1)]?.role === "user") {
+          messages.splice(answered ? at - 1 : at, 0, ...steps);
+          if (!answered) messages.splice(messages.length - 1, 0, { role: "assistant", content: past1.end === "done" ? "OK." : "(I was cut off here, before the end.)" });
+        }
+      }
       for (const x of messages) if (typeof x.content === "string") x.content = forget(x.content);
       const firstNew = messages.length - 2;
       if (api && talk) keepIt = () => keepTalk(talk, asks, messages.slice(1), firstNew, said, box?.start);
@@ -1660,6 +1687,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // provider still has the conversation in its cache, where it costs next to nothing.
       if (past) lighten(messages, messages.length - 1, hides && cached?.warm ? 60_000 : 12_000, 5_000);
       const lastMsg = messages[messages.length - 1];
+      if (goingOn && lastMsg?.role === "user") lastMsg.content += `\n\n(This is about the user's earlier request: "${goingOn.slice(0, 3000)}". ${past1 && past1.end !== "done" ? "The work on it was cut off before the end." : "For the user it is not complete."} What was done for it is above. Keep what is done, do what is still missing of THAT request, then say what is done. Start no other subject.)`;
       const latestRequest = lastMsg?.role === "user" ? lastMsg.content : question;
       if (itFile && lastMsg?.role === "user") lastMsg.content += `\n\n(This is about "${rel(itFile)}", the file you just made, not about what it was made from.)`;
       // Verified meaning of the acronyms in the request.
@@ -1893,7 +1921,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       /** A short request without a file to read or to make needs no plan either. */
       const short = light || (!wanted && !hasOwn && !plan && question.trim().split(/\s+/).length <= 12);
       const agentPlan = !short && !bigGiven && !api && !writeNow && !readNow && useTools && (settings.planFirst ?? true) && !trivial && !direct && !splitAsk && !folder
-        ? await runPlanner(history.map((m) => ({ role: m.role, content: m.content ?? "" })), latest + (hints.length ? `\n(Verified facts: ${hints.join("; ")})` : "") + (now ? `\n(${now})` : ""))
+        ? await runPlanner(history.map((m, i) => ({ role: m.role, content: `${m.content ?? ""}${past1 && i === history.map((x) => x.role).lastIndexOf("user", -2) ? `\n${toldStory(past1)}` : ""}` })), latest + (hints.length ? `\n(Verified facts: ${hints.join("; ")})` : "") + (now ? `\n(${now})` : ""))
         : null;
       if (abort.signal.aborted) return;
       // The planner asks for a file, but the user asks to make one.
@@ -1917,7 +1945,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         lastMsg.content += `\n\n(The user has this web page ${CLI ? "open in IDARA's browser" : "open in the side panel"}: ${page} . If the request is about it, use browser_do (target = the words on the element) or browser_look to see it first; do not only describe it. ${/youtu\.?be/.test(page) ? `For a song or a video use the tool youtube, not clicks: action search reads all the result pages (title_has = a word or a part of a word that must be in the title), then play with the url of the one that fits; other = true for one not played yet.${playedNames().length ? ` Already played: ${playedNames().join(" | ")}.` : ""} When the user says no, another, \"I mean…\", what you gave was wrong: put their earlier words and the new ones together and search differently, never the same thing again.` : "To play a song or a video, click its title."} If the request is about something else, ignore the page.)`;
       }
       /** The tools that the plan and the words of the request speak of. */
-      const likely = selectTools(hasFiles, question, [...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(page || direct ? BROWSER_TOOLS : []), ...(sounds ? AUDIO_TOOLS : [])], off);
+      const likely = selectTools(hasFiles, question, [...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(page || direct ? BROWSER_TOOLS : []), ...(sounds ? AUDIO_TOOLS : []), ...(past1 && speaksOfIt(said1) ? past1.steps.map((s) => s.name) : [])], off);
       if (api && useTools) {
         const asked = wantedTools(question, [...(target ? [target.tool] : []), ...(direct ? [direct.name] : []), ...(page || direct ? ["browser_do", "browser_look"] : []), ...(sounds ? AUDIO_TOOLS : [])]);
         const more = new Set(messages.flatMap((m) => m.loads ?? []));
@@ -1939,7 +1967,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       let further = 0;
       const seeks = useTools && !lastHasFiles && !off.has("search_site") && wantsInfo(wholeAsk(asks));
       const looks = /^web_(search|scrape)$/.test(plan?.tools[0] ?? "") && !ADDRESS.test(wholeAsk(asks));
-      let toolsRan = false;
+      let toolsRan = Boolean(goingOn && toolLog.some((l) => l.ok));
       let reviews = 0;
       let reviewedAt = 0;
       let wrote = false;
@@ -2377,6 +2405,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (!abort.signal.aborted) writeSse(res, { type: "error", error: friendlyError(err instanceof Error ? err.message : String(err)) });
     } finally {
       keepIt();
+      story?.end(abort.signal.aborted ? "stopped" : failed || /⚠️[^\n]*$/.test(said.trim()) ? "error" : "done");
       undo?.end();
       if (!CLI && !abort.signal.aborted) {
         phoneNews.done({ chat: String(body.session ?? ""), ask: String([...body.messages].reverse().find((m) => m.role === "user")?.content ?? ""), ok: !failed, files: madeFiles, seconds: (Date.now() - startTime) / 1000 });

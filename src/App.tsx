@@ -529,6 +529,7 @@ export default function App() {
   };
 
   const handleDeleteConversation = (id: string) => {
+    void fetch("/api/talks/forget", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: [id] }) }).catch(() => {});
     setConversations((prev) => {
       const next = prev.filter((c) => c.id !== id);
       if (activeId === id) {
@@ -1111,6 +1112,7 @@ export default function App() {
                         isLastAssistant={message.id === lastAssistantId}
                         isStreamingAny={isStreaming}
                         onRegenerate={handleRegenerate}
+                        onContinue={() => void sendMessage(/[\u0600-\u06ff]/.test(activeConversation.messages.filter((m) => m.role === "user").at(-1)?.content ?? "") ? "أكمل" : "Continue", [])}
                         follow={message.id === lastAssistantId ? follow.find((f) => f.conv === activeConversation.id) : undefined}
                         onFollow={(f, ok) => answerFollow.current(f, ok)}
                         onEditResend={handleEditResend}

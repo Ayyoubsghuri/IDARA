@@ -200,7 +200,7 @@ export async function transcribeSamples(audio: Float32Array, o: { language?: unk
   const cut = (longest: number) => (o.turns?.length ? o.turns.flatMap((t) => pieces(audio.subarray(at(t.from - 0.15), at(t.to + 0.15)), longest)) : pieces(audio, longest));
   let got: { said: Said[]; language: string; languages?: string };
   if (llamaServer() && !OTHER) {
-    const run = async (which: "fihria" | "arabic" | "voxtral", parts: Float32Array[], about = "") => ((await listenTo(audio, (m) => onStatus(about ? `${about}: ${m}` : m), parts, which)) ?? []).flatMap((x) => spread(x.from, x.to, x.text));
+    const run = async (which: "fihria" | "arabic" | "voxtral", parts: Float32Array[], about = "") => ((await listenTo(audio, (m) => onStatus(about ? `${about}: ${m}` : m), parts, which, o.again)) ?? []).flatMap((x) => spread(x.from, x.to, x.text));
     const letters = (text: string) => ({ arabic: (text.match(/[\u0600-\u06ff]/g) ?? []).length, latin: (text.match(/\p{Script=Latin}/gu) ?? []).length });
     const arabicOf = (text: string) => (isDarija(text) ? "darija" : "arabic");
     let said: Said[];
@@ -250,6 +250,8 @@ export async function transcribeSamples(audio: Float32Array, o: { language?: unk
   const out: Transcript = { text, seconds, cached: false, ...got };
   fs.mkdirSync(CACHE, { recursive: true });
   fs.writeFileSync(cacheFile, JSON.stringify(out));
+  // The pieces of long recordings are kept for a stop in the middle only.
+  try { for (const f of fs.readdirSync(path.join(STATE, "heard"))) { const p = path.join(STATE, "heard", f); if (Date.now() - fs.statSync(p).mtimeMs > 7 * 86_400_000) fs.rmSync(p, { force: true }); } } catch { /* none */ }
   return out;
 }
 
