@@ -1,5 +1,9 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.60.2 (2026-12-28)
+
+- **The first answer starts sooner.** Your local model is loaded when IDARA opens, right after the splash screen, while you write your first question.
+
 ## 1.60.1 (2026-12-28)
 
 - **Follows the whole request with local models.** When you ask for several things at once, each one is listed for the model and checked before you see the answer. What is missing sends it back to work.
