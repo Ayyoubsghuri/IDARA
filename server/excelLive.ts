@@ -120,7 +120,13 @@ export function checked(x: any): Step | string {
       s.values = rows;
       return s;
     }
-    case "highlight": s.fill ||= "#FFF2A8"; if (!s.when) return "highlight needs when"; return s.when === "duplicate" ? s : need("value") || { ...s, value: /^[-\d.]+$|^=/.test(String(s.value)) ? String(s.value) : `="${String(s.value).replace(/"/g, '""')}"` };
+    case "highlight":
+      s.fill ||= "#FFF2A8";
+      s.when ||= "equal";
+      if (s.when === "duplicate") return s;
+      if (need("value")) return `highlight needs value: the text or the number to look for, as it is in the cells, like value: "Rabat"`;
+      // Whole rows: the script looks in the column itself.
+      return s.column ? { ...s, value: String(s.value).replace(/^="(.*)"$/s, "$1").trim() } : { ...s, value: /^[-\d.]+$|^=/.test(String(s.value)) ? String(s.value) : `="${String(s.value).replace(/"/g, '""')}"` };
     case "sort": case "split": return need("column") || s;
     case "replace": return need("find") || { ...s, value: String(s.value ?? "") };
     case "clear": case "insert": case "delete": return need("range") || s;
@@ -130,6 +136,41 @@ export function checked(x: any): Step | string {
     case "delete_sheet": return need("sheet") || s;
     default: return s;
   }
+}
+const plain = (v: unknown) => String(v ?? "").normalize("NFKC").replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim().toLowerCase();
+const BY_ROW = /\b(rows?|lines?|lignes?|rang[ée]es?)\b|سطر|سطور|[اأ]سطر|صفوف|(?<!\p{L})(ال)?صف(?!\p{L})/iu;
+/** What a small model leaves out of a highlight and the request with the cells already say: the text to look for, its column, and whole rows when rows are asked. */
+export function filled(x: any, ask: string, seen: Pick<Did, "active" | "sheets" | "cells">): any {
+  if (x?.do !== "highlight") return x;
+  const s = { ...x }, c = seen.cells, here = !s.sheet || s.sheet === seen.active;
+  if (s.value === undefined || s.value === "") s.value = [s.find, s.text, s.contains, s.equals].find((v) => v !== undefined && v !== "");
+  if (s.when === "duplicate" || !c || !here) return s;
+  const cells = c.values.slice(1).flatMap((row) => row.map((v, j) => ({ v, j, p: plain(v) }))).filter((o) => o.p);
+  if (s.value === undefined || s.value === "") {
+    const numbers = ask.match(/(?<![\p{L}\d])-?\d+([.,]\d+)?(?![\p{L}\d])/gu) ?? [];
+    if (/^(greater|less)$/.test(s.when)) { if (numbers.length === 1) s.value = numbers[0].replace(",", "."); }
+    else {
+      // The longest cell that is in the request, word for word.
+      const said = ` ${plain(ask).replace(/[^\p{L}\p{N}]+/gu, " ")} `, words = (p: string) => p.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      const hit = cells.filter((o) => typeof o.v === "string" && words(o.p).length > 1 && said.includes(` ${words(o.p)} `)).sort((a, b) => b.p.length - a.p.length)[0];
+      if (hit) s.value = String(hit.v).trim();
+    }
+  }
+  // Written a little otherwise (ه for ة): as it is in the cells.
+  const near = typeof s.value === "string" && cells.find((o) => typeof o.v === "string" && o.p === plain(s.value));
+  if (near) s.value = String(near.v).trim();
+  if (s.value === undefined || s.value === "" || !BY_ROW.test(ask)) return s;
+  if (!s.column) {
+    const want = plain(String(s.value).replace(/^="(.*)"$/s, "$1")), hits = new Map<number, number>();
+    for (const o of cells) if (o.p === want) hits.set(o.j, (hits.get(o.j) ?? 0) + 1);
+    const best = [...hits].sort((a, b) => b[1] - a[1])[0]?.[0], one = /^(?:.*!)?\$?([A-Z]{1,3})\$?\d*(?::\$?\1\$?\d*)?$/i.exec(String(s.range ?? "").trim());
+    if (one) s.column = one[1].toUpperCase();
+    else if (best !== undefined) s.column = letter(c.col + best);
+  }
+  // From the first to the last column of the table, not only the one that is looked in.
+  const used = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(seen.sheets?.find((t) => t.name === seen.active)?.used ?? ""), r = /^(?:.*!)?\$?([A-Z]{1,3})\$?(\d*)(?::\$?([A-Z]{1,3})\$?(\d*))?$/i.exec(String(s.range ?? "").trim());
+  if (s.column && used && (!s.range || (r && (!r[3] || r[1].toUpperCase() === r[3].toUpperCase())))) s.range = `${used[1]}${(r?.[3] && r[2]) || used[2]}:${used[3]}${(r?.[3] && r[4]) || used[4]}`;
+  return s;
 }
 const LOOK_OF = ["bold", "italic", "size", "color", "fill", "number", "align", "wrap", "border", "width", "fit"];
 const LOOKS = new Set(["read", "compute", "show"]);
@@ -204,7 +245,8 @@ Steps (range like B2:D10, without the name of the sheet; sheet only for another 
 - formula: range + formula. The formula is for the first cell, Excel adapts it to the others: range D2:D40, formula "=B2*C2". English names, commas.
 - write: range = first cell, values = rows of cells. Numbers as numbers.
 - format: range + bold, italic, size, color, fill, number ("#,##0.00", "0%", "yyyy-mm-dd"), align, wrap, border (true = lines around every cell; line = their colour, black when not said), width, fit. "Add borders to the table" = format, range = the whole table with its header, border = true.
-- highlight: range, when, value, fill. sort: range with its header row, column = letter, down = biggest first. filter: range, column, value (">100", "Rabat"); without column: filter off.
+- highlight: range, when, value, fill: colours the cells that hold it. With column = letter it colours the WHOLE ROWS of the range where that column holds it. "Colour the rows that have Rabat" = highlight, range = the whole table, column = the one that holds Rabat, when = "equal", value = "Rabat", fill.
+- sort: range with its header row, column = letter, down = biggest first. filter: range, column, value (">100", "Rabat"); without column: filter off.
 - table: range. chart: range with the headers, kind, title. replace: find, value. clear: range. insert, delete: range = the rows (columns = true for columns).
 - split: range = the table with its header row, column = letter: one new sheet for each value of that column, with its rows and their look; the first sheet stays. For "a sheet for each …" it is always this ONE step (choose the column that holds these names): never copy the rows yourself.
 - add_sheet: name. rename_sheet: name. delete_sheet: sheet. show: range.
@@ -232,7 +274,7 @@ Rules: do only what is asked, nothing more. A calculated value is a formula, so 
     }
     const steps: Step[] = [];
     let wrong = "";
-    for (const x of (Array.isArray(r.steps) ? r.steps : []).slice(0, 25)) { const s = checked(x); if (typeof s === "string") { wrong = s; break; } steps.push(s); }
+    for (const x of (Array.isArray(r.steps) ? r.steps : []).slice(0, 25)) { const s = checked(filled(x, w.ask, seen)); if (typeof s === "string") { wrong = s; break; } steps.push(s); }
     if (wrong) { told.push(`Nothing of this turn was done: ${wrong}.`); trouble = wrong; continue; }
     if (!steps.length) { said = String(r.say ?? "").trim(); if (empty(said)) continue; if (trouble && !changed && saysChanged(said)) break; if (!said && !changed && !told.length) trouble = "the model gave no steps"; else trouble = ""; break; }
 
@@ -269,7 +311,7 @@ Rules: do only what is asked, nothing more. A calculated value is a formula, so 
       if (!LOOKS.has(s.do)) changed = true;
       const bad = d.cells && s.do !== "read" ? d.cells.values.flat().find((v) => typeof v === "string" && /^#(DIV\/0!|N\/A|NAME\?|REF!|VALUE!|NUM!|ERROR)$/.test(v)) : undefined;
       if (bad) trouble = `the formula gives ${bad}`;
-      told.push(`${name}: ${s.do === "compute" ? `= ${JSON.stringify(d.value)}` : d.cells ? `${bad ? `GIVES ${bad}, put it right. ` : ""}now\n${grid(d.cells, s.do === "read" ? room : 900)}` : `done${d.name ? ` ("${d.name}")` : ""}`}`);
+      told.push(`${name}: ${s.do === "compute" ? `= ${JSON.stringify(d.value)}` : d.cells ? `${bad ? `GIVES ${bad}, put it right. ` : ""}now\n${grid(d.cells, s.do === "read" ? room : 900)}` : `done${d.name ? ` ("${d.name}")` : ""}${s.do === "highlight" && d.count ? `, ${d.count} rows coloured` : ""}`}`);
     }
     said = String(r.say ?? "").trim();
     if (r.done && !trouble && empty(said)) continue;

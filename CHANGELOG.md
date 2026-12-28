@@ -6,6 +6,7 @@
 - **Test speed** gives both the same work with your model and shows which one is faster on your computer.
 - The small window steps aside while IDARA clicks, scrolls, types or takes a picture behind it, then comes back. Scrolling now always moves the page, even when your mouse is over the small window.
 - The conversation takes half the memory, so more of the model fits on your graphics card: with llama.cpp, and with Ollama when IDARA starts it.
+- Excel: "colour the rows that have …" now colours the whole rows, and finds the word in your request when the model forgets it.
 - If llama.cpp cannot run a model, Ollama answers instead, and the settings say why.
 
 ## 1.62.0 (2026-12-28)

@@ -84,6 +84,47 @@ function ColumnIn($range, [string]$letter) {
     return $c
 }
 
+# The whole rows of the range where one column holds the value: coloured as by hand, so that they keep it when they are sorted.
+function FillRows($to, $step, $value) {
+    $top = [int]$to.Row; $used = $to.Worksheet.UsedRange
+    $n = [Math]::Min([int]$to.Rows.Count, [int]$used.Row + [int]$used.Rows.Count - $top)
+    if ($n -lt 1) { Fail 'the range is empty' }
+    $all = Rows $to.Columns.Item((ColumnIn $to ([string]$step.column))).Resize($n, 1).Value2 $n 1
+    $cells = New-Object System.Collections.ArrayList
+    foreach ($row in $all) { [void]$cells.Add($row[0]) }
+    $text = { param($v) ([string]$v).Replace([string][char]0xA0, ' ').Trim() }
+    $number = $value -is [double]; $want = & $text $value; $seen = @{}
+    if ($step.when -eq 'duplicate') { foreach ($v in $cells) { $k = & $text $v; if ($k) { $seen[$k] = 1 + [int]$seen[$k] } } }
+    $hits = New-Object System.Collections.ArrayList
+    foreach ($loose in $false, $true) {
+        for ($i = 0; $i -lt $n; $i++) {
+            $v = $cells[$i]; $k = & $text $v
+            if (-not $k) { continue }
+            $is = $false
+            $same = if ($number -and $v -is [ValueType]) { [double]$v -eq $value } else { $k -eq $want }
+            switch ([string]$step.when) {
+                'greater' { $is = $number -and $v -is [ValueType] -and $v -isnot [bool] -and [double]$v -gt $value }
+                'less' { $is = $number -and $v -is [ValueType] -and $v -isnot [bool] -and [double]$v -lt $value }
+                'different' { $is = -not $same -and ($top + $i) -ne [int]$used.Row }
+                'duplicate' { $is = $seen[$k] -gt 1 }
+                default { $is = if ($loose) { -not $number -and $k.IndexOf($want, [StringComparison]::OrdinalIgnoreCase) -ge 0 } else { $same } }
+            }
+            if ($is) { [void]$hits.Add($i) }
+        }
+        # Nothing holds just that: the cells that have it inside a longer text.
+        if ($hits.Count -or $step.when -ne 'equal') { break }
+    }
+    if (-not $hits.Count) { Fail "no row has that in column $($step.column): look at the cells again" }
+    $c = Color $step.fill; $w = [int]$to.Columns.Count
+    # Rows that follow each other are coloured in one go.
+    for ($i = 0; $i -lt $hits.Count; $i++) {
+        $from = $hits[$i]
+        while ($i + 1 -lt $hits.Count -and $hits[$i + 1] -eq $hits[$i] + 1) { $i++ }
+        $to.Rows.Item($from + 1).Resize($hits[$i] - $from + 1, $w).Interior.Color = $c
+    }
+    return $hits.Count
+}
+
 $results = New-Object System.Collections.ArrayList
 $ask = [IO.File]::ReadAllText($env:ORDO_STEPS_FILE, [Text.Encoding]::UTF8) | ConvertFrom-Json
 $window = $null; $xl = $null; $book = $null
@@ -165,9 +206,10 @@ foreach ($step in @($ask.steps)) {
                 # A number as a number: written as text it would be read in the language of the computer (3,5).
                 $value = [string]$step.value; $n = 0.0
                 if ([double]::TryParse($value, 'Float', [Globalization.CultureInfo]::InvariantCulture, [ref]$n)) { $value = $n }
-                if ($step.when -eq 'duplicate') { $rule = $to.FormatConditions.AddUniqueValues(); $rule.DupeUnique = 1 }
+                if ($step.column) { $r.count = [int](FillRows $to $step $value); $r.range = [string]$to.Address($false, $false) }
+                elseif ($step.when -eq 'duplicate') { $rule = $to.FormatConditions.AddUniqueValues(); $rule.DupeUnique = 1 }
                 else { $rule = $to.FormatConditions.Add(1, @{ greater = 5; less = 6; equal = 3; different = 4 }[[string]$step.when], $value) }
-                $rule.Interior.Color = (Color $step.fill)
+                if (-not $step.column) { $rule.Interior.Color = (Color $step.fill) }
             }
             'sort' {
                 $to = RangeOf $sheet $step
