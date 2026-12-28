@@ -2,7 +2,8 @@
 
 ## 1.60.3 (2026-12-28)
 
-- With Excel in front, everything you ask in the small window is done in that open file first, however you say it.
+- **The small window is about what is open on your screen.** It reads the window behind it before it answers, works in that window, and no longer asks which file you mean. Opening, playing, searching the web or making a new file work as before.
+- With Excel in front, it works in that open file first, however you say it.
 
 ## 1.60.2 (2026-12-28)
 

@@ -62,9 +62,9 @@ import { beforeText, excelInFront, forExcel, goesOnInExcel, onExcel } from "./ex
 import { freeName, isMine, notMine, ownFiles } from "./ownFiles.ts";
 import { followUp, saysChanged, yesTo } from "./followUp.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
-import { forScreen, onScreen, type ScreenWork, theirPlace } from "./screen.ts";
+import { forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
 import { pcReady, RISKY, type Win } from "./windows.ts";
-import { FOLDER_PROMPT, type Question, type Reply, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
+import { FOLDER_PROMPT, type Question, type Reply, agreedFor, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
 import { allowWebPictures } from "./pictures.ts";
 import { ALOUD_RE, setScheduleConsent } from "./extras.ts";
@@ -1538,12 +1538,15 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         return finish();
       }
 
+      /** Excel looked at the request and it was for something else. */
+      let notHere = false;
       // Over a workbook that is open in Excel: in its cells.
       if (pcReady() && !CLI && body.quick && !lastHasFiles && !body.board && (forExcel(question) || goesOnInExcel(question))) {
         // Another window came between: the workbook of this conversation is still the one that is meant.
         // With Excel in front, every request is for it first; the model says when it is about something else.
         const had = onExcelAt.get(conv), win = (await excelInFront(abort.signal, question).catch(() => null)) ?? (had && Date.now() - had.at < 900_000 ? had.win : null);
         if (win) {
+          notHere = true;
           const id = "excel_1", startedAt = Date.now(), base = { id, name: "control_windows", displayName: "Working in Excel", kind: "function", arguments: {}, startedAt };
           writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } });
           const before = body.messages.slice(-5, -1).map((m) => `${m.role === "user" ? "User" : "You"}: ${String(m.content ?? "").slice(0, 600)}`).join("\n");
@@ -1717,7 +1720,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // Planning phase: the model writes a JSON plan (shown in the thinking panel), then executes it.
       const trivial = !lastHasFiles && !plan && question.trim().split(/\s+/).length <= 3;
       // "open hespress.com", "scroll down": done at once, no planning round.
-      const folder = useTools && !api ? withControl(folderPlan(question), modelInfo.provider ? "" : question) : null;
+      // The small window is always about what is open behind it.
+      const behind = useTools && !CLI && body.quick && !body.board && !lastHasFiles && !hasFiles && !notHere && !/<text>/.test(question) ? await windowBehind(question, abort.signal).catch(() => null) : null;
+      const seenWin = behind && (!modelInfo.provider || (await askIn.run(askUser, () => agreedFor(`screen:${behind.program}`, `looking at ${behind.program}`, `LOOK at the window "${behind.title.slice(0, 80)}"`, `What it shows goes to ${modelInfo.provider}, whose model you chose.`, false, true)))) ? behind : null;
+      if (seenWin) off.delete("control_windows");
+      const folder = seenWin ? { tools: ["control_windows"], steps: [forWindow(seenWin)] } : useTools && !api ? withControl(folderPlan(question), modelInfo.provider ? "" : question) : null;
       // The work on the files of the folder is clear by itself: no planning round.
       if (folder) plan = { tools: [...folder.tools, ...(plan?.tools ?? [])], hint: `(${[...folder.steps, folder.tools.includes("control_windows") && usesProgram(question) ? "" : plan?.hint.replace(/^\(|\)$/g, "")].filter(Boolean).join("; ")}.)` };
       const named = useTools && !api ? calledByName(question) : [];
@@ -1740,6 +1747,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       let wanted = api ? null : target;
       const opened: OllamaMessage[] = [];
       let found = "";
+      if (seenWin) {
+        const args = { window: seenWin.title.slice(0, 120), steps: [{ do: "read" }] }, r = await runTool("control_windows", args, 0);
+        opened.push({ role: "assistant", content: "", tool_calls: [{ function: { name: "control_windows", arguments: args } }] }, { role: "tool", tool_name: "control_windows", content: r.text.slice(0, upTo(7000, 30_000)) });
+      }
       const deck = useTools && !api && !direct && plan?.tools[0] !== "schedule_task" ? slidesToChange(question, body.messages.flatMap((m) => m.attachments ?? []).map((f) => f.name ?? "")) : null;
       if (deck && (!wanted || wanted.ext === "pptx")) wanted = { ext: "pptx", tool: ONE_SLIDE.test(question) && !PICTURE_RE.test(question) ? "edit_slide" : "edit_powerpoint" };
       if (api) {
