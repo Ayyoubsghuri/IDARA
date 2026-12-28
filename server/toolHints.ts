@@ -198,6 +198,8 @@ export function directWeb(question: string, page: string): Direct | null {
   const jump = /^(?:skip|forward|go forward|fast forward|avance[rz]?|قدم)(?: (?:by|de|ب))?(?: (\d{1,4}) ?(?:s|sec\w*|ثاني\S*|ثواني)?)?$/i.exec(media), rewind = /^(?:rewind|go back|recule[rz]?|رجع)(?: (?:by|de|ب))? (\d{1,4}) ?(?:s|sec\w*|ثاني\S*|ثواني)?$/i.exec(media);
   if (jump) return step({ do: "seek", value: `+${jump[1] ?? 30}` });
   if (rewind) return step({ do: "seek", value: `-${rewind[1]}` });
+  // "continue" alone goes on with the work, unless a video is on.
+  if (/^(continue|كمل)$/i.test(t) && !/youtu\.?be/.test(page)) return null;
   if (/^(play|resume|continue|joue|lecture|reprends?)( it| the video| la vid[ée]o)?$|^(شغل|شغّل|خدم|كمل)(ه|ها| الفيديو)?$/i.test(t)) return step({ do: "play" });
   if (/^(close|ferme[rz]?)( the| le| la)? (browser|page|site|navigateur|web ?page)$|^(سد|أغلق|اغلق) (الصفحة|المتصفح|الموقع)$/i.test(t)) return step({ do: "close" });
   const press = /^(?:click(?: on)?|press|clique[rz]?(?: sur)?|appuie sur|كليكي على|كليكي|اضغط على|اضغط|ورك على|برك على)\s+(?:the\s+|le\s+|la\s+)?["«']?(.{1,60}?)["»']?(?:\s+(?:button|link))?$/i.exec(t);

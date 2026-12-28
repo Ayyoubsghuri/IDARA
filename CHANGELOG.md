@@ -5,6 +5,8 @@
 - **"Add borders to the table" in Excel gives borders you can see**: thin black lines around every cell, also on a table that had very pale ones. In an open workbook and in Excel files.
 - **IDARA no longer says "done" when nothing changed in Excel**: it does the work, or says that it could not.
 - **"You sure?", "nothing changed", "in red"**: short replies stay with the open workbook. When you doubt, it does the work again instead of making another file.
+- **"Split it so each commune has its sheet"** in the open workbook: one step in Excel, a new sheet for each value of the column, with the titles, the look and the widths. The first sheet stays.
+- "continue" goes on with the work in Excel instead of looking for a video.
 - A failed file is told in plain words, without the names of internal tools.
 
 ## 1.58.1 (2026-12-27)
