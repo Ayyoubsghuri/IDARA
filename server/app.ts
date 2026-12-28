@@ -62,7 +62,7 @@ import { beforeText, excelInFront, forExcel, noExcel, goesOnInExcel, onExcel } f
 import { freeName, isMine, notMine, ownFiles } from "./ownFiles.ts";
 import { followUp, saysChanged, yesTo } from "./followUp.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
-import { aboutWindow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
+import { OWN_FILES, WITH_WINDOW, aboutWindow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
 import { pcReady, RISKY, type Win } from "./windows.ts";
 import { FOLDER_PROMPT, type Question, type Reply, agreedFor, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
@@ -1733,6 +1733,12 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const behind = useTools && !CLI && body.quick && !body.board && !lastHasFiles && !hasFiles && !notHere && !/<text>/.test(question) ? await windowBehind(question, abort.signal).catch(() => null) : null;
       const seenWin = behind && (!modelInfo.provider || (await askIn.run(askUser, () => agreedFor(`screen:${behind.program}`, `looking at ${behind.program}`, `LOOK at the window "${behind.title.slice(0, 80)}"`, `What it shows goes to ${modelInfo.provider}, whose model you chose.`, false, true)))) ? behind : null;
       if (seenWin) off.delete("control_windows");
+      // Over an open window a local model has the hands for that window, not IDARA's own files and makers: it would take those instead. A file of IDARA that is named keeps them.
+      const onlyHere = Boolean(seenWin) && !api && !OWN_FILES.test(question) && !namedFiles(question).length;
+      if (onlyHere) {
+        for (const t of TOOL_DECLARATIONS) if (!WITH_WINDOW.has(t.function.name)) off.add(t.function.name);
+        if (plan) plan = null;
+      }
       const folder = seenWin ? { tools: ["control_windows"], steps: [forWindow(seenWin)] } : useTools && !api ? withControl(folderPlan(question), modelInfo.provider ? "" : question) : null;
       // The work on the files of the folder is clear by itself: no planning round.
       if (folder) plan = { tools: [...folder.tools, ...(plan?.tools ?? [])], hint: `(${[...folder.steps, folder.tools.includes("control_windows") && usesProgram(question) ? "" : plan?.hint.replace(/^\(|\)$/g, "")].filter(Boolean).join("; ")}.)` };
@@ -1752,7 +1758,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const splitAsk = clear && !off.has(clear.name) ? clear : null;
       // The files the user names are opened by IDARA itself: no model can then say it has no access to them.
       /** The kind of file asked for. A small model is led to it; the others are only told when they stop before the work. */
-      const target = useTools && !direct && plan?.tools[0] !== "schedule_task" && !onlyFile(question) ? wantedFile(question) : null;
+      const target = useTools && !onlyHere && !direct && plan?.tools[0] !== "schedule_task" && !onlyFile(question) ? wantedFile(question) : null;
       let wanted = api ? null : target;
       const opened: OllamaMessage[] = [];
       let found = "";
