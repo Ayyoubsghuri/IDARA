@@ -62,7 +62,7 @@ import { answersIt, beforeText, excelInFront, forExcel, noExcel, goesOnInExcel, 
 import { freeName, isMine, notMine, ownFiles } from "./ownFiles.ts";
 import { followUp, saysChanged, yesTo } from "./followUp.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
-import { IN_PANEL, ON_PC, doMedia, mediaAsk, showFile } from "./inFront.ts";
+import { FULL_SAID, GIVES_BACK, IN_PANEL, ON_PC, doMedia, fullAsk, fullScreen, mediaAsk, playAsk, showFile } from "./inFront.ts";
 import { NEW_FILE, OWN_FILES, aboutWindow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
 import { pcReady, RISKY, type Win } from "./windows.ts";
 import { FOLDER_PROMPT, type Question, type Reply, agreedFor, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
@@ -1582,6 +1582,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // "Pause", "next song", "louder": what plays on the computer, in any program.
       const media = small && useTools && !lastHasFiles && !/<text>/.test(question) ? mediaAsk(question, directWeb(question, "https://www.youtube.com/watch?v=x")) : null;
       const heardIt = media ? await doMedia(media, lang ?? "", abort.signal).catch(() => null) : null;
+      const full = small && useTools && !lastHasFiles && !/<text>/.test(question) ? fullAsk(question) : null;
+      if (full && (await fullScreen({ off: full === "off", signal: abort.signal }).catch(() => false))) {
+        writeSse(res, { type: "text_delta", text: (FULL_SAID[lang ?? ""] ?? FULL_SAID.en)[full === "off" ? 1 : 0] });
+        return finish();
+      }
       if (heardIt) {
         writeSse(res, { type: "text_delta", text: heardIt });
         return finish();
@@ -1786,6 +1791,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // From the small window it is the same with nothing open: only the hands on the computer, unless a file is spoken of.
       const onlyHere = small && useTools && !body.board && !hasFiles && !lastHasFiles && !OWN_FILES.test(question) && !NEW_FILE.test(question) && !namedFiles(question).length;
       if (onlyHere) for (const t of TOOL_DECLARATIONS) if (!ON_PC.has(t.function.name)) off.add(t.function.name);
+      // The hands on the computer are always there in the small window: after a page was opened, the rest is done in it.
+      if (small && pcReady()) off.delete("control_windows");
       if (small && plan && (seenWin && onlyHere || plan.tools.some((n) => off.has(n)))) plan = null;
       const folder = seenWin ? { tools: ["control_windows"], steps: [forWindow(seenWin)] } : useTools && !api ? withControl(folderPlan(question), modelInfo.provider ? "" : question) : null;
       // The work on the files of the folder is clear by itself: no planning round.
@@ -1797,7 +1804,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         plan = { tools: [...named, ...(then?.tools ?? [])], hint: `(The user has a tool of their own for this: call ${named.join(" or ")}, not another tool that does the same${then ? `; then: ${then.hint.replace(/^\(|\)$/g, "")}` : ""}.)` };
       }
       const page = useTools && !small && !off.has("browser_open") ? await openPage() : "";
-      const direct = useTools && !off.has("browser_open") && !lastHasFiles && folder?.tools[0] !== "open_file" ? directWeb(question, page) : null;
+      const direct = useTools && !off.has("browser_open") && !lastHasFiles && folder?.tools[0] !== "open_file" ? (small ? playAsk(question) : null) ?? directWeb(question, page) : null;
       if (direct?.only) plan = null;
       opensOnly = Boolean(direct?.only);
       const clear = useTools && !direct ? directSplit(question, (lastUser?.attachments ?? []).filter(isDataFile).map((a) => path.join(UPLOADS, String(a.name ?? ""))))
@@ -2027,7 +2034,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         lastMsg.content += `\n\n(The user has this web page ${CLI ? "open in IDARA's browser" : "open in the side panel"}: ${page} . If the request is about it, use browser_do (target = the words on the element) or browser_look to see it first; do not only describe it. ${/youtu\.?be/.test(page) ? `For a song or a video use the tool youtube, not clicks: action search reads all the result pages (title_has = a word or a part of a word that must be in the title), then play with the url of the one that fits; other = true for one not played yet.${playedNames().length ? ` Already played: ${playedNames().join(" | ")}.` : ""} When the user says no, another, \"I mean…\", what you gave was wrong: put their earlier words and the new ones together and search differently, never the same thing again.` : "To play a song or a video, click its title."} If the request is about something else, ignore the page.)`;
       }
       /** The tools that the plan and the words of the request speak of. */
-      const likely = selectTools(hasFiles, question, [...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(page || direct ? BROWSER_TOOLS : []), ...(sounds ? AUDIO_TOOLS : []), ...(past1 && speaksOfIt(said1) ? past1.steps.map((s) => s.name) : [])], off);
+      const likely = selectTools(hasFiles, question, [...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(small && pcReady() ? ["control_windows"] : []), ...(page || direct ? BROWSER_TOOLS : []), ...(sounds ? AUDIO_TOOLS : []), ...(past1 && speaksOfIt(said1) ? past1.steps.map((s) => s.name) : [])], off);
       if (api && useTools) {
         const asked = wantedTools(question, [...(target ? [target.tool] : []), ...(direct ? [direct.name] : []), ...(page || direct ? ["browser_do", "browser_look"] : []), ...(sounds ? AUDIO_TOOLS : [])]);
         const more = new Set(messages.flatMap((m) => m.loads ?? []));
@@ -2346,6 +2353,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             if (held) (held = ""), (wrote = wroteBefore);
             else if (!holdBack) writeSse(res, { type: "text_delta", text: "\n\n" });
             messages.push({ role: "user", content: "(Automatic check, not a message of the user: NO tool ran in this answer, so no file was changed, and your answer says it was. Change it now with the right tool: edit_excel for Excel, edit_word for Word. If you have no file to change, say that nothing was changed, and that the user can attach the file, or open it in Excel and ask in the small window (Ctrl + Space).)" + (lang ? LANGUAGE_HINT[lang] : "") });
+            continue;
+          }
+          // "Please click Play yourself": it has the hands, so it is told to do it.
+          if (small && useTools && pcReady() && !nudged && step < maxSteps - 2 && (toolLog.length || seenWin) && toolLog.at(-1)?.name !== "ask_user" && GIVES_BACK.test(shown)) {
+            nudged = true;
+            if (held) (held = ""), (wrote = wroteBefore);
+            else if (!holdBack) writeSse(res, { type: "text_delta", text: "\n\n" });
+            messages.push({ role: "user", content: "(Automatic check, not a message of the user: you gave the work back to the user, and it is yours. Nothing forbids it: do the steps that are left now with control_windows on the window that is open: read it, click and type with its [e…] numbers, press keys (on YouTube: f = full screen, k = play). Then say in one sentence what is done. Only a password, a payment or a send stays with the user.)" + (lang ? LANGUAGE_HINT[lang] : "") });
             continue;
           }
           // No reviewer looks at a small thing: when its last step failed, the model is told, or it says that it worked.

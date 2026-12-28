@@ -43,7 +43,11 @@ export async function findVideos(query: string, signal?: AbortSignal): Promise<V
   return out.slice(0, 20);
 }
 
-export interface Open { tool: string; args: Record<string, any>; ask: string; conv: string; lang: string; /** The page open in IDARA's browser. */ page: string; /** Asked in the small window: in front of the user, always. */ front?: boolean; signal?: AbortSignal; say?: (t: string) => void }
+let finder = findVideos;
+/** For the tests. */
+export const setFinder = (f: typeof findVideos) => (finder = f);
+
+export interface Open { tool: string; args: Record<string, any>; ask: string; conv: string; lang: string; /** The page open in IDARA's browser. */ page: string; /** Asked in the small window: in front of the user, always. */ front?: boolean; /** For the tests: how long to wait for the page. */ wait?: number; signal?: AbortSignal; say?: (t: string) => void }
 /** What was done in the browser of the user; null: IDARA's own browser does it, as usual. */
 export async function inTheirBrowser(o: Open): Promise<{ ok: boolean; text: string } | null> {
   const play = o.tool === "youtube", named = namedBrowser(o.ask), had = chosen.get(o.conv), W = WORDS[o.lang] ?? WORDS.en;
@@ -58,14 +62,14 @@ export async function inTheirBrowser(o: Open): Promise<{ ok: boolean; text: stri
   if (!o.front) chosen.set(o.conv, { which, at: Date.now() });
   if (chosen.size > 200) chosen.delete(chosen.keys().next().value!);
   if (which === "idara") return null;
-  const chrome = CHROME.test(o.ask), only = "It is in the user's OWN browser: IDARA cannot pause it, press or read there. Say in one short sentence what was opened there.";
+  const chrome = CHROME.test(o.ask), more = "If the user asked for more than this (a search, a click, a text, full screen), it is NOT done yet: go on now with control_windows: read that window, then click or type with its [e…] numbers, or press keys. You CAN do it: never say that you cannot, and never ask the user to do it by hand. If nothing more was asked, say in one short sentence what was opened.", only = o.front ? `It is open on the screen of the user. ${more}` : "It is in the user's OWN browser: IDARA cannot pause it, press or read there. Say in one short sentence what was opened there.";
   let url = String(o.args.url ?? "").trim(), title = "";
   if (play && !url) {
     const query = String(o.args.query ?? "").trim();
     if (!query) return { ok: false, text: "ERROR: give query: what to play." };
     o.say?.("Looking for the video");
     const before = opened.get(o.conv) ?? new Set<string>(), again = o.args.other === true || o.args.other === "true";
-    const v = (await findVideos(query, o.signal).catch(() => [] as Video[])).filter((x) => !again || !before.has(x.id))[0];
+    const v = (await finder(query, o.signal).catch(() => [] as Video[])).filter((x) => !again || !before.has(x.id))[0];
     if (v) opened.set(o.conv, before.add(v.id)), (title = v.title);
     url = v ? `https://www.youtube.com/watch?v=${v.id}` : `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
   }
@@ -75,5 +79,13 @@ export async function inTheirBrowser(o: Open): Promise<{ ok: boolean; text: stri
   // Never two songs at once.
   if (play) await (await import("./inFront.ts")).quiet(o.signal);
   await openTheirs(url, chrome);
-  return { ok: true, text: play ? (title ? `Opened on YouTube: "${title}" ${url}. ${only}` : `The video was not found by itself: the results of YouTube were opened, the user picks one. ${only}`) : `Opened: ${url}. ${only}` };
+  if (o.front && play && title) {
+    const { fullScreen, splitFull } = await import("./inFront.ts");
+    if (splitFull(o.ask).full) {
+      o.say?.("Full screen");
+      const full = await fullScreen({ title, opened: true, signal: o.signal, wait: o.wait }).catch(() => false);
+      return { ok: true, text: full ? `Done: "${title}" plays on YouTube, in full screen. Say so in one short sentence.` : `Opened on YouTube: "${title}" ${url}. It could NOT be put in full screen by itself: with control_windows, window = "YouTube", press the key f. If that does not work either, say so.` };
+    }
+  }
+  return { ok: true, text: play ? (title ? `Opened on YouTube: "${title}" ${url}. ${only}` : (o.front ? "The video was not found by itself: the results of YouTube are open. Read that window with control_windows and click the first video that fits." : `The video was not found by itself: the results of YouTube were opened, the user picks one. ${only}`)) : `Opened: ${url}. ${only}` };
 }

@@ -49,6 +49,16 @@ if (edge) {
   is("the page behind scrolls while the mouse is over another window", s[0]?.ok && parseInt(now.slice(5), 10) > 100, [w?.title, now, s]);
   cover.kill();
 }
+// ---- Full screen with the key of the player, and out of it
+if (edge) {
+  fs.writeFileSync(path.join(box, "tube.html"), `<title>Song of the test - YouTube</title><body style="background:#333"><script>addEventListener("keydown",e=>{if(e.key==="f")document.fullscreenElement?document.exitFullscreen():document.body.requestFullscreen()})</script>`);
+  spawn(edge, [`--user-data-dir=${path.join(box, "profile")}`, "--new-window", String(pathToFileURL(path.join(box, "tube.html")))], { stdio: "ignore" });
+  const { fullScreen } = await import("../server/inFront.ts");
+  const on = await fullScreen({ title: "Song of the test", opened: true });
+  const again = await fullScreen({});
+  is("a video goes full screen, and stays so when asked again", on && again, [on, again]);
+  is("and out of it", await fullScreen({ off: true }), (await onPc({ steps: [{ do: "under" }] }))[0].windows);
+}
 const v = await media("volume", "-4");
 is("the volume", v.ok && v.count === 1, v);
 if (p?.pid) spawn("taskkill", ["/pid", String(p.pid), "/t", "/f"], { stdio: "ignore" });
