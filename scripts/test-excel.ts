@@ -119,6 +119,7 @@ for (const say of ["Please provide me with the name/path of the Excel file and t
 }
 const over = (ask: string, answers: any[]) => { steps = []; prompts = []; let i = 0; return askIn.run(async () => ({ ok: true }), () => onExcel({ ask, before: "", lang: "en", picture: false, online: "", say: () => {}, model: async (p: string) => (prompts.push(p), answers[Math.min(i++, answers.length - 1)]) } as any, win)); };
 r = await over("add borders to excel", [{ here: false, steps: [], done: true, say: "" }, lines]);
+for (const t of ["make it look professional", "put lines everywhere", "زوق هاد الجدول", "rends-le plus joli"]) is(`with Excel in front, it is for Excel: ${t}`, goesOnInExcel(t));
 is("Excel is named: it is told that it is here", r?.text === "Borders added." && prompts.length === 2, [r, prompts.length]);
 is("still not here: goes on as usual, no endless round", (await over("add borders to excel", [{ here: false, steps: [], done: true, say: "" }])) === null && prompts.length === 2, prompts.length);
 r = await over("which file has the most rows", [{ here: true, steps: [], done: true, say: "Rabat has the most." }]);

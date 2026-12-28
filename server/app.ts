@@ -1539,8 +1539,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       }
 
       // Over a workbook that is open in Excel: in its cells.
-      if (pcReady() && !CLI && body.quick && !lastHasFiles && !body.board && (forExcel(question) || (Date.now() - (onExcelAt.get(conv)?.at ?? 0) < 900_000 && goesOnInExcel(question)))) {
+      if (pcReady() && !CLI && body.quick && !lastHasFiles && !body.board && (forExcel(question) || goesOnInExcel(question))) {
         // Another window came between: the workbook of this conversation is still the one that is meant.
+        // With Excel in front, every request is for it first; the model says when it is about something else.
         const had = onExcelAt.get(conv), win = (await excelInFront(abort.signal, question).catch(() => null)) ?? (had && Date.now() - had.at < 900_000 ? had.win : null);
         if (win) {
           const id = "excel_1", startedAt = Date.now(), base = { id, name: "control_windows", displayName: "Working in Excel", kind: "function", arguments: {}, startedAt };

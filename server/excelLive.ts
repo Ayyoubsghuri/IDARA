@@ -25,7 +25,7 @@ export const forExcel = (ask: string) => {
 /** "you sure?", "nothing changed", "do it again": after a work in the workbook, it is about that work. */
 export const doubts = (ask: string) => ask.trim().length < 90 && /^\W*(?:(?:it'?s|its|it is|they(?:'re| are)|all|still|c'est|elles? sont|ils? sont)?\W*(?:all |still |tout |tous |toutes )?(?:empty|blank|vides?)|(?:are )?(?:yo)?u sure|really|check|look again|(?:try |do it |once )?again|redo|retry)\b|\b(?:nothing|not) (?:has |have |is |was )?(?:chang|happen|done|there|work|add)|\b(?:did ?n[o']?t|does ?n[o']?t|do ?n[o']?t see|is ?n[o']?t|was ?n[o']?t|still (?:no|not))\b|\bt(?:u|')? ?es s[ûu]r|\b[êe]tes-vous s[ûu]r|\brien (?:n'a|ne|chang)|\b(?:refais|r[ée]essaie|encore|v[ée]rifie)\b|^\W*(?:فارغ|خاوي)|متأكد|متاكد|لم يتغير|لم يحدث|ما ?كاين|والو|عاود|أعد|مرة أخرى/i.test(ask.replace(/’/g, "'"));
 const GO_ON = /^\W*(?:continue[rz]?|go on|go ahead|carry on|keep going|finish(?: it)?|vas-y|كمل|أكمل|اكمل|تابع|واصل)\W*$/i;
-/** The next words of a conversation over the workbook that is open: short, and not about something else. */
+/** Words said over the workbook that is open, or after a work in it: short, and not about something else. */
 export const goesOnInExcel = (ask: string) => doubts(ask) || (ask.trim().length > 0 && ask.trim().length < 160 && !ELSEWHERE.test(ask) && !/^\W*(?:thanks?|thank you|merci|شكرا|hi|hello|bonjour|salut|سلام)\b/i.test(ask));
 /** The user says it: this is for the table that is open, wherever its window is. */
 const NAMED = /\b(excel|workbook|classeur|cells?|cellules?|borders?|bordures?)\b|اكسل|إكسل|إطار|حدود/i;
