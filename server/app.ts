@@ -88,6 +88,7 @@ import { given, modelIsApi, spend, spent, upTo, whole } from "./room.ts";
 import { MORE, REST, Toolbox, inParts, lighten, readRest, wantedTools } from "./toolbox.ts";
 import { keepTalk, recall, toolsOf } from "./kept.ts";
 import { DID_SCHEMA, type Did, actsIn, didOf, didPrompt, goOn, notDone } from "./didIt.ts";
+import { TAKES_FOR_EXAM, practiceAsk, practiceHow } from "./practice.ts";
 import { asksLeave, checkMessage, folderList } from "./apiWork.ts";
 // Plain JavaScript module shared with the desktop app and the terminal.
 import { OLLAMA_DOWNLOAD, findOllama } from "../scripts/setup-core.mjs";
@@ -2067,6 +2068,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const onWeb = (names: string[]) => names.some((n) => BROWSER_TOOLS.includes(n));
       /** The looks at the window at the end, and what the last one found missing. */
       let screenLooks = 0, lookedAt = -1, lacks: Did | null = null;
+      const quiz = small && useTools && pcReady() && practiceAsk(question);
+      if (quiz && lastMsg?.role === "user") lastMsg.content += practiceHow(question);
       const hands = small && useTools && pcReady() && !direct?.only;
       let maxSteps = whole() ? API_STEPS : hands ? MAX_STEPS * 3 : onWeb(likely.map((t) => t.function.name)) ? MAX_STEPS * 2 : MAX_STEPS;
       const reviewOn = useTools && !readNow && (settings.reviewWork ?? true) && (!light || parts.length > 2) && !direct?.only && !(folder && !agentPlan && !FILE_WORK.test(question));
@@ -2204,7 +2207,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         /** An API model is asked once to look at what it made before the user does. */
         const willCheck = api && reviewOn && !reviews && toolLog.some((l) => l.ok && l.files.length) && !sureResult(toolLog);
         const mayAsk = api && Boolean(target) && !nudged && !toolLog.some((l) => l.ok && l.files.length);
-        const holdBack = light || (hands && toolLog.some((l) => actsIn(l.name, l.args))) || Boolean(seeks && further < 2 && (goFurther() || (looks && !toolLog.length))) || Boolean(plan && !toolsRan && !nudged) || willReview || willCheck || mayAsk || (!api && useTools && forced < 3 && (!made() || sources.length > 0));
+        const holdBack = light || quiz || (hands && toolLog.some((l) => actsIn(l.name, l.args))) || Boolean(seeks && further < 2 && (goFurther() || (looks && !toolLog.length))) || Boolean(plan && !toolsRan && !nudged) || willReview || willCheck || mayAsk || (!api && useTools && forced < 3 && (!made() || sources.length > 0));
         let held = "";
         const emit = (t: string) => {
           if (!t) return;
@@ -2360,6 +2363,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             continue;
           }
           // "Please click Play yourself": it has the hands, so it is told to do it.
+          // A practice quiz is no exam: said once more, with the way to do it.
+          if (quiz && !nudged && step < maxSteps - 2 && !toolLog.length && TAKES_FOR_EXAM.test(shown)) {
+            nudged = true;
+            if (held) (held = ""), (wrote = wroteBefore);
+            else if (!holdBack) writeSse(res, { type: "text_delta", text: "\n\n" });
+            messages.push({ role: "user", content: practiceHow(question).trim() + (lang ? LANGUAGE_HINT[lang] : "") });
+            continue;
+          }
           if (small && useTools && pcReady() && !nudged && step < maxSteps - 2 && (toolLog.length || seenWin) && toolLog.at(-1)?.name !== "ask_user" && GIVES_BACK.test(shown)) {
             nudged = true;
             if (held) (held = ""), (wrote = wroteBefore);

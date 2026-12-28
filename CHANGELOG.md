@@ -1,5 +1,9 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.64.1 (2026-12-28)
+
+- Small window: "open an English test and answer it" is done: IDARA opens a free practice quiz in your browser, answers it and says the score. Before, the model took it for an exam and refused.
+
 ## 1.64.0 (2026-12-28)
 
 - **Small window: the work is checked on the screen before IDARA says it is done.** It reads the window again, compares it with what you asked, and goes on with what is missing. What it cannot finish is said, never told as done.
