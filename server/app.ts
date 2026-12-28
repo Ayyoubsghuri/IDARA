@@ -20,6 +20,7 @@ import { dropDir, safeName, API_STEPS, MAX_STEPS, NUM_CTX, OLLAMA_HOST, OUT, POR
 import { openPage, quickLook, setBrowserConsent } from "./browser.ts";
 import { netOn, setNet } from "./netSearch.ts";
 import { beginStory, forgetStories, goesOn as goesOnWith, replay, speaksOfIt, tidyStories, told as toldStory } from "./story.ts";
+import { hasLength, hasRules, partsNote, partsOf, wantsShort } from "./parts.ts";
 import { goFurther, setFurther, subjectOf, wantsInfo } from "./webKnow.ts";
 import { clearAll, whatThereIs, trashMade } from "./clear.ts";
 import { addMine, calledByName, moreAfter, listMine, switchMine, toolsFolder } from "./mine.ts";
@@ -1430,18 +1431,19 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
 
 
     /** Check the real results against the request, the plan and the quality standards. */
-    const runReview = async (round: number, o: { question: string; plan: Plan | null; facts: string[]; answer: string; level: string | boolean | undefined }): Promise<Review | null> => {
+    const runReview = async (round: number, o: { question: string; plan: Plan | null; facts: string[]; answer: string; level: string | boolean | undefined; parts?: string[]; rules?: boolean }): Promise<Review | null> => {
       const stepId = `thought_review_${round}`;
       const started = Date.now();
       const say = (text: string) => writeSse(res, { type: "reasoning_delta", stepId, text });
       writeSse(res, { type: "reasoning_start", stepId });
       say(`REVIEW ${round} — checking the work against the request…\n`);
-      const files = await inspectFiles(producedFiles(toolLog), toolLog);
+      const files = await inspectFiles(producedFiles(toolLog), toolLog, wantsShort(o.question));
       // A failure that was put right after is not a problem of the result.
       const good = toolLog.map((t) => t.ok).lastIndexOf(true);
       const failed = toolLog.filter((t, i) => !t.ok && i > good).map((t) => `${t.name} failed: ${t.text.slice(0, 200)}`);
       const auto = [...files.auto, ...failed.slice(-3)];
-      if (!auto.length && sureResult(toolLog)) {
+      // One thing asked for, and its tool succeeded. Several: a tool that worked says nothing of the others.
+      if (!auto.length && !o.parts?.length && !o.rules && sureResult(toolLog)) {
         say(`✓ the tools succeeded, their numbers come from the data${files.text ? ", the files are there" : ""}\n\n→ PASS: the work is complete.`);
         writeSse(res, { type: "reasoning_done", stepId, durationMs: Date.now() - started });
         return { verdict: "pass", checks: [], fixes: [] };
@@ -1450,7 +1452,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         model,
         messages: [
           { role: "system", content: reviewerSystem() },
-          { role: "user", content: reviewRequest({ question: o.question, plan: o.plan, facts: o.facts, log: toolLog.slice(-upTo(12, 60)), answer: o.answer, files: files.text, auto }) },
+          { role: "user", content: reviewRequest({ question: o.question, plan: o.plan, facts: o.facts, log: toolLog.slice(-upTo(12, 60)), answer: o.answer, files: files.text, auto, parts: o.parts }) },
         ],
         stream: true,
         options: { num_ctx: NUM_CTX, temperature: 0.6, top_p: 0.95, top_k: 20, num_predict: 6000 },
@@ -1689,6 +1691,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const lastMsg = messages[messages.length - 1];
       if (goingOn && lastMsg?.role === "user") lastMsg.content += `\n\n(This is about the user's earlier request: "${goingOn.slice(0, 3000)}". ${past1 && past1.end !== "done" ? "The work on it was cut off before the end." : "For the user it is not complete."} What was done for it is above. Keep what is done, do what is still missing of THAT request, then say what is done. Start no other subject.)`;
       const latestRequest = lastMsg?.role === "user" ? lastMsg.content : question;
+      /** "Sort it, color the total and make a chart": each one is done, and checked. */
+      const parts = partsOf(question), rules = hasRules(question);
+      if (!api && !goingOn && parts.length && lastMsg?.role === "user") lastMsg.content += partsNote(parts);
       if (itFile && lastMsg?.role === "user") lastMsg.content += `\n\n(This is about "${rel(itFile)}", the file you just made, not about what it was made from.)`;
       // Verified meaning of the acronyms in the request.
       const hints = acronymHints(question);
@@ -1976,7 +1981,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // A web task is many small steps (open, read, click, type...).
       const onWeb = (names: string[]) => names.some((n) => BROWSER_TOOLS.includes(n));
       let maxSteps = whole() ? API_STEPS : onWeb(likely.map((t) => t.function.name)) ? MAX_STEPS * 2 : MAX_STEPS;
-      const reviewOn = useTools && !readNow && (settings.reviewWork ?? true) && !light && !direct?.only && !(folder && !agentPlan && !FILE_WORK.test(question));
+      const reviewOn = useTools && !readNow && (settings.reviewWork ?? true) && (!light || parts.length > 2) && !direct?.only && !(folder && !agentPlan && !FILE_WORK.test(question));
       messages.push(...opened);
       if (opened.length) toolsRan = true;
       const made = () => !wanted || toolLog.some((l) => l.ok && l.files.some((f) => f.toLowerCase().endsWith(`.${wanted.ext}`)));
@@ -2107,7 +2112,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         // While a request that needs a tool has not used one, hold the answer back: if the model
         // answered from memory it is reminded, and only the answer based on the tool is shown.
         // A task that will be reviewed is shown only once the review has passed.
-        const willReview = !api && reviewOn && reviews < MAX_REVIEWS && Boolean(plan || agentPlan || toolsRan);
+        const willReview = !api && reviewOn && reviews < MAX_REVIEWS && Boolean(plan || agentPlan || toolsRan || parts.length || (rules && hasLength(question)));
         /** An API model is asked once to look at what it made before the user does. */
         const willCheck = api && reviewOn && !reviews && toolLog.some((l) => l.ok && l.files.length) && !sureResult(toolLog);
         const mayAsk = api && Boolean(target) && !nudged && !toolLog.some((l) => l.ok && l.files.length);
@@ -2314,7 +2319,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           if (willReview && !nothingNew && step < maxSteps - 2) {
             reviews++;
             reviewedAt = toolLog.length;
-            const review = await runReview(reviews, { question: latestRequest, plan: agentPlan, facts: hints, answer: shown, level: think });
+            const review = await runReview(reviews, { question: latestRequest, plan: agentPlan, facts: hints, answer: shown, level: think, parts, rules });
             if (abort.signal.aborted) break;
             if (review?.verdict === "fix") {
               messages.push({ role: "user", content: fixMessage(review) + (lang ? LANGUAGE_HINT[lang] : "") });

@@ -1,5 +1,12 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.60.1 (2026-12-28)
+
+- **Follows the whole request with local models.** When you ask for several things at once, each one is listed for the model and checked before you see the answer. What is missing sends it back to work.
+- Rules like "in 5 lines", "without dates" or "only the names" are checked too.
+- The check now sees every sheet of an Excel file and the text of the slides.
+- A short letter or note you asked for is no longer made longer.
+
 ## 1.60.0 (2026-12-28)
 
 - **The chat goes on naturally with local models.** The model now remembers what it did for your last request and what it found, not only the words.
