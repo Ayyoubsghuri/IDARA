@@ -1,5 +1,12 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.63.0 (2026-12-28)
+
+- **Choose what runs your local models: Ollama or llama.cpp.** Settings, AI models (in cmd: `/engine`). llama.cpp comes with IDARA and uses the models you already have in Ollama, so nothing is downloaded again.
+- **Test speed** gives both the same work with your model and shows which one is faster on your computer.
+- The small window steps aside while IDARA clicks, scrolls, types or takes a picture behind it, then comes back. Scrolling now always moves the page, even when your mouse is over the small window.
+- If llama.cpp cannot run a model, Ollama answers instead, and the settings say why.
+
 ## 1.62.0 (2026-12-28)
 
 - **The small window works in front of you, on your computer.** Songs, videos and pages open in your own browser, never in IDARA's side panel, and it no longer asks which browser.

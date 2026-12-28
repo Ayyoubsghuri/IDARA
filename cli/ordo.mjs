@@ -172,6 +172,7 @@ const COMMANDS = {
   "/scan": "the reader of scanned pages and tables (PaddleOCR-VL 1.8): install it, or /scan remove",
   "/docling": "the exact reader of PDF files: install it, /docling card (on the graphics card), or /docling remove",
   "/gpu": "the graphics card for transcriptions and the Arabic voice: /gpu, /gpu on, /gpu off",
+  "/engine": "what runs the models of this computer: /engine ollama, /engine llama (llama.cpp), /engine test (which is quicker)",
   "/open": "open the folder, or a file: /open report.docx",
   "/browser": "show IDARA's browser window",
   "/resume": "continue the last conversation of this folder",
@@ -970,6 +971,22 @@ async function command(line) {
       if (s.status !== "installing") s = await (await call("/api/scan", { action: "install" })).json();
       print(`  Installing PaddleOCR-VL 1.8, the reader of scans (1.8 GB, one time). ${dim("You can go on working: it continues in the background.")}`);
       if (s.step) print(dim(`  ${s.step}  (/scan again shows how far it is)`));
+      return true;
+    }
+    case "/engine": {
+      const to = /^ollama$/i.test(arg) ? "ollama" : /^llama(\.?cpp)?$/i.test(arg) ? "llama" : "", names = { ollama: "Ollama", llama: "llama.cpp" };
+      if (arg && !to && !/^test$/i.test(arg)) return print("  /engine shows it, /engine ollama or /engine llama changes it, /engine test tells which is quicker here."), true;
+      let s = await (await call("/api/engine", to ? { use: to } : arg ? { test: true, model: state.model || undefined } : undefined)).json();
+      if (s.error) return print(`  ${red(s.error)}`), true;
+      if (!s.possible) return print("  Ollama runs your models. llama.cpp comes with the installed app for Windows."), true;
+      if (!to && arg) {
+        print(`  Both do the same work with ${s.test.model}. ${dim("It can take a few minutes with a big model.")}`);
+        while (s.test.running) await new Promise((ok) => setTimeout(ok, 1000)), (s = await (await call("/api/engine")).json());
+        for (const r of s.test.rows) print(`  ${names[r.engine]}: ${r.error ? red(r.error) : `writes ${r.write} and reads ${r.read} tokens a second`}`);
+        return true;
+      }
+      print(`  ${names[s.use]} runs the models of this computer. ${dim(s.use === "llama" ? "It uses the models you have in Ollama." : "/engine llama changes to llama.cpp, /engine test compares them.")}`);
+      for (const r of s.refused) print(dim(`  ${r.model} still uses Ollama: ${r.why}.`));
       return true;
     }
     case "/gpu": {

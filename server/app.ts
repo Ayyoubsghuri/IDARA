@@ -37,7 +37,7 @@ import { SAID_RE, filmWork, EDITWORD, NEWS_RE, PICTURE_RE, directWeb, toolPlan, 
 import { NO_MODEL, isGptOss, listModels, resolveModel, thinkFor, type ModelInfo } from "./models.ts";
 import { appKey } from "./keys.ts";
 import { apiChat, apiModel, apiModels, apiRoom, hidesTools, isProvider, isSaid, removeKey, setKey } from "./providers.ts";
-import { patientPost } from "./post.ts";
+import { chooseEngine, engineState, localChat, testEngines } from "./llama.ts";
 import { addGguf, foundGguf, ggufState, stopGguf } from "./gguf.ts";
 import { REVIEW_SCHEMA, Review, ToolLogEntry, jsonIn, sureResult, fixMessage, allProven, inspectFiles, parseReview, producedFiles, reviewForDisplay, reviewRequest, reviewerSystem } from "./reviewer.ts";
 import { PLAN_SCHEMA, Plan, decisionReply, parsePlan, planForDisplay, planHint, plannerRequest, plannerSystem, toolSteps } from "./planner.ts";
@@ -352,7 +352,7 @@ async function streamChat(
   let res!: Response;
   for (let attempt = 0; ; attempt++) {
     const sent = fit(body, limits.keep);
-    res = await patientPost(`${OLLAMA_HOST}/api/chat`, JSON.stringify(sent), own.signal).catch((e) => {
+    res = await localChat(sent, own.signal).catch((e) => {
       signal.removeEventListener("abort", onAbort);
       throw e;
     });
@@ -744,6 +744,22 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     chooseCard(req.body?.use === "cpu" ? "cpu" : "auto");
     forgetFailed();
     res.json(await gpuState(llamaServer()));
+  });
+
+  // Ollama or llama.cpp for the models of this computer, and which is quicker here.
+  app.get("/api/engine", (_req, res) => { res.json(engineState()); });
+  app.post("/api/engine", async (req, res) => {
+    try {
+      if (req.body?.use === "llama" || req.body?.use === "ollama") await chooseEngine(req.body.use);
+      if (req.body?.test === true && !engineState().test.running) {
+        const m = await resolveModel(String(req.body.model ?? ""));
+        if (m.provider) throw new Error("Choose a model of this computer first: the speed of Claude, ChatGPT and Grok does not depend on it.");
+        void testEngines(m.name, m.thinking === true && !isGptOss(m)).catch(() => {});
+      }
+      res.json(engineState());
+    } catch (e) {
+      res.json({ ...engineState(), error: e instanceof Error ? e.message : String(e) });
+    }
   });
 
   app.get("/api/health", async (req, res) => {

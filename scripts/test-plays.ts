@@ -34,6 +34,21 @@ if (/^on [1-9]/.test(on)) {
   const b = await media("play"); await wait(1500);
   is("played again", b.ok && b.count === 1 && /^on/.test(await title()), [b, await title()]);
 } else console.log("no sound can be played on this computer: only the call was tried");
+// ---- The mouse is over a small window that covers the page: the page scrolls, not that window, and the mouse is back after
+if (edge) {
+  fs.writeFileSync(path.join(box, "long.html"), `<title>long 0</title><body style="height:9000px"><script>setInterval(()=>document.title="long "+Math.round(scrollY),200)</script>`);
+  spawn(edge, [`--user-data-dir=${path.join(box, "profile")}`, "--new-window", String(pathToFileURL(path.join(box, "long.html")))], { stdio: "ignore" });
+  const page = async () => (await onPc({ steps: [{ do: "windows" }] }))[0].windows?.find((w) => /^long \d/.test(w.title));
+  for (let i = 0; i < 12 && !(await page()); i++) await wait(1500);
+  const cover = spawn("powershell", ["-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $f = New-Object Windows.Forms.Form; $f.TopMost = $true; $f.Text = 'cover'; $f.StartPosition = 'Manual'; $f.Location = New-Object Drawing.Point(300,250); $f.Size = New-Object Drawing.Size(260,260); $f.Add_Shown({ [Windows.Forms.Cursor]::Position = New-Object Drawing.Point(420,380) }); $t = New-Object Windows.Forms.Timer; $t.Interval = 40000; $t.Add_Tick({ $f.Close() }); $t.Start(); [Windows.Forms.Application]::Run($f)"], { stdio: "ignore" });
+  await wait(4000);
+  const w = await page();
+  const s = w ? await onPc({ window: w.id, program: w.program, steps: [{ do: "scroll", lines: 5 }] }) : [];
+  await wait(900);
+  const now = (await page())?.title ?? "";
+  is("the page behind scrolls while the mouse is over another window", s[0]?.ok && parseInt(now.slice(5), 10) > 100, [w?.title, now, s]);
+  cover.kill();
+}
 const v = await media("volume", "-4");
 is("the volume", v.ok && v.count === 1, v);
 if (p?.pid) spawn("taskkill", ["/pid", String(p.pid), "/t", "/f"], { stdio: "ignore" });

@@ -36,6 +36,23 @@ export const setPc = (f: Pc) => ((pc = f), (possible = true));
 /** The same hand, for screen.ts. */
 export const onPc: Pc = (ask, signal) => pc(ask, signal);
 export const pcReady = () => possible;
+/**
+ * The small window goes out of the way while IDARA works in the program behind it: it would cover a button, be in the picture, or take the click.
+ * Gives what brings it back; between two steps that follow each other closely it stays away.
+ */
+let away = 0, back: NodeJS.Timeout | undefined;
+export function stepAside(): () => void {
+  const desk = (globalThis as any).ordoDesk;
+  clearTimeout(back);
+  away++;
+  desk?.aside?.(true);
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    if (--away === 0) back = setTimeout(() => { if (!away) desk?.aside?.(false); }, 700);
+  };
+}
 
 // ------------------------------------------------------------------ what is never touched, what is asked every time
 export const NEVER = /^(consent|credentialuibroker|logonui|lockapp|sechealthui|securityhealth\w*|winlogon|ordo|idara|electron|windowsterminal|openconsole|conhost|cmd|powershell|powershell_ise|pwsh|wezterm-gui|alacritty|mintty|conemu\w*|hyper|keepass\w*|1password|bitwarden|dashlane|lastpass)$/i;
@@ -197,7 +214,9 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
     if (watch) send.push({ do: "read", changes: true });
     if (!(await agreedFor(`window:${who}`, `the windows of ${who}`, `USE the window "${short(target.title, 80)}" (${who})`, told.join("\n"), strong))) return { text: REFUSED };
     say?.(`${program}: ${told[0]}…`);
-    const done = await pc({ window: target.id, program, steps: send }, signal);
+    // Reading needs no room: the user goes on seeing the answer.
+    const room = send.some((s) => /^(click|type|keys|scroll|picture)$/.test(String(s.do))) ? stepAside() : null;
+    const done = await pc({ window: target.id, program, steps: send }, signal).finally(() => room?.());
     const out: string[] = [];
     const images: string[] = [];
     const most = upTo(6500, 24_000);

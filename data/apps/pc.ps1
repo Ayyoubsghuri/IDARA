@@ -14,6 +14,9 @@ Add-Type -Namespace Ordo -Name Native -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+public struct Dot { public int X, Y; }
+[DllImport("user32.dll")] public static extern bool GetCursorPos(out Dot at);
+[DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Dot at);
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, int data, UIntPtr extra);
 [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -238,6 +241,8 @@ function Find([IntPtr[]]$handles, [string]$id) {
 
 # ---- Actions
 function Pointer($element, [bool]$double, [bool]$right) {
+    $p = TryPattern $element ([System.Windows.Automation.ScrollItemPattern]::Pattern)
+    if ($null -ne $p -and $element.Current.IsOffscreen) { try { $p.ScrollIntoView(); Start-Sleep -Milliseconds 250 } catch { } }
     $r = $element.Current.BoundingRectangle
     if ($r.IsEmpty -or $r.Width -le 0) { Fail 'this element has no place on the screen: nothing was clicked' }
     [void][Ordo.Native]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
@@ -247,6 +252,25 @@ function Pointer($element, [bool]$double, [bool]$right) {
     $times = 1
     if ($double) { $times = 2 }
     for ($i = 0; $i -lt $times; $i++) { [Ordo.Native]::mouse_event($down, 0, 0, 0, $zero); [Ordo.Native]::mouse_event($up, 0, 0, 0, $zero) }
+}
+# The wheel turns what is under the mouse: the mouse goes over the window when it is somewhere else, and back to its place after.
+function Wheel([IntPtr]$h, [int]$lines) {
+    $was = New-Object Ordo.Native+Dot
+    [void][Ordo.Native]::GetCursorPos([ref]$was)
+    $over = { param($dot) [Ordo.Native]::GetAncestor([Ordo.Native]::WindowFromPoint($dot), 2) -eq $h }
+    $moved = $false
+    if (-not (& $over $was)) {
+        $r = $A::FromHandle($h).Current.BoundingRectangle
+        foreach ($place in @(@(0.5, 0.55), @(0.3, 0.55), @(0.7, 0.55), @(0.5, 0.8), @(0.2, 0.8), @(0.15, 0.4))) {
+            $dot = New-Object Ordo.Native+Dot
+            $dot.X = [int]($r.X + $r.Width * $place[0]); $dot.Y = [int]($r.Y + $r.Height * $place[1])
+            if (& $over $dot) { [void][Ordo.Native]::SetCursorPos($dot.X, $dot.Y); $moved = $true; break }
+        }
+        if (-not $moved) { Fail 'another window covers this one: nothing was scrolled' }
+        Start-Sleep -Milliseconds 80
+    }
+    [Ordo.Native]::mouse_event(0x0800, 0, 0, (-120 * $lines), $zero)
+    if ($moved) { Start-Sleep -Milliseconds 300; [void][Ordo.Native]::SetCursorPos($was.X, $was.Y) }
 }
 function TryPattern($element, $pattern) { try { return $element.GetCurrentPattern($pattern) } catch { return $null } }
 function Click($element, $step) {
@@ -420,7 +444,7 @@ foreach ($step in @($ask.steps)) {
                 if ($A::FocusedElement.Current.IsPassword) { Fail 'the cursor is in a field for a password: the user types it' }
                 foreach ($k in @($step.keys)) { [void](InFront $handle); Press $k }
             }
-            'scroll' { [Ordo.Native]::mouse_event(0x0800, 0, 0, (-120 * [int]$step.lines), $zero) }
+            'scroll' { Wheel $at ([int]$step.lines) }
             'picture' { Picture $at $step.file }
             'wait' { Start-Sleep -Milliseconds ([Math]::Min(30000, [int]$step.ms)) }
         }

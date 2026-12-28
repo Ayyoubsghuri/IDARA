@@ -4,7 +4,8 @@
  * What it says is compared with the words printed on the chart; what does not agree is not kept.
  */
 import fs from "node:fs";
-import { NUM_CTX, OLLAMA_HOST } from "./config.ts";
+import { NUM_CTX } from "./config.ts";
+import { wholeChat } from "./llama.ts";
 import { doclingPages, type PdfBlock, type PdfChart } from "./docling.ts";
 import { type ModelInfo, listModels, resolveModel } from "./models.ts";
 import { apiChat } from "./providers.ts";
@@ -141,13 +142,10 @@ export async function readFigures(p: string, o: { model?: string; onStatus?: (s:
         return "";
       });
     }
-    const r = await fetch(`${OLLAMA_HOST}/api/chat`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, signal: o.signal ? AbortSignal.any([o.signal, time]) : time,
-      body: JSON.stringify({
+    const r = await wholeChat({
         model: m.name, stream: false, ...(m.thinking ? { think: false } : {}), options: { temperature: 0, num_ctx: small ? 8192 : NUM_CTX, num_predict: 1500 }, ...(small ? { keep_alive: "1m" } : {}),
         messages: [{ role: "user", content: ask, images: [fs.readFileSync(b.file!).toString("base64")] }],
-      }),
-    }).catch((e) => {
+      }, o.signal ? AbortSignal.any([o.signal, time]) : time, small).catch((e) => {
       if (o.signal?.aborted) throw new Error("stopped");
       return null;
     });
