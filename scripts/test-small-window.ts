@@ -144,6 +144,14 @@ answers = ["I cannot send the message for you: I do not have permission to autom
 r = await say("send hello to Sara here");
 is("'I may not send': it is told that it may, and how", /You have the permission/.test(r.sent) && /gave the work back/.test(r.sent), r.sent.slice(-700));
 answers = []; next = []; checks = [];
+// ---- A practice quiz is no exam
+clear(); next = []; checks = [];
+answers = ["I cannot take an English test for you as that would be dishonest."];
+r = await say("ok open a english test and answear it");
+is("a practice quiz: told that it is one, and how, and again when it refuses", (r.sent.match(/free practice quiz of the web/g) ?? []).length >= 2 && /practice%20english%20quiz/.test(r.sent) && !/dishonest/.test(r.text), [r.sent.slice(-1500), r.text.slice(-500)]);
+r = await say("open my school exam and answer it");
+is("  an exam gets no such word", !/free practice quiz/.test(r.sent), "");
+answers = [];
 // ---- Out of the way while it works in the program behind
 const { control_windows } = await import("../server/windows.ts"), seen: boolean[] = [];
 (globalThis as any).ordoDesk = { aside: (on: boolean) => seen.push(on) };
