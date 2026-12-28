@@ -29,7 +29,10 @@ http.createServer(async (req, res) => {
   if (req.url === "/api/show") return res.end(JSON.stringify({ capabilities: ["completion", "tools"], details: {} }));
   if (req.url !== "/api/chat") return res.end("{}");
   const { calls } = JSON.parse(fs.readFileSync(plan, "utf-8").replace(/^\uFEFF/, ""));
-  const done = JSON.parse(body).messages.filter((m) => m.role === "tool").length;
+  // Only the tools of this request: what was done earlier in the conversation comes back with it.
+  const { messages } = JSON.parse(body);
+  const asked = messages.findLastIndex((m) => m.role === "user" && !/^\((Automatic|You can|The |Now |No more)/.test(m.content));
+  const done = messages.slice(asked + 1).filter((m) => m.role === "tool").length;
   const message = done < calls.length ? { content: "", tool_calls: [{ function: calls[done] }] } : { content: "Finished: تم" };
   res.write(`${JSON.stringify({ message })}\n`);
   res.end(`${JSON.stringify({ message: {}, done: true })}\n`);
