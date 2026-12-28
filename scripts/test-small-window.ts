@@ -50,6 +50,16 @@ is("the model knows which window it is, and may use it", /Contrat\.docx - Word/.
 is("the user gets the answer", /contract/.test(r.text), r.text.slice(-400));
 r = await say("make the title bold");
 is("a work is for that window too", looked > 0 && /do the work IN it/.test(r.sent), r.sent.slice(-600));
+const OWN = /^(edit_|create_|read_(excel|document)|write_|list_files|find_files|file_|merge_|open_in_studio|run_code)/;
+is("it has the hands for the window, none of IDARA's own file tools", r.tools.includes("control_windows") && !r.tools.some((n) => OWN.test(n)), r.tools);
+for (const q of ["add borders to the table", "correct the mistakes in this letter", "زيد عمود ف الجدول", "remplis ce formulaire", "add a chart to this"]) {
+  r = await say(q);
+  is(`only the window: ${q}`, r.tools.includes("control_windows") && !r.tools.some((n) => OWN.test(n)), r.tools);
+}
+r = await say("merge all my pdfs in the folder");
+is("files on the disk: IDARA's own tools stay", r.tools.some((n) => OWN.test(n) || n === "pdf_tools"), r.tools);
+r = await say("add borders to the table", false);
+is("the main window keeps all the tools", r.tools.some((n) => OWN.test(n)), r.tools);
 r = await say("see waht excel im opening in windiws and use that");
 is("no Excel is open: it says what it sees, never that it has no access", /do not see an Excel file open/.test(r.text) && /Contrat\.docx/.test(r.text) && !asked.some((q) => q.tools?.length), r.text.slice(-500));
 r = await say("make an excel of the 12 months");

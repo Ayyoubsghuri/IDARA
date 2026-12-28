@@ -1,5 +1,9 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.60.4 (2026-12-28)
+
+- In the small window, a local model works with the program open on your screen, not with IDARA's own file tools. Name a file or a folder to use those.
+
 ## 1.60.3 (2026-12-28)
 
 - **The small window is about what is open on your screen.** It reads the window behind it before it answers, works in that window, and no longer asks which file you mean. Opening, playing, searching the web or making a new file work as before.
