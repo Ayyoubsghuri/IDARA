@@ -50,6 +50,10 @@ is("the model knows which window it is, and may use it", /Contrat\.docx - Word/.
 is("the user gets the answer", /contract/.test(r.text), r.text.slice(-400));
 r = await say("make the title bold");
 is("a work is for that window too", looked > 0 && /do the work IN it/.test(r.sent), r.sent.slice(-600));
+r = await say("see waht excel im opening in windiws and use that");
+is("no Excel is open: it says what it sees, never that it has no access", /do not see an Excel file open/.test(r.text) && /Contrat\.docx/.test(r.text) && !asked.some((q) => q.tools?.length), r.text.slice(-500));
+r = await say("make an excel of the 12 months");
+is("a new Excel file is made as before", !/do not see an Excel/.test(r.text), r.text.slice(-300));
 r = await say("what is the capital of France", false);
 is("in the main window nothing of the screen is looked at", !looked && !/Shop lease/.test(r.sent), looked);
 r = await say("hello");
