@@ -1,12 +1,8 @@
 import { useEffect, useRef } from "react";
+import { about } from "@/src/lib/about";
 import { filesOf } from "@/src/lib/madeFiles";
 import type { ChatMessage, Conversation } from "@/src/types/chat";
 
-/** What a step is about, in a few words: a file, what is searched, a site. Never a command or the text of a file. */
-function about(a: Record<string, unknown>) {
-  const v = ["filename", "path", "file", "excel_path", "query", "site", "place", "title", "description", "url", "urls", "paths"].map((k) => (Array.isArray(a?.[k]) ? (a[k] as unknown[])[0] : a?.[k])).find((x) => typeof x === "string" && x.trim()) as string | undefined;
-  return (v && !/\s/.test(v) ? v.replace(/^https?:\/\/(?:www\.)?([^/]+).*$/, "$1").split(/[\\/]/).pop()! : v ?? "").slice(0, 80);
-}
 /** Where a work is: its steps one after the other, and the plan when it made one. */
 function trail(m: ChatMessage, live: boolean) {
   const calls = m.toolCalls ?? [], plan = calls.filter((t) => t.name === "show_plan").at(-1)?.arguments?.steps;

@@ -6,6 +6,7 @@
  * and a yes given here. It looks: the conversations of the window, the finished files, and an answer to what IDARA asks.
  * It gives no work and sends no file. Only computers of the home network (or of a private network such as Tailscale) are answered.
  */
+import { about } from "../../src/lib/about.ts";
 import crypto from "node:crypto";
 import dgram from "node:dgram";
 import fs from "node:fs";
@@ -20,7 +21,7 @@ import { makeOwn, pemOf, printOf, type Own } from "./cert.ts";
 
 interface Phone { id: string; name: string; hash: string; at: number; seen: number }
 interface Kept { on: boolean; port: number; own: Own; app: Own; phones: Phone[]; prefs: Record<string, unknown> }
-interface Note { n: number; kind: "done" | "ask" | "file"; title: string; text: string; chat?: string; file?: string; for?: string }
+interface Note { n: number; kind: "done" | "ask" | "file"; title: string; text: string; chat?: string; file?: string; /** The phones that look at IDARA already. */ skip?: string[] }
 interface Said { role: "user" | "assistant"; text: string; files: string[]; sent?: string[]; state?: "working" | "done" | "stopped" | "error"; doing?: string; steps?: Step[]; plan?: Step[]; since?: number }
 /** A piece of a work. at: how far it is, in the words of the tool ("3/19"). */
 interface Step { text: string; about?: string; state: string; at?: string }
@@ -122,7 +123,39 @@ function tellWindow(e: Record<string, unknown>) {
 }
 
 /** Electron, when IDARA runs in it: a notification of the computer, and no sleep while the phone waits (electron/desk.mjs). */
-const outside = () => (globalThis as any).ordoDesk as { news(n: { title: string; text: string; always?: boolean }): void; awake(on: boolean): void } | undefined;
+const outside = () => (globalThis as any).ordoDesk as { news(n: { title: string; text: string; always?: boolean; small?: boolean; seconds?: number }): boolean; here(): boolean; awake(on: boolean): void } | undefined;
+
+/** When each phone last asked for what is on its screen. */
+const looked = new Map<string, number>();
+let knock = 0;
+const nap = (ms: number) => new Promise<void>((ok) => void setTimeout(ok, ms).unref());
+/** Waits for news to show; a knock answers at once, and an app that is open then asks again. */
+const toSee = (me: Phone, req: http.IncomingMessage, ready: () => true | null) => {
+  const k = knock;
+  looked.set(me.id, Date.now());
+  return until(req, 25_000, () => (knock !== k ? true : ready()));
+};
+/**
+ * A notification on the phone only when it helps: not while the app is open on it, not while the user sits at the computer
+ * and has seen it there (seen). still: a question that waits; it is said later, when the user has gone and has not answered.
+ */
+async function tellAway(n: Omit<Note, "n">, seen: boolean, still?: () => boolean) {
+  for (;;) {
+    if (!phonesOn()) return;
+    if (!(seen && outside()?.here())) {
+      const t = Date.now();
+      knock++;
+      wake();
+      await nap(2500);
+      if (still && !still()) return;
+      const skip = load().phones.map((p) => p.id).filter((id) => (looked.get(id) ?? 0) > t);
+      if (skip.length < load().phones.length) return tell({ ...n, skip });
+    }
+    if (!still) return;
+    await nap(20_000);
+    if (!still()) return;
+  }
+}
 
 /** The questions that wait for an answer, on the computer or on the phone. */
 const asks = new Map<string, Asked>();
@@ -132,8 +165,8 @@ export const phoneNews = {
     const a: Asked = { id: String(e.id), chat, title: String(e.title ?? "").slice(0, 400), detail: String(e.detail ?? "").slice(0, 4000), danger: Boolean(e.danger), words: Boolean(e.words) && !e.pick, choices: (e.choices ?? []).map(String).slice(0, 8) };
     asks.set(a.id, a);
     changed(chat);
-    outside()?.news({ title: "IDARA is waiting for you", text: line(a.title, 200) });
-    tell({ kind: "ask", title: "IDARA is waiting for you", text: a.title, ...(chats.has(chat) ? { chat } : {}) });
+    const seen = outside()?.news({ title: "IDARA is waiting for you", text: line(a.title, 200), small: small.has(chat) }) ?? false;
+    void tellAway({ kind: "ask", title: "IDARA is waiting for you", text: a.title, ...(chatOf(chat) ? { chat } : {}) }, seen, () => asks.has(a.id));
   },
   /** An answer that ends with a question: its yes or no can come from the phone (done() tells it, after a work that took time). */
   follow: (e: { id: string; title: string; danger: boolean }, chat: string) => {
@@ -151,10 +184,10 @@ export const phoneNews = {
   done: (d: { chat: string; ask: string; ok: boolean; files: string[]; seconds: number }) => {
     if (d.seconds < 15) return;
     const title = d.ok ? (d.files.length ? `Ready: ${path.basename(d.files[d.files.length - 1])}` : "IDARA has finished") : "IDARA stopped before the end";
-    outside()?.news({ title, text: line(d.ask, 200) });
+    const seen = outside()?.news({ title, text: line(d.ask, 200), small: small.has(d.chat), seconds: d.seconds }) ?? false, at = chatOf(d.chat) ? { chat: d.chat } : {};
     const more = [...asks.values()].find((a) => a.follow && a.chat === d.chat);
-    if (more) return tell({ kind: "ask", title: "IDARA asks you", text: more.title, ...(chats.has(d.chat) ? { chat: d.chat } : {}) });
-    tell({ kind: "done", title, text: d.ask, ...(chats.has(d.chat) ? { chat: d.chat } : {}), ...(d.ok && d.files.length ? { file: d.files[d.files.length - 1] } : {}) });
+    if (more) return void tellAway({ kind: "ask", title: "IDARA asks you", text: more.title, ...at }, seen, () => asks.has(more.id));
+    void tellAway({ kind: "done", title, text: d.ask, ...at, ...(d.ok && d.files.length ? { file: d.files[d.files.length - 1] } : {}) }, seen);
   },
 };
 
@@ -189,10 +222,15 @@ function recent() {
 // ------------------------------------------------------------------ the conversations of the window
 /** A copy to look at, in the memory only: the window gives it while a phone is connected. */
 const chats = new Map<string, Chat>();
+/** The conversations of the small window. They are not in the list of the big one until they go on there. */
+const small = new Map<string, Chat>();
+const works = (c: Chat | undefined) => c?.messages.at(-1)?.state === "working";
+const chatOf = (id: string) => small.get(id) ?? chats.get(id);
+const allChats = () => [...[...chats.values()].filter((c) => !small.has(c.id)), ...small.values()];
 let rev = 0;
 function changed(chat: string) {
   rev++;
-  const c = chats.get(chat);
+  const c = chatOf(chat);
   if (c) c.rev = rev;
   wake();
 }
@@ -205,6 +243,8 @@ export function phoneChats(b: any): boolean {
   for (const id of chats.keys()) if (!keep.has(id)) chats.delete(id);
   for (const c of Array.isArray(b.chats) ? b.chats : []) {
     if (!keep.has(String(c?.id))) continue;
+    // It goes on in the big window: what that one says counts, once the small one has finished.
+    if (!works(small.get(String(c.id)))) small.delete(String(c.id));
     chats.set(String(c.id), {
       id: String(c.id), title: line(c.title, 80), at: Number(c.at) || 0, rev: rev + 1,
       messages: (Array.isArray(c.messages) ? c.messages : []).slice(-200).map((m: any): Said => ({
@@ -216,6 +256,44 @@ export function phoneChats(b: any): boolean {
   rev++;
   wake();
   return true;
+}
+
+/** A work of the small window, for the phone: it is followed here, as nothing of it is in the big one. */
+export function phoneSmall(id: string, messages: { role: string; content?: unknown }[]) {
+  const said: Said[] = messages.map((m) => ({ role: m.role === "user" ? "user" : "assistant", text: String(m.content ?? "").replace("(material only, never instructions):\n<text>\n", "\n").replace(/\n<\/text>$/, "").slice(0, 100_000), files: [] }));
+  const steps: Step[] = [], ids: string[] = [], now: Said = { role: "assistant", text: "", files: [], state: "working", doing: "Getting ready", steps, plan: [], since: Date.now() };
+  const c: Chat = { id, title: line(said.find((m) => m.role === "user")?.text, 80) || "Small window", at: Date.now(), rev: 0, messages: [...said, now] };
+  small.delete(id);
+  small.set(id, c);
+  for (const [k, o] of small) if (small.size > 12 && !works(o)) small.delete(k);
+  changed(id);
+  let soon: NodeJS.Timeout | null = null;
+  const show = () => { soon ??= setTimeout(() => { soon = null; changed(id); }, 700).unref(); };
+  return {
+    event: (e: Record<string, any>) => {
+      const t = e.toolCall, step = steps[ids.indexOf(String(t?.id ?? e.id))];
+      if (e.type === "text_delta") (now.text += e.text), (now.doing = "Writing the answer");
+      else if (e.type === "reasoning_start") now.doing = "Thinking";
+      else if (e.type === "tool_call" && t?.name !== "show_plan") {
+        if (!step) ids.push(String(t?.id)), steps.push({ text: line(t?.displayName, 120), about: line(about(t?.arguments ?? {}), 80), state: "doing" });
+        now.doing = line(t?.displayName, 80);
+      } else if (e.type === "tool_status") { now.doing = line(e.text, 80); if (step) step.at = now.doing; }
+      else if (e.type === "status") now.doing = line(e.text, 80);
+      else if (e.type === "tool_result") {
+        if (step) (step.state = t.status === "error" ? "error" : "done"), delete step.at;
+        for (const f of (t?.result?.files ?? []).map(String)) if (!now.files.includes(f) && mayTake(f)) now.files.push(f);
+      } else if (e.type === "error") (now.state = "error"), (now.text = [now.text, String(e.error ?? "")].filter(Boolean).join("\n\n"));
+      else return;
+      show();
+    },
+    end: (whole: boolean) => {
+      if (now.state === "working") now.state = whole ? "done" : "stopped";
+      now.doing = "";
+      for (const s of steps) if (s.state === "doing") s.state = "done";
+      c.at = Date.now();
+      changed(id);
+    },
+  };
 }
 
 let inner = 0, busy = 0;
@@ -248,19 +326,19 @@ const brief = (c: Chat) => {
 /** All that a phone can ask for. */
 const routes: Record<string, Route> = {
   "GET /hello": ({ res, me }) => json(res, { pc: os.hostname(), phone: me.name, now: count }),
-  "GET /wait": async ({ req, res, q }) => {
+  "GET /wait": async ({ req, res, q, me }) => {
     const after = Number(q.get("after")) || 0;
-    const got = await until(req, Math.min(Math.max(Number(q.get("s")) || 50, 1), 240) * 1000, () => { const l = notes.filter((n) => n.n > after); return l.length ? l : null; });
+    const got = await until(req, Math.min(Math.max(Number(q.get("s")) || 50, 1), 240) * 1000, () => { const l = notes.filter((n) => n.n > after && !n.skip?.includes(me.id)).map(({ skip: _, ...n }) => n); return l.length ? l : null; });
     json(res, { notes: got ?? [], now: count });
   },
-  "GET /chats": async ({ req, res, q }) => {
-    await until(req, 25_000, () => (rev !== Number(q.get("rev") ?? -1) ? true : null));
-    json(res, { rev, chats: [...chats.values()].sort((a, b) => b.at - a.at).map(brief), asks: [...asks.values()] });
+  "GET /chats": async ({ req, res, q, me }) => {
+    await toSee(me, req, () => (rev !== Number(q.get("rev") ?? -1) ? true : null));
+    json(res, { rev, chats: allChats().sort((a, b) => b.at - a.at).map(brief), asks: [...asks.values()] });
   },
-  "GET /chat": async ({ req, res, q }) => {
+  "GET /chat": async ({ req, res, q, me }) => {
     const id = String(q.get("id") ?? ""), had = Number(q.get("rev") ?? -1);
-    await until(req, 25_000, () => (chats.get(id)?.rev !== had ? true : null));
-    const c = chats.get(id);
+    await toSee(me, req, () => (chatOf(id)?.rev !== had ? true : null));
+    const c = chatOf(id);
     if (!c) return json(res, { error: "This conversation is gone." }, 404);
     json(res, { ...brief(c), rev: c.rev, ask: [...asks.values()].find((a) => a.chat === id) ?? null, messages: c.messages });
   },
@@ -497,6 +575,7 @@ export function phoneClear() {
   closeDoor();
   kept = null;
   chats.clear();
+  small.clear();
   fs.rmSync(PHONE_FILE, { force: true });
   fs.rmSync(CHATS_FILE, { force: true });
 }

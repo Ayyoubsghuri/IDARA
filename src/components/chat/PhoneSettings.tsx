@@ -151,7 +151,7 @@ export function DeskSettings({ open }: { open: boolean }) {
   return (
     <section className="space-y-3">
       <h3 className="font-display text-xs font-semibold text-foreground">On this computer · على الحاسوب</h3>
-      <Row title="Tell me when it is done" about="A Windows notification when a work ends or waits for you while you do something else" on={d.notify} set={(notify) => set({ notify })} />
+      <Row title="Tell me when it is done" about="A Windows notification when a work ends or waits for you, not while you look at IDARA" on={d.notify} set={(notify) => set({ notify })} />
       <Row title="Quick key" about={d.select ? "Select a text in any program and press the keys: translate it, correct it, sum it up" : "Opens a small IDARA from any program"} on={d.quick} set={(quick) => set({ quick })} />
       {d.quick && (
         <div className="flex flex-wrap gap-1.5">

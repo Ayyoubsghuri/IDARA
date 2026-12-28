@@ -84,6 +84,29 @@ app.whenReady().then(async () => {
     const got = await page("window.got");
     is("and back", !quick.isVisible() && win.isVisible() && got?.id === "conv_1" && got.ask === "and now?" && !got.turns.length, got);
     globalThis.ordoDesk.news({ title: "Ready: a.docx", text: "test", always: true });
+    // No notification for what the user looks at.
+    const { Notification } = await import("electron"), pop = Notification.prototype.show, can = Notification.isSupported;
+    let popped = 0;
+    Notification.prototype.show = () => void popped++;
+    Notification.isSupported = () => true;
+    const tell = (o) => { popped = 0; return [globalThis.ordoDesk.news({ title: "t", text: "", ...o }), popped].join(); };
+    await d.quick("");
+    await wait(400);
+    is("the small window is open: nothing pops up for its work", tell({ small: true, seconds: 90 }) === "true,0");
+    await look("document.getElementById('close').click()");
+    await wait(400);
+    win.blur();
+    win.hide();
+    is("both closed: it is said", tell({ small: true, seconds: 90 }) === "true,1");
+    win.show();
+    win.isFocused = () => true;
+    is("the big window in front: nothing pops up", tell({ seconds: 90 }) === "true,0");
+    win.isFocused = () => false;
+    is("behind another window: only a long work pops up", tell({ seconds: 20 }) === "true,0" && tell({ seconds: 90 }) === "true,1");
+    delete win.isFocused;
+    Notification.prototype.show = pop;
+    Notification.isSupported = can;
+    is("someone is at the computer, or not", typeof globalThis.ordoDesk.here() === "boolean");
     globalThis.ordoDesk.awake(true);
     globalThis.ordoDesk.awake(false);
     if (process.platform === "win32") {

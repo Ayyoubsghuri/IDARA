@@ -181,6 +181,34 @@ try {
     const p = await given(words, "scan.txt", "document", "text/plain", Buffer.from("Bonjour").toString("base64")), q = await given(words, "photo.png", "image", "image/png", dot);
     is(`"${words}" with a picture or a document: no audio tool`, p.tools.length > 0 && q.tools.length > 0 && ![...p.tools, ...q.tools].includes("transcribe_audio") && !/Transcribe audio/i.test(p.r + q.r), { p: p.tools, q: q.tools, r: q.r.slice(0, 600) });
   }
+  const mirror = (await ask("GET", "/chat?id=quick_1")).body;
+  is("the phone sees the conversation of the small window, finished", mirror.title === "play weeknd starboy" && !mirror.working && mirror.messages[0].text === "play weeknd starboy" && mirror.messages[1].state === "done", mirror);
+  const { phoneSmall } = await import("../server/phone/phone.ts"), sm = phoneSmall("quick_2", [{ role: "user", content: "make the list" }]);
+  sm.event({ type: "tool_call", toolCall: { id: "t1", name: "write_file", displayName: "Write file", arguments: { path: "resultats/liste.txt" } } });
+  sm.event({ type: "tool_status", id: "t1", text: "1/3" });
+  const at = (await ask("GET", "/chats")).body.chats.find((x: any) => x.id === "quick_2");
+  is("and what the small window is doing now", at?.working && at.doing === "1/3" && at.steps[0].text === "Write file" && at.steps[0].about === "liste.txt", at);
+  await local("/api/phone/chats", { ids: [], chats: [] });
+  is("the big window does not take it away", (await ask("GET", "/chats")).body.chats.some((x: any) => x.id === "quick_2" && x.working));
+  sm.end(false);
+  is("stopped: it does not run for ever", !(await ask("GET", "/chat?id=quick_2")).body.working);
+  // Notifications: not on a phone with the app open, not when the user saw it on the computer.
+  const quiet = async (f: () => void) => { const n0 = (await ask("GET", "/hello")).body.now; f(); return (await ask("GET", `/wait?s=4&after=${n0}`)).body.notes; };
+  const ready = () => phoneNews.done({ chat: "quick_2", ask: "make the list", ok: true, files: [], seconds: 40 });
+  let open = true;
+  const app = (async () => { while (open) { await ask("GET", `/chat?id=quick_2&rev=${(await ask("GET", "/chat?id=quick_2")).body.rev}`); await wait(300); } })();
+  await wait(200);
+  is("the app is open: no notification", (await quiet(ready)).length === 0);
+  open = false;
+  phoneSmall("quick_2", [{ role: "user", content: "x" }]).end(true);
+  await app;
+  is("the app is closed: a notification", (await quiet(ready)).length === 1);
+  let here = true;
+  (globalThis as any).ordoDesk = { news: () => true, here: () => here, awake: () => {} };
+  is("the user is at the computer and saw it there: none on the phone", (await quiet(ready)).length === 0);
+  here = false;
+  is("the user is away from the computer: on the phone", (await quiet(ready)).length === 1);
+  delete (globalThis as any).ordoDesk;
   const named = await given("transcribe the recording réunion.mp3", "photo.png", "image", "image/png", dot);
   is("a recording that is named is still listened to", named.tools.includes("transcribe_audio"), named.tools);
   tools = seen;

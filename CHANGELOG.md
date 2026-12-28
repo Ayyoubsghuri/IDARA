@@ -1,5 +1,12 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.59.1 (2026-12-28)
+
+- **Phone: you see what the small window is doing**, its steps and its answer.
+- **Fewer notifications.** Nothing pops up on the computer for what you are looking at, or for a short work while IDARA is open.
+- The phone stays quiet while its app is open, and while you are at the computer. A question you did not answer comes to the phone once you are away.
+- A green dot on IDARA when it finished while its bubble was closed.
+
 ## 1.59.0 (2026-12-28)
 
 - **Small window: click IDARA to close the bubble**, click again to open it.
