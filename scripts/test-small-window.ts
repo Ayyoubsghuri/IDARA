@@ -31,9 +31,9 @@ let opened: string[] = [], tubeIs = "", looked = 0, plays: string[] = [], playin
 setPc(async (a) => a.steps.map((s) => s.do === "full" ? (plays.push(`full ${s.key} ${s.off}`), { do: "full", ok: true, count: 1 }) : s.do === "media" ? (plays.push(`${s.what}${s.value ?? ""}`), { do: "media", ok: true, count: playing }) : (s.do === "under" || s.do === "windows" ? { do: String(s.do), ok: true, windows: opened.length && tubeIs ? [{ id: "9", title: `${tubeIs} - YouTube - Google Chrome`, program: "chrome", front: true }, win] : [win], own: [] } : (looked++, { do: String(s.do), ok: true, title: win.title, elements: [{ id: "a", role: "Document", name: "Contrat", value: "Shop lease, 12 months", depth: 0, off: false, enabled: true, password: false }] }))));
 const port = await startServer({ port: 0 } as any);
 Object.defineProperty(process, "platform", { value: "win32" });
-async function say(content: string, quick = true) {
+async function say(content: string, quick = true, talk: { session: string; before: object[] } | null = null) {
   asked = []; looked = 0;
-  const res = await fetch(`http://127.0.0.1:${port}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content }], quick, session: `s${Math.random()}`, settings: { model: "small:1b" } }), signal: AbortSignal.timeout(40_000) });
+  const res = await fetch(`http://127.0.0.1:${port}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: [...(talk?.before ?? []), { role: "user", content }], quick, session: talk?.session ?? `s${Math.random()}`, settings: { model: "small:1b" } }), signal: AbortSignal.timeout(40_000) });
   const reader = res.body!.getReader(), dec = new TextDecoder();
   let text = "";
   for (;;) {
@@ -144,6 +144,26 @@ answers = ["I cannot send the message for you: I do not have permission to autom
 r = await say("send hello to Sara here");
 is("'I may not send': it is told that it may, and how", /You have the permission/.test(r.sent) && /gave the work back/.test(r.sent), r.sent.slice(-700));
 answers = []; next = []; checks = [];
+// ---- "Do the same for …": the tools of the time before, and no made-up "NOT made"
+clear(); checks = [];
+{
+  const session = `s${Math.random()}`, first = "find EA11111 in people.docx";
+  next = [["search_files", { query: "EA11111" }]]; answers = ["It is on page 1."];
+  r = await say(first, true, { session, before: [] });
+  const before = [{ role: "user", content: first }, { role: "assistant", content: "It is on page 1." }];
+  next = []; answers = ["I will read the `gg.docx` file again to search for the code **EA22222**."];
+  r = await say("ok do same for EA22222", true, { session, before });
+  is("same again: the tool of before is still there, and what was asked before is told", r.tools.includes("search_files") && /They want the work of their request before/.test(r.sent), r.sent.slice(-1500));
+  is("  it only said what it will do: told to do it", /called no tool, so nothing was done/.test(r.sent), r.sent.slice(-600));
+  is("  no word of a file that was not made", !/NOT made/.test(r.text) && !/I will read/.test(r.text), r.text.slice(-600));
+}
+answers = []; next = [];
+{
+  const { onlySays, withoutPlans, sameAgain } = await import("../server/sameAgain.ts");
+  is("what is only said, and what is not", onlySays("I will read the file again.") && onlySays("Je vais lire le fichier.") && !onlySays("It is on page 1. If you want, I will look further.") && !onlySays("The total is 5.") && !onlySays("I will not open it."), "");
+  is("a file said to be made is still looked for", /x\.docx/.test(withoutPlans("I created x.docx for you.")) && !withoutPlans("I will read gg.docx again.").trim(), withoutPlans("I created x.docx for you."));
+  is("same again, in the words people use", ["ok do same for A1", "et pour A1", "what about A1", "نفس الشيء ل A1"].every(sameAgain) && !sameAgain("make a report"), "");
+}
 // ---- A practice quiz is no exam
 clear(); next = []; checks = [];
 answers = ["I cannot take an English test for you as that would be dishonest."];

@@ -1,5 +1,10 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.64.2 (2026-12-28)
+
+- "Do the same for …" works: IDARA keeps the tools and the file of your request before. When the model only says "I will read the file", it is told to do it.
+- No more "The file was NOT made" when you did not ask for a file.
+
 ## 1.64.1 (2026-12-28)
 
 - Small window: "open an English test and answer it" is done: IDARA opens a free practice quiz in your browser, answers it and says the score. Before, the model took it for an exam and refused.

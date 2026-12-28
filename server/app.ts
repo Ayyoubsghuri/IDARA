@@ -89,6 +89,7 @@ import { MORE, REST, Toolbox, inParts, lighten, readRest, wantedTools } from "./
 import { keepTalk, recall, toolsOf } from "./kept.ts";
 import { DID_SCHEMA, type Did, actsIn, didOf, didPrompt, goOn, notDone } from "./didIt.ts";
 import { TAKES_FOR_EXAM, practiceAsk, practiceHow } from "./practice.ts";
+import { onlySays, sameAgain, sameNote, withoutPlans } from "./sameAgain.ts";
 import { asksLeave, checkMessage, folderList } from "./apiWork.ts";
 // Plain JavaScript module shared with the desktop app and the terminal.
 import { OLLAMA_DOWNLOAD, findOllama } from "../scripts/setup-core.mjs";
@@ -1792,7 +1793,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // Over an open window a local model has the hands for that window, not IDARA's own files and makers: it would take those instead. A file of IDARA that is named keeps them.
       // From the small window it is the same with nothing open: only the hands on the computer, unless a file is spoken of.
       const onlyHere = small && useTools && !body.board && !hasFiles && !lastHasFiles && !OWN_FILES.test(question) && !NEW_FILE.test(question) && !namedFiles(question).length;
-      if (onlyHere) for (const t of TOOL_DECLARATIONS) if (!ON_PC.has(t.function.name)) off.add(t.function.name);
+      // "Do the same for …": what did it the time before stays at hand.
+      const same = !api && useTools && !goingOn && !hasFiles && !lastHasFiles && asksBefore.length > 0 && sameAgain(question);
+      const didIt = new Set(same ? past1?.steps.map((s) => s.name) : []);
+      if (same && lastMsg?.role === "user") lastMsg.content += sameNote(asksBefore[asksBefore.length - 1]);
+      if (onlyHere) for (const t of TOOL_DECLARATIONS) if (!ON_PC.has(t.function.name) && !didIt.has(t.function.name)) off.add(t.function.name);
       // The hands on the computer are always there in the small window: after a page was opened, the rest is done in it.
       if (small && pcReady()) off.delete("control_windows");
       if (small && plan && (seenWin && onlyHere || plan.tools.some((n) => off.has(n)))) plan = null;
@@ -2036,7 +2041,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         lastMsg.content += `\n\n(The user has this web page ${CLI ? "open in IDARA's browser" : "open in the side panel"}: ${page} . If the request is about it, use browser_do (target = the words on the element) or browser_look to see it first; do not only describe it. ${/youtu\.?be/.test(page) ? `For a song or a video use the tool youtube, not clicks: action search reads all the result pages (title_has = a word or a part of a word that must be in the title), then play with the url of the one that fits; other = true for one not played yet.${playedNames().length ? ` Already played: ${playedNames().join(" | ")}.` : ""} When the user says no, another, \"I mean…\", what you gave was wrong: put their earlier words and the new ones together and search differently, never the same thing again.` : "To play a song or a video, click its title."} If the request is about something else, ignore the page.)`;
       }
       /** The tools that the plan and the words of the request speak of. */
-      const likely = selectTools(hasFiles, question, [...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(small && pcReady() ? ["control_windows"] : []), ...(page || direct ? BROWSER_TOOLS : []), ...(sounds ? AUDIO_TOOLS : []), ...(past1 && speaksOfIt(said1) ? past1.steps.map((s) => s.name) : [])], off);
+      const likely = selectTools(hasFiles, question, [...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(small && pcReady() ? ["control_windows"] : []), ...(page || direct ? BROWSER_TOOLS : []), ...(sounds ? AUDIO_TOOLS : []), ...(past1 && (same || speaksOfIt(said1)) ? past1.steps.map((s) => s.name) : [])], off);
       if (api && useTools) {
         const asked = wantedTools(question, [...(target ? [target.tool] : []), ...(direct ? [direct.name] : []), ...(page || direct ? ["browser_do", "browser_look"] : []), ...(sounds ? AUDIO_TOOLS : [])]);
         const more = new Set(messages.flatMap((m) => m.loads ?? []));
@@ -2068,6 +2073,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const onWeb = (names: string[]) => names.some((n) => BROWSER_TOOLS.includes(n));
       /** The looks at the window at the end, and what the last one found missing. */
       let screenLooks = 0, lookedAt = -1, lacks: Did | null = null;
+      let saidOnly = false;
       const quiz = small && useTools && pcReady() && practiceAsk(question);
       if (quiz && lastMsg?.role === "user") lastMsg.content += practiceHow(question);
       const hands = small && useTools && pcReady() && !direct?.only;
@@ -2207,7 +2213,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         /** An API model is asked once to look at what it made before the user does. */
         const willCheck = api && reviewOn && !reviews && toolLog.some((l) => l.ok && l.files.length) && !sureResult(toolLog);
         const mayAsk = api && Boolean(target) && !nudged && !toolLog.some((l) => l.ok && l.files.length);
-        const holdBack = light || quiz || (hands && toolLog.some((l) => actsIn(l.name, l.args))) || Boolean(seeks && further < 2 && (goFurther() || (looks && !toolLog.length))) || Boolean(plan && !toolsRan && !nudged) || willReview || willCheck || mayAsk || (!api && useTools && forced < 3 && (!made() || sources.length > 0));
+        const holdBack = light || quiz || same || (hands && toolLog.some((l) => actsIn(l.name, l.args))) || Boolean(seeks && further < 2 && (goFurther() || (looks && !toolLog.length))) || Boolean(plan && !toolsRan && !nudged) || willReview || willCheck || mayAsk || (!api && useTools && forced < 3 && (!made() || sources.length > 0));
         let held = "";
         const emit = (t: string) => {
           if (!t) return;
@@ -2289,7 +2295,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           }
         }
         // It refuses, or stops before the file asked for exists: remind it once, then make it do it.
-        const missing = !api && useTools && !calls.length && !lastStep && step < maxSteps - 2 && forced < 3 && (!made() ? wanted!.tool : refuses(shown) || (nudged && (missingFileClaim(shown, toolLog.flatMap((l) => l.files)) || (plan && !toolsRan))) ? "?" : "");
+        const missing = !api && useTools && !calls.length && !lastStep && step < maxSteps - 2 && forced < 3 && (!made() ? wanted!.tool : refuses(shown) || (nudged && (missingFileClaim(withoutPlans(shown), toolLog.flatMap((l) => l.files)) || (plan && !toolsRan))) ? "?" : "");
         // It says it has no access to a file that is open in front of it: ask it the question with the file only.
         if (missing === "?" && !readNow && refuses(shown) && sources.length && onlyReads(question)) {
           readNow = true;
@@ -2336,7 +2342,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             continue;
           }
           // The model sometimes says it created a file without calling a tool: make it do so once.
-          const claimed = missingFileClaim(shown, toolLog.flatMap((l) => l.files)) ?? (toolsRan ? null : claimedWithoutTool(shown));
+          const claimed = missingFileClaim(withoutPlans(shown), toolLog.flatMap((l) => l.files)) ?? (toolsRan ? null : claimedWithoutTool(shown));
           if (claimed && useTools && !nudged && step < maxSteps - 2) {
             nudged = true;
             messages.push({
@@ -2363,6 +2369,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             continue;
           }
           // "Please click Play yourself": it has the hands, so it is told to do it.
+          // "I will read the file again." and nothing after: it is told to do it.
+          if (!api && useTools && !saidOnly && step < maxSteps - 2 && !abort.signal.aborted && onlySays(shown)) {
+            saidOnly = true;
+            if (held) (held = ""), (wrote = wroteBefore);
+            else if (!holdBack) writeSse(res, { type: "text_delta", text: "\n\n" });
+            messages.push({ role: "user", content: "(Automatic check, not a message of the user: you said what you will do and called no tool, so nothing was done. Call the tool for it now, then answer with what it found.)" + (lang ? LANGUAGE_HINT[lang] : "") });
+            continue;
+          }
           // A practice quiz is no exam: said once more, with the way to do it.
           if (quiz && !nudged && step < maxSteps - 2 && !toolLog.length && TAKES_FOR_EXAM.test(shown)) {
             nudged = true;
@@ -2474,7 +2488,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             else writeSse(res, { type: "text_delta", text });
           }
           // Never let it say that a file was made when there is none.
-          const ghost = useTools ? (made() ? missingFileClaim(shown, toolLog.flatMap((l) => l.files)) : `.${wanted!.ext}`) : null;
+          const ghost = useTools ? (made() ? missingFileClaim(withoutPlans(shown), toolLog.flatMap((l) => l.files)) : `.${wanted!.ext}`) : null;
           if (ghost && toolLog.every((l) => !l.files.length) && (!made() || /created|saved|generated|ready|تم|أنشأ|حفظ|cr[ée]{2}|enregistr/i.test(shown))) {
             const why = toolLog.filter((l) => !l.ok).pop()?.text.slice(0, 300);
             const sorry = lang === "ar" ? `لم يتم إنشاء الملف (${ghost}): النموذج ${model} لم ينجزه.` : lang === "fr" ? `Le fichier (${ghost}) n'a PAS été fait : le modèle ${model} n'y est pas arrivé.` : `The file (${ghost}) was NOT made: the model ${model} did not manage it.`;
