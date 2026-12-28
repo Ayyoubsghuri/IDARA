@@ -9,6 +9,7 @@ import path from "node:path";
 import { DATA_DIR, WORK } from "./config.ts";
 import { agreed, agreedFor, isReadOnly } from "./folder.ts";
 import { upTo } from "./room.ts";
+import { saysChanged } from "./followUp.ts";
 import type { ScreenWork } from "./screen.ts";
 import { runProgram, smallEnv } from "./toolkit.ts";
 import { type Win, onPc, pcReady } from "./windows.ts";
@@ -21,6 +22,10 @@ export const forExcel = (ask: string) => {
   const t = ask.replace(/<text>[\s\S]*<\/text>/, " ").trim();
   return t.length > 2 && t.length < 3000 && ABOUT.test(t) && !ELSEWHERE.test(t);
 };
+/** "you sure?", "nothing changed", "do it again": after a work in the workbook, it is about that work. */
+export const doubts = (ask: string) => ask.trim().length < 90 && /^\W*(?:(?:are )?(?:yo)?u sure|really|check|look again|(?:try |do it |once )?again|redo|retry)\b|\b(?:nothing|not) (?:has |have |is |was )?(?:chang|happen|done|there|work|add)|\b(?:did ?n[o']?t|does ?n[o']?t|do ?n[o']?t see|is ?n[o']?t|was ?n[o']?t|still (?:no|not))\b|\bt(?:u|')? ?es s[ûu]r|\b[êe]tes-vous s[ûu]r|\brien (?:n'a|ne|chang)|\b(?:refais|r[ée]essaie|encore|v[ée]rifie)\b|متأكد|متاكد|لم يتغير|لم يحدث|ما ?كاين|والو|عاود|أعد|مرة أخرى/i.test(ask.replace(/’/g, "'"));
+/** The next words of a conversation over the workbook that is open: short, and not about something else. */
+export const goesOnInExcel = (ask: string) => doubts(ask) || (ask.trim().length > 0 && ask.trim().length < 160 && !ELSEWHERE.test(ask) && !/^\W*(?:thanks?|thank you|merci|شكرا|hi|hello|bonjour|salut|سلام)\b/i.test(ask));
 export async function excelInFront(signal?: AbortSignal): Promise<Win | null> {
   if (!pcReady()) return null;
   const [seen] = await onPc({ steps: [{ do: "under" }] }, signal), win = seen?.windows?.[0];
@@ -53,7 +58,7 @@ const SCHEMA = {
   type: "object",
   properties: {
     here: B,
-    steps: { type: "array", items: { type: "object", properties: { do: { type: "string", enum: DO }, sheet: S, range: S, formula: S, values: { type: "array", items: { type: "array", items: { type: ["string", "number", "boolean"] } } }, column: S, down: B, header: B, value: S, find: S, when: { type: "string", enum: ["greater", "less", "equal", "different", "duplicate"] }, kind: { type: "string", enum: ["column", "bar", "line", "pie", "area", "scatter"] }, title: S, name: S, columns: B, bold: B, italic: B, wrap: B, border: B, fit: B, size: { type: "number" }, width: { type: "number" }, color: S, fill: S, number: S, align: { type: "string", enum: ["left", "center", "right"] } }, required: ["do"] } },
+    steps: { type: "array", items: { type: "object", properties: { do: { type: "string", enum: DO }, sheet: S, range: S, formula: S, values: { type: "array", items: { type: "array", items: { type: ["string", "number", "boolean"] } } }, column: S, down: B, header: B, value: S, find: S, when: { type: "string", enum: ["greater", "less", "equal", "different", "duplicate"] }, kind: { type: "string", enum: ["column", "bar", "line", "pie", "area", "scatter"] }, title: S, name: S, columns: B, bold: B, italic: B, wrap: B, border: B, line: S, fit: B, size: { type: "number" }, width: { type: "number" }, color: S, fill: S, number: S, align: { type: "string", enum: ["left", "center", "right"] } }, required: ["do"] } },
     done: B, say: S,
   },
   required: ["here", "steps", "done", "say"],
@@ -68,6 +73,11 @@ const asCell = (v: unknown): Cell => (typeof v === "number" || typeof v === "boo
 export function checked(x: any): Step | string {
   const s: Step = { ...x }, need = (k: string) => (s[k] === undefined || s[k] === "" ? `${s.do} needs ${k}` : "");
   if (!DO.includes(s.do)) return `unknown step ${String(x?.do)}`;
+  if (s.do === "format") {
+    // The same thing under another name: a small model writes "borders": "all".
+    for (const [k, to] of [["borders", "border"], ["bordered", "border"], ["background", "fill"], ["border_color", "line"], ["borderColor", "line"], ["number_format", "number"], ["alignment", "align"]]) if (s[k] !== undefined && s[to] === undefined) s[to] = s[k];
+    if (s.border !== undefined) s.border = s.border !== null && !/^(false|none|no|0|)$/i.test(String(s.border));
+  }
   if (typeof s.range === "string") {
     // 'Sheet 1'!A1:B2
     const m = /^(?:'?(.+?)'?!)?(.+)$/.exec(s.range.trim().replace(/^=/, ""));
@@ -77,7 +87,7 @@ export function checked(x: any): Step | string {
     if (!s.range) delete s.range;
   }
   if (typeof s.column === "string" && s.column) { s.column = s.column.toUpperCase().replace(/[^A-Z]/g, ""); if (!/^[A-Z]{1,3}$/.test(s.column)) return "column is a letter, like C"; }
-  for (const k of ["color", "fill"]) if (s[k]) { s[k] = COLORS[String(s[k]).toLowerCase()] ?? s[k]; if (!/^#[0-9a-f]{6}$/i.test(s[k])) return `${k} is a colour like #FFF2A8`; }
+  for (const k of ["color", "fill", "line"]) if (s[k]) { s[k] = COLORS[String(s[k]).toLowerCase()] ?? s[k]; if (!/^#[0-9a-f]{6}$/i.test(s[k])) return `${k} is a colour like #FFF2A8`; }
   for (const f of [s.formula, ...(Array.isArray(s.values) ? s.values.flat() : [])]) if (typeof f === "string" && (f.startsWith("=") || f === s.formula) && OUTSIDE.test(f)) return "a formula that goes outside this workbook is not allowed";
   switch (s.do) {
     case "compute": s.formula = String(s.formula ?? "").replace(/^(?!=)/, "="); return s.formula.length < 2 ? "compute needs formula" : s.formula.length > 255 ? "the formula of compute is too long (255 letters)" : s;
@@ -94,12 +104,15 @@ export function checked(x: any): Step | string {
     case "highlight": s.fill ||= "#FFF2A8"; if (!s.when) return "highlight needs when"; return s.when === "duplicate" ? s : need("value") || { ...s, value: /^[-\d.]+$|^=/.test(String(s.value)) ? String(s.value) : `="${String(s.value).replace(/"/g, '""')}"` };
     case "sort": return need("column") || s;
     case "replace": return need("find") || { ...s, value: String(s.value ?? "") };
-    case "clear": case "insert": case "delete": case "format": return need("range") || s;
+    case "clear": case "insert": case "delete": return need("range") || s;
+    // Nothing said about the look: Excel would change nothing, and it would be told as done.
+    case "format": return need("range") || (LOOK_OF.some((k) => s[k] !== undefined && s[k] !== "" && s[k] !== null) ? s : "format needs what to change, like border: true or bold: true");
     case "rename_sheet": return need("name") || s;
     case "delete_sheet": return need("sheet") || s;
     default: return s;
   }
 }
+const LOOK_OF = ["bold", "italic", "size", "color", "fill", "number", "align", "wrap", "border", "width", "fit"];
 const LOOKS = new Set(["read", "compute", "show"]);
 const letter = (n: number): string => (n > 26 ? letter(Math.floor((n - 1) / 26)) : "") + String.fromCharCode(65 + ((n - 1) % 26));
 /** Rows with their numbers and the letters of the columns; a formula beside what it gives. */
@@ -133,6 +146,15 @@ export async function onExcel(w: ScreenWork, win: Win): Promise<{ text: string; 
   const [seen] = await hand({ window: win.id, steps: [{ do: "look", rows: tall, cols: wide }] }, w.signal);
   if (!seen?.ok) return { text: `${t.fail}: ${seen?.why ?? "it did not answer"}.` };
   const book = seen.book!, told: string[] = [];
+  let tries = 0, doubted = 0;
+  /** It says that it changed something, and Excel changed nothing: it is told so, twice at most. */
+  const again = doubts(w.ask);
+  const empty = (say: string) => {
+    if (changed || !(saysChanged(say) || (again && doubted++ < 1))) return false;
+    trouble = "no step changed anything";
+    told.push(`Nothing is changed in the workbook yet, and you said "${say.slice(0, 150)}". Give the steps that do it.`);
+    return ++tries <= 2;
+  };
   let copy: string | undefined, changed = false, trouble = "", said = "", overwrite = false;
   for (let round = 0; round < 6 && !w.signal?.aborted; round++) {
     const r = await w.model(`You work in the Excel workbook the user has open. You say the steps, Excel does them. Your answer is JSON.
@@ -145,12 +167,12 @@ ${grid(seen.cells!, room)}
 </sheet>
 ${w.before ? `\nEarlier in this conversation:\n${w.before}\n` : ""}
 The user asks: ${w.ask}
-${told.length ? `\nDone so far, with what Excel answered:\n${told.join("\n").slice(-room)}\n` : ""}
+${again ? "The user looked and does not see what you said was done: their last request above did not work. Do that request now, with its steps, as if nothing had been done, in this open workbook.\n" : ""}${told.length ? `\nDone so far, with what Excel answered:\n${told.join("\n").slice(-room)}\n` : ""}
 Steps (range like B2:D10, without the name of the sheet; sheet only for another sheet than the one in front):
 - read: range. compute: formula, gives one result without writing it (for a question: never count in your head).
 - formula: range + formula. The formula is for the first cell, Excel adapts it to the others: range D2:D40, formula "=B2*C2". English names, commas.
 - write: range = first cell, values = rows of cells. Numbers as numbers.
-- format: range + bold, italic, size, color, fill, number ("#,##0.00", "0%", "yyyy-mm-dd"), align, wrap, border, width, fit.
+- format: range + bold, italic, size, color, fill, number ("#,##0.00", "0%", "yyyy-mm-dd"), align, wrap, border (true = lines around every cell; line = their colour, black when not said), width, fit. "Add borders to the table" = format, range = the whole table with its header, border = true.
 - highlight: range, when, value, fill. sort: range with its header row, column = letter, down = biggest first. filter: range, column, value (">100", "Rabat"); without column: filter off.
 - table: range. chart: range with the headers, kind, title. replace: find, value. clear: range. insert, delete: range = the rows (columns = true for columns).
 - add_sheet: name. rename_sheet: name. delete_sheet: sheet. show: range.
@@ -165,7 +187,7 @@ Rules: do only what is asked, nothing more. A calculated value is a formula, so 
     let wrong = "";
     for (const x of (Array.isArray(r.steps) ? r.steps : []).slice(0, 25)) { const s = checked(x); if (typeof s === "string") { wrong = s; break; } steps.push(s); }
     if (wrong) { told.push(`Nothing of this turn was done: ${wrong}.`); trouble = wrong; continue; }
-    if (!steps.length) { said = String(r.say ?? "").trim(); if (!said && !changed && !told.length) trouble = "the model gave no steps"; else trouble = ""; break; }
+    if (!steps.length) { said = String(r.say ?? "").trim(); if (empty(said)) continue; if (trouble && !changed && saysChanged(said)) break; if (!said && !changed && !told.length) trouble = "the model gave no steps"; else trouble = ""; break; }
 
     // What holds something already: counted by Excel, not believed.
     const over = steps.filter((s) => s.do === "write" || s.do === "formula").map((s) => {
@@ -203,8 +225,10 @@ Rules: do only what is asked, nothing more. A calculated value is a formula, so 
       told.push(`${name}: ${s.do === "compute" ? `= ${JSON.stringify(d.value)}` : d.cells ? `${bad ? `GIVES ${bad}, put it right. ` : ""}now\n${grid(d.cells, s.do === "read" ? room : 900)}` : `done${d.name ? ` ("${d.name}")` : ""}`}`);
     }
     said = String(r.say ?? "").trim();
+    if (r.done && !trouble && empty(said)) continue;
     if (r.done && !trouble && said && !steps.some((s) => s.do === "compute" || s.do === "read")) break;
   }
+  if (!trouble && !changed && saysChanged(said)) trouble = "no step changed anything";
   if (trouble) return { text: `${changed ? `${t.some}. ` : ""}${t.fail}: ${trouble}.`, copy: changed ? copy : undefined };
   return { text: said || (changed ? "" : t.no) || "OK", copy: changed ? copy : undefined };
 }

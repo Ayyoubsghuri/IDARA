@@ -15,6 +15,8 @@ export function followUp(answer: string): FollowUp | null {
   if (title.length < 6 || title.length > 300 || CHOICE.test(title)) return null;
   return EN.test(title) ? { title, yes: "Yes", no: "No" } : FR.test(title) ? { title, yes: "Oui", no: "Non" } : AR.test(title) ? { title, yes: "نعم", no: "لا" } : null;
 }
+/** "I have added borders", "Les bordures ont été ajoutées", "تمت إضافة الحدود": it says that something was changed. */
+export const saysChanged = (t: string) => /\b(?:i|we)(?:'ve| have)?(?: just| now)? (?:added|applied|changed|formatted|put|set|inserted|removed|sorted|highlighted|updated|made|coloured|colored|drawn|drew)\b|\b(?:has|have) been (?:\w+ly )?(?:added|applied|changed|formatted|inserted|removed|sorted|highlighted|updated|set|drawn)\b|\b(?:are|is|were|was|now) (?:now |successfully )?(?:added|applied|bordered|formatted|updated)\b|^\W*(?:done|borders added|added|applied)\b|\bj'ai (?:bien )?(?:ajout|appliqu|chang|modifi|mis|ins[ée]r|supprim|tri|surlign)|\b(?:a|ont) [ée]t[ée] (?:bien )?(?:ajout|appliqu|chang|modifi|mis|ins[ée]r|supprim|tri)|^\W*(?:c'est fait|fait)\b|تمت? (?:إضافة|اضافة|تطبيق|تغيير|تعديل|تنسيق|حذف|ترتيب|تلوين)|(?:أضفت|اضفت|زدت|طبقت|غيرت|عدلت|قمت ب)/im.test(t.replace(/[’]/g, "'"));
 /** "Yes" alone, after such a question: with the question, a small model and the choice of the tools know what is meant. */
 export function yesTo(said: string, before: string): string | null {
   const f = /^\s*(?:yes|yeah|yep|ok|okay|sure|oui|d'accord|نعم|ايه|إيه|اه|أجل|واخا)(?: please| stp| svp| s'il te pla[iî]t)?\s*[.!]*\s*$/i.test(said) ? followUp(before) : null;

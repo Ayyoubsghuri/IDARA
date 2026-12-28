@@ -56,9 +56,9 @@ import { addMade, boardRoutes } from "./boardApi.ts";
 import { QUICK, RESEARCH, THERE, needsWeb } from "./research.ts";
 import { DETAILED, askedLength, askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
 import { CAN, usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
-import { beforeText, excelInFront, forExcel, onExcel } from "./excelLive.ts";
+import { beforeText, excelInFront, forExcel, goesOnInExcel, onExcel } from "./excelLive.ts";
 import { freeName, isMine, notMine, ownFiles } from "./ownFiles.ts";
-import { followUp, yesTo } from "./followUp.ts";
+import { followUp, saysChanged, yesTo } from "./followUp.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
 import { forScreen, onScreen, type ScreenWork, theirPlace } from "./screen.ts";
 import { pcReady, RISKY } from "./windows.ts";
@@ -316,7 +316,7 @@ const settled = (t: string) => (t.slice(-1800).match(/(^|[\n.)\]*] *)(all good|d
 
 /** Ask the model (of Ollama, or of a provider) and read its answer as it comes. Calls the callbacks for thinking and content chunks; returns the full assistant message. */
 /** When IDARA last wrote on the screen, by conversation: "make it shorter" is about that. */
-const onScreenAt = new Map<string, number>();
+const onScreenAt = new Map<string, number>(), onExcelAt = new Map<string, number>();
 
 async function streamChat(
   body: Record<string, unknown>,
@@ -1522,7 +1522,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       }
 
       // Over a workbook that is open in Excel: in its cells.
-      if (pcReady() && !CLI && body.quick && !lastHasFiles && !body.board && forExcel(question)) {
+      if (pcReady() && !CLI && body.quick && !lastHasFiles && !body.board && (forExcel(question) || (Date.now() - (onExcelAt.get(conv) ?? 0) < 900_000 && goesOnInExcel(question)))) {
         const win = await excelInFront(abort.signal).catch(() => null);
         if (win) {
           const id = "excel_1", startedAt = Date.now(), base = { id, name: "control_windows", displayName: "Working in Excel", kind: "function", arguments: {}, startedAt };
@@ -1534,6 +1534,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           const files = done?.copy ? [rel(done.copy)] : [];
           writeSse(res, { type: "tool_result", toolCall: { ...base, status: "completed", result: { output: done?.text ?? "not about the open workbook", files }, durationMs: Date.now() - startedAt } });
           if (done) {
+            onExcelAt.set(conv, Date.now());
             writeSse(res, { type: "text_delta", text: `${done.text}${done.copy ? `\n\n${beforeText(lang ?? "")} **${path.basename(done.copy)}**` : ""}` });
             return finish();
           }
@@ -2222,6 +2223,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             messages.push({ role: "user", content: "(Automatic check, not a message of the user: NO tool ran in this answer, so nothing was searched, opened or played now, and your answer says it was. Do it now with your tools, on what the user means, then say in one sentence what the tools confirm. If the user only asked a question about something done before, look at the page with browser_look and answer it.)" + (lang ? LANGUAGE_HINT[lang] : "") });
             continue;
           }
+          // "I have added borders to the table", and no tool ran: the file is as it was.
+          if (useTools && !toolLog.length && !nudged && step < maxSteps - 2 && (lastHasFiles || hasFiles || /\bexcel\b|\.xlsx?\b|إكسل|اكسل/i.test(question)) && EDITWORD.test(question) && saysChanged(shown)) {
+            nudged = true;
+            if (held) (held = ""), (wrote = wroteBefore);
+            else if (!holdBack) writeSse(res, { type: "text_delta", text: "\n\n" });
+            messages.push({ role: "user", content: "(Automatic check, not a message of the user: NO tool ran in this answer, so no file was changed, and your answer says it was. Change it now with the right tool: edit_excel for Excel, edit_word for Word. If you have no file to change, say that nothing was changed, and that the user can attach the file, or open it in Excel and ask in the small window (Ctrl + Space).)" + (lang ? LANGUAGE_HINT[lang] : "") });
+            continue;
+          }
           // No reviewer looks at a small thing: when its last step failed, the model is told, or it says that it worked.
           const last = toolLog[toolLog.length - 1];
           if (light && last && !last.ok && !nudged && step < maxSteps - 2) {
@@ -2288,9 +2297,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           const ghost = useTools ? (made() ? missingFileClaim(shown, toolLog.flatMap((l) => l.files)) : `.${wanted!.ext}`) : null;
           if (ghost && toolLog.every((l) => !l.files.length) && (!made() || /created|saved|generated|ready|تم|أنشأ|حفظ|cr[ée]{2}|enregistr/i.test(shown))) {
             const why = toolLog.filter((l) => !l.ok).pop()?.text.slice(0, 300);
-            const sorry = lang === "ar" ? `لم يتم إنشاء الملف (${ghost}): النموذج ${model} لم ينجزه.` : `The file (${ghost}) was NOT made: the model ${model} did not manage it.`;
+            const sorry = lang === "ar" ? `لم يتم إنشاء الملف (${ghost}): النموذج ${model} لم ينجزه.` : lang === "fr" ? `Le fichier (${ghost}) n'a PAS été fait : le modèle ${model} n'y est pas arrivé.` : `The file (${ghost}) was NOT made: the model ${model} did not manage it.`;
             if (holdBack) held = "";
-            writeSse(res, { type: "text_delta", text: `${holdBack ? "" : "\n\n"}⚠️ ${sorry}${why ? `\n${why}` : ""}${CLI ? "\n/model" : ""}` });
+            writeSse(res, { type: "text_delta", text: `${holdBack ? "" : "\n\n"}⚠️ ${sorry}${CLI ? `${why ? `\n${why}` : ""}\n/model` : ""}` });
           }
           // The model thought and said nothing: the user still learns what was done.
           if (!shown.trim() && !wrote && toolLog.some((l) => l.ok)) {

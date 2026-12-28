@@ -3,7 +3,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
-public class FBox { public object LineStyle, Bold, Italic, Size, Color; }
+public class FBox { public object LineStyle, Weight, Bold, Italic, Size; object color; public Action<object> Seen; public object Color { get { return color; } set { color = value; if (Seen != null) Seen(value); } } }
 public class FRule { public int DupeUnique; public FBox Interior = new FBox(); }
 public class FRules { public FSheet S; public FRule Add(int a, int b, object c) { S.Log("rule " + b + " " + c); return new FRule(); } public FRule AddUniqueValues() { S.Log("rule duplicate"); return new FRule(); } }
 public class FCols : IEnumerable { public FRange R; public bool Rows; public int Count { get { return Rows ? R.H : R.W; } } public FRange Item(int i) { return new FRange(R.S, R.Row, R.Column + i - 1, R.H, 1); } public object AutoFit() { R.S.Log("fit " + R.Address(false, false)); return true; } public IEnumerator GetEnumerator() { for (int i = 1; i <= Count; i++) yield return Item(i); } }
@@ -11,7 +11,7 @@ public class FEntire { public FRange R; public string K; public object Insert() 
 public class FRange : IEnumerable {
     public IEnumerator GetEnumerator() { for (int i = 0; i < H; i++) for (int j = 0; j < W; j++) yield return new FRange(S, Row + i, Column + j, 1, 1); }
     public FSheet S; public int Row, Column, H, W; public FBox Font = new FBox(), Interior = new FBox(), Borders = new FBox(); public object NumberFormat, HorizontalAlignment, WrapText, ColumnWidth;
-    public FRange(FSheet s, int r, int c, int h, int w) { S = s; Row = r; Column = c; H = h; W = w; }
+    public FRange(FSheet s, int r, int c, int h, int w) { S = s; Row = r; Column = c; H = h; W = w; Borders.Seen = v => S.Log("borders " + Address(false, false) + " line " + Borders.LineStyle + " weight " + Borders.Weight + " color " + v); }
     public FCols Rows { get { return new FCols { R = this, Rows = true }; } } public FCols Columns { get { return new FCols { R = this }; } }
     public FEntire EntireRow { get { return new FEntire { R = this, K = "rows" }; } } public FEntire EntireColumn { get { return new FEntire { R = this, K = "columns" }; } }
     public FSheet Worksheet { get { return S; } } public FRules FormatConditions { get { return new FRules { S = S }; } }
