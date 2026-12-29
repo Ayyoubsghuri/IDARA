@@ -1,5 +1,12 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.65.0 (2026-12-29)
+
+- Drag and drop in the small window: "drag this card to Done", "move the slider to 80". The AI holds the mouse button, moves and lets go.
+- Hover: the AI can hold the mouse over a menu that only opens that way, then click in it.
+- Pictures IDARA takes to look at a window are deleted as soon as it has seen them. "Take a screenshot" still gives you the file.
+- Dropping something in the recycle bin or on a "send" button asks you first.
+
 ## 1.64.3 (2026-12-28)
 
 - The AI is told when it repeats a step that changes nothing, and tries another way. Old screens are taken out of its memory.

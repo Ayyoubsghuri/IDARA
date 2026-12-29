@@ -19,7 +19,7 @@ const SEE = /\b(what|explain|look|see|read|sum up|summari[sz]e|help|que|qu'est|e
 /** The user names their own window: it is there or nowhere, never another browser. */
 export const theirPlace = (ask: string) => PLACE.test(ask);
 /** More than a text in the field that is open: a program to open, a person to click, a message to send. The model does these with its hands. */
-const HANDS = /\b(?:click|press|tap|scroll|select|choose|clique[rz]?|appuie|s[ée]lectionne)\b|\b(?:and|then|&)\s+(?:then )?(?:send|submit)\b|^\W*(?:please\W+)?send\b|\b(?:et|puis)\s+(?:l')?envo(?:ie|yer)\b|\benvoie-(?:le|la|lui)\b|(?<!\p{L})و?(?:اضغط|كليكي|انقر|أرسل|ارسل|صيفط|ابعث)/iu;
+const HANDS = /\b(?:click|press|tap|scroll|select|choose|drag|hover|clique[rz]?|appuie|s[ée]lectionne|glisse[rz]?|survole[rz]?)\b|\b(?:and|then|&)\s+(?:then )?(?:send|submit)\b|^\W*(?:please\W+)?send\b|\b(?:et|puis)\s+(?:l')?envo(?:ie|yer)\b|\benvoie-(?:le|la|lui)\b|(?<!\p{L})و?(?:اضغط|كليكي|انقر|اسحب|جرّ? |أرسل|ارسل|صيفط|ابعث)/iu;
 export const needsHands = (ask: string) => {
   const t = ask.replace(/<text>[\s\S]*<\/text>|"[^"]*"|“[^”]*”|«[^»]*»/g, " ").trim();
   return !newMessage(t) && !MAILBOX.test(t) && (HANDS.test(t) || (OPEN.test(t) && !HERE.test(t)));

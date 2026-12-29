@@ -94,6 +94,35 @@ if (edge) {
   const d = await deaf([{ do: "type", ref: /\[(e\d+)\] \w+ "Type a message"/.exec(t)?.[1], text: "lost words", enter: true }]);
   is("a text that did not go in is told so, and not sent", /^ERROR/.test(d) && /NOT in the field/.test(d) && !/sent an empty one/.test(await deaf([{ do: "read" }])), d);
 }
+// ---- Carried with the mouse (both ways pages do it), a slider, a menu that only opens under the mouse
+if (edge) {
+  fs.writeFileSync(path.join(box, "cards.html"), `<title>cards page</title><style>div{border:1px solid;padding:12px;margin:6px;width:260px;user-select:none}#menu ul{display:none}#menu:hover ul{display:block}</style>
+<div id=a draggable=true>Card one</div><div id=z>Drop zone</div><div id=k>Loose card</div><div id=q>Other place</div><input id=r type=range min=0 max=200 value=40 aria-label=Loudness style="width:300px"><p id=v>loud 40</p><p id=o>nothing moved</p><p id=p>nothing carried</p>
+<div id=menu><span>More things</span><ul><li><button id=b>Hidden choice</button></ul></div><p id=h>not chosen</p>
+<script>a.ondragstart=e=>e.dataTransfer.setData("text","one");z.ondragover=e=>e.preventDefault();z.ondrop=e=>{e.preventDefault();o.textContent="dropped "+e.dataTransfer.getData("text")};
+let on=0,far=0;k.onmousedown=()=>{on=1;far=0};onmousemove=()=>{if(on)far++};onmouseup=e=>{if(on&&far>5&&q.contains(e.target))p.textContent="carried to other place";on=0};
+r.oninput=()=>v.textContent="loud "+r.value;b.onclick=()=>h.textContent="chosen now"</script>`);
+  spawn(edge, [`--user-data-dir=${path.join(box, "profile")}`, "--new-window", String(pathToFileURL(path.join(box, "cards.html")))], { stdio: "ignore" });
+  const { control_windows } = await import("../server/windows.ts"), { askIn } = await import("../server/folder.ts");
+  const use = async (steps: object[]) => (await askIn.run((async () => ({ ok: true })) as any, () => control_windows({ window: "cards page", steps }))).text;
+  let t = "";
+  for (let i = 0; i < 12 && !/Card one/.test(t); i++) { await wait(1500); t = await use([{ do: "read" }]); }
+  const ref = (name: string) => new RegExp(`\\[(e\\d+)\\] \\w+ "${name}`).exec(t)?.[1];
+  const again = () => use([{ do: "wait", seconds: 0.5 }, { do: "read" }]);
+  const d1 = await use([{ do: "drag", ref: ref("Card one"), to: ref("Drop zone") }]);
+  is("a card is dropped where it belongs", /dropped one/.test(await again()), [t.slice(0, 1200), d1.slice(0, 500)]);
+  const d2 = await use([{ do: "drag", ref: ref("Loose card"), to: ref("Other place") }]);
+  is("and in a page that follows the mouse itself", /carried to other place/.test(await again()), d2.slice(0, 500));
+  const d3 = await use([{ do: "drag", ref: ref("Loudness"), x: 80 }]), loud = Number(/loud (\d+)/.exec(await again())?.[1]);
+  is("a slider goes where it is asked", loud >= 150 && loud <= 170, [loud, d3.slice(0, 500)]);
+  is("the menu is closed before", !/Hidden choice/.test(t));
+  const d4 = await use([{ do: "hover", ref: ref("More things") }]), hidden = /\[(e\d+)\] Button "Hidden choice/.exec(d4)?.[1];
+  is("a menu opens under the mouse and is told", hidden, d4.slice(0, 700));
+  const d5 = await use([{ do: "click", ref: hidden }]);
+  is("  and is clicked", /chosen now/.test(await again()), d5.slice(0, 500));
+  const before = fs.readdirSync(os.tmpdir()).filter((f) => /^idara-look-/.test(f)).length, shot = await askIn.run((async () => ({ ok: true })) as any, () => control_windows({ window: "cards page", steps: [{ do: "picture" }] }));
+  is("its picture is seen, and no file stays", (shot.images?.[0]?.length ?? 0) > 5000 && !shot.links?.length && fs.readdirSync(os.tmpdir()).filter((f) => /^idara-look-/.test(f)).length === before, shot.text);
+}
 // ---- Full screen with the key of the player, and out of it
 if (edge) {
   fs.writeFileSync(path.join(box, "tube.html"), `<title>Song of the test - YouTube</title><body style="background:#333"><script>addEventListener("keydown",e=>{if(e.key==="f")document.fullscreenElement?document.exitFullscreen():document.body.requestFullscreen()})</script>`);

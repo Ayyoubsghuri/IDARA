@@ -208,7 +208,7 @@ is("  an exam gets no such word", !/free practice quiz/.test(r.sent), "");
 answers = [];
 // ---- Out of the way while it works in the program behind
 const { control_windows } = await import("../server/windows.ts"), seen: boolean[] = [];
-(globalThis as any).ordoDesk = { aside: (on: boolean) => seen.push(on) };
+(globalThis as any).ordoDesk = { aside: (on: boolean) => seen.push(on), awake() {} };
 const { askIn } = await import("../server/folder.ts"), agree = (f: () => Promise<unknown>) => askIn.run((async () => ({ ok: true })) as any, f);
 await agree(() => control_windows({ window: "Contrat", steps: [{ do: "read" }] }));
 is("reading leaves the small window where it is", !seen.length, seen);
@@ -217,5 +217,44 @@ await agree(() => control_windows({ window: "Contrat", steps: [{ do: "picture" }
 is("it steps aside to scroll and to look, and stays away between two steps", seen.length > 0 && seen.every(Boolean), seen);
 await new Promise((ok) => setTimeout(ok, 900));
 is("  then it is back", seen.at(-1) === false && seen.filter((x) => !x).length === 1, seen);
+// ---- Carried with the mouse, and held over something
+{
+  const el = (id: string, role: string, name: string) => ({ id, role, name, value: "", depth: 1, off: false, enabled: true, password: false }), did: any[] = [], asks: string[] = [];
+  setPc(async (a) => a.steps.map((s) => (did.push(s), s.do === "windows" ? { do: "windows", ok: true, windows: [{ id: "77", title: "Desk", program: "deskapp", front: true }], own: [] } : { do: String(s.do), ok: true, title: "Desk", elements: [el("1", "Text", "Card"), el("2", "Text", "Done list"), el("3", "Slider", "Loudness"), el("4", "ListItem", "Recycle Bin")] })) as any);
+  const yes = (f: () => Promise<any>) => askIn.run((async (q: any) => (asks.push(JSON.stringify(q)), { ok: true })) as any, f), use = async (...steps: object[]) => (did.length = 0, (await yes(() => control_windows({ window: "Desk", steps }))).text as string);
+  const first = await use({ do: "drag", ref: "e1", to: "e2" });
+  is("a drag planned before the window was read is not done", /NOT DONE YET/.test(first) && !did.some((s) => s.do === "drag"), first);
+  await use({ do: "drag", ref: "e1", to: "[e2]", y: 150 }, { do: "hover", ref: "e2" });
+  const sent = did.filter((s) => /drag|hover/.test(s.do)), before = asks.length;
+  is("drag and hover are done, with their places", JSON.stringify(sent) === JSON.stringify([{ do: "drag", id: "1", onto: "2", y: 150 }, { do: "hover", id: "2" }]), sent);
+  await use({ do: "drag", ref: "e3", x: 180 });
+  is("a slider stays between its ends", did.find((s) => s.do === "drag")?.x === 100 && did.find((s) => s.do === "drag")?.onto === "3", did);
+  is("a drag to nowhere is refused", /needs to/.test(await use({ do: "drag", ref: "e1" })));
+  is("a drop is an ordinary step", !asks.some((q) => /"danger":true/.test(q)), asks.slice(before));
+  await use({ do: "drag", ref: "e1", to: "e4" });
+  is("  but the recycle bin is asked about every time", asks.some((q) => /"danger":true/.test(q) && /Recycle Bin/.test(q)), asks);
+  const { needsHands } = await import("../server/screen.ts");
+  is("asked in words", needsHands("drag the card to Done") && needsHands("glisse la carte dans Fini") && needsHands("hover over the menu"));
+}
+// ---- A picture is only looked at, and kept when the user wants one
+{
+  const { wantsPicture } = await import("../server/windows.ts"), shots: string[] = [], work = process.env.ORDO_WORK_DIR!;
+  setPc(async (a) => a.steps.map((s) => (s.do === "picture" && (shots.push(String(s.file)), fs.writeFileSync(String(s.file), "png")), s.do === "windows" ? { do: "windows", ok: true, windows: [{ id: "78", title: "Desk", program: "deskapp", front: true }], own: [] } : { do: String(s.do), ok: true, title: "Desk", elements: [] })) as any);
+  const shoot = async (keep: boolean) => (await agree(() => control_windows({ window: "Desk", steps: [{ do: "picture", keep }] }))) as any;
+  const look = await shoot(false);
+  is("a picture to look at is seen and removed", look.images?.length === 1 && !look.links.length && !fs.existsSync(shots[0]) && !fs.existsSync(path.dirname(shots[0])) && !shots[0].startsWith(work), [look, shots]);
+  const kept = await shoot(true);
+  is("a picture that is wanted stays", kept.links.length === 1 && fs.existsSync(shots[1]), [kept.text, shots]);
+  fs.rmSync(shots[1], { force: true });
+  is("who wants one", ["take a screenshot of chrome", "screenshot this", "take a picture of this window", "fais une capture d'écran", "صور الشاشة"].every(wantsPicture) && !["what do you see on my screen", "look at the screen and answer", "open the pictures folder", "click on the photo", "see what excel I have open", "continue"].some(wantsPicture), "");
+  const n = shots.length;
+  next = [["control_windows", { window: "Desk", steps: [{ do: "picture", keep: true }] }]];
+  await say("what is written in this window?");
+  is("a small model that keeps one by itself: removed too", shots.length > n && shots.slice(n).every((f) => !fs.existsSync(f)), shots);
+  next = [["control_windows", { window: "Desk", steps: [{ do: "picture" }] }]];
+  await say("take a screenshot of this window");
+  is("  asked for: kept", fs.existsSync(shots.at(-1)!), shots);
+  fs.rmSync(shots.at(-1)!, { force: true });
+}
 console.log(bad ? `${bad} BAD` : "all right");
 process.exit(bad ? 1 : 0);

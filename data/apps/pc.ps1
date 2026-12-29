@@ -264,6 +264,77 @@ function Pointer($element, [bool]$double, [bool]$right) {
     if ($double) { $times = 2 }
     for ($i = 0; $i -lt $times; $i++) { [Ordo.Native]::mouse_event($down, 0, 0, 0, $zero); [Ordo.Native]::mouse_event($up, 0, 0, 0, $zero) }
 }
+# ---- The mouse over an element, and one element carried onto another
+function IntoView($element) {
+    $p = TryPattern $element ([System.Windows.Automation.ScrollItemPattern]::Pattern)
+    if ($null -ne $p -and $element.Current.IsOffscreen) { try { $p.ScrollIntoView(); Start-Sleep -Milliseconds 300 } catch { } }
+}
+# A place of an element: its middle, or x and y in percent of it (more than 100 = past it).
+function Spot($element, $x, $y) {
+    $r = $element.Current.BoundingRectangle
+    if ($r.IsEmpty -or $r.Width -le 0) { Fail 'this element has no place on the screen' }
+    if ($null -eq $x) { $x = 50 }
+    if ($null -eq $y) { $y = 50 }
+    $dot = New-Object Ordo.Native+Dot
+    $dot.X = [int]($r.X + $r.Width * $x / 100); $dot.Y = [int]($r.Y + $r.Height * $y / 100)
+    return $dot
+}
+# On a slider: the place of a value in percent. The knob does not go over the ends.
+function OnSlider($element, [double]$percent) {
+    $r = $element.Current.BoundingRectangle
+    $dot = New-Object Ordo.Native+Dot
+    $edge = [Math]::Min($r.Width, $r.Height) / 2
+    if ($r.Height -gt $r.Width) { $dot.X = [int]($r.X + $r.Width / 2); $dot.Y = [int]($r.Bottom - $edge - ($r.Height - 2 * $edge) * $percent / 100) }
+    else { $dot.X = [int]($r.X + $edge + ($r.Width - 2 * $edge) * $percent / 100); $dot.Y = [int]($r.Y + $r.Height / 2) }
+    return $dot
+}
+# Never on what another program shows there.
+function Mine($dot, [IntPtr[]]$handles) {
+    $under = [Ordo.Native]::GetAncestor([Ordo.Native]::WindowFromPoint($dot), 2)
+    if ($handles -notcontains $under) { Fail 'this place is not on the screen, or another window covers it: scroll until all of it is seen' }
+}
+# Real small moves: a page and a program only notice a mouse that moves.
+function Glide($from, $to, [int]$steps) {
+    for ($i = 1; $i -le $steps; $i++) {
+        [void][Ordo.Native]::SetCursorPos([int]($from.X + ($to.X - $from.X) * $i / $steps), [int]($from.Y + ($to.Y - $from.Y) * $i / $steps))
+        [Ordo.Native]::mouse_event(0x0001, 0, 0, 0, $zero)
+        Start-Sleep -Milliseconds 15
+    }
+}
+function Hover($element, [IntPtr[]]$handles) {
+    IntoView $element
+    $to = Spot $element $null $null
+    Mine $to $handles
+    $from = New-Object Ordo.Native+Dot
+    $from.X = $to.X - 6; $from.Y = $to.Y - 3
+    Glide $from $to 6
+}
+function Drag([string]$id, [string]$onto, $step, [IntPtr[]]$handles) {
+    $e = Find $handles $id
+    IntoView $e
+    $slider = TryPattern $e ([System.Windows.Automation.RangeValuePattern]::Pattern)
+    if ($onto -eq $id -and $null -ne $slider) {
+        $v = $slider.Current; $size = $v.Maximum - $v.Minimum
+        if ($size -le 0) { Fail 'this slider has no values' }
+        $from = OnSlider $e (100 * ($v.Value - $v.Minimum) / $size); $to = OnSlider $e ([double]$step.x)
+    } else {
+        $t = Find $handles $onto
+        IntoView $t
+        $from = Spot $e $null $null; $to = Spot $t $step.x $step.y
+    }
+    Mine $from $handles
+    Mine $to $handles
+    [void][Ordo.Native]::SetCursorPos($from.X, $from.Y)
+    Start-Sleep -Milliseconds 80
+    [Ordo.Native]::mouse_event(0x02, 0, 0, 0, $zero)
+    # Whatever happens, the button of the mouse is let go.
+    try {
+        Start-Sleep -Milliseconds 150
+        Glide $from $to 25
+        Start-Sleep -Milliseconds 250
+        Glide $to $to 2
+    } finally { [Ordo.Native]::mouse_event(0x04, 0, 0, 0, $zero) }
+}
 # The wheel turns what is under the mouse: the mouse goes over the window when it is somewhere else, and back to its place after.
 function Wheel([IntPtr]$h, [int]$lines) {
     $was = New-Object Ordo.Native+Dot
@@ -514,6 +585,8 @@ foreach ($step in @($ask.steps)) {
                 }
             }
             'click' { Click (Find (@($at, $handle) + (Popups $handle)) $step.id) $step }
+            'hover' { $all = @($at, $handle) + (Popups $handle); Hover (Find $all $step.id) $all; Start-Sleep -Milliseconds 400 }
+            'drag' { Drag $step.id ([string]$step.onto) $step (@($at, $handle) + (Popups $handle)) }
             'type' {
                 $e = Find @($at, $handle) $step.id
                 if ($web -and -not $e.Current.IsPassword) { Write-Seen $step.id @($at, $handle) ([string]$step.text) ([bool]$step.add) } else { Write-Text $e ([string]$step.text) ([bool]$step.add) }
@@ -527,7 +600,7 @@ foreach ($step in @($ask.steps)) {
             'picture' { Picture $at $step.file }
             'wait' { Start-Sleep -Milliseconds ([Math]::Min(30000, [int]$step.ms)) }
         }
-        if (@('click', 'type', 'keys', 'scroll') -contains $step.do) { Start-Sleep -Milliseconds 350 }
+        if (@('click', 'type', 'keys', 'scroll', 'hover', 'drag') -contains $step.do) { Start-Sleep -Milliseconds 350 }
     } catch {
         $r.ok = $false
         $r.why = [string]$_.Exception.Message

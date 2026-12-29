@@ -64,7 +64,7 @@ import { followUp, saysChanged, yesTo } from "./followUp.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
 import { FULL_SAID, GIVES_BACK, IN_PANEL, ON_PC, doMedia, fullAsk, fullScreen, mediaAsk, playAsk, showFile, titleInFront } from "./inFront.ts";
 import { NEW_FILE, OWN_FILES, aboutWindow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
-import { pcReady, RISKY, type Win } from "./windows.ts";
+import { wantsPicture, pcReady, RISKY, type Win } from "./windows.ts";
 import { FOLDER_PROMPT, type Question, type Reply, agreedFor, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
 import { allowWebPictures } from "./pictures.ts";
@@ -1377,6 +1377,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       }
 
       const said = String([...(body.messages ?? [])].reverse().find((m) => m.role === "user")?.content ?? "");
+      // A picture of a window is a file only for the user who wants one: else it is looked at and removed.
+      if (name === "control_windows" && Array.isArray(args.steps)) {
+        const wants = wantsPicture(said);
+        args = { ...args, steps: args.steps.map((s: any) => (/^picture$/i.test(String(s?.do ?? s?.action ?? "")) ? { ...s, keep: wants || (!small && Boolean(s.keep)) } : s)) };
+      }
       // "Open YouTube", "play a song": in which browser? Only when that is all that is asked: to work on a page, IDARA needs its own.
       if (small && name === "youtube") {
         // The results are a page like another; what is said under a video is read by the hands, in the window.
@@ -2533,7 +2538,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           const got = (result as { got?: string[] }).got ?? [];
           // Pictures it did not ask for are of no use to a model that sees none.
           const blind = modelInfo.vision === false && result.images?.length && name !== "look_at_image";
-          const text = blind ? result.text.replace(/\nThe slides are shown to you[^\n]*/, "") : result.text;
+          const text = blind ? result.text.replace(/\nThe slides are shown to you[^\n]*/, "").replace(/Picture of the window: you see it here[^\n]*/, "You cannot see pictures: read the window instead.") : result.text;
           const fresh = box && name !== MORE && !box.has(name) && result.ok;
           if (fresh) box!.used(name);
           messages.push({ role: "tool", tool_name: name, content: box ? inParts(name, args, text) : given(text, 8000), ...(got.length ? { loads: got } : fresh && !hides ? { loads: [name] } : {}) });
