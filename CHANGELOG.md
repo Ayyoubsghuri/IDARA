@@ -7,7 +7,7 @@
 - No second check when Excel has already done each thing you asked for.
 - A timer under each answer shows where the seconds went: the AI, Excel, Windows, or waiting for you.
 - The first request is quicker: IDARA gets ready when the small window opens.
-- "Use selected text" is refused only when IDARA itself is in front.
+- "Use selected text" goes back to the program you were in, also when the big window of IDARA is open.
 
 ## 1.65.2 (2026-12-30)
 

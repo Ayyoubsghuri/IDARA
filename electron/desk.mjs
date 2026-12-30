@@ -54,7 +54,9 @@ export function hands() {
     chosen = tell || null;
     child?.stdin.write(tell ? `watch ${own}\n` : "rest\n");
   };
-  return { start, stop, watch, take: async () => text(await ask("take", 6000)), put: async (t) => (await ask(`put ${Buffer.from(t, "utf-8").toString("base64")}`, 6000)) === "ok" };
+  /** The program in front now is the one the user works in: the next text is taken there. mine: the small window, which does not count. */
+  const mark = (mine) => { if (child) child.stdin.write(`mark ${mine}\n`); };
+  return { start, stop, watch, mark, take: async () => text(await ask("take", 6000)), put: async (t) => (await ask(`put ${Buffer.from(t, "utf-8").toString("base64")}`, 6000)) === "ok" };
 }
 
 export function desk({ window, url, icon, folder }) {
@@ -145,6 +147,9 @@ export function desk({ window, url, icon, folder }) {
     w.on("close", (e) => { if (!leaving) e.preventDefault(), away(); });
     w.on("closed", () => (own.watch(null), (mini = false), (small = null)));
     w.on("hide", () => own.watch(null));
+    // Where the user goes while the small window stays open.
+    const seen = setInterval(() => { if (!w.isDestroyed() && w.isVisible() && !w.isFocused() && !mini && !pressing) own.mark(w.getNativeWindowHandle().readUInt32LE(0)); }, 400);
+    w.on("closed", () => clearInterval(seen));
     w.loadURL(`${url()}/quick.html`);
     return w;
   };
@@ -191,6 +196,8 @@ export function desk({ window, url, icon, folder }) {
     going = null;
     apart = false;
     wanted = true;
+    if (!w.isFocused()) own.mark(w.getNativeWindowHandle().readUInt32LE(0)), await new Promise((ok) => setTimeout(ok, 40));
+    if (w.isDestroyed()) return;
     shrink(false, area);
     w.setAlwaysOnTop(set.top !== false);
     w.webContents.send("quick:text", text, set.track, set.top !== false);
@@ -256,8 +263,7 @@ export function desk({ window, url, icon, folder }) {
     try {
       small.hide();
       await new Promise((ok) => setTimeout(ok, 250));
-      // Never from IDARA itself.
-      return [window(), small].some((w) => w && !w.isDestroyed() && w.isFocused()) ? "" : (await own.take()).trim();
+      return (await own.take()).trim();
     } finally {
       pressing = false;
       if (small) small.show(), small.focus(), follow();

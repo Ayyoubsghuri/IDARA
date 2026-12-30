@@ -1,5 +1,6 @@
 # The selected text of the program in front (as Ctrl+C does), and a text written in its place (as Ctrl+V does).
 # What the user had copied is put back each time. Orders come on the input, one by line: "take", "put <base64>", and
+# "mark <window of IDARA>" (this program is the one the user works in: the next "take" goes back to it), and
 # "watch <process of IDARA>" / "rest": in between, each text selected with the mouse in another program is told ("sel <base64>").
 $ErrorActionPreference = 'Stop'
 # Named by their place: else Windows looks through every module of the computer first, which can take many seconds.
@@ -16,7 +17,17 @@ public static class Hand {
   [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr w);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr w);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr w);
   [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();
+  // Windows lets a program put another window in front only just after a key: a key that does nothing is pressed.
+  public static bool Front(IntPtr w) {
+    for (int i = 0; i < 8 && GetForegroundWindow() != w; i++) {
+      if (i > 0) { keybd_event(0xE8, 0, 0, UIntPtr.Zero); keybd_event(0xE8, 0, 2, UIntPtr.Zero); }
+      SetForegroundWindow(w); Thread.Sleep(60);
+    }
+    return GetForegroundWindow() == w;
+  }
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr w, StringBuilder s, int n);
   [StructLayout(LayoutKind.Sequential)] public struct Pt { public int X, Y; }
@@ -69,6 +80,7 @@ public static class Hand {
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $script:front = [IntPtr]::Zero
 $script:last = ''
+$script:mark = [IntPtr]::Zero
 
 # In a console Ctrl+C stops the program that runs: nothing is sent there.
 function IsConsole($w) { [Hand]::ClassOf($w) -match '^(ConsoleWindowClass|CASCADIA_HOSTING_WINDOW_CLASS|PseudoConsoleWindow|mintty|PuTTY|VirtualConsoleClass)$|WezTerm|Alacritty' }
@@ -118,10 +130,18 @@ while ($true) {
   $order = $next.GetAwaiter().GetResult()
   if ($null -eq $order) { break }
   if ($order -like 'watch *') { $own = [uint32]$order.Substring(6); continue }
+  if ($order -like 'mark *') {
+    $w = [Hand]::GetForegroundWindow()
+    if ($w -ne [IntPtr]::Zero -and $w -ne [IntPtr][int64]$order.Substring(5) -and [Hand]::ClassOf($w) -notmatch '^(Shell_\w*TrayWnd|NotifyIconOverflowWindow|TopLevelWindowForOverflowXamlIsland)$') { $script:mark = $w }
+    continue
+  }
   if ($order -eq 'rest') { $own = $null; continue }
   $out = 'text '
   try {
     if ($order -eq 'take') {
+      # The small window was in front and is hidden now: Windows can have put another window there than the one the user worked in.
+      $w = $script:mark; $script:mark = [IntPtr]::Zero
+      if ($w -ne [IntPtr]::Zero -and [Hand]::IsWindowVisible($w) -and -not [Hand]::IsIconic($w) -and [Hand]::Front($w)) { Start-Sleep -Milliseconds 80 }
       $script:last = Selection $null
       $out = 'text ' + (Code $script:last)
     } elseif ($order -like 'put *') {

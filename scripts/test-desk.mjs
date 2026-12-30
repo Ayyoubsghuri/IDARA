@@ -201,9 +201,11 @@ app.whenReady().then(async () => {
       await d.key();
       await wait(600);
       is("the shortcut leaves the selected text alone", quick.isVisible() && (await look("document.getElementById('given').hidden")));
+      const fronts = [], name = () => (other.isFocused() ? "other" : quick.isFocused() ? "small" : win.isFocused() ? "main" : "none"), looks = setInterval(() => fronts.at(-1) !== name() && fronts.push(name()), 20);
       await look("document.getElementById('ask').value = 'my words', document.getElementById('use').click()");
       await wait(2500);
-      is("the button takes it, and keeps what was typed", /fait/.test(await look("document.getElementById('given').textContent")) && (await look("document.getElementById('ask').value")) === "my words" && quick.isVisible(), await look("document.body.innerText"));
+      clearInterval(looks);
+      is("the button takes it, and keeps what was typed", /fait/.test(await look("document.getElementById('given').textContent")) && (await look("document.getElementById('ask').value")) === "my words" && quick.isVisible(), [await look("document.body.innerText"), fronts]);
       await look("document.getElementById('close').click()");
       await wait(400);
       other.focus();
