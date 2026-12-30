@@ -256,5 +256,20 @@ is("  then it is back", seen.at(-1) === false && seen.filter((x) => !x).length =
   is("  asked for: kept", fs.existsSync(shots.at(-1)!), shots);
   fs.rmSync(shots.at(-1)!, { force: true });
 }
+// ---- The helper that stays: one for all requests, stopped at once, started again, and never a request twice
+{
+  const { Hand } = await import("../server/windows.ts"), work = process.env.ORDO_WORK_DIR!, js = path.join(work, "helper.cjs");
+  fs.writeFileSync(js, `const m=process.env.ORDO_STAY,say=t=>process.stdout.write("noise\\n"+m+" "+t+"\\n");say("ready");require("readline").createInterface({input:process.stdin}).on("line",l=>{const a=Buffer.from(l,"base64").toString();require("fs").appendFileSync("asked.txt",a+"\\n");if(a==="die")process.exit(1);if(a!=="hang")say(JSON.stringify([process.pid,a]))}).on("close",()=>process.exit())`);
+  const h = new Hand(process.execPath, [js], 60_000), ask = async (t: string, s?: AbortSignal) => h.ask(t, s).then((x) => JSON.parse(x!), (e) => String(e.message));
+  const a = await ask("one"), b = await ask("سلام");
+  is("the same helper answers again", a[0] === b[0] && b[1] === "سلام", [a, b]);
+  const stop = new AbortController(), at = Date.now();
+  setTimeout(() => stop.abort(), 200);
+  is("it is stopped at once", (await ask("hang", stop.signal)) === "stopped by the user" && Date.now() - at < 2000);
+  is("one that dies is told, not done again", /did not answer/.test(await ask("die")) && fs.readFileSync(path.join(work, "asked.txt"), "utf8").split("die").length === 2);
+  is("and another takes its place", (await ask("two"))[1] === "two");
+  h.end();
+  is("none can start: the old way is taken", (await new Hand(path.join(work, "none"), []).ask("x")) === null);
+}
 console.log(bad ? `${bad} BAD` : "all right");
 process.exit(bad ? 1 : 0);

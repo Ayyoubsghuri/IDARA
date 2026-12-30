@@ -1,6 +1,6 @@
 # Uses the programs of this computer through Windows UI Automation: lists the windows, reads one, clicks, types, presses keys,
 # takes its picture. Started by server/windows.ts, which asks the user and decides what is allowed; the steps come in ORDO_STEPS
-# (JSON), the answer is JSON. ASCII only: Windows PowerShell 5.1 reads this file in the code page of the computer.
+# (JSON) or line by line (ORDO_STAY), the answer is JSON. ASCII only: Windows PowerShell 5.1 reads this file in the code page of the computer.
 # Adapted for IDARA from Agent S, app/windows/scripts/pc-tools/pc.ps1 (https://github.com/simular-ai/Agent-S, Copyright Simular,
 # Apache License 2.0, see LICENSE-Apache-2.0.txt). Changed: several steps in one call, elements found again by their own id
 # instead of their position, only the window that was agreed, never a password field, answers in JSON.
@@ -517,99 +517,112 @@ function Media([string]$what, [string]$value) {
 }
 
 # ---- The steps, in order; the first that fails stops the rest
-$ask = $env:ORDO_STEPS | ConvertFrom-Json
-$results = New-Object System.Collections.ArrayList
-$handle = [IntPtr]::Zero
-$program = ''
-if ($ask.window) {
-    $handle = [IntPtr][int64]$ask.window
-    $program = ProcessOf $handle
-}
-$at = $handle
-foreach ($step in @($ask.steps)) {
-    $r = @{ do = $step.do; ok = $true }
-    try {
-        if (@('windows', 'under', 'wait', 'media') -notcontains $step.do) {
-            if ($program -ne $ask.program) { Fail 'this window is not open any more' }
-            if ($step.do -eq 'read') { $at = Top $handle } else { $at = InFront $handle }
-        }
-        $web = $program -match '^(msedge|chrome|firefox|brave|opera|vivaldi)$'
-        switch ($step.do) {
-            'windows' { $r.windows = (Windows); $r.own = (Own) }
-            'under' { $r.windows = (Under) }
-            'full' { $r.count = [int](Full $handle ([string]$step.key) (-not $step.off)) }
-            'media' { $r.count = (Media ([string]$step.what) ([string]$step.value)) }
-            'look' {
-                Start-Sleep -Milliseconds 250
-                if ($step.file) { try { Picture $at $step.file } catch { } }
-                $r.title = [string]$A::FromHandle($at).Current.Name
-                # A browser only tells the fields of its page once it was asked for them: the first reading wakes it.
-                for ($i = 1; $i -le 8; $i++) {
-                    [void](FocusId)
-                    $r.elements = (Look @($at))
-                    $r.focus = FocusId
-                    # A field that a reading to the end did not meet: the browser has not told all of its page yet.
-                    $partly = $false
-                    if ($web) {
-                        $short = $r.elements.Count -lt ($most - 50)
-                        $known = @{}
-                        foreach ($x in $r.elements) { $known[$x.id] = $true }
-                        foreach ($e in (PageFields $at)) { try { if (-not $known[(IdOf $e)]) { [void]$r.elements.Add((RowOf $e 99 $true)); if ($short) { $partly = $true } } } catch { } }
-                    }
-                    $in = @($r.elements | Where-Object { $_.id -eq $r.focus -and $_.role -ne 'Document' -and $_.role -ne 'Window' -and $_.role -ne 'Pane' }).Count
-                    $page = @($r.elements | Where-Object { $_.role -eq 'Document' })
-                    $full = $page.Count -and @($r.elements | Where-Object { -not $_.page -and $_.depth -gt $page[0].depth }).Count
-                    if (-not $web -or ($in -and $full -and -not $partly) -or ($full -and $i -ge 4)) { break }
-                    Start-Sleep -Milliseconds 350
-                }
-            }
-            'put' { $r.value = [string](Put-Text @($at, $handle) $step.id ([string]$step.text) ([string]$step.way)) }
-            'read' {
-                $r.title = [string]$A::FromHandle($at).Current.Name
-                # A browser tells its page only once it was asked: read again until the page is there and says the same twice.
-                $before = -1
-                for ($i = 1; $i -le 6; $i++) {
-                    $r.elements = (Look (@($at) + (Popups $handle)))
-                    if (-not $web) { break }
-                    $page = @($r.elements | Where-Object { $_.role -eq 'Document' })
-                    $count = $r.elements.Count
-                    if ($page.Count -and $count -eq $before -and @($r.elements | Where-Object { $_.depth -gt $page[0].depth }).Count) { break }
-                    $before = $count
-                    Start-Sleep -Milliseconds 300
-                }
-                # The fields that are further than the reading goes: where a message is written.
-                if ($web) {
-                    $seen = @{}
-                    foreach ($x in $r.elements) { $seen[$x.id] = $true }
-                    foreach ($e in (PageFields $at)) { try { if (-not $seen[(IdOf $e)]) { [void]$r.elements.Add((RowOf $e 9 $true)) } } catch { } }
-                }
-            }
-            'click' { Click (Find (@($at, $handle) + (Popups $handle)) $step.id) $step }
-            'hover' { $all = @($at, $handle) + (Popups $handle); Hover (Find $all $step.id) $all; Start-Sleep -Milliseconds 400 }
-            'drag' { Drag $step.id ([string]$step.onto) $step (@($at, $handle) + (Popups $handle)) }
-            'type' {
-                $e = Find @($at, $handle) $step.id
-                if ($web -and -not $e.Current.IsPassword) { Write-Seen $step.id @($at, $handle) ([string]$step.text) ([bool]$step.add) } else { Write-Text $e ([string]$step.text) ([bool]$step.add) }
-                if ($step.enter) { try { $e.SetFocus() } catch { }; [void](InFront $handle); Press 'enter' }
-            }
-            'keys' {
-                if ($A::FocusedElement.Current.IsPassword) { Fail 'the cursor is in a field for a password: the user types it' }
-                foreach ($k in @($step.keys)) { [void](InFront $handle); Press $k }
-            }
-            'scroll' { Wheel $at ([int]$step.lines) }
-            'picture' { Picture $at $step.file }
-            'wait' { Start-Sleep -Milliseconds ([Math]::Min(30000, [int]$step.ms)) }
-        }
-        if (@('click', 'type', 'keys', 'scroll', 'hover', 'drag') -contains $step.do) { Start-Sleep -Milliseconds 350 }
-    } catch {
-        $r.ok = $false
-        $r.why = [string]$_.Exception.Message
-    }
-    [void]$results.Add($r)
-    if (-not $r.ok) { break }
-}
-$json = ConvertTo-Json -InputObject @{ results = $results } -Depth 6 -Compress
-$bytes = [Text.Encoding]::UTF8.GetBytes($json)
+# With ORDO_STAY it stays and takes one request after another (a line of base64 each), so that nothing is loaded again: each answer
+# is a line that begins with the mark it was given. It ends with IDARA, when its input is closed.
 $out = [Console]::OpenStandardOutput()
-$out.Write($bytes, 0, $bytes.Length)
-$out.Flush()
+function Say([string]$text) {
+    $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+    $out.Write($bytes, 0, $bytes.Length)
+    $out.Flush()
+}
+$stay = [string]$env:ORDO_STAY
+if ($stay) { $orders = New-Object System.IO.StreamReader ([Console]::OpenStandardInput()); Say "`n$stay ready`n" }
+do {
+    if ($stay) {
+        $line = $orders.ReadLine()
+        if ($null -eq $line) { break }
+        $ask = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line)) | ConvertFrom-Json
+    } else { $ask = $env:ORDO_STEPS | ConvertFrom-Json }
+    $results = New-Object System.Collections.ArrayList
+    $handle = [IntPtr]::Zero
+    $program = ''
+    if ($ask.window) {
+        $handle = [IntPtr][int64]$ask.window
+        $program = ProcessOf $handle
+    }
+    $at = $handle
+    foreach ($step in @($ask.steps)) {
+        $r = @{ do = $step.do; ok = $true }
+        try {
+            if (@('windows', 'under', 'wait', 'media') -notcontains $step.do) {
+                if ($program -ne $ask.program) { Fail 'this window is not open any more' }
+                if ($step.do -eq 'read') { $at = Top $handle } else { $at = InFront $handle }
+            }
+            $web = $program -match '^(msedge|chrome|firefox|brave|opera|vivaldi)$'
+            switch ($step.do) {
+                'windows' { $r.windows = (Windows); $r.own = (Own) }
+                'under' { $r.windows = (Under) }
+                'full' { $r.count = [int](Full $handle ([string]$step.key) (-not $step.off)) }
+                'media' { $r.count = (Media ([string]$step.what) ([string]$step.value)) }
+                'look' {
+                    Start-Sleep -Milliseconds 250
+                    if ($step.file) { try { Picture $at $step.file } catch { } }
+                    $r.title = [string]$A::FromHandle($at).Current.Name
+                    # A browser only tells the fields of its page once it was asked for them: the first reading wakes it.
+                    for ($i = 1; $i -le 8; $i++) {
+                        [void](FocusId)
+                        $r.elements = (Look @($at))
+                        $r.focus = FocusId
+                        # A field that a reading to the end did not meet: the browser has not told all of its page yet.
+                        $partly = $false
+                        if ($web) {
+                            $short = $r.elements.Count -lt ($most - 50)
+                            $known = @{}
+                            foreach ($x in $r.elements) { $known[$x.id] = $true }
+                            foreach ($e in (PageFields $at)) { try { if (-not $known[(IdOf $e)]) { [void]$r.elements.Add((RowOf $e 99 $true)); if ($short) { $partly = $true } } } catch { } }
+                        }
+                        $in = @($r.elements | Where-Object { $_.id -eq $r.focus -and $_.role -ne 'Document' -and $_.role -ne 'Window' -and $_.role -ne 'Pane' }).Count
+                        $page = @($r.elements | Where-Object { $_.role -eq 'Document' })
+                        $full = $page.Count -and @($r.elements | Where-Object { -not $_.page -and $_.depth -gt $page[0].depth }).Count
+                        if (-not $web -or ($in -and $full -and -not $partly) -or ($full -and $i -ge 4)) { break }
+                        Start-Sleep -Milliseconds 350
+                    }
+                }
+                'put' { $r.value = [string](Put-Text @($at, $handle) $step.id ([string]$step.text) ([string]$step.way)) }
+                'read' {
+                    $r.title = [string]$A::FromHandle($at).Current.Name
+                    # A browser tells its page only once it was asked: read again until the page is there and says the same twice.
+                    $before = -1
+                    for ($i = 1; $i -le 6; $i++) {
+                        $r.elements = (Look (@($at) + (Popups $handle)))
+                        if (-not $web) { break }
+                        $page = @($r.elements | Where-Object { $_.role -eq 'Document' })
+                        $count = $r.elements.Count
+                        if ($page.Count -and $count -eq $before -and @($r.elements | Where-Object { $_.depth -gt $page[0].depth }).Count) { break }
+                        $before = $count
+                        Start-Sleep -Milliseconds 300
+                    }
+                    # The fields that are further than the reading goes: where a message is written.
+                    if ($web) {
+                        $seen = @{}
+                        foreach ($x in $r.elements) { $seen[$x.id] = $true }
+                        foreach ($e in (PageFields $at)) { try { if (-not $seen[(IdOf $e)]) { [void]$r.elements.Add((RowOf $e 9 $true)) } } catch { } }
+                    }
+                }
+                'click' { Click (Find (@($at, $handle) + (Popups $handle)) $step.id) $step }
+                'hover' { $all = @($at, $handle) + (Popups $handle); Hover (Find $all $step.id) $all; Start-Sleep -Milliseconds 400 }
+                'drag' { Drag $step.id ([string]$step.onto) $step (@($at, $handle) + (Popups $handle)) }
+                'type' {
+                    $e = Find @($at, $handle) $step.id
+                    if ($web -and -not $e.Current.IsPassword) { Write-Seen $step.id @($at, $handle) ([string]$step.text) ([bool]$step.add) } else { Write-Text $e ([string]$step.text) ([bool]$step.add) }
+                    if ($step.enter) { try { $e.SetFocus() } catch { }; [void](InFront $handle); Press 'enter' }
+                }
+                'keys' {
+                    if ($A::FocusedElement.Current.IsPassword) { Fail 'the cursor is in a field for a password: the user types it' }
+                    foreach ($k in @($step.keys)) { [void](InFront $handle); Press $k }
+                }
+                'scroll' { Wheel $at ([int]$step.lines) }
+                'picture' { Picture $at $step.file }
+                'wait' { Start-Sleep -Milliseconds ([Math]::Min(30000, [int]$step.ms)) }
+            }
+            if (@('click', 'type', 'keys', 'scroll', 'hover', 'drag') -contains $step.do) { Start-Sleep -Milliseconds 350 }
+        } catch {
+            $r.ok = $false
+            $r.why = [string]$_.Exception.Message
+        }
+        [void]$results.Add($r)
+        if (-not $r.ok) { break }
+    }
+    $json = ConvertTo-Json -InputObject @{ results = $results } -Depth 6 -Compress
+    if ($stay) { Say "`n$stay $json`n" } else { Say $json }
+} while ($stay)

@@ -115,6 +115,9 @@ r.oninput=()=>v.textContent="loud "+r.value;b.onclick=()=>h.textContent="chosen 
   is("and in a page that follows the mouse itself", /carried to other place/.test(await again()), d2.slice(0, 500));
   const d3 = await use([{ do: "drag", ref: ref("Loudness"), x: 80 }]), loud = Number(/loud (\d+)/.exec(await again())?.[1]);
   is("a slider goes where it is asked", loud >= 150 && loud <= 170, [loud, d3.slice(0, 500)]);
+  const at = Date.now();
+  for (let i = 0; i < 5; i++) await onPc({ steps: [{ do: "under" }] });
+  is("asking Windows is quick once it is started", Date.now() - at < 5000, `${Math.round((Date.now() - at) / 5)} ms each`);
   is("the menu is closed before", !/Hidden choice/.test(t));
   const d4 = await use([{ do: "hover", ref: ref("More things") }]), hidden = /\[(e\d+)\] Button "Hidden choice/.exec(d4)?.[1];
   is("a menu opens under the mouse and is told", hidden, d4.slice(0, 700));

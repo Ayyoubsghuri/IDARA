@@ -129,6 +129,8 @@ export interface ScreenWork {
   /** Set when a text was to be written in this window and could not be: no file is made in its place. */ lost?: string;
 }
 const pause = (ms: number, signal?: AbortSignal) => new Promise<void>((ok) => { const t = setTimeout(ok, ms); signal?.addEventListener("abort", () => (clearTimeout(t), ok()), { once: true }); });
+/** Asked about what only the eye sees. */
+const EYES = /\b(pictures?|images?|photos?|colou?rs?|charts?|graphs?|diagrams?|drawings?|logos?|icons?|designs?|layout|looks? like|couleurs?|graphiques?|dessins?|sch[ée]mas?|ic[ôo]nes?)\b|صور|لون|ألوان|رسم|مبيان|شعار|تصميم/i;
 const isLetter = (f: Field) => !SEARCH.test(f.name) && LETTER.test(f.name);
 /** Opens a new message in the browser of the user and waits for its fields; null when none came (not signed in, a slow page). */
 async function openMessage(w: ScreenWork, m: { url: string; chrome: boolean }): Promise<Win | null> {
@@ -168,10 +170,12 @@ async function inWindow(w: ScreenWork, L: string, target?: Win): Promise<string 
   w.say(`Looking at ${win.title.slice(0, 60)}`);
   const room = stepAside();
   try {
-    const [look] = await onPc({ window: win.id, program: win.program, steps: [{ do: "look", file: w.picture ? file : "" }] }, w.signal);
+    const [look] = await onPc({ window: win.id, program: win.program, steps: [{ do: "look", file: "" }] }, w.signal);
     const write = WRITE.test(w.ask);
     if (!look?.ok) { if (write && BROWSER.test(win.program)) w.lost = win.title; return null; }
     const els = look.elements ?? [], fields = fieldsOf(win.program, els, look.focus ?? "", win.id);
+    // Windows tells what the window shows, in words: a picture is only for what words do not say. It takes a local model many seconds to look at one.
+    if (w.picture && !fields.some((f) => f.here && write) && (EYES.test(w.ask) || wordsOf(win.program, els, 5000).length < 200)) await onPc({ window: win.id, program: win.program, steps: [{ do: "picture", file }] }, w.signal).catch(() => null);
     const images = w.picture && fs.existsSync(file) ? [fs.readFileSync(file).toString("base64")] : [];
     // A message is open: a text to write is for it, and that is not left to the model.
     const open = write && fields.some((f) => isLetter(f) || (f.here && !SEARCH.test(f.name)));

@@ -3,6 +3,8 @@
  * data/apps/pc.ps1 does it with Windows UI Automation; here is what is allowed: the user is asked for each program, never a
  * password field, never the terminal IDARA runs in, nor the windows that protect the computer.
  */
+import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,7 +12,7 @@ import { CLI, DATA_DIR, OUT, WORK, rel } from "./config.ts";
 import { itemOf, programPath } from "./apps.ts";
 import { REFUSED, agreedFor, isReadOnly, type FolderOutput } from "./folder.ts";
 import { upTo } from "./room.ts";
-import { WIN, runProgram, smallEnv } from "./toolkit.ts";
+import { WIN, endTree, runProgram, smallEnv } from "./toolkit.ts";
 
 export interface Win { id: string; title: string; program: string; front: boolean }
 export interface El { /** A field of the page, found further than the reading goes. */ page?: boolean; id: string; role: string; name: string; value: string; depth: number; off: boolean; enabled: boolean; password: boolean; /** Cannot be written in. */ ro?: boolean; /** How high it is on the screen. */ h?: number; /** Ticked, chosen. */ on?: number | null }
@@ -18,11 +20,84 @@ interface Done { do: string; ok: boolean; why?: string; windows?: Win[]; own?: s
 interface Ask { window?: string; program?: string; steps: Array<Record<string, unknown>> }
 export type Pc = (ask: Ask, signal?: AbortSignal) => Promise<Done[]>;
 
+/**
+ * One PowerShell that stays: loading Windows' parts for each click takes longer than the click. It ends after some minutes without work.
+ * Null: it did not start (then each request starts its own, as before). Once a request was given to it, that request is never done twice.
+ */
+export class Hand {
+  private child?: ChildProcess;
+  private mark = "";
+  private text = "";
+  private hear?: (line: string | null) => void;
+  private rest?: NodeJS.Timeout;
+  private broken = 0;
+  busy = false;
+  constructor(private exe: string, private args: string[], private idle = 300_000) {}
+  private stop = () => { const c = this.child; this.child = undefined; clearTimeout(this.rest); endTree(c?.pid); this.hear?.(null); };
+  private line(ms: number, signal?: AbortSignal) {
+    return new Promise<string | null>((done) => {
+      const end = (l: string | null) => { clearTimeout(t); signal?.removeEventListener("abort", this.stop); this.hear = undefined; done(l); };
+      const t = setTimeout(this.stop, ms);
+      this.hear = end;
+      signal?.addEventListener("abort", this.stop, { once: true });
+      if (signal?.aborted) this.stop();
+    });
+  }
+  private async start(): Promise<boolean> {
+    if (this.child) return true;
+    if (this.broken >= 2) return false;
+    this.mark = `idara-${randomUUID()}`;
+    this.text = "";
+    const c = (this.child = spawn(this.exe, this.args, { cwd: WORK, env: smallEnv({ ORDO_STAY: this.mark }), windowsHide: true, detached: !WIN, stdio: ["pipe", "pipe", "ignore"] }));
+    // It never keeps IDARA from ending.
+    c.unref();
+    for (const pipe of [c.stdin, c.stdout]) (pipe as any)?.unref?.();
+    const gone = () => { if (this.child === c) this.stop(); };
+    c.on("error", gone).on("exit", gone);
+    c.stdin!.on("error", gone);
+    c.stdout!.setEncoding("utf8").on("data", (d: string) => {
+      if (this.child !== c) return;
+      const all = (this.text + d).split("\n");
+      this.text = all.pop()!;
+      for (const l of all) if (l.startsWith(`${this.mark} `)) this.hear?.(l.slice(this.mark.length + 1).trim());
+    });
+    const ok = (await this.line(30_000)) === "ready";
+    if (ok) this.broken = 0; else { this.broken++; if (this.child === c) this.stop(); }
+    return ok;
+  }
+  async ask(json: string, signal?: AbortSignal): Promise<string | null> {
+    this.busy = true;
+    clearTimeout(this.rest);
+    try {
+      if (!(await this.start())) return null;
+      if (signal?.aborted) throw new Error("stopped by the user");
+      const answer = this.line(240_000, signal);
+      this.child?.stdin!.write(`${Buffer.from(json).toString("base64")}\n`);
+      const l = await answer;
+      if (l === null) throw new Error(signal?.aborted ? "stopped by the user" : "Windows did not answer: read the window to see what was done");
+      return l;
+    } finally {
+      this.busy = false;
+      if (this.child) (this.rest = setTimeout(this.stop, this.idle)).unref();
+    }
+  }
+  end() { this.stop(); }
+}
+let hand: Hand | undefined;
 const byPowerShell: Pc = async (ask, signal) => {
   const steps = JSON.stringify(ask);
   if (steps.length > 30_000) throw new Error("too much text in one call: type it in several steps, or use write_file and open the file");
   const exe = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-  const r = await runProgram(exe, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(DATA_DIR, "apps", "pc.ps1")], { cwd: WORK, env: smallEnv({ ORDO_STEPS: steps }), seconds: 240, signal });
+  const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(DATA_DIR, "apps", "pc.ps1")];
+  if (!hand) process.once("exit", () => hand?.end());
+  hand ??= new Hand(exe, args);
+  // Two at the same moment (a song is paused while a window is read): the second goes its own way.
+  const told = hand.busy ? null : await hand.ask(steps, signal);
+  if (told !== null) {
+    const o = JSON.parse(told);
+    return Array.isArray(o.results) ? o.results : [o.results];
+  }
+  const r = await runProgram(exe, args, { cwd: WORK, env: smallEnv({ ORDO_STEPS: steps }), seconds: 240, signal });
   try {
     const o = JSON.parse(r.out.slice(r.out.indexOf("{")));
     return Array.isArray(o.results) ? o.results : [o.results];

@@ -1,5 +1,10 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.65.1 (2026-12-29)
+
+- Faster in the small window: IDARA keeps its connection to Windows open instead of starting it again for each click.
+- It reads the words and buttons of a window directly from Windows. A picture is only taken when that is not enough (a chart, a photo, a colour).
+
 ## 1.65.0 (2026-12-29)
 
 - Drag and drop in the small window: "drag this card to Done", "move the slider to 80". The AI holds the mouse button, moves and lets go.
