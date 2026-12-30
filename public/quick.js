@@ -344,7 +344,7 @@
     fold(shut);
     if (!shut) $("ask").focus();
   };
-  q?.onPlace?.(({ left, top }) => { document.body.classList.toggle("left", left); $("box").style.setProperty("--t", `${top}px`); });
+  q?.onPlace?.(({ left, up, top, from }) => { document.body.classList.toggle("left", left); document.body.classList.toggle("up", up); $("up").setAttribute("aria-pressed", String(up)); $("box").style.setProperty("--from", `${from}px`); $("box").style.setProperty("--t", `${top}px`); });
   $("new").onclick = () => { stop(); turns = []; start(""); };
   addEventListener("keydown", (e) => { if (e.key === "Escape") q?.hide(); });
   // Beside the tab and the bubble, the clicks go to what is behind.
@@ -356,6 +356,8 @@
   $("halt").onclick = () => $("stop").onclick();
   $("use").hidden = !q?.canPut;
   $("top").hidden = !q?.top;
+  $("up").hidden = !q?.up;
+  $("up").onclick = () => q.up($("up").getAttribute("aria-pressed") !== "true");
   $("top").onclick = () => { const on = $("top").getAttribute("aria-pressed") !== "true"; $("top").setAttribute("aria-pressed", String(on)); q.top(on); };
   /** The text selected in the other program: only when it is asked for. What was typed stays. */
   $("use").onclick = async () => {

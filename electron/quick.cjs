@@ -7,6 +7,9 @@ contextBridge.exposeInMainWorld("quick", {
   follow: (on) => ipcRenderer.send("quick:follow", on === true),
   /** The selected text of the program behind, when the user asks for it. */
   take: () => ipcRenderer.invoke("quick:take"),
+  /** At the top of the screen, or at the side. */
+  up: (on) => ipcRenderer.send("quick:up", on === true),
+  /** In front of the other windows. */
   top: (on) => ipcRenderer.send("quick:top", on === true),
   /** While it works: a strip at the edge. */
   mini: (on) => ipcRenderer.send("quick:mini", on === true),
@@ -19,7 +22,7 @@ contextBridge.exposeInMainWorld("quick", {
   onTalk: (cb) => ipcRenderer.on("quick:talk", (_e, talk) => cb(talk)),
   /** The tab is dragged with the mouse: "start", "move", "end". */
   drag: (what) => ipcRenderer.send("quick:drag", String(what)),
-  onPlace: (cb) => ipcRenderer.on("quick:place", (_e, at) => cb({ left: at?.left === true, top: Number(at?.top) || 0 })),
+  onPlace: (cb) => ipcRenderer.on("quick:place", (_e, at) => cb({ left: at?.left === true, up: at?.up === true, top: Number(at?.top) || 0, from: Number(at?.from) || 0 })),
   onAway: (cb) => ipcRenderer.on("quick:away", () => cb()),
   through: (on) => ipcRenderer.send("quick:through", on === true),
   link: (url) => ipcRenderer.send("quick:link", String(url)),

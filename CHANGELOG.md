@@ -9,7 +9,7 @@
 - Automations: after a task in a window that worked, say "save this as automation morning". Later "run morning" does it again without the AI, only for that exact name. If something in the window is different, it stops and the AI goes on. Sending and deleting are still asked.
 - It reads the words and buttons of a window directly from Windows. A picture is only taken when that is not enough (a chart, a photo, a colour), and it is smaller.
 - The small window no longer takes the text you selected by itself. Press "Use selected text" when you want it.
-- "Always on top" in the small window: it stays above the other windows, or not.
+- The small window can be at the top of the screen: press "Top of screen", or drag IDARA there. "Stay in front": it stays above the other windows, or not.
 - While IDARA works, the small window shrinks to a lit strip at the edge of the screen, with Stop and New. When it is done, the window is back with the answer.
 
 ## 1.65.0 (2026-12-29)

@@ -102,21 +102,30 @@ export function desk({ window, url, icon, folder }) {
   let mini = false, wanted = false;
   /** The window beside the edge the user chose, with its tab at the height they chose. It is as high as the longest answer: what is empty lets the clicks through. */
   const place = (area) => {
+    const fit = (n, to) => Math.round(Math.min(Math.max(0, n), Math.max(0, to))), up = set.up === true, left = !up && set.left === true;
+    const share = (n, usual) => (Number.isFinite(n) ? n : usual);
+    const put = (x, y, width, height, at) => {
+      small.setBounds({ x: area.x + x, y: area.y + y, width, height });
+      small.webContents.send("quick:place", { left, up, ...at });
+    };
     // While it works: only a strip at the edge, as big as what is seen of it.
     if (mini) {
-      const tall = Math.min(STRIP.height, area.height), y = Math.round(Math.min(Math.max(0, Number.isFinite(set.at) ? set.at * area.height : area.height * 0.16), area.height - tall));
-      small.setBounds({ x: set.left === true ? area.x : area.x + area.width - STRIP.width, y: area.y + y, width: STRIP.width, height: tall });
-      small.webContents.send("quick:place", { left: set.left === true, top: 0 });
-      return area.y + y;
+      const { width, height } = up ? { width: STRIP.height, height: STRIP.width } : STRIP;
+      const x = up ? fit(share(set.across, 0.5 - TAB / 2 / area.width) * area.width, area.width - width) : left ? 0 : area.width - width, y = up ? 0 : fit(share(set.at, 0.16) * area.height, area.height - height);
+      put(x, y, width, height, { top: 0, from: 0 });
+      return { x: area.x + x, y: area.y + y };
     }
-    const height = Math.min(660, area.height), most = Math.max(0, area.height - TAB), fit = (n, to) => Math.round(Math.min(Math.max(0, n), Math.max(0, to)));
-    const tab = Number.isFinite(set.at) ? fit(set.at * area.height, most) : fit(area.height * 0.16, area.height - height) + EDGE;
-    const y = fit(tab - EDGE, area.height - height), left = set.left === true;
-    small.setBounds({ x: left ? area.x : area.x + area.width - WIDE, y: area.y + y, width: WIDE, height });
-    small.webContents.send("quick:place", { left, top: tab - y });
-    return area.y + tab;
+    const height = Math.min(660, area.height);
+    if (up) {
+      const tab = fit(share(set.across, 0.5 - TAB / 2 / area.width) * area.width, area.width - TAB), x = fit(tab - (WIDE - TAB) / 2, area.width - WIDE);
+      put(x, 0, WIDE, height, { top: 0, from: tab - x });
+      return { x: area.x + tab, y: area.y };
+    }
+    const most = Math.max(0, area.height - TAB), tab = Number.isFinite(set.at) ? fit(set.at * area.height, most) : fit(area.height * 0.16, area.height - height) + EDGE, y = fit(tab - EDGE, area.height - height);
+    put(left ? 0 : area.width - WIDE, y, WIDE, height, { top: tab - y, from: 0 });
+    return { x: area.x, y: area.y + tab };
   };
-  let grab = 0;
+  let grab = { x: 82, y: 75 };
   let going = null;
   /** It goes back into the edge, then it is hidden. */
   const away = () => {
@@ -207,6 +216,8 @@ export function desk({ window, url, icon, folder }) {
   });
   const mine = (e) => small && e.sender === small.webContents;
   ipcMain.on("quick:follow", (e, on) => { if (mine(e)) (set.track = on === true), keepSet(), follow(); });
+  /** At the top of the screen, or back at its side. */
+  ipcMain.on("quick:up", (e, on) => { if (mine(e)) (set.up = on === true), keepSet(), place(screen.getDisplayMatching(small.getBounds()).workArea); });
   ipcMain.on("quick:top", (e, on) => { if (mine(e)) (set.top = on === true), keepSet(), small.setAlwaysOnTop(set.top); });
   ipcMain.on("quick:mini", (e, on) => {
     if (!mine(e) || (on === true) === mini) return;
@@ -232,8 +243,18 @@ export function desk({ window, url, icon, folder }) {
   ipcMain.on("quick:drag", (e, what) => {
     if (!mine(e)) return;
     const at = screen.getCursorScreenPoint(), { workArea: area } = screen.getDisplayNearestPoint(at);
-    if (what === "start") return void (grab = at.y - place(area));
-    if (what === "move") (set.left = at.x < area.x + area.width / 2), (set.at = Math.min(1, Math.max(0, (at.y - grab - area.y) / area.height))), place(area);
+    if (what === "start") {
+      const tab = place(area);
+      // Where IDARA is on the tab, for the edge it is not at yet.
+      return void (grab = set.up ? { x: at.x - tab.x, y: 75 } : { x: 82, y: at.y - tab.y });
+    }
+    const part = (n, all) => Math.min(1, Math.max(0, n / all));
+    if (what === "move") {
+      set.up = at.y < area.y + 60;
+      if (set.up) set.across = part(at.x - grab.x - area.x, area.width);
+      else (set.left = at.x < area.x + area.width / 2), (set.at = part(at.y - grab.y - area.y, area.height));
+      place(area);
+    }
     else keepSet();
   });
   ipcMain.on("quick:hide", (e) => mine(e) && away());

@@ -52,7 +52,19 @@
   .mini #tab::before { content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 2px var(--o3),inset 0 0 18px 2px var(--o2); animation:blink 1s ease-in-out infinite alternate; pointer-events:none }
   .mini #tab .me { font-size:0; line-height:0; padding:2px 0 }
   .mini #tab #halt i { background:radial-gradient(circle at 34% 24%,var(--o3),var(--o2) 52%,var(--b)) }
-  #use[aria-pressed=true], #top[aria-pressed=true] { border-color:var(--o2); color:#fff } #use, #top { color:var(--soft) }
+  #up[aria-pressed=true], #use[aria-pressed=true], #top[aria-pressed=true] { border-color:var(--o2); color:#fff } #use, #top, #up { color:var(--soft) }
+  /* At the top of the screen: the tab lies down, with the bubble under it. --from: where the tab starts in this window. */
+  .up #box { padding:108px 14px 14px }
+  .up #box::before { display:none }
+  .up #tab { top:0; right:auto; left:var(--from,0px); width:352px; height:78px; padding:0; flex-direction:row; justify-content:center; gap:2px; animation-name:drop }
+  .up #tab > svg { right:auto; bottom:auto; transform-origin:0 0; transform:matrix(0,-1,1,0,0,78) }
+  .up #tab button { width:60px }
+  .up #bubble { transform-origin:calc(var(--from,0px) + 68px) -24px }
+  .up #tip { right:auto; left:calc(var(--from,0px) + 71px); top:78px; transform:rotate(-90deg); animation:none }
+  .up.away #tab { animation-name:drop }
+  .up.mini #box { padding:0 }
+  .up.mini #tab { top:0; left:4px; width:188px; height:70px; padding:0 10px; gap:0; border-radius:0 0 26px 26px; animation:none }
+  @keyframes drop { from { transform:translateY(-100%) } }
   @keyframes come { from { transform:translateX(var(--out,100%)) } }
   @keyframes out { from { opacity:0; transform:scale(.55) } }
   #bubble > * { flex:none }
@@ -144,7 +156,8 @@
     <div class="row" id="foot" hidden><button class="chip main" id="put" hidden>Replace the text</button><button class="chip" id="copy">Copy</button></div>
     <div class="row" id="opts">
       <button class="chip" id="use" aria-pressed="false" title="Takes the text you selected in the other program, to translate, correct or explain it" hidden>Use selected text</button>
-      <button class="chip" id="top" aria-pressed="true" title="This window stays above the other windows" hidden>Always on top</button>
+      <button class="chip" id="top" aria-pressed="true" title="This window stays above the other windows" hidden>Stay in front</button>
+      <button class="chip" id="up" aria-pressed="false" title="Puts this window at the top of the screen, or back at the side. You can also drag IDARA there" hidden>Top of screen</button>
     </div>
   </div>
 </div>
