@@ -175,7 +175,7 @@ async function inWindow(w: ScreenWork, L: string, target?: Win): Promise<string 
     if (!look?.ok) { if (write && BROWSER.test(win.program)) w.lost = win.title; return null; }
     const els = look.elements ?? [], fields = fieldsOf(win.program, els, look.focus ?? "", win.id);
     // Windows tells what the window shows, in words: a picture is only for what words do not say. It takes a local model many seconds to look at one.
-    if (w.picture && !fields.some((f) => f.here && write) && (EYES.test(w.ask) || wordsOf(win.program, els, 5000).length < 200)) await onPc({ window: win.id, program: win.program, steps: [{ do: "picture", file }] }, w.signal).catch(() => null);
+    if (w.picture && !fields.some((f) => f.here && write) && (EYES.test(w.ask) || wordsOf(win.program, els, 5000).length < 200)) await onPc({ window: win.id, program: win.program, steps: [{ do: "picture", file, small: true }] }, w.signal).catch(() => null);
     const images = w.picture && fs.existsSync(file) ? [fs.readFileSync(file).toString("base64")] : [];
     // A message is open: a text to write is for it, and that is not left to the model.
     const open = write && fields.some((f) => isLetter(f) || (f.here && !SEARCH.test(f.name)));

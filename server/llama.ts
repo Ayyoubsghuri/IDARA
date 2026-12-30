@@ -92,6 +92,8 @@ async function filesOf(name: string): Promise<Files> {
 interface Running { name: string; proc: ChildProcess; url: string; key: string; params: Record<string, unknown>; busy: number; idle?: NodeJS.Timeout; size: number }
 let running: Running | null = null, turn: Promise<unknown> = Promise.resolve();
 const gone = (p: ChildProcess) => p.exitCode !== null || p.signalCode !== null;
+/** How long a model stays ready after its last answer (Ollama: keep_alive in localChat). */
+export const STAYS = 30 * 60_000;
 const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 const freePort = () => new Promise<number>((ok, no) => { const s = net.createServer(); s.once("error", no); s.listen(0, "127.0.0.1", () => { const { port } = s.address() as net.AddressInfo; s.close(() => ok(port)); }); });
 /** An answer that is being written is finished first, for a while. */
@@ -166,7 +168,7 @@ function ready(name: string, signal?: AbortSignal): Promise<Running> {
 function release(r: Running) {
   r.busy = Math.max(0, r.busy - 1);
   clearTimeout(r.idle);
-  if (!r.busy) (r.idle = setTimeout(() => void end(r), 300_000)), r.idle.unref();
+  if (!r.busy) (r.idle = setTimeout(() => void end(r), STAYS)), r.idle.unref();
 }
 
 // ------------------------------------------------------------------ from the words of Ollama to those of llama.cpp, and back
@@ -263,7 +265,7 @@ export async function localChat(body: Record<string, any>, signal: AbortSignal):
       if (e instanceof Refused) refused.set(name, e.message);
     }
   }
-  return patientPost(`${OLLAMA_HOST}/api/chat`, JSON.stringify(body), signal);
+  return patientPost(`${OLLAMA_HOST}/api/chat`, JSON.stringify({ keep_alive: "30m", ...body }), signal);
 }
 /** The same, whole at once. ollama: a small helper that does not take the place of the model of the conversation. */
 export async function wholeChat(body: Record<string, any>, signal: AbortSignal, ollama = false): Promise<Response> {

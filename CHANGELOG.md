@@ -3,7 +3,10 @@
 ## 1.65.1 (2026-12-29)
 
 - Faster in the small window: IDARA keeps its connection to Windows open instead of starting it again for each click.
-- It reads the words and buttons of a window directly from Windows. A picture is only taken when that is not enough (a chart, a photo, a colour).
+- After a click it waits until the window has really changed, and goes on at once. Opening a program: it goes on as soon as the window is there.
+- The AI gets a shorter list of what is in the window, and can wait for a text ("until the results are there").
+- The model stays ready for 30 minutes after your last question instead of 5.
+- It reads the words and buttons of a window directly from Windows. A picture is only taken when that is not enough (a chart, a photo, a colour), and it is smaller.
 
 ## 1.65.0 (2026-12-29)
 

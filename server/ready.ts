@@ -13,7 +13,7 @@ export async function loadAhead(wanted?: unknown): Promise<boolean> {
     // Ollama is at work already, with this model or for another program: nothing is moved.
     if (held.models?.length) return false;
     // The same room as a question asks for: with another one Ollama would load it again.
-    const r = await fetch(`${OLLAMA_HOST}/api/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: m.name, stream: false, options: { num_ctx: NUM_CTX } }) });
+    const r = await fetch(`${OLLAMA_HOST}/api/generate`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: m.name, keep_alive: "30m", stream: false, options: { num_ctx: NUM_CTX } }) });
     await r.text();
     return r.ok;
   } catch {

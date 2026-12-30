@@ -451,7 +451,7 @@ function Put-Text([IntPtr[]]$handles, [string]$id, [string]$text, [string]$way) 
     if ($now.Length -gt 20000) { $now = $now.Substring(0, 20000) }
     return $now
 }
-function Picture([IntPtr]$h, [string]$file) {
+function Picture([IntPtr]$h, [string]$file, [double]$wide = 1600) {
     $r = $A::FromHandle($h).Current.BoundingRectangle
     if ($r.IsEmpty -or $r.Width -le 0) { Fail 'this window has no place on the screen' }
     $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
@@ -461,7 +461,7 @@ function Picture([IntPtr]$h, [string]$file) {
     $bitmap = New-Object System.Drawing.Bitmap($w, $t)
     $g = [System.Drawing.Graphics]::FromImage($bitmap)
     $g.CopyFromScreen($x, $y, 0, 0, $bitmap.Size)
-    $scale = [Math]::Min(1.0, 1600.0 / [Math]::Max($w, $t))
+    $scale = [Math]::Min(1.0, $wide / [Math]::Max($w, $t))
     $out = New-Object System.Drawing.Bitmap([int]($w * $scale), [int]($t * $scale))
     $g2 = [System.Drawing.Graphics]::FromImage($out)
     $g2.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
@@ -516,6 +516,43 @@ function Media([string]$what, [string]$value) {
     return 0
 }
 
+# ---- Waiting for what really happens, never longer
+# What a window shows, in one text; a clock that ticks is no change.
+function SignOf($title, $elements) {
+    $b = New-Object System.Text.StringBuilder
+    [void]$b.Append($title)
+    foreach ($e in $elements) { if ($e.name -notmatch '^[\d:/. ]+$') { [void]$b.Append("|$($e.id);$($e.name);$($e.value);$($e.on);$($e.enabled)") } }
+    return $b.ToString()
+}
+$signs = @{}
+# Waits for a window that was not there before, or for another one in front.
+function NewWindow([string[]]$before, [string]$front, [int]$ms) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        $all = Windows
+        if (@($all | Where-Object { $before -notcontains $_.id -or ($_.front -and $_.id -ne $front) }).Count -or $clock.ElapsedMilliseconds -ge $ms) { return , $all }
+        Start-Sleep -Milliseconds 100
+    }
+}
+# Waits until a text is in the window, or is not there any more.
+function Until([IntPtr[]]$handles, [string]$text, [bool]$gone, [int]$ms) {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        $script:there = $false
+        foreach ($h in $handles) { try { Walk ($A::FromHandle($h)) {
+            param($e, $depth)
+            $c = $e.Cached
+            if ($c.IsOffscreen -or $c.IsPassword) { return $false }
+            # A field that holds the word was written by IDARA itself: that is not the answer to it.
+            if (([string]$c.Name).IndexOf($text, [StringComparison]::CurrentCultureIgnoreCase) -ge 0) { $script:there = $true; return $true }
+            return $false
+        } } catch { } }
+        if ($script:there -ne $gone) { return 1 }
+        if ($clock.ElapsedMilliseconds -ge $ms) { return 0 }
+        Start-Sleep -Milliseconds 150
+    }
+}
+
 # ---- The steps, in order; the first that fails stops the rest
 # With ORDO_STAY it stays and takes one request after another (a line of base64 each), so that nothing is loaded again: each answer
 # is a line that begins with the mark it was given. It ends with IDARA, when its input is closed.
@@ -550,7 +587,7 @@ do {
             }
             $web = $program -match '^(msedge|chrome|firefox|brave|opera|vivaldi)$'
             switch ($step.do) {
-                'windows' { $r.windows = (Windows); $r.own = (Own) }
+                'windows' { if ($step.ms) { $r.windows = (NewWindow @($step.before) ([string]$step.front) ([int]$step.ms)) } else { $r.windows = (Windows) }; $r.own = (Own) }
                 'under' { $r.windows = (Under) }
                 'full' { $r.count = [int](Full $handle ([string]$step.key) (-not $step.off)) }
                 'media' { $r.count = (Media ([string]$step.what) ([string]$step.value)) }
@@ -580,24 +617,38 @@ do {
                 }
                 'put' { $r.value = [string](Put-Text @($at, $handle) $step.id ([string]$step.text) ([string]$step.way)) }
                 'read' {
+                    # After an action: until the window has changed and is still again. Nothing changes: not waited for long.
+                    if ($step.changes) {
+                        $clock = [Diagnostics.Stopwatch]::StartNew()
+                        $old = [string]$signs[[string]$handle]; $last = ''
+                        while ($clock.ElapsedMilliseconds -lt 3000) {
+                            $at = Top $handle
+                            $now = SignOf ([string]$A::FromHandle($at).Current.Name) (Look (@($at) + (Popups $handle)))
+                            if ($now -eq $last -and (($old -and $now -ne $old) -or $clock.ElapsedMilliseconds -ge 1200)) { break }
+                            $last = $now
+                            Start-Sleep -Milliseconds 120
+                        }
+                    }
                     $r.title = [string]$A::FromHandle($at).Current.Name
                     # A browser tells its page only once it was asked: read again until the page is there and says the same twice.
                     $before = -1
                     for ($i = 1; $i -le 6; $i++) {
                         $r.elements = (Look (@($at) + (Popups $handle)))
-                        if (-not $web) { break }
+                        if (-not $web -or ($step.changes -and $old)) { break }
                         $page = @($r.elements | Where-Object { $_.role -eq 'Document' })
                         $count = $r.elements.Count
                         if ($page.Count -and $count -eq $before -and @($r.elements | Where-Object { $_.depth -gt $page[0].depth }).Count) { break }
                         $before = $count
                         Start-Sleep -Milliseconds 300
                     }
+                    $sign = SignOf $r.title $r.elements
                     # The fields that are further than the reading goes: where a message is written.
                     if ($web) {
                         $seen = @{}
                         foreach ($x in $r.elements) { $seen[$x.id] = $true }
                         foreach ($e in (PageFields $at)) { try { if (-not $seen[(IdOf $e)]) { [void]$r.elements.Add((RowOf $e 9 $true)) } } catch { } }
                     }
+                    $signs[[string]$handle] = $sign
                 }
                 'click' { Click (Find (@($at, $handle) + (Popups $handle)) $step.id) $step }
                 'hover' { $all = @($at, $handle) + (Popups $handle); Hover (Find $all $step.id) $all; Start-Sleep -Milliseconds 400 }
@@ -612,10 +663,10 @@ do {
                     foreach ($k in @($step.keys)) { [void](InFront $handle); Press $k }
                 }
                 'scroll' { Wheel $at ([int]$step.lines) }
-                'picture' { Picture $at $step.file }
-                'wait' { Start-Sleep -Milliseconds ([Math]::Min(30000, [int]$step.ms)) }
+                'picture' { Picture $at $step.file $(if ($step.small) { 1024 } else { 1600 }) }
+                'wait' { if ($step.until -or $step.gone) { $r.count = [int](Until (@((Top $handle), $handle) + (Popups $handle)) ([string]$step.until + [string]$step.gone) ([bool]$step.gone) ([int]$step.ms)) } else { Start-Sleep -Milliseconds ([Math]::Min(30000, [int]$step.ms)) } }
             }
-            if (@('click', 'type', 'keys', 'scroll', 'hover', 'drag') -contains $step.do) { Start-Sleep -Milliseconds 350 }
+            if (@('click', 'type', 'keys', 'scroll', 'hover', 'drag') -contains $step.do) { Start-Sleep -Milliseconds 150 }
         } catch {
             $r.ok = $false
             $r.why = [string]$_.Exception.Message

@@ -271,5 +271,21 @@ is("  then it is back", seen.at(-1) === false && seen.filter((x) => !x).length =
   h.end();
   is("none can start: the old way is taken", (await new Hand(path.join(work, "none"), []).ask("x")) === null);
 }
+// ---- A short list, a wait for a text, and a program that is told as open when its window is there
+{
+  const { setOpener } = await import("../server/windows.ts");
+  const el = (id: string, role: string, name: string, depth = 1) => ({ id, role, name, value: "", depth, off: false, enabled: true, password: false }), did: any[] = [];
+  let asks = 0;
+  const desk = { id: "80", title: "Desk", program: "deskapp", front: true }, calc = { id: "81", title: "Calc", program: "calcapp", front: true };
+  setPc(async (a) => a.steps.map((s) => (did.push(s), s.do === "windows" ? { do: "windows", ok: true, own: [], windows: s.ms && ++asks > 1 ? [{ ...desk, front: false }, calc] : [desk] } : { do: String(s.do), ok: true, title: "x", ...(s.do === "wait" ? { count: s.until === "Ready" ? 1 : 0 } : {}), elements: [el("a", "Window", "Desk", 0), el("b", "Pane", "all"), el("c", "Button", "Save", 3), el("d", "Text", "Save", 4), el("e", "Text", "Hello", 3)] })) as any);
+  const use = async (o: object) => (await agree(() => control_windows(o as any)) as any).text as string;
+  const l = await use({ window: "Desk", steps: [{ do: "read" }] });
+  is("only what counts is in the list", /\] Button "Save"/.test(l) && /\] Text "Hello"/.test(l) && !/Pane|\] Window|Text "Save"|\n {2}/.test(l), l);
+  const w = await use({ window: "Desk", steps: [{ do: "wait", until: "Ready" }, { do: "wait", gone: "Loading", seconds: 5 }] });
+  is("a wait for a text, and how it ended", /"Ready" is there/.test(w) && /"Loading" is still there after 5 s/.test(w) && did.some((s) => s.until === "Ready" && s.ms === 15_000), [w, did]);
+  setOpener(async () => "");
+  const at = Date.now(), o = await use({ steps: [{ do: "open", what: "calcapp" }] });
+  is("open: told in one line, as soon as it is there", o.startsWith('"Calc" is open.') && Date.now() - at < 1500 && did.some((s) => s.before?.[0] === "80"), [o, Date.now() - at]);
+}
 console.log(bad ? `${bad} BAD` : "all right");
 process.exit(bad ? 1 : 0);

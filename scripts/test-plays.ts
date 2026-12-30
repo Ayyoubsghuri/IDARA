@@ -118,6 +118,9 @@ r.oninput=()=>v.textContent="loud "+r.value;b.onclick=()=>h.textContent="chosen 
   const at = Date.now();
   for (let i = 0; i < 5; i++) await onPc({ steps: [{ do: "under" }] });
   is("asking Windows is quick once it is started", Date.now() - at < 5000, `${Math.round((Date.now() - at) / 5)} ms each`);
+  // Something that comes late: waited for, not longer
+  const t0 = Date.now(), u = await use([{ do: "wait", until: "loud 160", seconds: 8 }]), t1 = Date.now(), g = await use([{ do: "wait", gone: "loud 160", seconds: 2 }]);
+  is("waits for a text, and tells when it does not come", /"loud 160" is there/.test(u) && t1 - t0 < 6000 && /is still there after 2 s/.test(g), [t1 - t0, Date.now() - t1, u.slice(0, 200), g.slice(0, 200)]);
   is("the menu is closed before", !/Hidden choice/.test(t));
   const d4 = await use([{ do: "hover", ref: ref("More things") }]), hidden = /\[(e\d+)\] Button "Hidden choice/.exec(d4)?.[1];
   is("a menu opens under the mouse and is told", hidden, d4.slice(0, 700));
@@ -135,6 +138,15 @@ if (edge) {
   const again = await fullScreen({});
   is("a video goes full screen, and stays so when asked again", on && again, [on, again]);
   is("and out of it", await fullScreen({ off: true }), (await onPc({ steps: [{ do: "under" }] }))[0].windows);
+}
+// ---- A program is opened: known as soon as its window is there; and a click costs little
+{
+  const { control_windows } = await import("../server/windows.ts"), { askIn } = await import("../server/folder.ts"), use = async (a: object) => (await askIn.run((async () => ({ ok: true })) as any, () => control_windows(a as any))).text;
+  const at = Date.now(), o = await use({ steps: [{ do: "open", what: "notepad" }] }), ms = Date.now() - at;
+  is("notepad is open", /^"[^"]*(Notepad|Untitled)[^"]*" is open/i.test(o), [ms, o.slice(0, 900)]);
+  const t2 = Date.now(), k = await use({ window: "notepad", steps: [{ do: "keys", keys: ["a", "b"] }] });
+  is("two keys in it, and seen", /ab/.test(k), [Date.now() - t2, k.slice(0, 400)]);
+  spawn("taskkill", ["/im", "notepad.exe", "/f"], { stdio: "ignore" });
 }
 const v = await media("volume", "-4");
 is("the volume", v.ok && v.count === 1, v);
