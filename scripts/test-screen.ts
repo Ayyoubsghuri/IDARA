@@ -64,7 +64,7 @@ if (process.platform === "win32") {
     await wait(600);
     const s = await state(), told = asked.at(-1) ?? "";
     is("the cursor is seen in the subject", /"Subject" <- THE CURSOR IS HERE/.test(told), told.slice(told.indexOf("Its fields"), told.indexOf("What it shows")));
-    is("the model gets the picture and the words", pictures === 1 && /which day do you want/.test(told), pictures);
+    is("the model gets the words of the page, and no picture when they say enough", pictures === 0 && /which day do you want/.test(told), pictures);
     is("a field for a password is never offered", !/"Code"/.test(told));
     is("the subject is written", s.s === "Demande de congé", s);
     is("the letter is written above the signature", /^Bonjour Madame/.test(s.b ?? "") && /My signature/.test(s.b ?? ""), s);
