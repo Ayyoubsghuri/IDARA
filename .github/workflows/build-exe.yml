@@ -67,7 +67,7 @@ jobs:
 
       - name: Work in an open Excel workbook (a stand-in for Excel)
         shell: bash
-        run: npx tsx scripts/test-excel.ts
+        run: npx tsx scripts/test-excel.ts && npx tsx scripts/test-fast.ts
 
       - name: A new conversation sees no file of the others
         shell: bash

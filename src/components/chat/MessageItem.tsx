@@ -260,6 +260,11 @@ export function MessageItem({
           {message.status === "stopped" && (
             <span className="ml-1 text-warning">Stopped</span>
           )}
+          {message.meta?.took && (
+            <span className="ml-1 tabular-nums" title={`Time: ${message.meta.took}`}>
+              {message.meta.took.split(":")[0]}
+            </span>
+          )}
           {message.meta?.used && (
             <span className="ml-1 tabular-nums" title={tokensTitle(message.meta.used)}>
               {thousands(message.meta.used.read + message.meta.used.wrote)} tokens

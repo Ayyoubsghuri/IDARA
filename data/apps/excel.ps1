@@ -1,5 +1,5 @@
 # Works in the workbook the user has open in Excel, through Excel itself (COM). Started by server/excelLive.ts, which checks every step
-# and asks the user; the steps come in a file named by ORDO_STEPS_FILE (JSON), the answer is JSON. Never saves, never closes the workbook.
+# and asks the user; the steps come as JSON (on its input, or in a file named by ORDO_STEPS_FILE), the answer is JSON. Never saves, never closes the workbook.
 # ASCII only: Windows PowerShell 5.1 reads this file in the code page of the computer.
 $ErrorActionPreference = 'Stop'
 foreach ($m in 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Management') { try { Import-Module "$PSHOME\Modules\$m\$m.psd1" -ErrorAction Stop } catch { } }
@@ -154,8 +154,9 @@ function FillRows($to, $step, $value) {
     return $hits.Count
 }
 
+# One request: its own scope, so that nothing of Excel is held once it is answered (else Excel would stay in memory after the user closes it).
+function Work($ask) {
 $results = New-Object System.Collections.ArrayList
-$ask = [IO.File]::ReadAllText($env:ORDO_STEPS_FILE, [Text.Encoding]::UTF8) | ConvertFrom-Json
 $window = $null; $xl = $null; $book = $null
 foreach ($step in @($ask.steps)) {
     $r = @{ do = $step.do; ok = $true }
@@ -423,8 +424,23 @@ foreach ($step in @($ask.steps)) {
     [void]$results.Add($r)
     if (-not $r.ok) { break }
 }
-$json = ConvertTo-Json -InputObject @{ results = $results } -Depth 8 -Compress
-$bytes = [Text.Encoding]::UTF8.GetBytes($json)
+return ConvertTo-Json -InputObject @{ results = $results } -Depth 8 -Compress
+}
 $out = [Console]::OpenStandardOutput()
-$out.Write($bytes, 0, $bytes.Length)
-$out.Flush()
+function Say([string]$text) {
+    $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+    $out.Write($bytes, 0, $bytes.Length)
+    $out.Flush()
+}
+# With ORDO_STAY it takes one request after another (a line of base64 each), so that nothing is loaded again: each answer is a line that
+# begins with the mark it was given. It ends when its input is closed.
+$stay = [string]$env:ORDO_STAY
+if (-not $stay) { $json = @(Work ([IO.File]::ReadAllText($env:ORDO_STEPS_FILE, [Text.Encoding]::UTF8) | ConvertFrom-Json))[-1]; Say $json; return }
+$orders = New-Object System.IO.StreamReader ([Console]::OpenStandardInput())
+Say "`n$stay ready`n"
+while ($null -ne ($line = $orders.ReadLine())) {
+    $json = @(Work ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line)) | ConvertFrom-Json))[-1]
+    Say "`n$stay $json`n"
+    $Error.Clear()
+    [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
+}

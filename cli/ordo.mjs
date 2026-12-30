@@ -454,7 +454,7 @@ async function request(text) {
   let said = "";
   let mode = "";
   let problem = "";
-  let changes = null, used = null;
+  let changes = null, used = null, took = "";
   let lastThought = "";
   let held = "";
   const to = (m) => {
@@ -542,7 +542,7 @@ async function request(text) {
           spin.start("Working");
         } else if (e.type === "error") problem = clean(e.error);
         else if (e.type === "changes") changes = e;
-        else if (e.type === "done") used = e.used;
+        else if (e.type === "done") (used = e.used), (took = e.took);
       }
     }
   } catch (e) {
@@ -572,6 +572,7 @@ async function request(text) {
     print(dim("  /undo puts everything back"));
   }
   if (used) print(dim(`  ${tokensSaid(used)}`));
+  if (took) print(dim(`  ${took}`));
   if (said.trim()) state.messages.push({ role: "assistant", content: said });
   else state.messages.pop();
   void folder("save", { messages: state.messages, session: state.session, model: state.model }).catch(() => {});

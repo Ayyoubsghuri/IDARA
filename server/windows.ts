@@ -3,6 +3,7 @@
  * data/apps/pc.ps1 does it with Windows UI Automation; here is what is allowed: the user is asked for each program, never a
  * password field, never the terminal IDARA runs in, nor the windows that protect the computer.
  */
+import { timed } from "./clock.ts";
 import { stepWords } from "./plainAsk.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -86,7 +87,9 @@ export class Hand {
   }
   end() { this.stop(); }
 }
-let hand: Hand | undefined;
+let hand: Hand | undefined, warming: Promise<unknown> = Promise.resolve();
+/** Its helper is started before the first request: when the small window opens. */
+export const warmPc = () => (pc === byPowerShell && possible && !hand?.busy ? (warming = byPowerShell({ steps: [] }).catch(() => {})) : Promise.resolve());
 const byPowerShell: Pc = async (ask, signal) => {
   const strip = (globalThis as any).ordoDesk?.strip?.(), steps = JSON.stringify(strip ? { ...ask, strip } : ask);
   if (steps.length > 30_000) throw new Error("too much text in one call: type it in several steps, or use write_file and open the file");
@@ -94,6 +97,7 @@ const byPowerShell: Pc = async (ask, signal) => {
   const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(DATA_DIR, "apps", "pc.ps1")];
   if (!hand) process.once("exit", () => hand?.end());
   hand ??= new Hand(exe, args);
+  if (ask.steps.length) await warming;
   // Two at the same moment (a song is paused while a window is read): the second goes its own way.
   const told = hand.busy ? null : await hand.ask(steps, signal);
   if (told !== null) {
@@ -113,7 +117,7 @@ let possible = WIN;
 /** For the tests: another hand than PowerShell. */
 export const setPc = (f: Pc) => ((pc = f), (possible = true));
 /** The same hand, for screen.ts. */
-export const onPc: Pc = (ask, signal) => pc(ask, signal);
+export const onPc: Pc = (ask, signal) => timed("windows", () => pc(ask, signal));
 export const pcReady = () => possible;
 /**
  * The small window goes out of the way while IDARA works in the program behind it: it would cover a button, be in the picture, or take the click.

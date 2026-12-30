@@ -64,6 +64,8 @@ export interface ChatMessage {
     thinkingLevel?: ThinkingLevel;
     model?: string;
     used?: TokensUsed;
+    /** Where the seconds went, in one line. */
+    took?: string;
   };
 }
 
@@ -265,6 +267,7 @@ export interface StreamEventPayload {
   model?: string;
   /** done: the tokens of an online model */
   used?: TokensUsed;
+  took?: string;
 }
 
 /** An installed Ollama model, as listed by /api/models. */

@@ -825,6 +825,7 @@ export default function App() {
                   durationMs: event.durationMs,
                   model: event.model,
                   used: event.used,
+                  took: event.took,
                 },
               }));
             } else if (event.type === "error") {

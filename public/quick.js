@@ -95,6 +95,7 @@
     $("question").hidden = !question;
     $("files").hidden = !files.length;
     $("more").hidden = !more || !!work;
+    $("time").hidden = !$("time").textContent || !!work;
     $("rest").hidden = !cutOff || !!work;
     if (!work) $("doing").hidden = true;
     if (!$("card").hidden) few();
@@ -128,7 +129,7 @@
   }
   /** A work of the tools that was stopped or failed: the next words are still about it. */
   let cutOff = false;
-  const clean = () => { cutOff = false; offer(null); result = ""; files = []; question = null; $("out").replaceChildren(); $("out").className = ""; $("card").classList.remove("all"); $("all").textContent = "Show all"; $("all").hidden = true; $("files").replaceChildren(); $("asked").textContent = ""; $("from").hidden = true; old = false; };
+  const clean = () => { $("time").textContent = ""; cutOff = false; offer(null); result = ""; files = []; question = null; $("out").replaceChildren(); $("out").className = ""; $("card").classList.remove("all"); $("all").textContent = "Show all"; $("all").hidden = true; $("files").replaceChildren(); $("asked").textContent = ""; $("from").hidden = true; old = false; };
 
   // It comes out of the edge each time it is called.
   const come = () => { for (const e of [$("tab"), $("bubble")]) e.style.animation = "none", void e.offsetWidth, (e.style.animation = ""); document.body.classList.remove("away"); };
@@ -160,6 +161,7 @@
     fold(false);
     if (follow !== undefined) $("follow").setAttribute("aria-pressed", String(follow));
     look();
+    void fetch("/api/quick/ready", { method: "POST" }).catch(() => {});
     come();
     $("ask").focus();
     // A work goes on when the window is closed: it is still there when the window comes back.
@@ -258,6 +260,7 @@
         await events("/api/chat", { quick: true, session: id, messages: [...turns, { role: "user", content }] }, signal, (e) => {
           // Answered on the phone: the work goes on.
           if (question && e.type !== "confirm") question = null;
+          if (e.type === "done") $("time").textContent = e.took || "";
           if (e.type === "text_delta") { result += e.text; doing(""); draw(result); }
           else if (e.type === "tool_call") (acts = true), doing(`${e.toolCall?.displayName || "Working"}…`);
           else if (e.type === "tool_status" || e.type === "status") doing(e.text || "…");

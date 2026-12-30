@@ -13,15 +13,18 @@ import { upTo } from "./room.ts";
 import { saysChanged } from "./followUp.ts";
 import type { ScreenWork } from "./screen.ts";
 import { runProgram, smallEnv } from "./toolkit.ts";
-import { NEVER, type Win, onPc, pcReady } from "./windows.ts";
+import { timed } from "./clock.ts";
+import { Hand, NEVER, type Win, onPc, pcReady } from "./windows.ts";
 
 // ------------------------------------------------------------------ when
 const ABOUT = /\b(excel|cells?|cellules?|columns?|colonnes?|rows?|lignes?|sheets?|feuilles?|tab(le|leau)s?|formulas?|formules?|charts?|graph\w*|sort|split|s[ée]pare[rz]?|divise[rz]?|trie[rz]?|tri|filter|filtre[rz]?|sums?|somme|totals?|totaux|average|moyenne|max(imum)?|min(imum)?|count|compte[rz]?|calcul\w*|multipl\w+|divid\w+|subtract|percent\w*|pourcentage|duplicates?|doublons?|bold|gras|format\w*|colou?rs?|couleurs?|highlight|surligne[rz]?|borders?|bordures?|headers?|en-?t[êe]tes?|numbers?|nombres?|dates?|fill|rempli[sr]?|insert|ins[èe]re[rz]?|delete|supprime[rz]?|remove|enl[èe]ve[rz]?|clear|efface[rz]?|replace|remplace[rz]?|add|ajoute[rz]?|merge|cop(y|ie[rz]?|ying)|move|d[ée]place[rz]?|paste|colle[rz]?|workbooks?|classeurs?|empty|vides?|here|ici|this|these|ces?|highest|lowest|biggest|plus (grand|petit)|how (many|much)|combien|check|v[ée]rifie[rz]?|fix|corrige[rz]?)\b|(خلي|خان|عمود|أعمدة|سطر|أسطر|صف|صفوف|جدول|ورقة|اكسل|إكسل|معادل|صيغة|مجموع|جمع|احسب|حسب|معدل|متوسط|رتب|ترتيب|فرز|صف[ّي]|لون|غامق|مبيان|رسم|كرر|مكرر|احذف|حيد|امسح|زيد|أضف|ضيف|بدل|استبدل|هنا|هذا|هاد|شحال|كم|أكبر|أصغر|نسبة)/iu;
 const ELSEWHERE = /\b(open|play|youtube|gmail|e-?mail|outlook|weather|m[ée]t[ée]o|search (the|on)|on the web|sur le web|powerpoint|slides?|pptx|word|docx|pdf|remind|video|song|website)\b|يوتيوب|الطقس|وورد|بوربوينت|شغل/i;
+/** "Copy this to Sheet2 and open it", "copy column Word to another sheet": a sheet is named, no other program or kind of file. */
+const inSheets = (t: string) => /\b(sheets?|feuilles?|cells?|cellules?|workbook|classeur)\s?\d*\b|ورقة|خلايا|خلية/i.test(t) && !/^\W*(?:please |can you |peux-tu )?(?:open|ouvre|play|go to)\b/i.test(t) && !/\b(gmail|e-?mail|outlook|youtube|powerpoint|slides?|pptx|docx|pdf|(?:in|to|into|dans|vers|en) word|google|website|web)\b|يوتيوب|وورد|بوربوينت|بريد/i.test(t);
 /** Could it be for the workbook that is open? The window itself is looked at after. */
 export const forExcel = (ask: string) => {
   const t = ask.replace(/<text>[\s\S]*<\/text>/, " ").trim();
-  return t.length > 2 && t.length < 3000 && ABOUT.test(t) && !ELSEWHERE.test(t);
+  return t.length > 2 && t.length < 3000 && ABOUT.test(t) && (!ELSEWHERE.test(t) || inSheets(t));
 };
 /** "you sure?", "nothing changed", "do it again": after a work in the workbook, it is about that work. */
 export const doubts = (ask: string) => ask.trim().length < 90 && /^\W*(?:(?:it'?s|its|it is|they(?:'re| are)|all|still|c'est|elles? sont|ils? sont)?\W*(?:all |still |tout |tous |toutes )?(?:empty|blank|vides?)|(?:are )?(?:yo)?u sure|really|check|look again|(?:try |do it |once )?again|redo|retry)\b|\b(?:nothing|not) (?:has |have |is |was )?(?:chang|happen|done|there|work|add)|\b(?:did ?n[o']?t|does ?n[o']?t|do ?n[o']?t see|is ?n[o']?t|was ?n[o']?t|still (?:no|not))\b|\bt(?:u|')? ?es s[ûu]r|\b[êe]tes-vous s[ûu]r|\brien (?:n'a|ne|chang)|\b(?:refais|r[ée]essaie|encore|v[ée]rifie)\b|^\W*(?:فارغ|خاوي)|متأكد|متاكد|لم يتغير|لم يحدث|ما ?كاين|والو|عاود|أعد|مرة أخرى/i.test(ask.replace(/’/g, "'"));
@@ -52,23 +55,38 @@ const ASKS = /\b(provide|specify|tell me|give me|share|send|upload|attach|need|w
 /** A few words after a question of IDARA: the answer to it. */
 export const answersIt = (ask: string, said: string) => ask.trim().length < 80 && (/[?؟]/.test(said) || ASKS.test(said));
 
+const SHEET = /\b(sheets?|feuilles?|onglets?|tabs?)\s?\d*\b|ورقة|أوراق/i, NEW_FILE = /\b(files?|workbooks?|excels?|xlsx|classeurs?|fichiers?)\b|ملف|مصنف|إكسل|اكسل/i;
+
 // ------------------------------------------------------------------ the hand
 type Cell = string | number | boolean;
 interface Cells { row: number; col: number; rows: number; cols: number; values: Cell[][]; formulas: Cell[][] }
 export interface Did { do: string; ok: boolean; why?: string; book?: string; readonly?: boolean; active?: string; selection?: string; books?: Array<{ name: string; sheets: Array<{ name: string; used: string }> }>; sheets?: Array<{ name: string; used: string; locked: boolean; hidden: boolean; tables: string[] }>; cells?: Cells; count?: number; value?: Cell | Cell[]; range?: string; name?: string }
-type Hand = (ask: { window: string; book?: string; steps: object[] }, signal?: AbortSignal) => Promise<Did[]>;
-const byPowerShell: Hand = async (ask, signal) => {
+type Xl = (ask: { window: string; book?: string; steps: object[] }, signal?: AbortSignal) => Promise<Did[]>;
+let helper: Hand | undefined, turn: Promise<unknown> = Promise.resolve();
+const byPowerShell: Xl = async (ask, signal) => {
+  const exe = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(DATA_DIR, "apps", "excel.ps1")];
+  // One helper that stays: a request takes several looks and steps, and each start would cost a second or more.
+  if (!helper) process.once("exit", () => helper?.end());
+  helper ??= new Hand(exe, args);
+  const mine = turn.then(() => helper!.ask(JSON.stringify(ask), signal));
+  turn = mine.catch(() => {});
+  const told = await mine;
+  if (told !== null) return [JSON.parse(told).results].flat();
+  // It cannot stay on this computer: started for this one request.
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "idara-xl-")), "steps.json");
   fs.writeFileSync(file, JSON.stringify(ask));
   try {
-    const exe = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-    const r = await runProgram(exe, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(DATA_DIR, "apps", "excel.ps1")], { cwd: WORK, env: smallEnv({ ORDO_STEPS_FILE: file }), seconds: 180, signal });
+    const r = await runProgram(exe, args, { cwd: WORK, env: smallEnv({ ORDO_STEPS_FILE: file }), seconds: 180, signal });
     try { return [JSON.parse(r.out.slice(r.out.indexOf("{"))).results].flat(); } catch { throw new Error(r.why || (r.err || r.out || "Excel did not answer").trim().split("\n")[0].slice(0, 400)); }
   } finally { fs.rmSync(path.dirname(file), { recursive: true, force: true }); }
 };
-let hand: Hand = byPowerShell;
+let real: Xl = byPowerShell;
+const hand: Xl = (ask, signal) => timed("excel", () => real(ask, signal));
 /** For the tests. */
-export const setHand = (f: Hand) => (hand = f);
+export const setHand = (f: Xl) => (real = f);
+/** The small window opened over Excel: its helper is started before the first request. */
+export const warmExcel = () => (real === byPowerShell && !helper?.busy ? hand({ window: "", steps: [] }).then(() => {}, () => {}) : Promise.resolve());
 
 // ------------------------------------------------------------------ the steps
 const DO = ["read", "compute", "write", "formula", "format", "highlight", "sort", "filter", "table", "chart", "split", "replace", "clear", "insert", "delete", "copy_to", "add_sheet", "rename_sheet", "delete_sheet", "show"] as const;
@@ -233,7 +251,7 @@ export async function onExcel(w: ScreenWork, win: Win): Promise<{ text: string; 
     return ++tries <= 2;
   };
   /** It asks the user for what is open here, or takes the request for another place: told so once. */
-  const named = NAMED.test(w.ask) || (GO_ON.test(w.ask) || answers ? NAMED.test(w.before) : false);
+  const named = NAMED.test(w.ask) || inSheets(w.ask) || (GO_ON.test(w.ask) || answers ? NAMED.test(w.before) : false);
   const inHere = (r: any) => {
     const say = String(r.say ?? ""), asks = ASKS.test(say) && !(Array.isArray(r.steps) && r.steps.length) && !saysChanged(say);
     if (changed || lost || !(asks || (r.here === false && (named || answers)))) return false;
@@ -242,6 +260,7 @@ export async function onExcel(w: ScreenWork, win: Win): Promise<{ text: string; 
     return true;
   };
   const asks = partsOf(w.ask);
+  const kinds = new Set<string>();
   let lookedAgain = false, saidFirst = "";
   let lost = false, copy: string | undefined, changed = false, trouble = "", said = "", overwrite = false;
   for (let round = 0; round < 6 && !w.signal?.aborted; round++) {
@@ -293,6 +312,8 @@ Rules: do only what is asked, nothing more. A calculated value is a formula, so 
     const steps: Step[] = [];
     let wrong = "";
     for (const x of (Array.isArray(r.steps) ? r.steps : []).slice(0, 25)) { const s = checked(filled(x, w.ask, seen)); if (typeof s === "string") { wrong = s; break; } steps.push(s); }
+    // "To another sheet": a new workbook is made only for who asks for one.
+    if (!wrong && steps.some((s) => s.do === "copy_to" && s.to_book === "new") && SHEET.test(w.ask) && !NEW_FILE.test(w.ask)) wrong = 'the user asked for a sheet of this workbook, not for a new file: use copy_to without to_book, with to_sheet = the name of the other sheet';
     if (wrong) { told.push(`Nothing of this turn was done: ${wrong}.`); trouble = wrong; continue; }
     if (!steps.length) { said = String(r.say ?? "").trim() || saidFirst; if (empty(said)) continue; if (trouble && !changed && saysChanged(said)) break; if (!said && !changed && !told.length) trouble = "the model gave no steps"; else trouble = ""; break; }
 
@@ -342,7 +363,9 @@ Rules: do only what is asked, nothing more. A calculated value is a formula, so 
     said = String(r.say ?? "").trim();
     if (r.done && !trouble && empty(said)) continue;
     // Several things asked at once: a small model does the first and forgets the others. The sheet is looked at again before it is said.
-    if (r.done && !trouble && changed && !lookedAgain && asks.length > 1) {
+    // As many different works as things asked, and Excel did each: nothing is looked for again.
+    for (const s of steps) if (!LOOKS.has(s.do)) kinds.add(s.do);
+    if (r.done && !trouble && changed && !lookedAgain && asks.length > 1 && kinds.size < asks.length) {
       lookedAgain = true;
       saidFirst = said;
       const [n] = await hand({ window: win.id, book, steps: [{ do: "look", rows: tall, cols: wide }] }, w.signal);

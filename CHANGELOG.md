@@ -1,5 +1,14 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.65.3 (2026-12-31)
+
+- Excel in the small window is much faster: IDARA keeps its connection to Excel open instead of starting it again for each look and each step.
+- "Copy this to another sheet" is one step in the open workbook. A new Excel file is made only when you ask for a new file.
+- No second check when Excel has already done each thing you asked for.
+- A timer under each answer shows where the seconds went: the AI, Excel, Windows, or waiting for you.
+- The first request is quicker: IDARA gets ready when the small window opens.
+- "Use selected text" is refused only when IDARA itself is in front.
+
 ## 1.65.2 (2026-12-30)
 
 - New look of the small window: clear glass that blurs what is behind it. At the top of the screen it is one notch that grows open, like on an iPhone.

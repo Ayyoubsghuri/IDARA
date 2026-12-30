@@ -256,7 +256,8 @@ export function desk({ window, url, icon, folder }) {
     try {
       small.hide();
       await new Promise((ok) => setTimeout(ok, 250));
-      return BrowserWindow.getFocusedWindow() ? "" : (await own.take()).trim();
+      // Never from IDARA itself.
+      return [window(), small].some((w) => w && !w.isDestroyed() && w.isFocused()) ? "" : (await own.take()).trim();
     } finally {
       pressing = false;
       if (small) small.show(), small.focus(), follow();

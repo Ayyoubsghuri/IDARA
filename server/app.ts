@@ -58,7 +58,7 @@ import { addMade, boardRoutes } from "./boardApi.ts";
 import { QUICK, RESEARCH, THERE, needsWeb } from "./research.ts";
 import { DETAILED, askedLength, askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
 import { CAN, usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
-import { answersIt, beforeText, excelInFront, forExcel, noExcel, goesOnInExcel, onExcel } from "./excelLive.ts";
+import { answersIt, beforeText, excelInFront, forExcel, noExcel, goesOnInExcel, onExcel, warmExcel } from "./excelLive.ts";
 import { freeName, isMine, notMine, ownFiles } from "./ownFiles.ts";
 import { followUp, saysChanged, yesTo } from "./followUp.ts";
 import { SMALL_ANSWER, followAbout, plainly } from "./plainAsk.ts";
@@ -66,7 +66,7 @@ import { inTheirBrowser } from "./ownBrowser.ts";
 import { FULL_SAID, GIVES_BACK, IN_PANEL, ON_PC, doMedia, fullAsk, fullScreen, mediaAsk, playAsk, showFile, titleInFront } from "./inFront.ts";
 import { NEW_FILE, OWN_FILES, aboutWindow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
 import { chessAsk } from "./chess.ts";
-import { lastWindow, refOfMark, wantsPicture, pcReady, RISKY, type Win } from "./windows.ts";
+import { lastWindow, refOfMark, wantsPicture, pcReady, warmPc, RISKY, type Win } from "./windows.ts";
 import { FOLDER_PROMPT, type Question, type Reply, agreedFor, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { automationAsk, automations, deleteAutomation, newWork, noteDone, runAutomation, saveAutomation } from "./automation.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
@@ -89,6 +89,7 @@ import { doclingCard, doclingState, installDocling, removeDocling, warmDocling }
 import { AUDIO_TOOLS, clockOf, hearFile, keepText, nameVoices, notSound, samplesOf, saveText, speakersAsked, timed } from "./audio.ts";
 import { type Transcript, pcmToFloat as samplesOfPcm, transcribePcm, transcribeSamples } from "./transcribe.ts";
 import { fit, lessRoom, tooLong } from "./context.ts";
+import { loaded, newClock, timed as clocked, took } from "./clock.ts";
 import { given, modelIsApi, spend, spent, upTo, whole } from "./room.ts";
 import { MORE, REST, Toolbox, inParts, lighten, readRest, wantedTools } from "./toolbox.ts";
 import { keepTalk, recall, toolsOf } from "./kept.ts";
@@ -330,7 +331,9 @@ const settled = (t: string) => (t.slice(-1800).match(/(^|[\n.)\]*] *)(all good|d
 /** When IDARA last wrote on the screen, by conversation: "make it shorter" is about that. */
 const onScreenAt = new Map<string, number>(), onExcelAt = new Map<string, { at: number; win: Win }>();
 
-async function streamChat(
+/** Its seconds are counted for the user: writing the answer, and coming into memory. */
+const streamChat: typeof askModel = (...a) => clocked("model", () => askModel(...a));
+async function askModel(
   body: Record<string, unknown>,
   signal: AbortSignal,
   onThinking: (t: string) => void,
@@ -390,6 +393,7 @@ async function streamChat(
     if (!line.trim() || full.stopped) return;
     const chunk = JSON.parse(line);
     if (chunk.error) throw new Error(chunk.error);
+    if (chunk.done) loaded((chunk.load_duration ?? 0) / 1e6);
     const m = chunk.message ?? {};
     if (m.thinking) {
       full.thinking += m.thinking;
@@ -615,6 +619,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     explain: (to) => `Explain the text simply, in ${to}, in a few sentences.`,
   };
   // A file made from the small window opens in its own program, not in the window of IDARA.
+  // The small window is open: the helpers of Windows and Excel start now, not at the first request.
+  if (!CLI) app.post("/api/quick/ready", (_req, res) => {
+    res.json({ ok: true });
+    if (pcReady()) void warmPc().then(async () => { if (await excelInFront()) await warmExcel(); }).catch(() => {});
+  });
   if (!CLI) app.post("/api/quick/open", async (req, res) => {
     res.json({ ok: await showFile(String(req.body?.path ?? "")).catch(() => false) });
   });
@@ -1030,7 +1039,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     const toolLog: ToolLogEntry[] = [];
     let release = () => {};
     /** A question in the middle of the work: the window or the terminal shows it, and the work waits. */
-    const askUser = (q: Question) => new Promise<Reply>((done) => {
+    newClock();
+    const askUser = (q: Question) => clocked("you", () => new Promise<Reply>((done) => {
       const id = Math.random().toString(36).slice(2);
       const end = (r: Reply) => {
         asked.delete(id);
@@ -1047,7 +1057,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // In cmd as it is, with every detail; in the windows and on the phone in simple words.
       const said = [...(body.messages ?? [])].reverse().find((m) => m.role === "user")?.content.split("\n\nThe text I selected")[0] ?? "";
       writeSse(res, { type: "confirm", id, ...q, ...(CLI || q.words ? {} : plainly(q, detectLanguage(said) ?? "en", said)) });
-    });
+    }));
     if (CLI) {
       // A stopped request may still be finishing its last tool: its changes belong to it, not to this one.
       const before = turnEnd;
@@ -1448,7 +1458,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           ? { ok: false, text: `ERROR: ${name} is not used from the small window: work on the user's screen, with control_windows, or say in one sentence what cannot be done here.`, links: [] }
         : off.has(name) && !((CLI || name === "control_windows") && CONTROL_TOOLS.has(name))
           ? { ok: false, text: `ERROR: ${name} is switched off in the settings (Customize). Tell the user they can switch it on there.`, links: [] }
-          : await hereNow.run(here, () => askIn.run(yes ?? askUser, () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text }))));
+          : await hereNow.run(here, () => askIn.run(yes ?? askUser, () => clocked("tools", () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text })))));
       after?.(result.links.map((l) => l.path));
       // The same file made again and again: tell the model to stop if it is right.
       const again = result.links[0]?.path;
@@ -1616,7 +1626,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           phoneNews.follow({ id, ...more, detail: about, danger: RISKY.test(more.title) }, String(body.session ?? ""));
           writeSse(res, { type: "follow", id, ...more, about });
         }
-        writeSse(res, { type: "done", durationMs: Date.now() - startTime, model, used: spent() });
+        writeSse(res, { type: "done", durationMs: Date.now() - startTime, model, used: spent(), took: took(Date.now() - startTime) });
       };
       if (!CLI && UNDO_RE.test(question) && !lastUser?.attachments?.length) {
         writeSse(res, { type: "text_delta", text: undoIn(conv, lang) });
