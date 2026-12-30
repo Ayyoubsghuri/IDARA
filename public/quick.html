@@ -42,6 +42,17 @@
   .away #tip { display:none }
   .away #tab { animation:come .15s ease-in reverse both }
   .away #bubble { animation:out .13s ease-in reverse both }
+  /* While it works: a strip at the edge of the screen, alight, with what stops it. */
+  #tab #halt { display:none }
+  .mini #bubble, .mini #tip, .mini #tab > svg, .mini #open, .mini #close { display:none }
+  .mini #tab #halt { display:grid }
+  .mini #box { padding:0 }
+  .mini #tab { top:4px; right:0; width:70px; height:188px; padding:10px 0; gap:5px; background:#000; border-radius:26px 0 0 26px; animation:none; pointer-events:auto; box-shadow:inset 0 0 0 2px var(--o2); }
+  .mini.left #tab { border-radius:0 26px 26px 0; right:auto; left:0 }
+  .mini #tab::before { content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 2px var(--o3),inset 0 0 18px 2px var(--o2); animation:blink 1s ease-in-out infinite alternate; pointer-events:none }
+  .mini #tab .me { font-size:0; line-height:0; padding:2px 0 }
+  .mini #tab #halt i { background:radial-gradient(circle at 34% 24%,var(--o3),var(--o2) 52%,var(--b)) }
+  #use[aria-pressed=true], #top[aria-pressed=true] { border-color:var(--o2); color:#fff } #use, #top { color:var(--soft) }
   @keyframes come { from { transform:translateX(var(--out,100%)) } }
   @keyframes out { from { opacity:0; transform:scale(.55) } }
   #bubble > * { flex:none }
@@ -97,6 +108,7 @@
   <nav id="tab" aria-label="IDARA">
     <svg viewBox="0 0 78 352" aria-hidden="true"><path d="M78 0C78 27 65 38 47 38H28A28 28 0 0 0 0 66V286A28 28 0 0 0 28 314H47C65 314 78 325 78 352Z"/></svg>
     <button class="me" id="me" title="Click: close or open the bubble. Drag: move it, to the other side too"><svg class="bot" viewBox="72 88 368 368"><path d="M176 104H336Q432 104 432 200V276Q432 372 336 372H252L176 434Q152 452 152 424V370Q80 356 80 276V200Q80 104 176 104Z" fill="var(--o2)"/><g class="eyes" fill="#fff"><rect x="170" y="190" width="52" height="100" rx="26"/><rect x="290" y="190" width="52" height="100" rx="26"/></g></svg>IDARA</button>
+    <button id="halt" title="Stop the work"><i><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></i>Stop</button>
     <button id="new" title="A new conversation"><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i>New</button>
     <button id="open" title="Go on in the big window, with this conversation"><i><svg viewBox="0 0 24 24"><path d="M9 5H5v14h14v-4M13 5h6v6M19 5l-9 9"/></svg></i>Main</button>
     <button id="close" title="Close (Esc)"><i><svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></i>Close</button>
@@ -113,9 +125,9 @@
       <button class="chip" data-do="translate">Translate</button>
       <select class="chip" id="to" aria-label="Language"><option value="Arabic">العربية</option><option value="French">Français</option><option value="English">English</option><option value="Spanish">Español</option></select>
       <button class="chip" data-do="correct">Correct</button><button class="chip" data-do="improve">Improve</button><button class="chip" data-do="summarize">Summarise</button><button class="chip" data-do="explain">Explain</button>
-      <button class="chip" id="follow" aria-pressed="true" title="Another text you select with the mouse is taken by itself" hidden>Follow what I select</button>
+      <button class="chip" id="follow" aria-pressed="false" title="Another text you select with the mouse is taken by itself" hidden>Follow what I select</button>
     </div>
-    <p class="hint" id="hint">Play a song, search the web, open a program, make a file. Select a text first to translate or correct it.</p>
+    <p class="hint" id="hint">Play a song, search the web, open a program, make a file.</p>
     <div id="card" hidden>
       <p id="asked" dir="auto"></p>
       <div id="out" dir="auto" aria-live="polite"></div>
@@ -130,6 +142,10 @@
     <div class="row" id="more" dir="auto" hidden><button class="chip main" id="yes"></button><button class="chip" id="nope"></button></div>
     <div class="row" id="files" hidden></div>
     <div class="row" id="foot" hidden><button class="chip main" id="put" hidden>Replace the text</button><button class="chip" id="copy">Copy</button></div>
+    <div class="row" id="opts">
+      <button class="chip" id="use" aria-pressed="false" title="Takes the text you selected in the other program, to translate, correct or explain it" hidden>Use selected text</button>
+      <button class="chip" id="top" aria-pressed="true" title="This window stays above the other windows" hidden>Always on top</button>
+    </div>
   </div>
 </div>
 <script src="quick.js"></script>

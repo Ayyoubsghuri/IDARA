@@ -251,11 +251,21 @@ function Find([IntPtr[]]$handles, [string]$id) {
 }
 
 # ---- Actions
+# IDARA's own strip at the edge of the screen (Stop, New): it goes for a moment when what is to be clicked is under it.
+$strip = $null; $stripAway = $false
+function Clear-Way($x, $y) {
+    if ($null -eq $strip -or $stripAway) { return }
+    if ($x -lt $strip.x -or $y -lt $strip.y -or $x -gt ($strip.x + $strip.w) -or $y -gt ($strip.y + $strip.h)) { return }
+    [void][Ordo.Native]::ShowWindow([IntPtr][int64]$strip.id, 0)
+    $script:stripAway = $true
+    Start-Sleep -Milliseconds 60
+}
 function Pointer($element, [bool]$double, [bool]$right) {
     $p = TryPattern $element ([System.Windows.Automation.ScrollItemPattern]::Pattern)
     if ($null -ne $p -and $element.Current.IsOffscreen) { try { $p.ScrollIntoView(); Start-Sleep -Milliseconds 250 } catch { } }
     $r = $element.Current.BoundingRectangle
     if ($r.IsEmpty -or $r.Width -le 0) { Fail 'this element has no place on the screen: nothing was clicked' }
+    Clear-Way ($r.X + $r.Width / 2) ($r.Y + $r.Height / 2)
     [void][Ordo.Native]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
     Start-Sleep -Milliseconds 60
     $down = 0x02; $up = 0x04
@@ -290,6 +300,7 @@ function OnSlider($element, [double]$percent) {
 }
 # Never on what another program shows there.
 function Mine($dot, [IntPtr[]]$handles) {
+    Clear-Way $dot.X $dot.Y
     $under = [Ordo.Native]::GetAncestor([Ordo.Native]::WindowFromPoint($dot), 2)
     if ($handles -notcontains $under) { Fail 'this place is not on the screen, or another window covers it: scroll until all of it is seen' }
 }
@@ -570,6 +581,7 @@ do {
         if ($null -eq $line) { break }
         $ask = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line)) | ConvertFrom-Json
     } else { $ask = $env:ORDO_STEPS | ConvertFrom-Json }
+    $script:strip = $ask.strip; $script:stripAway = $false
     $results = New-Object System.Collections.ArrayList
     $handle = [IntPtr]::Zero
     $program = ''
@@ -675,5 +687,6 @@ do {
         if (-not $r.ok) { break }
     }
     $json = ConvertTo-Json -InputObject @{ results = $results } -Depth 6 -Compress
+    if ($stripAway) { [void][Ordo.Native]::ShowWindow([IntPtr][int64]$strip.id, 4) }
     if ($stay) { Say "`n$stay $json`n" } else { Say $json }
 } while ($stay)

@@ -2,9 +2,14 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("quick", {
-  onText: (cb) => ipcRenderer.on("quick:text", (_e, text, follow) => cb(String(text), follow === true)),
+  onText: (cb) => ipcRenderer.on("quick:text", (_e, text, follow, top) => cb(String(text), follow === true, top !== false)),
   onSelected: (cb) => ipcRenderer.on("quick:selected", (_e, text) => cb(String(text))),
   follow: (on) => ipcRenderer.send("quick:follow", on === true),
+  /** The selected text of the program behind, when the user asks for it. */
+  take: () => ipcRenderer.invoke("quick:take"),
+  top: (on) => ipcRenderer.send("quick:top", on === true),
+  /** While it works: a strip at the edge. */
+  mini: (on) => ipcRenderer.send("quick:mini", on === true),
   hide: () => ipcRenderer.send("quick:hide"),
   copy: (text) => ipcRenderer.send("quick:copy", String(text)),
   put: (text) => ipcRenderer.invoke("quick:put", String(text)),

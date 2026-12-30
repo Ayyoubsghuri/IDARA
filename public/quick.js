@@ -62,7 +62,21 @@
     if (down) $("card").scrollTop = $("card").scrollHeight;
   }
 
+  /** While the tools work, a strip is enough. wide: the user opened it again during this work. acts: a tool was used. */
+  let mini = false, wide = false, acts = false;
+  const strip = () => {
+    const on = !!q?.mini && !!work && acts && !question && !wide;
+    if (on === mini) return;
+    mini = on;
+    if (on) fold(false);
+    document.body.classList.toggle("mini", on);
+    q.mini(on);
+  };
   const state = () => {
+    strip();
+    $("opts").hidden = !!work || !!question || (!q?.canPut && !q?.top);
+    $("use").setAttribute("aria-pressed", String(!!text));
+    $("use").textContent = text ? "Don't use the selected text" : "Use selected text";
     document.body.classList.toggle("busy", !!work);
     $("stop").hidden = !work;
     $("go").hidden = !!work;
@@ -129,7 +143,9 @@
     state();
   }
   const fold = (on) => { document.body.classList.toggle("folded", on); document.body.classList.remove("ready"); };
-  function start(t, follow) {
+  function start(t, follow, top) {
+    if (top !== undefined) $("top").setAttribute("aria-pressed", String(top));
+    if (work) (wide = true), state();
     fold(false);
     if (follow !== undefined) $("follow").setAttribute("aria-pressed", String(follow));
     look();
@@ -208,6 +224,7 @@
     did = what;
     const mine = (work = new AbortController()), { signal } = mine;
     clean();
+    wide = acts = false;
     $("card").hidden = false;
     $("asked").textContent = ask;
     if (!what) $("ask").value = "";
@@ -231,7 +248,7 @@
           // Answered on the phone: the work goes on.
           if (question && e.type !== "confirm") question = null;
           if (e.type === "text_delta") { result += e.text; doing(""); draw(result); }
-          else if (e.type === "tool_call") doing(`${e.toolCall?.displayName || "Working"}…`);
+          else if (e.type === "tool_call") (acts = true), doing(`${e.toolCall?.displayName || "Working"}…`);
           else if (e.type === "tool_status" || e.type === "status") doing(e.text || "…");
           else if (e.type === "reasoning_start") doing("Thinking…");
           else if (e.type === "tool_result") { made(e.toolCall?.result?.files ?? []); doing("…"); }
@@ -321,6 +338,8 @@
   me.onclick = () => {
     // The click that ends a drag is not one.
     if (dropped) return void (dropped = false);
+    if (mini) return void ((wide = true), state());
+    if (work && acts && !question && q?.mini) return void ((wide = false), state());
     const shut = !document.body.classList.contains("folded");
     fold(shut);
     if (!shut) $("ask").focus();
@@ -334,6 +353,22 @@
   q?.onAway?.(() => document.body.classList.add("away"));
   q?.onText(start);
   q?.onSelected?.(selected);
+  $("halt").onclick = () => $("stop").onclick();
+  $("use").hidden = !q?.canPut;
+  $("top").hidden = !q?.top;
+  $("top").onclick = () => { const on = $("top").getAttribute("aria-pressed") !== "true"; $("top").setAttribute("aria-pressed", String(on)); q.top(on); };
+  /** The text selected in the other program: only when it is asked for. What was typed stays. */
+  $("use").onclick = async () => {
+    if (work) return;
+    const t = text ? "" : String((await q.take()) ?? "").trim();
+    if (!t && !text) return void (($("hint").textContent = "No text is selected. Select it in the other program, then press the button again."), ($("hint").hidden = false));
+    give(t);
+    did = "";
+    clean();
+    $("card").hidden = true;
+    state();
+    $("ask").focus();
+  };
   $("follow").hidden = !q?.canPut;
   $("follow").onclick = () => { const on = $("follow").getAttribute("aria-pressed") !== "true"; $("follow").setAttribute("aria-pressed", String(on)); q.follow(on); };
   start("");

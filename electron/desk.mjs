@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const KEYS = ["Control+Shift+Space", "Control+Alt+Space", "Alt+Shift+I", "Control+Shift+Y"];
-const FIRST = { keep: false, notify: true, quick: true, follow: true, key: KEYS[0] };
+const FIRST = { keep: false, notify: true, quick: true, track: false, top: true, key: KEYS[0] };
 
 /** Takes the selected text of the program in front, and writes in it: a small PowerShell that stays ready (Windows). */
 export function hands() {
@@ -97,9 +97,18 @@ export function desk({ window, url, icon, folder }) {
   };
 
   // ---- the small window: a tab at the edge of the screen (the right one at first), with a bubble to write in
-  const WIDE = 540, TAB = 352, EDGE = 14;
+  const WIDE = 540, TAB = 352, EDGE = 14, STRIP = { width: 74, height: 196 };
+  /** mini: the strip. wanted: the user has it open (pc.ps1 can hide the strip for a moment). */
+  let mini = false, wanted = false;
   /** The window beside the edge the user chose, with its tab at the height they chose. It is as high as the longest answer: what is empty lets the clicks through. */
   const place = (area) => {
+    // While it works: only a strip at the edge, as big as what is seen of it.
+    if (mini) {
+      const tall = Math.min(STRIP.height, area.height), y = Math.round(Math.min(Math.max(0, Number.isFinite(set.at) ? set.at * area.height : area.height * 0.16), area.height - tall));
+      small.setBounds({ x: set.left === true ? area.x : area.x + area.width - STRIP.width, y: area.y + y, width: STRIP.width, height: tall });
+      small.webContents.send("quick:place", { left: set.left === true, top: 0 });
+      return area.y + y;
+    }
     const height = Math.min(660, area.height), most = Math.max(0, area.height - TAB), fit = (n, to) => Math.round(Math.min(Math.max(0, n), Math.max(0, to)));
     const tab = Number.isFinite(set.at) ? fit(set.at * area.height, most) : fit(area.height * 0.16, area.height - height) + EDGE;
     const y = fit(tab - EDGE, area.height - height), left = set.left === true;
@@ -112,6 +121,7 @@ export function desk({ window, url, icon, folder }) {
   /** It goes back into the edge, then it is hidden. */
   const away = () => {
     if (!small || going) return;
+    wanted = false;
     small.webContents.send("quick:away");
     going = setTimeout(() => { going = null; small?.hide(); }, 160);
   };
@@ -123,10 +133,27 @@ export function desk({ window, url, icon, folder }) {
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     w.webContents.on("will-navigate", (e) => e.preventDefault());
     w.on("close", (e) => { if (!leaving) e.preventDefault(), away(); });
-    w.on("closed", () => (own.watch(null), (small = null)));
+    w.on("closed", () => (own.watch(null), (mini = false), (small = null)));
     w.on("hide", () => own.watch(null));
     w.loadURL(`${url()}/quick.html`);
     return w;
+  };
+  /**
+   * While IDARA works, the small window is a strip with Stop and New, beside what it works on: it never takes the front, is not in the
+   * pictures it takes, and server/windows.ts knows where it is (strip). Then it is whole again, the front stays where it was.
+   */
+  const shrink = (on, area = screen.getDisplayMatching(small.getBounds()).workArea) => {
+    if (on !== mini) {
+      mini = on;
+      // Hidden first: the program behind has the keyboard again.
+      if (on && small.isVisible()) small.hide();
+      small.setFocusable(!on);
+      small.setSkipTaskbar(true);
+      small.setContentProtection(on);
+      small.setAlwaysOnTop(on || set.top !== false);
+      small.setIgnoreMouseEvents(false);
+    }
+    place(area);
   };
   const openSmall = async (text) => {
     if (!url()) return;
@@ -137,22 +164,24 @@ export function desk({ window, url, icon, folder }) {
     clearTimeout(going);
     going = null;
     apart = false;
-    place(area);
-    w.webContents.send("quick:text", text, set.follow);
+    wanted = true;
+    shrink(false, area);
+    w.setAlwaysOnTop(set.top !== false);
+    w.webContents.send("quick:text", text, set.track, set.top !== false);
     w.show();
     w.focus();
     follow();
   };
   /** While it is on the screen, another text selected with the mouse takes the place of the first. The other program stays in front. */
-  const follow = () => own.watch(set.follow && small?.isVisible() ? (t) => t.trim() && small?.isVisible() && !going && small.webContents.send("quick:selected", t.trim()) : null);
+  const follow = () => own.watch(set.track && !mini && small?.isVisible() ? (t) => t.trim() && small?.isVisible() && !going && small.webContents.send("quick:selected", t.trim()) : null);
   let pressing = false, apart = false;
   const pressed = async () => {
     if (pressing) return;
     if (small?.isVisible() && small.isFocused() && !going) return away();
     pressing = true;
     try {
-      // In IDARA itself nothing is copied from outside.
-      await openSmall(BrowserWindow.getFocusedWindow() ? "" : (await own.take()).trim());
+      // What is selected is only taken when the user asks for it, with the button (quick:take).
+      await openSmall("");
     } finally {
       pressing = false;
     }
@@ -177,7 +206,29 @@ export function desk({ window, url, icon, folder }) {
     ...(t?.follow?.id ? { follow: { id: String(t.follow.id).slice(0, 60), yes: String(t.follow.yes).slice(0, 20), no: String(t.follow.no).slice(0, 20) } } : {}),
   });
   const mine = (e) => small && e.sender === small.webContents;
-  ipcMain.on("quick:follow", (e, on) => { if (mine(e)) (set.follow = on === true), keepSet(), follow(); });
+  ipcMain.on("quick:follow", (e, on) => { if (mine(e)) (set.track = on === true), keepSet(), follow(); });
+  ipcMain.on("quick:top", (e, on) => { if (mine(e)) (set.top = on === true), keepSet(), small.setAlwaysOnTop(set.top); });
+  ipcMain.on("quick:mini", (e, on) => {
+    if (!mine(e) || (on === true) === mini) return;
+    apart = false;
+    shrink(on === true);
+    // Closed by the user during the work: it stays closed.
+    if (wanted && !going) small.showInactive();
+    follow();
+  });
+  /** The selected text of the program behind, when the user presses the button. */
+  ipcMain.handle("quick:take", async (e) => {
+    if (!mine(e) || pressing) return "";
+    pressing = true;
+    try {
+      small.hide();
+      await new Promise((ok) => setTimeout(ok, 250));
+      return BrowserWindow.getFocusedWindow() ? "" : (await own.take()).trim();
+    } finally {
+      pressing = false;
+      if (small) small.show(), small.focus(), follow();
+    }
+  });
   ipcMain.on("quick:drag", (e, what) => {
     if (!mine(e)) return;
     const at = screen.getCursorScreenPoint(), { workArea: area } = screen.getDisplayNearestPoint(at);
@@ -190,11 +241,11 @@ export function desk({ window, url, icon, folder }) {
   ipcMain.on("quick:through", (e, on) => { if (mine(e) && process.platform !== "linux") small.setIgnoreMouseEvents(on === true, { forward: true }); });
   // An address opens in the browser of the user; a file, in the window of IDARA.
   ipcMain.on("quick:link", (e, to) => { if (mine(e) && /^https?:\/\//i.test(to)) void shell.openExternal(to).catch(() => {}); });
-  ipcMain.on("quick:file", (e, file) => { if (mine(e)) small.hide(), show(), window()?.webContents.send("desk:file", String(file).slice(0, 1000)); });
+  ipcMain.on("quick:file", (e, file) => { if (mine(e)) (wanted = false), small.hide(), show(), window()?.webContents.send("desk:file", String(file).slice(0, 1000)); });
   ipcMain.on("quick:copy", (e, t) => mine(e) && clipboard.writeText(String(t)).catch(() => {}));
   ipcMain.on("quick:open", (e, t, front) => {
     if (!mine(e)) return;
-    if (front) small.hide(), show();
+    if (front) (wanted = false), small.hide(), show();
     const o = talk(t);
     if (o.turns.length || o.ask) window()?.webContents.send("desk:ask", o);
   });
@@ -213,6 +264,7 @@ export function desk({ window, url, icon, folder }) {
     small.hide();
     // Never lost: when it cannot be written in the program, it is in the clipboard.
     const ok = await own.put(String(t));
+    wanted = !ok;
     if (!ok) clipboard.writeText(String(t)).catch(() => {}), (small?.show(), small?.focus());
     return ok;
   });
@@ -246,11 +298,17 @@ export function desk({ window, url, icon, folder }) {
     here: () => powerMonitor.getSystemIdleTime() < 60,
     /** The small window goes out of the way while IDARA looks at the program behind it and writes there; then it is back, without taking the front. */
     aside: (on) => {
-      if (!small || on === apart) return;
+      if (!small || mini || on === apart) return;
       if (on && !small.isVisible()) return;
       apart = on;
       if (on) small.hide();
       else small.showInactive(), follow();
+    },
+    /** Where the strip is, in real pixels, and its window: what is under it is reached all the same (pc.ps1). */
+    strip: () => {
+      if (!small || !mini || !small.isVisible() || process.platform !== "win32") return null;
+      const r = screen.dipToScreenRect(small, small.getBounds()), h = small.getNativeWindowHandle();
+      return { id: String(h.length >= 8 ? h.readBigUInt64LE(0) : h.readUInt32LE(0)), x: r.x, y: r.y, w: r.width, h: r.height };
     },
     /** The computer does not fall asleep while the phone waits for an answer. */
     awake: (on) => {
@@ -274,6 +332,8 @@ export function desk({ window, url, icon, folder }) {
   return {
     show,
     quick: openSmall,
+    /** The shortcut was pressed. */
+    key: pressed,
     /** The window is closed: IDARA goes on near the clock, when the user chose it. */
     closing: (e) => {
       if (leaving || !set.keep || !tray || !url()) return;

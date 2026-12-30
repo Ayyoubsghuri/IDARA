@@ -16,6 +16,16 @@ app.whenReady().then(async () => {
   let bad = 0;
   const is = (what, ok, saw = "") => { console.log(`${ok ? "ok  " : "BAD "} ${what} ${ok ? "" : JSON.stringify(saw)}`); if (!ok) bad++; };
   const server = http.createServer((q, r) => {
+    if (q.url === "/api/chat") {
+      let b = "";
+      q.on("data", (x) => (b += x)).on("end", () => {
+        const say = (o) => r.write(`data: ${JSON.stringify(o)}\n\n`), end = setTimeout(() => (say({ type: "text_delta", text: "It is done" }), r.end()), /short work/.test(b) ? 900 : 60_000);
+        r.setHeader("content-type", "text/event-stream");
+        say({ type: "tool_call", toolCall: { displayName: "Use a window" } });
+        r.on("close", () => clearTimeout(end));
+      });
+      return;
+    }
     const f = path.join(root, "public", path.basename(q.url));
     if (q.url !== "/" && fs.existsSync(f)) return void (r.setHeader("content-type", f.endsWith("js") ? "text/javascript" : f.endsWith("svg") ? "image/svg+xml" : "text/html"), r.end(fs.readFileSync(f)));
     r.setHeader("content-type", "text/html");
@@ -73,9 +83,40 @@ app.whenReady().then(async () => {
     quick.webContents.send("quick:selected", "Bonsoir");
     await wait(300);
     is("another text selected takes its place", (await look("document.getElementById('given').textContent")) === "Bonsoir");
-    await look("document.getElementById('follow').click()");
+    const kept = () => JSON.parse(fs.readFileSync(path.join(folder, "desk.json"), "utf-8"));
+    is("what is selected is not followed by itself", !kept().track && (await look("document.getElementById('follow').getAttribute('aria-pressed')")) === "false");
+    await look("document.getElementById('top').click()");
+    await wait(200);
+    is("above the others, or not, and this is kept", !quick.isAlwaysOnTop() && kept().top === false);
+    await look("document.getElementById('top').click()");
+    await wait(200);
+    is("  and back", quick.isAlwaysOnTop() && kept().top === true);
+    // A work with tools: the server of this test answers slowly.
+    await d.quick("");
     await wait(300);
-    is("it can be told not to follow, and this is kept", JSON.parse(fs.readFileSync(path.join(folder, "desk.json"), "utf-8")).follow === false);
+    const whole = quick.getBounds();
+    await look("document.getElementById('new').click(), document.getElementById('ask').value = 'open excel', document.getElementById('go').click()");
+    await wait(900);
+    const thin = quick.getBounds(), strip = await look("({ mini: document.body.classList.contains('mini'), bubble: getComputedStyle(document.getElementById('bubble')).display, halt: document.getElementById('halt').getBoundingClientRect().height, fits: document.getElementById('tab').getBoundingClientRect().bottom <= innerHeight && document.getElementById('new').getBoundingClientRect().bottom <= innerHeight })");
+    is("while it works: a strip at the edge, with Stop and New", strip.mini && strip.bubble === "none" && strip.halt > 30 && strip.fits && thin.width < 90 && thin.height < 220 && thin.x + thin.width === whole.x + whole.width && quick.isVisible(), [strip, thin, whole]);
+    if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, "strip.png"), (await quick.webContents.capturePage()).toPNG());
+    globalThis.ordoDesk.aside(true);
+    is("  it stays while IDARA looks behind", quick.isVisible());
+    globalThis.ordoDesk.aside(false);
+    if (process.platform === "win32") is("  and its place is told", globalThis.ordoDesk.strip()?.w > 40 && /^\d+$/.test(globalThis.ordoDesk.strip().id), globalThis.ordoDesk.strip());
+    await look("document.getElementById('me').click()");
+    await wait(300);
+    is("  a click opens it again during the work, without Stop on the tab", quick.getBounds().width === whole.width && !(await look("document.body.classList.contains('mini') || document.getElementById('halt').offsetHeight > 0")));
+    await look("document.getElementById('me').click()");
+    await wait(300);
+    quick.hide(); // as pc.ps1 does for a moment, when what is clicked is under it
+    await look("document.getElementById('halt').click()");
+    await wait(400);
+    is("  Stop: whole again, nothing runs", quick.isVisible() && quick.getBounds().width === whole.width && !(await look("document.body.classList.contains('busy')")) && globalThis.ordoDesk.strip() === null);
+    await look("document.getElementById('ask').value = 'short work', document.getElementById('go').click()");
+    await wait(1800);
+    is("  the work is done: the answer is seen", quick.getBounds().width === whole.width && /It is done/.test(await look("document.getElementById('out').textContent")), await look("document.body.innerText"));
+    if (process.env.SHOTS) { fs.writeFileSync(path.join(process.env.SHOTS, "done.png"), (await quick.webContents.capturePage()).toPNG()); await look("document.getElementById('new').click()"); await wait(500); fs.writeFileSync(path.join(process.env.SHOTS, "new.png"), (await quick.webContents.capturePage()).toPNG()); }
     await page("window.got = null, ordoDesktop.desk.onAsk((t) => (window.got = t)), ordoDesktop.desk.small({ id: 'conv_1', turns: [{ role: 'user', content: 'Hello' }, { role: 'assistant', content: 'Good morning' }] })");
     await wait(900);
     is("from the big window to the small one, with the conversation", quick.isVisible() && /Good morning/.test(await look("document.getElementById('out').textContent")), await look("document.body.innerText"));
@@ -126,6 +167,20 @@ app.whenReady().then(async () => {
       is("what was copied before is back", (await clipboard.readText()) === "what the user had copied", (await clipboard.readText()));
       is("written in its place", (await h.put("C'est fait.\nتم")) && (await see("t.value")) === "C'est fait.\nتم", await see("t.value"));
       is("what was copied before is back again", (await clipboard.readText()) === "what the user had copied", (await clipboard.readText()));
+      // The shortcut takes nothing by itself; the button does.
+      await see("t.focus(), t.select()");
+      await wait(300);
+      await d.key();
+      await wait(600);
+      is("the shortcut leaves the selected text alone", quick.isVisible() && (await look("document.getElementById('given').hidden")));
+      await look("document.getElementById('ask').value = 'my words', document.getElementById('use').click()");
+      await wait(2500);
+      is("the button takes it, and keeps what was typed", /fait/.test(await look("document.getElementById('given').textContent")) && (await look("document.getElementById('ask').value")) === "my words" && quick.isVisible(), await look("document.body.innerText"));
+      await look("document.getElementById('close').click()");
+      await wait(400);
+      other.focus();
+      await see("t.focus()");
+      await wait(300);
       await see("t.setSelectionRange(0, 0)");
       is("nothing selected: nothing is taken", (await h.take()) === "" && (await clipboard.readText()) === "what the user had copied");
       // The mouse, as a person moves it: a text is drawn over, then another one, while the small window is open.

@@ -87,7 +87,7 @@ export class Hand {
 }
 let hand: Hand | undefined;
 const byPowerShell: Pc = async (ask, signal) => {
-  const steps = JSON.stringify(ask);
+  const strip = (globalThis as any).ordoDesk?.strip?.(), steps = JSON.stringify(strip ? { ...ask, strip } : ask);
   if (steps.length > 30_000) throw new Error("too much text in one call: type it in several steps, or use write_file and open the file");
   const exe = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
   const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(DATA_DIR, "apps", "pc.ps1")];
