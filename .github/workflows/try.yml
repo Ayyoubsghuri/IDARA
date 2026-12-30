@@ -1,0 +1,67 @@
+name: Try the hands on Windows
+on:
+  push:
+    branches: [claude/charming-turing-3zbnmh]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo started
+  probewin:
+    runs-on: windows-latest
+    steps:
+      - run: echo started
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund && node node_modules/electron/install.js
+      - run: npx electron scripts/test-page-place.mjs
+      - if: always()
+        continue-on-error: true
+        run: Copy-Item server/browser.ts keep.ts; Copy-Item scripts/old-browser.ts server/browser.ts; npx electron scripts/test-page-place.mjs; Copy-Item keep.ts server/browser.ts; Remove-Item keep.ts
+      - if: always()
+        run: npx electron scripts/test-desk.mjs
+      - if: always()
+        run: npx tsx scripts/test-chess.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-plain.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-work.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-meaning.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-mail.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-plays.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-proven.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-small-window.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-screen.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-excel.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-ask.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-ask-app.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-new-chat.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-talk.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-parts.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-excel.ts; if ($LASTEXITCODE) { exit 1 }; npx tsx scripts/test-screen.ts
+      - if: always()
+        run: npm run build:app; if ($LASTEXITCODE) { exit 1 }; New-Item -ItemType Directory -Force bin/node | Out-Null; Copy-Item (Get-Command node).Source bin/node/node.exe
+      - if: always()
+        timeout-minutes: 6
+        run: ./scripts/test-terminal.ps1 -Source
+  engine:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.2.0 --repo ggml-org/llama.cpp --pattern nightly-tag.txt --dir z
+          $build = [regex]::Match((Get-Content -Raw z/nightly-tag.txt), 'b\d+').Value
+          gh release download $build --repo ggml-org/llama.cpp --pattern '*win-vulkan-x64.zip' --dir z
+          Expand-Archive (Get-Item z/*.zip) all
+          $exe = Get-ChildItem all -Recurse -Filter llama-server.exe | Select-Object -First 1
+          New-Item -ItemType Directory -Force bin/llama | Out-Null
+          Copy-Item $exe.FullName bin/llama; Copy-Item (Join-Path $exe.DirectoryName '*.dll') bin/llama
+          gh release download --repo ollama/ollama --pattern 'ollama-windows-amd64.zip' --dir o
+          Expand-Archive o/ollama-windows-amd64.zip "o l"
+          Invoke-WebRequest https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf -OutFile q.gguf
+      - shell: pwsh
+        run: |
+          $o = (Get-ChildItem 'o l' -Recurse -Filter ollama.exe | Select-Object -First 1).FullName
+          Start-Process -FilePath $o -ArgumentList serve -WindowStyle Hidden; Start-Sleep 6
+          "FROM ./q.gguf" | Set-Content Modelfile; & $o create q06 -f Modelfile; & $o --version
+          $env:ORDO_TEST_MODEL = 'q06:latest'; $env:ORDO_TEST_TWICE = '1'; bin/llama/llama-server.exe --list-devices; npx tsx scripts/test-engine.ts; $c = $LASTEXITCODE
+          Get-Process llama-server -ErrorAction SilentlyContinue | Select-Object Path; exit $c

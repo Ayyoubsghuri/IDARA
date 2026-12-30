@@ -16,7 +16,7 @@ The model menu is under the message box. In cmd: `/model`.
 
 - The menu lists the models your key can use. Another one can be written by its name (`claude:<name>`, `openai:<name>`, `xai:<name>` with `/model`).
 - Your messages, and what IDARA reads in your files to answer, are **sent to the provider**, and it bills your key. One request makes several calls:
-  one for each round of tools, and one to check what was made (*Check the work* in the settings, `/effort low` works without it).
+  one for each round of tools, and one to check what was made (*Check the work* in the settings, `/fast` in cmd without it).
   A ChatGPT Plus, Claude Pro or SuperGrok subscription is not an API key.
 - The keys stay in `.ordo-keys.json` in your user folder, readable by you only. IDARA sends each one to its provider and nowhere else;
   the page, the model and the commands it runs do not see them.
@@ -69,7 +69,7 @@ It never leaves the folder, except through a command you accepted; in the folder
 | --- | --- |
 | `/help` `/files` `/history` `/undo` | help, files here, what was changed, put it back |
 | `/gguf` | add a model from a `.gguf` file or a page of Hugging Face |
-| `/model gemma4:e4b` | another model; `/model` alone: choose it with the arrow keys; `/effort low`, `medium` or `max` how much work goes into it; `/think` show or hide the thinking; `/arabic` when Arabic is shown backwards |
+| `/model gemma4:e4b` | another model; `/model` alone: choose it with the arrow keys; `/fast` fast mode, `/normal` leaves it, `/workmore` each page planned, written and checked one by one; `/think` show or hide the thinking; `/arabic` when Arabic is shown backwards |
 | `/key claude` | use Claude, ChatGPT or Grok with your API key (it is not shown); `/key claude remove` |
 | `/apps` `/apps edit video` | the programs and services IDARA can use; `/key notion` gives it the key of a service, `/apps remove notion` takes it away |
 | `/tools` | your own Python tools; `/tools off <name>`, `/tools on <name>` |
@@ -254,11 +254,10 @@ Put the cursor in the subject of a mail, press the quick key and say « write a 
   what is not understood stays the original picture. Maps and schemas get a few words of explanation.
   Optional small model made for charts (IBM Granite Vision, 3.3 GB): `ollama pull hf.co/ibm-granite/granite-vision-4.1-4b-GGUF:Q4_K_M`.
   *"with the same layout"* gives an exact copy of the pages instead.
-- **Effort** (under the chat box, `/effort` in cmd) is how much work goes into a request; how long the model thinks is another choice. **Low**: a quick draft, without a plan and
-  without a check. **Medium**, the usual one: planned, made, then checked. **Max**: for Word, PowerPoint, PDF and videos, IDARA reads all your files, writes
+- **Work more** (the switch under the chat box, `/workmore` in cmd; off by default): for Word, PowerPoint, PDF and videos. IDARA reads all your files, writes
   what each page, slide or scene will say, then makes them one at a time: it takes the data that page needs, writes it, checks every figure against your files,
   reads it again and improves it. At the end it reads the whole, and only then makes the file. It takes several times longer and gives much better documents.
-  With a model of your computer, a presentation, and a report on a subject, are made this way with Medium too (Low, or the word "quick", gives a fast draft).
+  With a model of your computer, a presentation, and a report on a subject, are always made this way, also with the switch off (write "quick" for a fast draft).
 - **Research before writing**: for a subject without a file ("make a PowerPoint about …", "do a research on …") IDARA first reads the web from several sides, writes each fact
   down with its source, searches again for what is missing, and puts the sources on the slides, at the end of the report or under the answer.
 - **Board**: a tab beside the chat where files, web pages, notes, claims, questions and decisions are cards joined by links. Ask some of them or all: each
