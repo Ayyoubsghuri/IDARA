@@ -64,8 +64,9 @@ import { followUp, saysChanged, yesTo } from "./followUp.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
 import { FULL_SAID, GIVES_BACK, IN_PANEL, ON_PC, doMedia, fullAsk, fullScreen, mediaAsk, playAsk, showFile, titleInFront } from "./inFront.ts";
 import { NEW_FILE, OWN_FILES, aboutWindow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
-import { wantsPicture, pcReady, RISKY, type Win } from "./windows.ts";
+import { lastWindow, refOfMark, wantsPicture, pcReady, RISKY, type Win } from "./windows.ts";
 import { FOLDER_PROMPT, type Question, type Reply, agreedFor, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
+import { automationAsk, automations, deleteAutomation, newWork, noteDone, runAutomation, saveAutomation } from "./automation.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
 import { allowWebPictures } from "./pictures.ts";
 import { ALOUD_RE, setScheduleConsent } from "./extras.ts";
@@ -1311,6 +1312,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     /** The request is only to open a page. */
     let opensOnly = false;
     /** Asked in the small window: on the computer, in front of the user, never in the side panel. */
+    /** While an automation runs that the user kept and asked for: only what is risky is asked. */
+    let yes: typeof askUser | null = null;
     const small = !CLI && body.quick === true, shownHere = new Map<string, string>();
     if (small) for (const n of IN_PANEL) off.add(n);
     const runTool = async (name: string, args: Record<string, unknown>, step: number) => {
@@ -1392,6 +1395,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // A second call for the same request would play a second song over the first.
       const once = small && /^(browser_open|youtube)$/.test(name) ? (name === "youtube" ? "play" : String(args.url ?? "")) : "";
       const own = once && shownHere.has(once) ? { ok: true, text: `Already done, not opened a second time: ${shownHere.get(once)}` } : small && once ? await inTheirBrowser({ tool: name, args, ask: said, conv, lang: "", page: "", front: true, signal: abort.signal, say: (text) => writeSse(res, { type: "tool_status", id, text }) }).catch((e) => ({ ok: false, text: `ERROR: the browser of the user could not be opened: ${e?.message ?? e}` })) : (name === "browser_open" && opensOnly) || (name === "youtube" && args.action === "play" && said.length < 300) ? await askIn.run(askUser, async () => inTheirBrowser({ tool: name, args, ask: said, conv, lang: detectLanguage(said) ?? "", page: await openPage().catch(() => ""), signal: abort.signal, say: (text) => writeSse(res, { type: "tool_status", id, text }) })).catch((e) => ({ ok: false, text: `ERROR: the browser of the user could not be opened: ${e?.message ?? e}` })) : null;
+      if (once && own?.ok && !shownHere.has(once) && name === "browser_open" && /^https?:/i.test(String(args.url ?? ""))) noteDone(here.id, { open: String(args.url), program: "", title: "", steps: [] });
       if (once && own?.ok) shownHere.set(once, own.text);
       // A page the user wants to see: its window opens (a hidden one is not drawn).
       if (CLI && !own && (/^browser_(open|save)$/.test(name) || (name === "youtube" && args.action === "play"))) (globalThis as any).ordoShowBrowser?.();
@@ -1418,7 +1422,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           ? { ok: false, text: `ERROR: ${name} is not used from the small window: work on the user's screen, with control_windows, or say in one sentence what cannot be done here.`, links: [] }
         : off.has(name) && !((CLI || name === "control_windows") && CONTROL_TOOLS.has(name))
           ? { ok: false, text: `ERROR: ${name} is switched off in the settings (Customize). Tell the user they can switch it on there.`, links: [] }
-          : await hereNow.run(here, () => askIn.run(askUser, () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text }))));
+          : await hereNow.run(here, () => askIn.run(yes ?? askUser, () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text }))));
       after?.(result.links.map((l) => l.path));
       // The same file made again and again: tell the model to stop if it is right.
       const again = result.links[0]?.path;
@@ -1604,6 +1608,43 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         writeSse(res, { type: "text_delta", text: heardIt });
         return finish();
       }
+
+      // "Save this as automation morning", "run morning": what the user kept, by its whole name. What does not go as before is for the model.
+      const auto = (small || CLI) && useTools && pcReady() && !lastHasFiles && !/<text>/.test(question) ? automationAsk(question) : null;
+      if (auto) {
+        const say = (ar: string, fr: string, en: string) => writeSse(res, { type: "text_delta", text: lang === "ar" ? ar : lang === "fr" ? fr : en });
+        if (auto.do === "list") {
+          const l = automations().map((a) => `- **${a.name}**`).join("\n");
+          say(l ? `الأتمتة المحفوظة:\n${l}` : "لا توجد أتمتة محفوظة.", l ? `Vos automatisations :\n${l}` : "Aucune automatisation enregistrée.", l ? `Your automations:\n${l}` : "No automation is saved. After a task that worked, say: save this as automation (name).");
+          return finish();
+        }
+        if (auto.do === "delete") {
+          const ok = deleteAutomation(auto.name);
+          say(ok ? `حذفت "${auto.name}".` : `لا توجد أتمتة باسم "${auto.name}".`, ok ? `"${auto.name}" est supprimée.` : `Aucune automatisation "${auto.name}".`, ok ? `"${auto.name}" is deleted.` : `There is no automation "${auto.name}".`);
+          return finish();
+        }
+        if (auto.do === "save") {
+          const last = story?.last, other = last?.steps.some((s) => s.ok && !/^(control_windows|browser_open|ask_user|web_\w+|current_time|evaluate_expression)$/.test(s.name)), a = other ? "other" : last?.end === "done" ? saveAutomation(here.id, auto.name, last.task || last.ask) : "nothing";
+          if (typeof a !== "string") say(`حفظت "${a.name}". قل: شغل ${a.name}`, `"${a.name}" est enregistrée. Dites : lance ${a.name}`, `Saved as "${a.name}" (${a.calls.reduce((n, c) => n + c.steps.length + (c.open ? 1 : 0), 0)} steps). To do it again: run ${a.name}`);
+          else if (a === "other") say("لم أحفظها: استعملت فيها أداة أخرى غير النوافذ.", "Pas enregistrée : cette demande a aussi utilisé un autre outil que les fenêtres.", "Not saved: that request also used a tool other than the windows of your computer. For now only work in windows can be kept.");
+          else if (a === "nameless") say("لم أحفظها: ضغطت على شيء بلا اسم في النافذة، ولن أجده بأمان مرة أخرى.", "Pas enregistrée : un élément cliqué n'a pas de nom, je ne le retrouverais pas à coup sûr.", "Not saved: something I clicked has no name in the window, so I could not find it again for sure.");
+          else say("لم أحفظها: لم أنجز شيئا في النوافذ في الطلب السابق.", "Pas enregistrée : la demande précédente n'a rien fait jusqu'au bout dans une fenêtre.", "Not saved: the request before this one did not finish any work in a window.");
+          return finish();
+        }
+        const a = automations().find((x) => x.name === auto.name)!;
+        yes = (q) => (q.danger || q.words ? askUser(q) : Promise.resolve({ ok: true }));
+        const r = await runAutomation(a, { use: (args) => runTool("control_windows", args, 0), find: (_w, program, m) => refOfMark(lastWindow(program), m), pause: (ms) => new Promise((ok) => setTimeout(ok, ms)), stopped: () => abort.signal.aborted }).finally(() => (yes = null));
+        if (abort.signal.aborted) return;
+        if (r.ok || (CLI && !process.stdin.isTTY)) {
+          say(r.ok ? `تم: ${a.name}.` : `توقفت "${a.name}": ${r.why}`, r.ok ? `C'est fait : ${a.name}.` : `"${a.name}" s'est arrêtée : ${r.why}`, r.ok ? `Done: ${a.name}.` : `"${a.name}" stopped: ${r.why}`);
+          return finish();
+        }
+        if (story) story.now.task = a.ask;
+        question = latestAsk = here.asked = asks[asks.length - 1] = `${a.ask}\n(This was started as a saved automation. Done already, do NOT do it again: ${r.did.join("; ") || "nothing"}. It stopped: ${r.why}. Look at the window and do what is left.)`;
+      }
+
+      // "Continue" goes on with the same work: what was done before it stays part of it.
+      if (!auto && !goesOnWith(question)) newWork(here.id);
 
       /** Excel looked at the request and it was for something else. */
       let notHere = false;

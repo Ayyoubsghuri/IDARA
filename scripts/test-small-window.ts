@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 process.env.ORDO_WORK_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "idara small "));
+process.env.ORDO_APPS_DIR = path.join(process.env.ORDO_WORK_DIR, "apps");
 let checks: object[] = [], looksAt: string[] = [], answers: string[] = [], asked: any[] = [], next: Array<[string, object]> = [];
 const model = http.createServer(async (req, res) => {
   let b = "";
@@ -286,6 +287,36 @@ is("  then it is back", seen.at(-1) === false && seen.filter((x) => !x).length =
   setOpener(async () => "");
   const at = Date.now(), o = await use({ steps: [{ do: "open", what: "calcapp" }] });
   is("open: told in one line, as soon as it is there", o.startsWith('"Calc" is open.') && Date.now() - at < 1500 && did.some((s) => s.before?.[0] === "80"), [o, Date.now() - at]);
+}
+// ---- Automations: what worked is kept by its name, done again without the model, and never mixed up
+{
+  const { automationAsk, automations } = await import("../server/automation.ts"), have = [{ name: "morning", ask: "", made: "", calls: [] }];
+  const as = (t: string) => automationAsk(t, have), run = (t: string) => { const x = as(t); return x?.do === "run" && x.name === "morning"; };
+  is("run: the whole name only", run("run morning") && run("Run automation morning.") && run("lance morning") && run("morning") && !["run morning report", "good morning", "run the morning music", "run evening", "make a morning plan", "save this as morning.docx", "save it"].some((t) => as(t)), "");
+  is("save, list, delete", JSON.stringify([as("save this as automation night work"), as("my automations"), as("delete automation morning")]) === JSON.stringify([{ do: "save", name: "night work" }, { do: "list" }, { do: "delete", name: "morning" }]), [as("save this as automation night work"), as("my automations"), as("delete automation morning")]);
+  const el = (id: string, role: string, name: string) => ({ id, role, name, value: "", depth: 1, off: false, enabled: true, password: false });
+  let did: any[] = [], names = ["New sheet", "Send"], title = "Book - Sheets";
+  setPc(async (a) => a.steps.map((s) => (did.push(s), s.do === "under" || s.do === "windows" ? { do: String(s.do), ok: true, own: [], windows: [{ id: "90", title, program: "sheets", front: true }] } : { do: String(s.do), ok: true, title, elements: names.map((n, i) => el(`${n}${i}`, "Button", n)) })) as any);
+  const acts = () => did.filter((s) => /click|type|keys/.test(s.do)).map((s) => s.id ?? s.keys[0]);
+  const talk = { session: "auto1", before: [] as object[] }, asked1 = "make a new sheet in this window";
+  // The window is read by IDARA first: e1 is "New sheet".
+  next = [["control_windows", { window: "Book", steps: [{ do: "click", ref: "e1" }, { do: "keys", keys: ["ctrl+b"] }] }]]; answers = ["Done."]; checks = [];
+  r = await say(asked1, true, talk);
+  is("  the model does it once", acts().join() === "New sheet0,ctrl+b", [acts(), r.text]);
+  talk.before = [{ role: "user", content: asked1 }, { role: "assistant", content: r.text }];
+  r = await say("save this as automation new page", true, talk);
+  is("  kept", /Saved as .{1,3}new page/.test(r.text) && automations().length === 1, r.text);
+  did = []; next = []; answers = [];
+  r = await say("run new page");
+  is("  done again, no model", /"Done: new page/.test(r.text) && acts().join() === "New sheet0,ctrl+b" && !asked.length, [r.text, acts(), asked.length]);
+  did = []; title = "Other - Sheets";
+  r = await say("run new page");
+  is("  another file is open: not touched by it, the model goes on", !acts().length && asked.length > 0 && /saved automation/.test(r.sent) && /no window/.test(r.sent), [acts(), r.sent.slice(-900)]);
+  did = []; title = "Book - Sheets"; names = ["New sheet", "New sheet"];
+  r = await say("run new page");
+  is("  two that look the same: none is clicked", !acts().length && /there 2 times/.test(r.sent), [acts(), r.sent.slice(-900)]);
+  r = await say("delete automation new page");
+  is("  deleted", /is deleted/.test(r.text) && !automations().length, r.text);
 }
 console.log(bad ? `${bad} BAD` : "all right");
 process.exit(bad ? 1 : 0);

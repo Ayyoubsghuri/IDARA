@@ -8,6 +8,7 @@ import path from "path";
 import { CLI, OUT, STATE, UPLOADS, WORK, ensureWorkDirs } from "./config.ts";
 import { closeAutomation } from "./automate.ts";
 import { closeBrowser } from "./browser.ts";
+import { forgetAutomations } from "./automation.ts";
 import { schedule_task } from "./extras.ts";
 import { forgetKept } from "./kept.ts";
 import { savedKeys, saveKey } from "./keys.ts";
@@ -67,6 +68,7 @@ export async function clearAll(o: { files?: boolean; keys?: boolean; engines?: b
   });
   await attempt("the browser of the automations", closeAutomation);
   await gone(path.join(HOME, "automation-profile"));
+  await attempt("automations", forgetAutomations);
   for (const p of inside(STATE)) if (!KEEP.includes(path.basename(p)) && !(planned && path.basename(p) === "schedule")) await gone(p);
   await attempt("the phones", phoneClear);
   forgetNews();
