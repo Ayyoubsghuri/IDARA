@@ -32,10 +32,39 @@ function Attach([string]$window) {
 }
 #endregion
 
+function SheetIn($in, [string]$name) {
+    foreach ($s in $in.Worksheets) { if (([string]$s.Name).Trim() -eq $name.Trim()) { return $s } }
+    return $null
+}
 function SheetOf($step) {
-    if (-not $step.sheet) { return $book.ActiveSheet }
-    foreach ($s in $book.Worksheets) { if ([string]$s.Name -eq [string]$step.sheet) { return $s } }
-    Fail "there is no sheet '$($step.sheet)'"
+    $in = if ($step.book) { BookOf ([string]$step.book) } else { $book }
+    if (-not $step.sheet) { return $in.ActiveSheet }
+    $s = SheetIn $in ([string]$step.sheet)
+    if ($null -eq $s) { Fail "there is no sheet '$($step.sheet)' in $($in.Name)" }
+    return $s
+}
+# The other workbooks that are open, the ones the user can see.
+function Others {
+    $all = New-Object System.Collections.ArrayList
+    foreach ($b in $xl.Workbooks) {
+        if ([string]$b.Name -eq [string]$book.Name) { continue }
+        try { if (-not $b.Windows.Item(1).Visible) { continue } } catch { continue }
+        [void]$all.Add($b)
+    }
+    return , $all
+}
+function BookOf([string]$name) {
+    if ($name -eq [string]$book.Name) { return $book }
+    $bare = $name -replace '\.xl\w+$', ''
+    foreach ($b in (Others)) { if ([string]$b.Name -eq $name -or ([string]$b.Name -replace '\.xl\w+$', '') -eq $bare) { return $b } }
+    Fail "the workbook '$name' is not open in this Excel: open it, then ask again"
+}
+# Where a table goes: the cell that is asked, else the top of an empty sheet, else under what the sheet holds. Nothing is written over by itself.
+function PlaceIn($target, $step, $from) {
+    if ($step.to) { return $target.Range([string]$step.to).Resize(1, 1) }
+    $used = $target.UsedRange
+    if ($xl.WorksheetFunction.CountA($used) -eq 0) { return $target.Range('A1') }
+    return $target.Range("A$([int]$used.Row + [int]$used.Rows.Count + 1)")
 }
 function RangeOf($sheet, $step) {
     # The comma: else PowerShell takes the range apart and gives its cells one by one.
@@ -150,11 +179,69 @@ foreach ($step in @($ask.steps)) {
                     [void]$r.sheets.Add(@{ name = [string]$s.Name; used = [string]$s.UsedRange.Address($false, $false); locked = [bool]$s.ProtectContents; hidden = ([int]$s.Visible -ne -1); tables = @($names) })
                 }
                 try { $r.selection = [string]$xl.Selection.Address($false, $false) } catch { $r.selection = '' }
+                $r.books = New-Object System.Collections.ArrayList
+                foreach ($b in (Others)) {
+                    $in = @()
+                    foreach ($s in $b.Worksheets) { $in += @{ name = [string]$s.Name; used = [string]$s.UsedRange.Address($false, $false) } }
+                    [void]$r.books.Add(@{ name = [string]$b.Name; sheets = @($in) })
+                }
                 $r.cells = Cells $book.ActiveSheet.UsedRange ([int]$step.rows) ([int]$step.cols)
             }
             'read' { $r.cells = Cells (RangeOf $sheet $step) ([int]$step.rows) ([int]$step.cols) }
             'count' { $r.count = [int]$xl.WorksheetFunction.CountA((RangeOf $sheet $step)) }
-            'copy' { $book.SaveCopyAs([string]$step.file) }
+            'copy' { $(if ($step.of) { BookOf ([string]$step.of) } else { $book }).SaveCopyAs([string]$step.file) }
+            # What is already in the cells a copy would take: nothing is changed here.
+            'room' {
+                $r.count = 0
+                if ($step.to -and $step.to_book -ne 'new') {
+                    $target = SheetIn $(if ($step.to_book) { BookOf ([string]$step.to_book) } else { $book }) ([string]$step.to_sheet)
+                    if ($null -ne $target) {
+                        $from = RangeOf $sheet $step
+                        $r.count = [int]$xl.WorksheetFunction.CountA((PlaceIn $target $step $from).Resize([int]$from.Rows.Count, [int]$from.Columns.Count))
+                    }
+                }
+            }
+            'copy_to' {
+                $home1 = $sheet.Parent
+                $in = if ($step.to_book -eq 'new') { $xl.Workbooks.Add() } elseif ($step.to_book) { BookOf ([string]$step.to_book) } else { $book }
+                $away = [string]$in.Name -ne [string]$home1.Name
+                $from = RangeOf $sheet $step
+                # Whole columns: only as far as they are used.
+                $last = [int]$sheet.UsedRange.Row + [int]$sheet.UsedRange.Rows.Count - 1
+                if ([int]$from.Row + [int]$from.Rows.Count - 1 -gt $last) { $from = $from.Resize([Math]::Max(1, $last - [int]$from.Row + 1), [int]$from.Columns.Count) }
+                $full = [int]$xl.WorksheetFunction.CountA($from)
+                if ($full -eq 0) { Fail 'the cells to copy are empty' }
+                $name = if ($step.to_sheet) { [string]$step.to_sheet } else { [string]$sheet.Name }
+                $target = if ($step.to_book -eq 'new') { $in.Worksheets.Item(1) } else { SheetIn $in $name }
+                $new = $null
+                if ($null -eq $target) { $target = $new = $in.Worksheets.Add($none, $in.Worksheets.Item($in.Worksheets.Count)) }
+                try {
+                    if ($null -ne $new -or $step.to_book -eq 'new') { $target.Name = $name; $target.DisplayRightToLeft = [bool]$sheet.DisplayRightToLeft }
+                    if (-not $away -and [string]$target.Name -eq [string]$sheet.Name -and -not $step.to) { Fail 'copy_to needs to_sheet: the name of the other sheet' }
+                    $place = PlaceIn $target $step $from
+                    $h = [int]$from.Rows.Count; $w = [int]$from.Columns.Count
+                    [void]$from.Copy($place)
+                    $there = $place.Resize($h, $w)
+                    # A formula that looks elsewhere (another sheet, the other workbook) would be broken or tied to it: its result is kept.
+                    if ($from.HasFormula -ne $false) {
+                        $loose = $away -or $step.results -eq $true -or ($h * $w) -gt 20000
+                        if (-not $loose) {
+                            $a = Rows $from.Value2 $h $w; $b = Rows $there.Value2 $h $w
+                            for ($i = 0; $i -lt $h -and -not $loose; $i++) { for ($j = 0; $j -lt $w; $j++) { if ([string]$a[$i][$j] -ne [string]$b[$i][$j]) { $loose = $true; break } } }
+                        }
+                        if ($loose) { [void]$from.Copy(); [void]$place.PasteSpecial(-4163) }
+                    }
+                    if (-not $sheet.FilterMode -and [int]$xl.WorksheetFunction.CountA($there) -lt $full) { Fail 'some cells did not arrive' }
+                    if ($null -ne $new -or $step.to_book -eq 'new' -or [int]$place.Row -eq 1) { for ($j = 1; $j -le $w; $j++) { $target.Columns.Item([int]$place.Column + $j - 1).ColumnWidth = $from.Columns.Item($j).ColumnWidth } }
+                } catch {
+                    $why = $_
+                    if ($null -ne $new) { $xl.DisplayAlerts = $false; try { [void]$new.Delete() } catch { } finally { $xl.DisplayAlerts = $true } }
+                    throw $why
+                } finally { try { $xl.CutCopyMode = 0 } catch { }; try { [void]$book.Activate() } catch { } }
+                $r.name = "$($in.Name), sheet $($target.Name)"
+                $r.range = [string]$there.Address($false, $false)
+                $r.cells = Cells $there 4 12
+            }
             'compute' {
                 $v = $sheet.Evaluate([string]$step.formula)
                 if ($v -is [Array]) { $x = @(); foreach ($i in $v) { if ($x.Count -lt 60) { $x += (Plain $i) } }; $r.value = $x }

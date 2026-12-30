@@ -11,6 +11,7 @@ import { wordText } from "./docxText.ts";
 import { ToolOutput, normValue, oldWord, read_document, trimSheets } from "./files.ts";
 import { doclingPages, reads } from "./docling.ts";
 import { pdfBlocks } from "./pdfText.ts";
+import { type Piece, byMeaning, meaningReady, nearLines, tidyMeaning } from "./meaning.ts";
 import { readApart } from "./reader.ts";
 import { type Unit as Shown, noteOf, readTable, recText, unitsOf } from "./tableShape.ts";
 
@@ -139,6 +140,11 @@ export async function searchOne(a: { path: string; query: string; max?: number }
 /** The lines and paragraphs of a file, each with its place. */
 export const fileUnits = (p: string): Promise<{ units: Shown[]; about: string[] }> => opened(p);
 
+/** For the search by meaning: what is read there, line by line. */
+export async function piecesOne(a: { path: string }): Promise<Piece[]> {
+  return (await opened(a.path)).units.slice(0, 20_000).map((u) => ({ where: u.where, text: (u.row ? u.shown : u.text).slice(0, 1400) }));
+}
+
 /** What a file holds, without its text. */
 export async function outlineOne(a: { path: string }): Promise<string> {
   const o = await opened(a.path);
@@ -165,7 +171,7 @@ function filesOf(folder: string, max = 3000): string[] {
 const fits = (g: string) => new RegExp(`^${g.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`, "i");
 
 /** Tool: a text, a name, a number or a reference in one file, some files or all of them. */
-export async function search_files(a: { query: string; path?: string; paths?: string[] | string; folder?: string; pattern?: string; max_results?: number }): Promise<ToolOutput> {
+export async function search_files(a: { query: string; path?: string; paths?: string[] | string; folder?: string; pattern?: string; max_results?: number; meaning?: boolean }, say?: (t: string) => void, signal?: AbortSignal): Promise<ToolOutput> {
   const query = String(a.query ?? "").trim();
   if (!flat(query)) return { text: "ERROR: give query: the text, name or number to search" };
   const max = Math.min(upTo(200, 5000), Math.max(1, Number(a.max_results) || upTo(40, 100)));
@@ -185,6 +191,22 @@ export async function search_files(a: { query: string; path?: string; paths?: st
     if (a.pattern) files = files.filter((p) => fits(a.pattern!.includes("*") ? a.pattern! : `*${a.pattern}*`).test(path.basename(p)));
     // The small and recent ones first: most answers come at once.
     files = files.map((p) => ({ p, s: fs.statSync(p) })).filter((x) => x.s.size < 60e6).sort((x, y) => Number(x.s.size > 3e6) - Number(y.s.size > 3e6) || y.s.mtimeMs - x.s.mtimeMs).map((x) => x.p);
+  }
+  // What says the same in other words, when the small model for it is installed. A number or a reference is written or it is not.
+  const near = async () => {
+    if (!(await meaningReady())) return "";
+    try {
+      tidyMeaning();
+      const r = await byMeaning(query, files, (p) => readApart<Piece[]>("pieces", { path: p }, 60_000), { ms: named.length ? 90_000 : 45_000, most: upTo(6, 15), say, signal });
+      return `${r.hits.length ? `\nClose in MEANING, the nearest first (other words: read them and judge whether they answer):\n${nearLines(r.hits, upTo(500, 1400))}` : "\nNothing close in meaning either."}${r.left ? `\n(${r.left} file(s) not read for the meaning yet: ask again to go on)` : ""}`;
+    } catch (e: any) {
+      return signal?.aborted ? "" : `\n(The search by meaning did not work: ${String(e?.message ?? e).slice(0, 150)})`;
+    }
+  };
+  const words = /\p{L}{3}/u.test(query) && !/^\S*\d\S*$/.test(query);
+  if (a.meaning === true && words) {
+    const t = await near();
+    if (t) return { text: `"${query}", by meaning, in ${files.length === 1 ? rel(files[0]) : `${files.length} files`}:${t}` };
   }
   const until = Date.now() + (named.length ? 120_000 : 40_000);
   const found: Array<{ p: string; r: FileHits }> = [];
@@ -210,7 +232,7 @@ export async function search_files(a: { query: string; path?: string; paths?: st
   const bad = failed.length ? `\n${failed.slice(0, upTo(6)).join("\n")}${failed.length > upTo(6) ? `\n… and ${failed.length - 6} more files` : ""}` : "";
   const where = files.length === 1 ? rel(files[0]) : `${done - failed.length} files`;
   if (!found.length)
-    return { text: `"${query}" is NOT written in ${where} (${lines} lines searched).${bad}${close.length ? `\nNearly the same, perhaps a typing mistake (ask the user):\n${close.join("\n")}` : ""}${later}` };
+    return { text: `"${query}" is NOT written in ${where} (${lines} lines searched).${bad}${close.length ? `\nNearly the same, perhaps a typing mistake (ask the user):\n${close.join("\n")}` : ""}${later}${words ? await near() : ""}` };
   const total = found.reduce((n, f) => n + f.r.total, 0);
   let left = max;
   const parts = found.map(({ p, r }) => {

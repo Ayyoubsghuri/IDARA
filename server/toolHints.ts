@@ -10,7 +10,8 @@ import { CLI } from "./config.ts";
 import { acronymHints } from "./acronyms.ts";
 import { splitInto } from "./splitAsk.ts";
 import { MUSIC_RE, SILENT_RE, VIDEO_TEMPLATES, chooseTemplate, namedTemplate } from "./videoTemplates.ts";
-import { ALOUD_RE, SCHEDULE_RE } from "./extras.ts";
+import { MAIL_RE, hasMail } from "./mail.ts";
+import { ALOUD_RE, SCHEDULE_RE, WATCH_RE } from "./extras.ts";
 import { layerNames } from "./gis.ts";
 import { normValue } from "./files.ts";
 
@@ -223,7 +224,9 @@ export function toolPlan(question: string, opts: { hasFiles: boolean; lastHasFil
   if (has(PHOTO_RE, t) && !has(PPT, t) && !has(VIDEO_RE, t)) use(["edit_picture"], "work on the photo with ONE call of edit_picture (all the changes together: erase = the place of an object, after look_at_image; denoise, deblur, colorize; remove_background, background = a colour, enlarge = 2 to 4, crop, width, rotate, brightness ...)");
   if (board) use(CLI ? ["create_diagram"] : ["board"], CLI ? "draw it with create_diagram (nodes and arrows)" : "put it on the board with ONE call of board: all the cards, each with its parent or its links (read first what it is about with the data or file tools; action = read to see what the user put on it)");
   // "The newspaper every morning at 8": a request for later, whatever it is about.
-  if (has(SCHEDULE_RE, t) && !/\b(weather|m[ée]t[ée]o|prayer|pri[èe]re|forecast)\b|طقس|الصلاة|^(what|who|when|which|quel\w*|quand|qui|شنو|شكون|متى|فوقاش)(?=\s)/i.test(t)) return { tools: ["schedule_task"], hint: "(This is for a given time: ONE call of schedule_task with action create, request = what to do then without the time, every, time. If no hour is given take 08:00 and say so. Do not do the request itself now.)" };
+  if (has(SCHEDULE_RE, t) && !/\b(weather|m[ée]t[ée]o|prayer|pri[èe]re|forecast)\b|طقس|الصلاة|^(what|who|when|which|quel\w*|quand|qui|شنو|شكون|متى|فوقاش)(?=\s)/i.test(t)) return { tools: ["schedule_task"], hint: "(This is for a given time: ONE call of schedule_task with action create, request = what to do then without the time, every, time (every can be \"30 minutes\" or \"2 hours\"; a rare rhythm: cron). If no hour is given take 08:00 and say so. Do not do the request itself now.)" };
+  if (has(WATCH_RE, t) && on("schedule_task")) use(["schedule_task"], "to look again later by yourself: schedule_task, action create, request = what to look at and what to tell, every = \"30 minutes\" or what fits, times when it must stop; the user is asked, so do not ask first");
+  if (hasMail() && has(MAIL_RE, t) && !/\b(mail ?merge|publipostage)\b|\b(open|ouvre)\b.{0,20}\b(gmail|outlook|browser|chrome)\b|\bon (my|the) screen\b/i.test(t)) use(["mail"], "use the mailbox with the tool mail: list first (unread, from, subject, text, since) and take the ids it gives; read a message before you sum it up or answer it; an address you do not have: action contacts. To write: draft, or send when the user says to send (it asks the user by itself)");
   if (has(ALOUD_RE, t)) use(["speak"], "read it with speak (path of the document, or text; stop = true to stop)");
   else if (on("transcribe_audio") && has(AUDIO_RE, t) && !YOUTUBE.test(t) && (!has(VIDEO_RE, t.replace(/\.(mp4|mov|mkv|webm|avi)\b/gi, "")) || /\b(to|into|en|as) (an? )?(mp3|wav|m4a|audio)\b|\b(sound|audio|son) (of|from|out of|de)\b|\btranscri/i.test(t))) {
     if (/\b(vocals?|karaoke|instrumentals?)\b|كاريوكي/i.test(t)) use(["edit_audio"], "take voice and music apart with edit_audio, action separate");

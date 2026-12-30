@@ -58,6 +58,16 @@ if (!spawnSync(shell, ["-NoProfile", "-c", "1"]).error) {
   is("an empty sheet of that name is filled, not doubled", s2.did.every((d) => d.ok) && !/\(2\)/.test(s2.did[1]?.name ?? "") && s2.did[2]?.cells?.values[1][1] === 2, s2.did);
   const s1 = run([{ do: "split", range: "A1:D2", column: "A" }, LOOK]);
   is("one value only: said, nothing is made", s1.did.length === 1 && /one value only/.test(s1.did[0].why ?? ""), s1.did);
+  const cp = run([LOOK, { do: "copy_to", range: "A1:D4", to_sheet: "Copy" }, { do: "read", sheet: "Copy", range: "A1:D4", rows: 9, cols: 4 }, { do: "copy_to", range: "A1:B2", to_sheet: "Copy" }, { do: "copy_to", to_book: "stock", to_sheet: "Items" }, { do: "copy_to", book: "stock.xlsx", sheet: "Items", range: "A1:A2", to_sheet: "Data", to: "H1" }, { do: "copy_to", range: "A1:B4", to_book: "new" }, { do: "room", range: "A1:B2", to_sheet: "Data", to: "A3" }, { do: "room", range: "A1:B2", to_sheet: "Nope", to: "A3" }, { do: "copy", of: "stock.xlsx", file: path.join(dir, "stock copy.xlsx") }]);
+  is("the other open workbook is told", cp.did[0]?.books?.length === 1 && cp.did[0].books[0].name === "stock.xlsx" && cp.did[0].books[0].sheets[0].used === "A1:A2", cp.did[0]?.books);
+  is("a table is copied to a new sheet, made for it", cp.did[1]?.ok && /sheet Copy$/.test(cp.did[1].name ?? "") && cp.did[2]?.cells?.values[1][0] === "Rabat" && cp.did[2].cells.formulas[3][2] === "=B4*2", [cp.did.slice(1, 3), cp.log]);
+  is("  again into it: under what is there", cp.did[3]?.range === "A6:B7", cp.did[3]);
+  is("  to the other workbook, formulas as results", cp.did[4]?.ok && cp.did[4].range === "A4:D7" && cp.did[4].cells?.formulas[3][2] === 42, cp.did[4]);
+  is("  from the other workbook to a chosen cell", cp.did[5]?.range === "H1:H2" && cp.did[5].cells?.values[1][0] === "Pen", cp.did[5]);
+  is("  to a new workbook", cp.did[6]?.ok && /Book2, sheet Data/.test(cp.did[6].name ?? ""), cp.did[6]);
+  is("  what is in the way is counted, nothing written", cp.did[7]?.count === 4 && cp.did[8]?.count === 0 && fs.existsSync(path.join(dir, "stock copy.xlsx")), cp.did.slice(7));
+  const cx = run([{ do: "copy_to", to_book: "ghost.xlsx", to_sheet: "A" }]), cy = run([{ do: "copy_to", to_sheet: "Locked", range: "F1:G2" }]);
+  is("  not open, or empty: said", /not open/.test(cx.did[0]?.why ?? "") && /empty/.test(cy.did[0]?.why ?? ""), [cx.did, cy.did]);
   is("the copy is there", fs.existsSync(path.join(dir, "نسخة copy.xlsx")));
   const e = run([{ do: "write", sheet: "Locked", range: "A1", values: [["x"]] }, LOOK]), n = run([{ do: "read", sheet: "Nope" }]);
   is("a failure is told and stops the rest", e.did.length === 1 && /protected/.test(e.did[0].why ?? "") && /no sheet 'Nope'/.test(n.did[0]?.why ?? ""), [e.did, n.did]);
@@ -102,6 +112,17 @@ is("a question is counted by Excel, nothing is copied or changed", r?.text === "
   const answers = [{ here: true, steps: [{ do: "format", range: "A1:B1", bold: true }], done: true, say: "Done." }, { here: true, steps: [{ do: "sort", range: "A1:B4", column: "B" }], done: true, say: "Bold titles, sorted by Qty." }];
   const two = await askIn.run(async () => ({ ok: true }), () => onExcel({ ask: "make the titles bold and sort by Qty", before: "", lang: "en", picture: false, online: "", say: () => {}, model: async (p: string) => (prompts.push(p), answers[Math.min(i++, 1)]) } as any, win));
   is("two things asked: the sheet is looked at again and the second one is done", two?.text === "Bold titles, sorted by Qty." && steps.map((s) => s.do).join() === "look,copy,format,look,sort" && /2\. sort by Qty/.test(prompts[1]), [two, steps.map((s) => s.do)]);
+}
+{
+  const two = { ...sheet, books: [{ name: "stock.xlsx", sheets: [{ name: "Items", used: "A1:A2" }] }] };
+  const ask = async (step: object, room = 0) => { steps = []; asked = []; prompts = []; setHand(async (a) => { steps.push(...a.steps); return a.steps.map((s: any) => (s.do === "look" ? two : { do: s.do, ok: true, count: room, name: "stock.xlsx, sheet Items" })); }); return askIn.run(async (q) => (asked.push(q), { ok: true }), () => onExcel({ ask: "copy the table to stock", before: "", lang: "en", picture: false, online: "", say: () => {}, model: async (p: string) => (prompts.push(p), { here: true, steps: [step], done: true, say: "Copied." }) } as any, win)); };
+  const c1 = await ask({ do: "copy_to", range: "A1:B4", to_book: "stock.xlsx", to_sheet: "Items" });
+  is("copied to the other workbook: both files are kept as they were, nothing asked", c1?.text === "Copied." && !asked.length && steps.map((s) => s.do).join() === "look,copy,copy,copy_to" && steps[2].of === "stock.xlsx" && /"stock\.xlsx" \(sheets: "Items" A1:A2\)/.test(prompts[0]), [c1, steps]);
+  await ask({ do: "copy_to", range: "A1:B4", to_sheet: "Other", to: "C3" }, 5);
+  is("  over cells that hold something: asked first", asked.length === 1 && /write over the cells at C3 \(Other\)/.test(asked[0].detail), asked);
+  is("  the names are understood", (checked({ do: "copy_to", range: "[stock.xlsx]Items!A1:A2", to: "Data!H1" }) as any).book === "stock.xlsx" && (checked({ do: "copy_to", range: "A1", to: "Data!H1" }) as any).to_sheet === "Data" && /needs to_sheet/.test(why({ do: "copy_to", range: "A1:B2" })));
+  for (const t of ["add a sheet and copy the table to it", "copy this from sheet1 to sheet2", "copie le tableau dans l'autre classeur"]) is(`for the workbook: ${t}`, forExcel(t));
+  setHand(async (a) => { steps.push(...a.steps); return a.steps.map((s: any) => (s.do === "look" ? sheet : s.do === "count" ? { do: s.do, ok: true, count: full } : s.formula === fail && fail ? { do: s.do, ok: true, range: s.range, cells: { row: 5, col: 2, rows: 1, cols: 1, values: [["#NAME?"]], formulas: [[s.formula]] } } : { do: s.do, ok: true })); });
 }
 fail = "=SOMME(B2:B4)"; r = await go([{ here: true, steps: [{ ...sum, formula: fail }], done: true, say: "wrong" }, { here: true, steps: [sum], done: true, say: "Right." }]);
 is("a formula that gives an error is put right", r?.text === "Right." && /GIVES #NAME\?/.test(prompts[1]), [r, prompts[1]?.slice(-300)]);

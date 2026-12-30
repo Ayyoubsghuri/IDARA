@@ -25,6 +25,8 @@ import { MyTools } from "./MyTools";
 import { DarijaModel } from "./DarijaModel";
 import { DoclingSetting } from "./DoclingSetting";
 import { NetSearch } from "./NetSearch";
+import { MailSetting } from "./MailSetting";
+import { MeaningSetting } from "./MeaningSetting";
 import { DeskSettings, PhoneSettings } from "./PhoneSettings";
 import { EngineSetting } from "./EngineSetting";
 import { SpeechSetting } from "./SpeechSetting";
@@ -342,6 +344,12 @@ export function SettingsSheet({
             <DoclingSetting open={open} />
             <SpeechSetting open={open} />
           </section>
+
+          <Separator />
+
+          <MailSetting open={open} />
+
+          <MeaningSetting open={open} />
 
           <Separator />
 

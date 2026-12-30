@@ -11,6 +11,10 @@
 - The small window no longer takes the text you selected by itself. Press "Use selected text" when you want it.
 - The small window can be at the top of the screen: press "Top of screen", or drag IDARA there. "Stay in front": it stays above the other windows, or not.
 - While IDARA works, the small window shrinks to a lit strip at the edge of the screen, with Stop and New. When it is done, the window is back with the answer.
+- Excel: add a sheet, copy a table from sheet to sheet, or from one workbook to another. With the workbook open in Excel (small window), or as files.
+- Mail: Settings, Mail, connect your mailbox (Gmail: an app password). Then "what is new in my mail?", "find the message from Sara", "answer her", "move the bills to Bills". It always asks before it sends or deletes.
+- Requests at other rhythms: "every 30 minutes", "the first Monday of each month", or a cron line. IDARA can also propose to look again later by itself ("tell me when the price goes down"): it asks you first.
+- Find by meaning (Settings, off until you install its small model): when your words are not written in your files, it finds the passages that say the same thing, also in another language.
 
 ## 1.65.0 (2026-12-29)
 

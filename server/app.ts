@@ -69,7 +69,9 @@ import { FOLDER_PROMPT, type Question, type Reply, agreedFor, askIn, beginTurn, 
 import { automationAsk, automations, deleteAutomation, newWork, noteDone, runAutomation, saveAutomation } from "./automation.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
 import { allowWebPictures } from "./pictures.ts";
-import { ALOUD_RE, setScheduleConsent } from "./extras.ts";
+import { ALOUD_RE, renewTasks, setScheduleConsent } from "./extras.ts";
+import { meaningInstall, meaningRemove, meaningState } from "./meaning.ts";
+import { addMail, mailAddresses, removeMail } from "./mail.ts";
 import { withPeriod } from "./news.ts";
 import { AGAIN, PICTURE, READS, isRead, readAnew, readScanned, scanNote, scanPdf, showScan } from "./scanBoard.ts";
 import { installScan, removeScan, scanState, setBest } from "./scan.ts";
@@ -702,6 +704,26 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   // Models in GGUF files: the ones found on this computer, and the one being added.
   app.get("/api/gguf", async (req, res) => res.json({ state: ggufState(), ...(req.query.find ? { found: await foundGguf() } : {}) }));
   app.post("/api/gguf", (req, res) => res.json({ state: req.body?.action === "stop" ? stopGguf() : addGguf(String(req.body?.source ?? "")) }));
+
+  // The mailbox: tried and kept here, its password is never given back.
+  app.get("/api/mail", (_req, res) => res.json({ addresses: mailAddresses() }));
+  app.post("/api/mail", async (req, res) => {
+    try {
+      if (req.body?.action === "remove") removeMail(String(req.body?.address ?? ""));
+      else await addMail(req.body ?? {});
+      res.json({ addresses: mailAddresses() });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  // The small model that finds by meaning.
+  app.get("/api/meaning", async (_req, res) => res.json(await meaningState()));
+  app.post("/api/meaning", async (req, res) => {
+    if (req.body?.action === "install") meaningInstall();
+    else if (req.body?.action === "remove") await meaningRemove().catch(() => {});
+    res.json(await meaningState());
+  });
 
   // The web search made for models.
   app.get("/api/net-search", (_req, res) => res.json({ on: netOn() }));
@@ -2656,6 +2678,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     const server = app.listen(opts.port ?? PORT, "127.0.0.1", () => {
       const address = server.address();
       const port = typeof address === "object" && address ? address.port : Number(opts.port ?? PORT);
+      // The next times of the cron requests, given to Windows.
+      setTimeout(() => void renewTasks().catch(() => {}), CLI ? 3000 : 20_000).unref();
       if (CLI) return resolve(port);
       void phoneStart(port);
       console.log(`\n  IDARA is running:  http://localhost:${port}`);

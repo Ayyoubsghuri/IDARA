@@ -422,6 +422,49 @@ export async function edit_excel(args: { path: string; sheet?: string; operation
         log.push(`sheet '${o.name}' added`);
         break;
       }
+      case "copy_table": case "copy_sheet": {
+        // From a sheet of this file, or of another one, into a sheet that is made when there is none.
+        const other = o.from_file ? exists(String(o.from_file)) : p, same = path.resolve(other) === path.resolve(p);
+        if (path.extname(other).toLowerCase() !== ".xlsx") throw new Error("from_file must be .xlsx: convert it first with convert_file");
+        let from = wb;
+        if (!same) { from = new ExcelJS.Workbook(); await from.xlsx.readFile(other); }
+        const src = o.from_sheet ? from.getWorksheet(String(o.from_sheet)) : same ? ws : from.worksheets[0];
+        if (!src) throw new Error(`sheet '${o.from_sheet}' not found in ${path.basename(other)}. Sheets: ${from.worksheets.map((w: any) => w.name).join(", ")}`);
+        let top = 0, left = 1e9, bottom = 0, right = 0;
+        const asks = String(o.range ?? "").replace(/^.*!/, "").replace(/\$/g, "");
+        if (asks) {
+          if (!/^[A-Z]{1,3}\d+(:[A-Z]{1,3}\d+)?$/i.test(asks)) throw new Error(`'${asks}' is not a range like A1:D10`);
+          const [a, b] = asks.split(":"), A = src.getCell(a), B = src.getCell(b ?? a);
+          (top = Number(A.row)), (left = Number(A.col)), (bottom = Number(B.row)), (right = Number(B.col));
+        } else src.eachRow({ includeEmpty: false }, (row: any, r: number) => row.eachCell({ includeEmpty: false }, (c: any, n: number) => { if (c.value === null || c.value === "") return; top ||= r; bottom = r; left = Math.min(left, n); right = Math.max(right, n); }));
+        if (!top) throw new Error(`the sheet '${src.name}' is empty: nothing to copy`);
+        const name = String(o.to_sheet ?? o.name ?? src.name).slice(0, 31);
+        let to = wb.getWorksheet(name);
+        const fresh = !to;
+        if (to === src && !o.to_cell) throw new Error("copy_table needs to_sheet: the name of the other sheet");
+        to ??= wb.addWorksheet(name, { views: src.views?.map((v: any) => ({ rightToLeft: v.rightToLeft })) });
+        // Under what the sheet holds, unless a cell is given.
+        let under = 0;
+        to.eachRow({ includeEmpty: false }, (row: any, r: number) => { if ((row.values as unknown[]).some((v) => v !== null && v !== undefined && v !== "")) under = r; });
+        const at = o.to_cell ? to.getCell(String(o.to_cell).replace(/^.*!/, "").replace(/\$/g, "")) : to.getCell(under ? under + 2 : 1, 1), r0 = Number(at.row), c0 = Number(at.col);
+        // Read first: the two places can lie over each other.
+        const cells = Array.from({ length: bottom - top + 1 }, (_, i) => Array.from({ length: right - left + 1 }, (_, j) => {
+          const c = src.getCell(top + i, left + j), v = c.value as any, isFormula = v && typeof v === "object" && ("formula" in v || "sharedFormula" in v);
+          // A formula follows only when it looks at the same cells there; else its result.
+          const keeps = isFormula && same && r0 === top && c0 === left && !asks && v.formula && !/!/.test(v.formula);
+          return { v: c.isMerged && c.master.address !== c.address ? null : isFormula ? (keeps ? { formula: v.formula, result: v.result } : v.result ?? null) : v, style: { ...c.style } };
+        }));
+        let over = 0;
+        for (const [i, row] of cells.entries()) for (const j of row.keys()) { const v = to.getCell(r0 + i, c0 + j).value; if (v !== null && v !== "") over++; }
+        for (const [i, row] of cells.entries()) for (const [j, x] of row.entries()) { const c = to.getCell(r0 + i, c0 + j); c.value = x.v; c.style = x.style; }
+        for (const m of (src.model.merges ?? []) as string[]) {
+          const [a, b] = m.split(":").map((x) => src.getCell(x)), box = [Number(a.row), Number(a.col), Number(b.row), Number(b.col)];
+          if (box[0] >= top && box[2] <= bottom && box[1] >= left && box[3] <= right) try { to.mergeCells(box[0] - top + r0, box[1] - left + c0, box[2] - top + r0, box[3] - left + c0); } catch { /* joined already */ }
+        }
+        if (fresh || !under) for (let c = left; c <= right; c++) { const w = src.getColumn(c).width; if (w) to.getColumn(c - left + c0).width = w; }
+        log.push(`${cells.length} row(s) x ${right - left + 1} column(s) copied from ${same ? "" : `${path.basename(other)}, `}sheet '${src.name}' to sheet '${to.name}' at ${at.address}${fresh ? " (new sheet)" : ""}${over ? `. ${over} filled cell(s) there were written over: tell the user` : ""}`);
+        break;
+      }
       case "delete_sheet": {
         const t = wb.getWorksheet(String(o.name));
         if (!t) throw new Error(`sheet '${o.name}' not found`);
@@ -444,7 +487,7 @@ export async function edit_excel(args: { path: string; sheet?: string; operation
         break;
       }
       default:
-        throw new Error(`unknown op '${o.op}'. Ops: set, update, add_row, delete_rows, add_column, delete_column, rename_column, formula, total_row, sort, style, highlight_rows, freeze, add_sheet, delete_sheet, rename_sheet, select_sheet`);
+        throw new Error(`unknown op '${o.op}'. Ops: set, update, add_row, delete_rows, add_column, delete_column, rename_column, formula, total_row, sort, style, highlight_rows, freeze, add_sheet, copy_table, delete_sheet, rename_sheet, select_sheet`);
     }
   }
   computeFormulas(wb);

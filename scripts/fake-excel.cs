@@ -40,7 +40,7 @@ public class FTables : ArrayList { public FSheet S; public FTable Add(int a, obj
 public class FTitle { public string Text; } public class FChart { public FSheet S; public bool HasTitle; public FTitle ChartTitle = new FTitle(); public void SetSourceData(object r) { S.Log("data " + ((FRange)r).Address(false, false)); } }
 public class FShape { public string Name = "Chart 1"; public FChart Chart; } public class FShapes { public FSheet S; public FShape AddChart2(int a, int kind, double l, double t, double w, double h) { S.Log("chart " + kind); return new FShape { Chart = new FChart { S = S } }; } }
 public class FSheet {
-    public FBook B; public string Name; public bool ProtectContents, AutoFilterMode, FilterMode, DisplayRightToLeft; public FCols Columns { get { return UsedRange.Columns; } } public int Visible = -1; public Dictionary<int, object> C = new Dictionary<int, object>(); public FTables ListObjects; public FShapes Shapes;
+    public FBook B; public FBook Parent { get { return B; } } public string Name; public bool ProtectContents, AutoFilterMode, FilterMode, DisplayRightToLeft; public FCols Columns { get { return UsedRange.Columns; } } public int Visible = -1; public Dictionary<int, object> C = new Dictionary<int, object>(); public FTables ListObjects; public FShapes Shapes;
     public FSheet(FBook b, string n) { B = b; Name = n; ListObjects = new FTables { S = this }; Shapes = new FShapes { S = this }; }
     public void Log(string s) { Console.Error.WriteLine("XL " + Name + ": " + s); }
     public FRange UsedRange { get { int r0 = 9999, c0 = 999, r1 = 1, c1 = 1; foreach (int k in C.Keys) { r0 = Math.Min(r0, k / 1000); r1 = Math.Max(r1, k / 1000); c0 = Math.Min(c0, k % 1000); c1 = Math.Max(c1, k % 1000); } if (C.Count == 0) r0 = c0 = 1; return new FRange(this, r0, c0, r1 - r0 + 1, c1 - c0 + 1); } }
@@ -50,15 +50,17 @@ public class FSheet {
     public void Activate() { Log("activate"); } public object Delete() { B.Worksheets.All.Remove(this); Log("deleted, alerts " + B.X.DisplayAlerts); return true; }
 }
 public class FSheets : IEnumerable { public FBook B; public ArrayList All = new ArrayList(); public int Count { get { return All.Count; } } public IEnumerator GetEnumerator() { return All.GetEnumerator(); } public FSheet Item(int i) { return (FSheet)All[i - 1]; } public FSheet Add(object a, object after) { var s = new FSheet(B, "Sheet9"); All.Add(s); return s; } }
-public class FBook { public FApp X; public string Name = "sales.xlsx"; public bool ReadOnly; public FSheets Worksheets; public FSheet ActiveSheet; public void SaveCopyAs(string f) { System.IO.File.WriteAllText(f, "copy"); } }
+public class FWin { public bool Visible = true; } public class FWins { public FWin Item(int i) { return new FWin(); } }
+public class FBooks : IEnumerable { public FApp X; public ArrayList All = new ArrayList(); public IEnumerator GetEnumerator() { return All.GetEnumerator(); } public FBook Make(string n, string s) { var b = new FBook { X = X, Name = n }; b.Worksheets = new FSheets { B = b }; b.Worksheets.All.Add(new FSheet(b, s)); b.ActiveSheet = b.Worksheets.Item(1); All.Add(b); return b; } public FBook Add() { return Make("Book2", "Sheet1"); } }
+public class FBook { public FWins Windows = new FWins(); public void Activate() { } public FApp X; public string Name = "sales.xlsx"; public bool ReadOnly; public FSheets Worksheets; public FSheet ActiveSheet; public void SaveCopyAs(string f) { System.IO.File.WriteAllText(f, "copy"); } }
 public class FFunctions { public double CountA(object o) { var r = (FRange)o; int n = 0; for (int i = 0; i < r.H; i++) for (int j = 0; j < r.W; j++) if (r.S.C.ContainsKey((r.Row + i) * 1000 + r.Column + j)) n++; return n; } }
-public class FApp { public object Selection; public bool DisplayAlerts = true, ScreenUpdating = true; public int CutCopyMode; public FFunctions WorksheetFunction = new FFunctions(); }
+public class FApp { public FBooks Workbooks; public object Selection; public bool DisplayAlerts = true, ScreenUpdating = true; public int CutCopyMode; public FFunctions WorksheetFunction = new FFunctions(); }
 public class FWindow {
     public FApp Application = new FApp(); public FBook Parent;
     public FWindow() {
         Parent = new FBook { X = Application }; Parent.Worksheets = new FSheets { B = Parent }; var s = new FSheet(Parent, "Data"); var l = new FSheet(Parent, "Locked") { ProtectContents = true }; Parent.Worksheets.All.Add(s); Parent.Worksheets.All.Add(l); Parent.ActiveSheet = s;
         object[][] v = { new object[] { "City", "Qty", "Price", "Date" }, new object[] { "Rabat", 2.0, 10.5, new DateTime(2026, 3, 1) }, new object[] { "\u0641\u0627\u0633", 5.0, 8.0, new DateTime(2026, 3, 2) }, new object[] { "Agadir", 1.0, "=B4*2", null } };
         for (int i = 0; i < v.Length; i++) for (int j = 0; j < v[i].Length; j++) if (v[i][j] != null) s.C[(i + 1) * 1000 + j + 1] = v[i][j];
-        Application.Selection = s.Range("B2");
+        Application.Selection = s.Range("B2"); Application.Workbooks = new FBooks { X = Application }; Application.Workbooks.All.Add(Parent); var o = Application.Workbooks.Make("stock.xlsx", "Items"); o.Worksheets.Item(1).C[1001] = "Item"; o.Worksheets.Item(1).C[2001] = "Pen";
     }
 }

@@ -30,9 +30,11 @@ export function keyOf(id: ProviderId): { key: string; from: "saved" | "env" } | 
 /** The key of a program or an online service ("app:mailchimp"), and the sign-in made in the browser ("sign:notion"). */
 export const appKey = (name: string) => saved()[`app:${name}`] || null;
 export const signIn = (name: string) => saved()[`sign:${name}`] || null;
+/** The mailboxes of the user, with their passwords (server/mail.ts). */
+export const mailKeys = () => Object.entries(saved()).flatMap(([k, v]) => (k.startsWith("mail:") && v ? [v] : []));
 export const savedKeys = () => Object.keys(saved()).filter((k) => /^(app|sign):/.test(k));
 
-export function saveKey(id: ProviderId | `app:${string}` | `sign:${string}`, key: string | null): void {
+export function saveKey(id: ProviderId | `app:${string}` | `sign:${string}` | `mail:${string}`, key: string | null): void {
   const all = saved();
   if (key) all[id] = key;
   else delete all[id];

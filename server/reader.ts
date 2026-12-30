@@ -10,11 +10,11 @@ import { fileURLToPath } from "url";
 import { Worker } from "worker_threads";
 import { read_document, read_excel } from "./files.ts";
 import { pdfInfo } from "./pdfText.ts";
-import { outlineOne, searchOne } from "./search.ts";
+import { outlineOne, piecesOne, searchOne } from "./search.ts";
 import { inRoom, whole } from "./room.ts";
 import { readFor, reads } from "./docling.ts";
 
-const JOBS: Record<string, (a: any) => unknown> = { read_document, read_excel, search: searchOne, outline: outlineOne, pdf_info: pdfInfo };
+const JOBS: Record<string, (a: any) => unknown> = { read_document, read_excel, search: searchOne, outline: outlineOne, pieces: piecesOne, pdf_info: pdfInfo };
 const FILE = "reader.mjs";
 const here = fileURLToPath(import.meta.url);
 

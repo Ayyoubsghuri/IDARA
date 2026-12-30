@@ -2,6 +2,7 @@
  * Read a text aloud (the voices of Pocket TTS, those of Windows for Arabic), compare two documents, and requests that IDARA does by itself at a given time
  * (Windows Task Scheduler + "ordo" in a terminal). Everything stays on this computer.
  */
+import { Cron } from "croner";
 import { ChildProcess, execFile, spawn } from "child_process";
 import crypto from "crypto";
 import fs from "fs";
@@ -271,7 +272,7 @@ export async function compare_documents(a: Record<string, any>): Promise<ToolOut
 // ------------------------------------------------------------------ requests at a given time
 const TASKS = path.join(STATE, "schedule");
 const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-interface Task { id: string; request: string; folder: string; when: string; open: boolean; made: string }
+interface Task { id: string; request: string; folder: string; when: string; open: boolean; made: string; cron?: string; times?: number; until?: string }
 const tasks = (): Task[] => {
   try {
     return fs.readdirSync(TASKS).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(fs.readFileSync(path.join(TASKS, f), "utf-8")) as Task).sort((x, y) => x.made.localeCompare(y.made));
@@ -281,11 +282,36 @@ const tasks = (): Task[] => {
 };
 /** A page or a file must never be able to plant a task: only a message of the user that speaks of a time. */
 let wanted = false;
-export const SCHEDULE_RE = /\b(every|each|chaque|tous les|toutes les|kola?|kul)\s+(\d+ )?(working |single )?(days?|mornings?|evenings?|nights?|noon|weeks?|workdays?|((mon|tues|wednes|thurs|fri|satur|sun)days?)|jours?|matins?|soirs?|nuits?|semaines?|(lun|mar|mercre|jeu|vendre)dis?|samedis?|dimanches?|nhar|yo?um|sba7|simana)\b|\b(schedule (it|this|that|a|the|me|to)|automatically at|daily at|weekly at|programme[rz]|programme[- ](le|la|moi|ça)|planifie[rz]?|remind me|rappelle[- ]moi|(tomorrow|demain|ghed+a) (morning|evening|at|matin|soir|[àa]|m3a)(?=\s|$)|m3a \d)|\b(at|à)\s*\d{1,2}([:h]\d{0,2}|\s*(am|pm)\b)|(كل|كول)\s+(يوم|نهار|صباح|مساء|ليلة|عشية|[أا]سبوع|سيمانة|[إا]ثنين|اثنين|ثلاثاء|[أا]ربعاء|خميس|جمعة|سبت|[أا]حد)|يوميا|يومياً|أسبوعيا|(^|[\s،])((غدا|غداً|غدوا) (في|مع|على|الصباح|صباحا|الساعة|ف)|برمج|ذكرني|فكرني)(?=[\s،]|$)|تلقائيا/i;
+const AT_A_TIME = /\b(every|each|chaque|tous les|toutes les|kola?|kul)\s+(\d+ )?(working |single )?(days?|mornings?|evenings?|nights?|noon|weeks?|workdays?|((mon|tues|wednes|thurs|fri|satur|sun)days?)|jours?|matins?|soirs?|nuits?|semaines?|(lun|mar|mercre|jeu|vendre)dis?|samedis?|dimanches?|nhar|yo?um|sba7|simana)\b|\b(schedule (it|this|that|a|the|me|to)|automatically at|daily at|weekly at|programme[rz]|programme[- ](le|la|moi|ça)|planifie[rz]?|remind me|rappelle[- ]moi|(tomorrow|demain|ghed+a) (morning|evening|at|matin|soir|[àa]|m3a)(?=\s|$)|m3a \d)|\b(at|à)\s*\d{1,2}([:h]\d{0,2}|\s*(am|pm)\b)|(كل|كول)\s+(يوم|نهار|صباح|مساء|ليلة|عشية|[أا]سبوع|سيمانة|[إا]ثنين|اثنين|ثلاثاء|[أا]ربعاء|خميس|جمعة|سبت|[أا]حد)|يوميا|يومياً|أسبوعيا|(^|[\s،])((غدا|غداً|غدوا) (في|مع|على|الصباح|صباحا|الساعة|ف)|برمج|ذكرني|فكرني)(?=[\s،]|$)|تلقائيا/i;
+/** "every 30 minutes", "each 2 hours", "hourly", a cron line. */
+const OFTEN = /\b(every|each|chaque|toutes? les|tous les)\s+(\d+ |other |half |half an )?(minutes?|mins?|hours?|heures?|months?|mois)\b|\bhourly\b|\bcron(job| ?tab)?s?\b|كل\s+(\d+\s*|نصف\s+)?(دقيقة|دقائق|ساعة|ساعات|ساعتين|شهر)/i;
+export const SCHEDULE_RE = new RegExp(`${AT_A_TIME.source}|${OFTEN.source}`, "i");
+/** "Tell me when …", "keep an eye on …": the user names no time, IDARA proposes one and asks. */
+export const WATCH_RE = /\b(keep (an eye|checking|watching|track)|check (it |this |that |on it )?(again|back|later)|monitor (this|that|the|my|it)|(let me know|tell me|notify me|warn me|alert me) (when|if|as soon)|surveille[rz]?|(pr[ée]viens|avertis|alerte)[- ]moi|dis[- ]moi (quand|d[èe]s que))\b|راقب|(أخبرني|اخبرني|نبهني|أعلمني|علمني|قول ليا) (عندما|حين|إذا|اذا|ملي|فاش)/i;
 /** "Read this letter for me": to hear it, unless something else is asked with it ("read the file for me and find the total"). */
 const FOR_ME = String.raw`^(?!.*(?:\b(?:and|then|summar\w*|explain\w*|translat\w*|tell|find|extract\w*|check\w*|what|how|which|et|puis|r[ée]sum\w*|expliqu\w*|tradui\w*|trouve\w*|dis|quel\w*)\b|لخص|ترجم|اشرح|شرح|استخرج|ثم|\?|؟)).*(?:\bread\b(?:\s+[^\s,;!]+){1,8}?\s+(?:for|to)\s+(?:me|us)\b|\blis[- ](?:moi|nous)\b|(?:^|\s)(?:اقرأ|اقرا|إقرأ|قرا|قرأ|قرى)\s+(?:لي|ليا|لينا|عليا|علي)(?:\s|$)|(?:^|\s)(?:اقرأ|اقرا|إقرأ|قرا|قرأ|قرى)(?:\s+\S+){1,6}?\s+(?:لي|ليا|لينا|عليا)(?:\s|$))`;
 export const ALOUD_RE = new RegExp(String.raw`\b(aloud|out loud|read (it |this |that |the \w+ |[\w.-]+ )?to me|stop (reading|speaking|talking)|text to speech|say (it|this) (aloud|in)|[àa] (haute|voix haute)|lis[- ](le|la|moi|les)\b.*(voix|[ée]coute)|sound file of|pocket ?tts|tts|voice[- ]?over|(text|this|it|document|word|pdf) (in)?to (an? )?(audio|speech|voice|mp3|podcast)|en (audio|podcast))\b|(إلى|الى|لـ?) ?(صوت|أوديو|اوديو)|بصوت|سمعني|نسمعو|قراه ليا|voix haute|(?:arr[êe]te\w*|stoppe\w*)(?: de)? (?:la lecture|lire|parler)|\b(?:mp3|wav|fichier audio|audio) (?:de|du|of|from) (?:ce |cette |ces |this |the |la |le |les |l')?(?:texte?s?|document|lettre|letter|word|pdf|rapport|report)\b|${FOR_ME}`, "i");
 export const setScheduleConsent = (question: string) => (wanted = SCHEDULE_RE.test(question));
+
+/** "every 30 minutes" as a cron line; "" when it is not one of these. */
+const often = (every: string) => {
+  const m = /^(?:every |each )?(\d+|half an)?\s*(minutes?|mins?|hours?|months?)$/i.exec(every.trim()), n = /half/i.test(m?.[1] ?? "") ? 30 : Number(m?.[1] ?? 1);
+  if (/^hourly$/i.test(every.trim())) return "0 * * * *";
+  if (!m || !n) return "";
+  if (/^month/i.test(m[2])) return n < 12 ? `0 8 1 */${n} *` : "";
+  if (/^min/i.test(m[2]) || /half/i.test(m[1] ?? "")) return n < 60 ? `*/${n} * * * *` : n % 60 ? "" : `0 */${n / 60} * * *`;
+  return n < 24 ? `0 */${n} * * *` : "";
+};
+/** The next times of a cron line (croner), in the time of this computer; or why it is refused. */
+export function runsOf(line: string, count: number, from = new Date()): Date[] | string {
+  const cron = line.trim().replace(/\s+/g, " ");
+  if (cron.split(" ").length !== 5 && !/^@(hourly|daily|weekly|monthly|yearly|annually)$/i.test(cron)) return "ERROR: cron has five parts: minute hour day month weekday, e.g. */30 9-17 * * 1-5";
+  let runs: Date[];
+  try { runs = new Cron(cron, { paused: true }).nextRuns(Math.max(count, 12), from); } catch (e: any) { return `ERROR: this cron line is not right: ${String(e?.message ?? e).replace(/^\w+Pattern: /, "")}`; }
+  if (!runs.length) return "ERROR: this cron line never comes.";
+  if (runs.some((r, i) => i && r.getTime() - runs[i - 1].getTime() < 5 * 60_000 - 1)) return "ERROR: at most once every 5 minutes: each time the model works.";
+  return runs.slice(0, count);
+}
 
 export function whenOf(a: Record<string, any>, now = new Date()): { trigger: string; at: string; days: string; text: string } | string {
   const h = /^(\d{1,2})(?:[:hH](\d{2})?)?\s*(am|pm)?$/i.exec(String(a.time ?? "").trim());
@@ -329,28 +355,46 @@ export async function schedule_task(a: Record<string, any>): Promise<ToolOutput>
     return { text: `Removed: ${l.map(show).join("; ")}` };
   }
   if (action !== "create") return { text: "ERROR: action must be create, list or delete" };
-  if (!wanted) return { text: "ERROR: not scheduled: the user did not ask for something at a given time in this message. Ask them." };
   const request = String(a.request ?? "").trim().slice(0, 2000);
   if (!request) return { text: "ERROR: request = what IDARA must do at that time, as the user would write it." };
-  const w = whenOf(a);
+  const line = String(a.cron ?? "").trim() || often(String(a.every ?? "")), times = Math.min(AHEAD, Math.max(0, Math.round(Number(a.times) || 0)));
+  const runs = line ? runsOf(line, times || AHEAD) : null;
+  if (typeof runs === "string") return { text: runs };
+  const w = runs ? { trigger: "runs", at: runs.map(local).join(";"), days: "", text: `${new Cron(line, { paused: true }).describe()!.replace(/\.$/, "")}${times ? `, ${times} time(s)` : ""} (cron ${line}), first on ${local(runs[0]).replace("T", " ").slice(0, 16)}` } : whenOf(a);
   if (typeof w === "string") return { text: w };
   if (!WIN || !fs.existsSync(node)) return { text: "ERROR: scheduled requests need IDARA installed on Windows with the Setup (not the portable version)." };
-  if (CLI && !(await agreed("SCHEDULE this request", `${w.text}\n${request}\nIn: ${WORK}`))) return { text: "ERROR: not done: the user said no." };
-  const t: Task = { id: `t${crypto.randomBytes(3).toString("hex")}`, request, folder: WORK, when: w.text, open: a.open_result !== false, made: new Date().toISOString() };
+  // Not a time the user gave in this message: IDARA proposes it by itself (or a page tries to), and nothing is set without a yes.
+  if ((CLI || !wanted) && !(await agreed(wanted ? "SCHEDULE this request" : "IDARA wants to come back to this by itself", `${w.text}\n${request}\nIn: ${WORK}`, false, !wanted))) return { text: "ERROR: not done: the user said no." };
+  const t: Task = { id: `t${crypto.randomBytes(3).toString("hex")}`, request, folder: WORK, when: w.text, open: a.open_result !== false && !runs, made: new Date().toISOString(), ...(runs ? { cron: line, ...(times ? { times } : {}), until: runs.at(-1)!.toISOString() } : {}) };
   const file = path.join(TASKS, `${t.id}.json`);
   fs.mkdirSync(TASKS, { recursive: true });
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(file, JSON.stringify(t));
-  const r = await powershell(`
-$x=New-ScheduledTaskAction -Execute $env:ORDO_EXE -Argument $env:ORDO_ARGS
-$at=[datetime]::Parse($env:ORDO_AT,[Globalization.CultureInfo]::InvariantCulture)
-if($env:ORDO_EVERY -eq 'once'){$g=New-ScheduledTaskTrigger -Once -At $at}elseif($env:ORDO_EVERY -eq 'day'){$g=New-ScheduledTaskTrigger -Daily -At $at}else{$g=New-ScheduledTaskTrigger -Weekly -DaysOfWeek ($env:ORDO_DAYS -split ',') -At $at}
-$o=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2)
-Register-ScheduledTask -TaskPath '\\ORDO\\' -TaskName $env:ORDO_ID -Action $x -Trigger $g -Settings $o -Force | Out-Null`,
-    { ORDO_EXE: node, ORDO_ARGS: `"${cli}" --task "${file}"`, ORDO_AT: w.at, ORDO_EVERY: w.trigger, ORDO_DAYS: w.days, ORDO_ID: t.id }, 60000);
+  const r = await register(t.id, w);
   if (r.code) {
     fs.rmSync(file, { force: true });
     return { text: `ERROR: Windows did not accept the task: ${r.err || r.out}` };
   }
   return { text: `Scheduled ${show(t)}. The computer must be on and the user signed in; if it was off, IDARA does it when it is back. A small window shows the work${t.open ? ", then the result opens" : ""}. What needs a yes (deleting, moving files, commands) is not done by itself. To stop it: "remove the task ${t.id}".` };
+}
+/** Windows does not read cron: it gets the next times of the line, and more of them each time IDARA starts (renewTasks). Also IDARA closed, they come. */
+const AHEAD = 40;
+const local = (d: Date) => { const two = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}:00`; };
+const register = (id: string, w: { trigger: string; at: string; days: string }) => powershell(`
+$x=New-ScheduledTaskAction -Execute $env:ORDO_EXE -Argument $env:ORDO_ARGS
+if($env:ORDO_EVERY -eq 'runs'){$g=@($env:ORDO_AT -split ';' | ForEach-Object {New-ScheduledTaskTrigger -Once -At ([datetime]::Parse($_,[Globalization.CultureInfo]::InvariantCulture))})}else{
+$at=[datetime]::Parse($env:ORDO_AT,[Globalization.CultureInfo]::InvariantCulture)
+if($env:ORDO_EVERY -eq 'once'){$g=New-ScheduledTaskTrigger -Once -At $at}elseif($env:ORDO_EVERY -eq 'day'){$g=New-ScheduledTaskTrigger -Daily -At $at}else{$g=New-ScheduledTaskTrigger -Weekly -DaysOfWeek ($env:ORDO_DAYS -split ',') -At $at}}
+$o=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+Register-ScheduledTask -TaskPath '\\ORDO\\' -TaskName $env:ORDO_ID -Action $x -Trigger $g -Settings $o -Force | Out-Null`,
+    { ORDO_EXE: path.join(ROOT, "bin", "node", "node.exe"), ORDO_ARGS: `"${path.join(ROOT, "cli", "ordo.mjs")}" --task "${path.join(TASKS, `${id}.json`)}"`, ORDO_AT: w.at, ORDO_EVERY: w.trigger, ORDO_DAYS: w.days, ORDO_ID: id }, 60000);
+/** The cron tasks that have few times left get the next ones; those done as often as asked go. A run of a task starts IDARA too, so they never run dry. */
+export async function renewTasks(now = new Date(), put = register) {
+  if (!WIN) return;
+  for (const t of tasks().filter((x) => x.cron)) {
+    if (t.times) { if (t.until && new Date(t.until).getTime() + 3 * 3600_000 < now.getTime()) await schedule_task({ action: "delete", id: t.id }); continue; }
+    const half = runsOf(t.cron!, AHEAD / 2, now), all = runsOf(t.cron!, AHEAD, now);
+    if (typeof half === "string" || typeof all === "string" || (t.until && new Date(t.until) > half.at(-1)!)) continue;
+    if (!(await put(t.id, { trigger: "runs", at: all.map(local).join(";"), days: "" })).code) fs.writeFileSync(path.join(TASKS, `${t.id}.json`), JSON.stringify({ ...t, until: all.at(-1)!.toISOString() }));
+  }
 }
