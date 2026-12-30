@@ -1,5 +1,15 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.65.2 (2026-12-30)
+
+- New look of the small window: clear glass that blurs what is behind it. At the top of the screen it is one notch that grows open, like on an iPhone.
+- Chess in the small window: "play chess". IDARA sees the board on the screen, the AI chooses each move and IDARA moves the pieces, until the game is over. Only against the computer: help in an online game against a person is cheating, so it says no.
+- The small window stays small: short answers, a few lines at most, with "Show all" for the rest. While it works, the strip says in a few words what it is doing.
+- Yes or No in simple words, on the computer and on the phone: what IDARA wants to do, where, what you asked, and that nothing is done if you say No.
+- Drag and drop is about three times faster.
+- Several things in one drag: "put these three files in the folder Bills".
+- Drawing with the mouse: lines, rectangles and circles, for example in Paint.
+
 ## 1.65.1 (2026-12-29)
 
 - Faster in the small window: IDARA keeps its connection to Windows open instead of starting it again for each click.

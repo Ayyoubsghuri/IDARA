@@ -56,6 +56,7 @@ app.whenReady().then(async () => {
     const small = await look("({ ask: document.activeElement?.id, bubble: document.getElementById('bubble').offsetHeight, hint: !document.getElementById('hint').hidden, bridge: Boolean(window.quick) })");
     is("the quick key opens the bubble, ready to write", small.ask === "ask" && small.hint && small.bridge && small.bubble > 80 && small.bubble < 220, small);
     is("its tab is at the right edge of the screen", at.x + at.width === area.x + area.width && at.y >= area.y && at.y + at.height <= area.y + area.height, { at, area });
+    is("the glass has the picture of what is behind, or is darker", process.env.IDARA_GLASS || process.platform === "win32" ? await look("document.body.classList.contains('glass') && getComputedStyle(document.getElementById('bubble')).backgroundImage.includes('data:image/jpeg')") : !(await look("document.body.classList.contains('glass')")));
     // A click on IDARA closes the bubble and opens it; dragged, it keeps its side and its height.
     const seen = () => look("getComputedStyle(document.getElementById('bubble')).display !== 'none'");
     await look("document.getElementById('me').click()");
@@ -84,7 +85,7 @@ app.whenReady().then(async () => {
     await go(area.x + area.width / 2, area.y + 10, "end");
     await wait(400);
     const f = await flat(), fb = quick.getBounds();
-    is("dragged to the top: the tab lies along the top edge, the bubble under it", f.up && fb.y === area.y && f.t.y === 0 && f.t.w > 300 && f.t.h < 90 && f.u.y >= 100 && f.t.r <= f.w && f.c.r <= f.t.r && f.c.b <= f.t.b && f.m.y >= 0, [f, fb]);
+    is("dragged to the top: the tab lies along the top edge, in one piece with the bubble", f.up && fb.y === area.y && f.t.y === 0 && f.t.w > 300 && f.t.h < 90 && f.u.y === 0 && f.u.h > 150 && f.t.r <= f.w && f.c.r <= f.t.r && f.c.b <= f.t.b && f.m.y >= 0, [f, fb]);
     await shot("up.png");
     await go(area.x + area.width / 2, area.y + 10, "start");
     await go(area.x + area.width - 2, area.y + 10, "move");
@@ -94,7 +95,7 @@ app.whenReady().then(async () => {
     await look("document.getElementById('ask').value = 'open excel', document.getElementById('go').click()");
     await wait(900);
     const h2 = await look("(() => { const n = document.getElementById('new').getBoundingClientRect(), t = document.getElementById('halt').getBoundingClientRect(); return { r: n.right <= innerWidth && n.bottom <= innerHeight, side: n.x > t.x, h: t.height }; })()"), hb = quick.getBounds();
-    is("  while it works: a strip along the top", h2.r && h2.side && h2.h > 30 && hb.y === area.y && hb.height < 90 && hb.width < 220, [h2, hb]);
+    is("  while it works: a strip along the top", h2.r && h2.side && h2.h > 30 && hb.y === area.y && hb.height < 90 && hb.width < 420 && /Use a window/.test(await look("document.getElementById('where').textContent")), [h2, hb]);
     await shot("upstrip.png");
     await look("document.getElementById('halt').click()");
     await wait(300);
@@ -125,7 +126,7 @@ app.whenReady().then(async () => {
     await look("document.getElementById('new').click(), document.getElementById('ask').value = 'open excel', document.getElementById('go').click()");
     await wait(900);
     const thin = quick.getBounds(), strip = await look("({ mini: document.body.classList.contains('mini'), bubble: getComputedStyle(document.getElementById('bubble')).display, halt: document.getElementById('halt').getBoundingClientRect().height, fits: document.getElementById('tab').getBoundingClientRect().bottom <= innerHeight && document.getElementById('new').getBoundingClientRect().bottom <= innerHeight })");
-    is("while it works: a strip at the edge, with Stop and New", strip.mini && strip.bubble === "none" && strip.halt > 30 && strip.fits && thin.width < 90 && thin.height < 220 && thin.x + thin.width === whole.x + whole.width && quick.isVisible(), [strip, thin, whole]);
+    is("while it works: a strip at the edge, with Stop and New", strip.mini && strip.bubble === "none" && strip.halt > 30 && strip.fits && thin.width < 90 && thin.height < 280 && thin.x + thin.width === whole.x + whole.width && quick.isVisible(), [strip, thin, whole]);
     if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, "strip.png"), (await quick.webContents.capturePage()).toPNG());
     globalThis.ordoDesk.aside(true);
     is("  it stays while IDARA looks behind", quick.isVisible());

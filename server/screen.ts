@@ -44,7 +44,7 @@ export const aboutWindow = (ask: string) => {
   return t.length > 2 && t.length < 3000 && !AWAY.test(t) && (!NEW_FILE.test(t) || HERE.test(t));
 };
 /** What stays beside the hands for the open window: to look something up, to count, to ask. */
-export const WITH_WINDOW = new Set(["control_windows", "web_search", "web_read", "search_site", "search_news", "live_info", "current_time", "evaluate_expression", "speak", "memory", "ask_user"]);
+export const WITH_WINDOW = new Set(["control_windows", "chess", "web_search", "web_read", "search_site", "search_news", "live_info", "current_time", "evaluate_expression", "speak", "memory", "ask_user"]);
 /** The request speaks of files on the disk, not of the window. */
 export const OWN_FILES = /\b(?:folders?|dossiers?|director(?:y|ies)|(?:my|these|those|all|both|two|mes|ces|les|deux) (?:\w+ )?(?:files|pdfs?|documents|fichiers|pictures|images|photos))\b|\b(?:in|from|with|dans|avec) (?:idara|ordo)\b|مجلد|ملفاتي|هاد الملفات|هذه الملفات/i;
 /** The window behind the small one, when the request is for it and IDARA may use it. */

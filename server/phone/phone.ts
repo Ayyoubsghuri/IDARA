@@ -169,11 +169,11 @@ export const phoneNews = {
     void tellAway({ kind: "ask", title: "IDARA is waiting for you", text: a.title, ...(chatOf(chat) ? { chat } : {}) }, seen, () => asks.has(a.id));
   },
   /** An answer that ends with a question: its yes or no can come from the phone (done() tells it, after a work that took time). */
-  follow: (e: { id: string; title: string; danger: boolean }, chat: string) => {
+  follow: (e: { id: string; title: string; detail?: string; danger: boolean }, chat: string) => {
     if (!phonesOn()) return;
     // Only the last one waits: an old question is not kept for ever.
     for (const o of [...asks.values()]) if (o.follow) phoneNews.over(o.id);
-    const a: Asked = { id: e.id, chat, title: e.title.slice(0, 400), detail: "", danger: e.danger, words: false, choices: [], follow: true };
+    const a: Asked = { id: e.id, chat, title: e.title.slice(0, 400), detail: String(e.detail ?? "").slice(0, 1000), danger: e.danger, words: false, choices: [], follow: true };
     asks.set(a.id, a);
     changed(chat);
   },

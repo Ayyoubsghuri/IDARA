@@ -134,7 +134,7 @@ try {
   is("a question comes to the phone, with its conversation", q?.kind === "ask" && q.chat === "c1", q);
   is("the open list hears of it at once", (await later).body.asks.length === 1);
   const a = (await ask("GET", "/chat?id=c1")).body.ask;
-  is("what is asked", /USE your tool/.test(a?.title) && a.danger && !fs.existsSync(kept), a);
+  is("what is asked", /May I use your tool/.test(a?.title) && a.danger && !fs.existsSync(kept), a);
   is("yes from the phone", (await ask("POST", "/answer", { body: { id: a.id, ok: true } })).status === 200);
   for (let i = 0; i < 40 && !fs.existsSync(kept); i++) await wait(100);
   is("the work went on with this yes", /hello/.test(fs.existsSync(kept) ? fs.readFileSync(kept, "utf-8") : ""));

@@ -2,6 +2,7 @@
  * The small window works on the computer, in front of the user: pages, songs and files open in the programs of the user,
  * never in the browser or the side panel of IDARA, which the user does not see from there.
  */
+import { chessAsk } from "./chess.ts";
 import path from "path";
 import { WITH_WINDOW } from "./screen.ts";
 import { type Win, onPc, pcReady, stepAside } from "./windows.ts";
@@ -57,7 +58,7 @@ export const fullAsk = (ask: string): "on" | "off" | null => {
 /** "Open YouTube, search for X and play it, full screen": what to play there, in whichever way it is said. */
 export function playAsk(ask: string): { name: string; args: Record<string, unknown>; only: true } | null {
   const { rest, full } = splitFull(ask.trim().replace(/[.!?؟]+$/, ""));
-  if (!rest || rest.length > 200 || rest.includes("\n") || /spotify|deezer|soundcloud|netflix|anghami|\bvlc\b/i.test(rest)) return null;
+  if (!rest || chessAsk(ask) || rest.length > 200 || rest.includes("\n") || /spotify|deezer|soundcloud|netflix|anghami|\bvlc\b/i.test(rest)) return null;
   const AND = "(?:\\s*[,،]\\s*|\\s+)(?:(?:and then|and|then|et puis|et|puis|و|ومن بعد)\\s*)*", GO = "(?:open|go to|launch|start|ouvre[zr]?|va sur|lance[zr]?|[اأ]?فتح|حل|دخل ل|سير ل)\\s*(?:up |my |the |mon |le |ليا |لي )*";
   let t = rest.replace(/^(?:(?:please|pls|can you|could you|idara|svp|stp|عافاك|من فضلك)[\s,،]+)+/i, ""), tube = /you ?tube|يوتيوب/i.test(t);
   const browser = new RegExp(`^${GO}(?:(?:google )?chrome|(?:microsoft |ms )?edge|firefox|brave|opera|browser|navigateur|كروم|(?:ال)?متصفح)${AND}`, "iu"), site = new RegExp(`^(?:${GO})?(?:you ?tube(?:\\.com)?|(?:ال)?يوتيوب)${AND}`, "iu");

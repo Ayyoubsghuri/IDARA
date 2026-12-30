@@ -208,7 +208,7 @@ r = await say("open my school exam and answer it");
 is("  an exam gets no such word", !/free practice quiz/.test(r.sent), "");
 answers = [];
 // ---- Out of the way while it works in the program behind
-const { control_windows } = await import("../server/windows.ts"), seen: boolean[] = [];
+const { control_windows, strokesOf } = await import("../server/windows.ts"), seen: boolean[] = [];
 (globalThis as any).ordoDesk = { aside: (on: boolean) => seen.push(on), awake() {} };
 const { askIn } = await import("../server/folder.ts"), agree = (f: () => Promise<unknown>) => askIn.run((async () => ({ ok: true })) as any, f);
 await agree(() => control_windows({ window: "Contrat", steps: [{ do: "read" }] }));
@@ -235,6 +235,14 @@ is("  then it is back", seen.at(-1) === false && seen.filter((x) => !x).length =
   await use({ do: "drag", ref: "e1", to: "e4" });
   is("  but the recycle bin is asked about every time", asks.some((q) => /"danger":true/.test(q) && /Recycle Bin/.test(q)), asks);
   const { needsHands } = await import("../server/screen.ts");
+  did.length = 0;
+  await use({ do: "drag", ref: "e1, e3", to: "e2", slow: true });
+  const two = did.find((s) => s.do === "drag") as any;
+  is("several things in one drag, slowly when asked", two?.id === "1" && JSON.stringify(two.with) === '["3"]' && two.onto === "2" && two.slow === true, did);
+  await use({ do: "draw", ref: "e2", strokes: [[[10, 10], [90, 90]], { shape: "circle", x: 50, y: 50, r: 20 }, { shape: "rect", x: 5, y: 5, w: 20, h: 10 }] });
+  const art = did.find((s) => s.do === "draw") as any;
+  is("lines and shapes are drawn", art?.id === "2" && art.strokes.length === 3 && art.strokes[0].at.length === 2 && art.strokes[1].cx === 50 && art.strokes[2].at.length === 5, art);
+  is("a drawing without places is refused", /^ERROR/.test(await use({ do: "draw", ref: "e2", strokes: [] })) && typeof strokesOf([[["a", 1], [2, 3]]]) === "string" && typeof strokesOf(Array.from({ length: 200 }, () => [[1, 1], [2, 2]])) === "string");
   is("asked in words", needsHands("drag the card to Done") && needsHands("glisse la carte dans Fini") && needsHands("hover over the menu"));
 }
 // ---- A picture is only looked at, and kept when the user wants one

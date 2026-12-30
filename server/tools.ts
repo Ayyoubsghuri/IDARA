@@ -995,7 +995,7 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
     if (done) return done;
   }
   if (/^my_/.test(name)) return runMine(name, a, toolSignal, toolStatus);
-  if (!CLI && (name === "use_service" || name === "skill" || name === "control_windows")) return (await controlTool(name, a, toolSignal, toolStatus)) as ToolOutput;
+  if (!CLI && (name === "use_service" || name === "skill" || name === "control_windows" || name === "chess")) return (await controlTool(name, a, toolSignal, toolStatus)) as ToolOutput;
   if (WINDOW_TOO.includes(name) || name === "zip_files" || name === "compress_files") return withStudio((await folderTool(name, a, toolSignal, toolStatus)) as ToolOutput);
   switch (name) {
     case "acronym": return { text: acronym({ query: String(a.query ?? a.acronym ?? "") }) };

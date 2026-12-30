@@ -1,7 +1,7 @@
 {
   "name": "ordo",
   "private": true,
-  "version": "1.65.1",
+  "version": "1.65.2",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -47,6 +47,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",
     "autoprefixer": "^10.4.21",
+    "chess.js": "^1.4.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "croner": "^11.2.1",

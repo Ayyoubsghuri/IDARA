@@ -305,11 +305,11 @@ function Mine($dot, [IntPtr[]]$handles) {
     if ($handles -notcontains $under) { Fail 'this place is not on the screen, or another window covers it: scroll until all of it is seen' }
 }
 # Real small moves: a page and a program only notice a mouse that moves.
-function Glide($from, $to, [int]$steps) {
+function Glide($from, $to, [int]$steps, [int]$pause = 15) {
     for ($i = 1; $i -le $steps; $i++) {
         [void][Ordo.Native]::SetCursorPos([int]($from.X + ($to.X - $from.X) * $i / $steps), [int]($from.Y + ($to.Y - $from.Y) * $i / $steps))
         [Ordo.Native]::mouse_event(0x0001, 0, 0, 0, $zero)
-        Start-Sleep -Milliseconds 15
+        Start-Sleep -Milliseconds $pause
     }
 }
 function Hover($element, [IntPtr[]]$handles) {
@@ -333,18 +333,76 @@ function Drag([string]$id, [string]$onto, $step, [IntPtr[]]$handles) {
         IntoView $t
         $from = Spot $e $null $null; $to = Spot $t $step.x $step.y
     }
-    Mine $from $handles
     Mine $to $handles
+    # Several things: each is chosen with Ctrl, then all are carried by the first.
+    if (@($step.with).Count -and $step.with) {
+        $chosen = @($e) + @(@($step.with) | ForEach-Object { Find $handles ([string]$_) })
+        foreach ($x in $chosen) { if ($x.Current.IsOffscreen) { Fail 'not all of these things are on the screen: scroll, or drag them in two times' } }
+        for ($i = 0; $i -lt $chosen.Count; $i++) {
+            $dot = Spot $chosen[$i] $null $null
+            Mine $dot $handles
+            if ($i) { [Ordo.Native]::keybd_event(0x11, 0, 0, $zero) }
+            try { Tap $dot } finally { if ($i) { [Ordo.Native]::keybd_event(0x11, 0, 2, $zero) } }
+            Start-Sleep -Milliseconds 60
+        }
+        Start-Sleep -Milliseconds 350
+    }
+    Mine $from $handles
+    Carry $from $to ([bool]$step.slow)
+}
+function Tap($dot) {
+    [void][Ordo.Native]::SetCursorPos($dot.X, $dot.Y)
+    [Ordo.Native]::mouse_event(0x0001, 0, 0, 0, $zero)
+    Start-Sleep -Milliseconds 30
+    [Ordo.Native]::mouse_event(0x02, 0, 0, 0, $zero)
+    Start-Sleep -Milliseconds 15
+    [Ordo.Native]::mouse_event(0x04, 0, 0, 0, $zero)
+}
+# The button of the mouse is held from one place to the other. Slow: for a program that did not notice the quick one.
+function Carry($from, $to, [bool]$slow) {
+    $k = 1; if ($slow) { $k = 4 }
     [void][Ordo.Native]::SetCursorPos($from.X, $from.Y)
-    Start-Sleep -Milliseconds 80
+    Start-Sleep -Milliseconds (30 * $k)
     [Ordo.Native]::mouse_event(0x02, 0, 0, 0, $zero)
     # Whatever happens, the button of the mouse is let go.
     try {
-        Start-Sleep -Milliseconds 150
-        Glide $from $to 25
-        Start-Sleep -Milliseconds 250
-        Glide $to $to 2
+        Start-Sleep -Milliseconds (40 * $k)
+        Glide $from $to (10 * $k) 8
+        Start-Sleep -Milliseconds (60 * $k)
+        Glide $to $to 2 8
     } finally { [Ordo.Native]::mouse_event(0x04, 0, 0, 0, $zero) }
+}
+# Lines drawn with the mouse on an element (a sheet to draw on); the places are in percent of it.
+function Draw($element, $strokes, [IntPtr[]]$handles) {
+    IntoView $element
+    foreach ($stroke in @($strokes)) {
+        # A circle stays round on a wide sheet: its places are counted from its middle, in percent of the shorter side.
+        if ($null -ne $stroke.cx) {
+            $m = Spot $element ([double]$stroke.cx) ([double]$stroke.cy); $b = $element.Current.BoundingRectangle; $u = [Math]::Min($b.Width, $b.Height) / 100
+            $dots = @(@($stroke.at) | ForEach-Object { $d = New-Object Ordo.Native+Dot; $d.X = [int]($m.X + $u * $_.x); $d.Y = [int]($m.Y + $u * $_.y); $d })
+        } else { $dots = @(@($stroke.at) | ForEach-Object { Spot $element ([double]$_.x) ([double]$_.y) }) }
+        if (-not $dots.Count) { continue }
+        foreach ($d in $dots) { Mine $d $handles }
+        [void][Ordo.Native]::SetCursorPos($dots[0].X, $dots[0].Y)
+        [Ordo.Native]::mouse_event(0x0001, 0, 0, 0, $zero)
+        Start-Sleep -Milliseconds 25
+        [Ordo.Native]::mouse_event(0x02, 0, 0, 0, $zero)
+        try {
+            Start-Sleep -Milliseconds 20
+            $n = 0
+            for ($i = 1; $i -lt $dots.Count; $i++) {
+                $a = $dots[$i - 1]; $b = $dots[$i]
+                $parts = [Math]::Max(1, [int]([Math]::Sqrt([Math]::Pow($b.X - $a.X, 2) + [Math]::Pow($b.Y - $a.Y, 2)) / 14))
+                for ($j = 1; $j -le $parts; $j++) {
+                    [void][Ordo.Native]::SetCursorPos([int]($a.X + ($b.X - $a.X) * $j / $parts), [int]($a.Y + ($b.Y - $a.Y) * $j / $parts))
+                    [Ordo.Native]::mouse_event(0x0001, 0, 0, 0, $zero)
+                    if ((++$n % 3) -eq 0) { Start-Sleep -Milliseconds 1 }
+                }
+            }
+            Start-Sleep -Milliseconds 20
+        } finally { [Ordo.Native]::mouse_event(0x04, 0, 0, 0, $zero) }
+        Start-Sleep -Milliseconds 20
+    }
 }
 # The wheel turns what is under the mouse: the mouse goes over the window when it is somewhere else, and back to its place after.
 function Wheel([IntPtr]$h, [int]$lines) {
@@ -665,6 +723,20 @@ do {
                 'click' { Click (Find (@($at, $handle) + (Popups $handle)) $step.id) $step }
                 'hover' { $all = @($at, $handle) + (Popups $handle); Hover (Find $all $step.id) $all; Start-Sleep -Milliseconds 400 }
                 'drag' { Drag $step.id ([string]$step.onto) $step (@($at, $handle) + (Popups $handle)) }
+                'draw' { Draw (Find (@($at, $handle) + (Popups $handle)) $step.id) $step.strokes (@($at, $handle) + (Popups $handle)) }
+                # The whole window in its true size, and where its corner is: a place in the picture is then a place on the screen.
+                'grab' {
+                    Picture $at $step.file 100000
+                    $b = $A::FromHandle($at).Current.BoundingRectangle; $v = [System.Windows.Forms.SystemInformation]::VirtualScreen
+                    $r.x = [Math]::Max([int]$b.X, $v.X); $r.y = [Math]::Max([int]$b.Y, $v.Y)
+                }
+                'spots' {
+                    $own = @($at, $handle) + (Popups $handle)
+                    $dots = @(@($step.at) | ForEach-Object { $d = New-Object Ordo.Native+Dot; $d.X = [int]$_.x; $d.Y = [int]$_.y; Mine $d $own; $d })
+                    if ($step.carry) { Carry $dots[0] $dots[1] $true } else { foreach ($d in $dots) { Tap $d; Start-Sleep -Milliseconds 140 } }
+                    # Away from the board: the next picture shows it without the mouse.
+                    if ($step.rest) { [void][Ordo.Native]::SetCursorPos([int]$step.rest.x, [int]$step.rest.y) }
+                }
                 'type' {
                     $e = Find @($at, $handle) $step.id
                     if ($web -and -not $e.Current.IsPassword) { Write-Seen $step.id @($at, $handle) ([string]$step.text) ([bool]$step.add) } else { Write-Text $e ([string]$step.text) ([bool]$step.add) }
@@ -678,7 +750,7 @@ do {
                 'picture' { Picture $at $step.file $(if ($step.small) { 1024 } else { 1600 }) }
                 'wait' { if ($step.until -or $step.gone) { $r.count = [int](Until (@((Top $handle), $handle) + (Popups $handle)) ([string]$step.until + [string]$step.gone) ([bool]$step.gone) ([int]$step.ms)) } else { Start-Sleep -Milliseconds ([Math]::Min(30000, [int]$step.ms)) } }
             }
-            if (@('click', 'type', 'keys', 'scroll', 'hover', 'drag') -contains $step.do) { Start-Sleep -Milliseconds 150 }
+            if (@('click', 'type', 'keys', 'scroll', 'hover', 'drag', 'draw') -contains $step.do) { Start-Sleep -Milliseconds 150 }
         } catch {
             $r.ok = $false
             $r.why = [string]$_.Exception.Message

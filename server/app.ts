@@ -61,9 +61,11 @@ import { CAN, usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, ke
 import { answersIt, beforeText, excelInFront, forExcel, noExcel, goesOnInExcel, onExcel } from "./excelLive.ts";
 import { freeName, isMine, notMine, ownFiles } from "./ownFiles.ts";
 import { followUp, saysChanged, yesTo } from "./followUp.ts";
+import { SMALL_ANSWER, followAbout, plainly } from "./plainAsk.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
 import { FULL_SAID, GIVES_BACK, IN_PANEL, ON_PC, doMedia, fullAsk, fullScreen, mediaAsk, playAsk, showFile, titleInFront } from "./inFront.ts";
 import { NEW_FILE, OWN_FILES, aboutWindow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
+import { chessAsk } from "./chess.ts";
 import { lastWindow, refOfMark, wantsPicture, pcReady, RISKY, type Win } from "./windows.ts";
 import { FOLDER_PROMPT, type Question, type Reply, agreedFor, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { automationAsk, automations, deleteAutomation, newWork, noteDone, runAutomation, saveAutomation } from "./automation.ts";
@@ -1042,7 +1044,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (!CLI && goesOn(q)) return done({ ok: true });
       abort.signal.addEventListener("abort", no, { once: true });
       asked.set(id, end);
-      writeSse(res, { type: "confirm", id, ...q });
+      // In cmd as it is, with every detail; in the windows and on the phone in simple words.
+      const said = [...(body.messages ?? [])].reverse().find((m) => m.role === "user")?.content.split("\n\nThe text I selected")[0] ?? "";
+      writeSse(res, { type: "confirm", id, ...q, ...(CLI || q.words ? {} : plainly(q, detectLanguage(said) ?? "en", said)) });
     });
     if (CLI) {
       // A stopped request may still be finishing its last tool: its changes belong to it, not to this one.
@@ -1608,8 +1612,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         const more = !CLI && !failed ? followUp(said) : null;
         if (more) {
           const id = `follow_${Math.random().toString(36).slice(2)}`;
-          phoneNews.follow({ id, ...more, danger: RISKY.test(more.title) }, String(body.session ?? ""));
-          writeSse(res, { type: "follow", id, ...more });
+          const about = followAbout(said, more.title, lang ?? "en", question);
+          phoneNews.follow({ id, ...more, detail: about, danger: RISKY.test(more.title) }, String(body.session ?? ""));
+          writeSse(res, { type: "follow", id, ...more, about });
         }
         writeSse(res, { type: "done", durationMs: Date.now() - startTime, model, used: spent() });
       };
@@ -1864,8 +1869,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const trivial = !lastHasFiles && !plan && question.trim().split(/\s+/).length <= 3;
       // "open hespress.com", "scroll down": done at once, no planning round.
       // The small window is always about what is open behind it.
-      const takenUp = small && Boolean(goingOn || saidTwice) && !fromStart(said1) && Boolean(past1?.steps.some((s) => /^(control_windows|browser_open|youtube)$/.test(s.name))) && !playAsk(question);
-      const behind = useTools && !CLI && body.quick && !body.board && !lastHasFiles && !hasFiles && !/<text>/.test(question) ? await windowBehind(question, abort.signal, takenUp).catch(() => null) : null;
+      const takenUp = small && Boolean(goingOn || saidTwice) && !fromStart(said1) && Boolean(past1?.steps.some((s) => /^(control_windows|browser_open|youtube|chess)$/.test(s.name))) && !playAsk(question);
+      const behind = useTools && !CLI && body.quick && !body.board && !lastHasFiles && !hasFiles && !/<text>/.test(question) ? await windowBehind(question, abort.signal, takenUp || chessAsk(question)).catch(() => null) : null;
       const seenWin = behind && (!modelInfo.provider || (await askIn.run(askUser, () => agreedFor(`screen:${behind.program}`, `looking at ${behind.program}`, `LOOK at the window "${behind.title.slice(0, 80)}"`, `What it shows goes to ${modelInfo.provider}, whose model you chose.`, false, true)))) ? behind : null;
       if (seenWin) off.delete("control_windows");
       if (takenUp && seenWin && lastMsg?.role === "user") lastMsg.content += FROM_HERE;
@@ -1879,8 +1884,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (onlyHere) for (const t of TOOL_DECLARATIONS) if (!ON_PC.has(t.function.name) && !didIt.has(t.function.name)) off.add(t.function.name);
       // The hands on the computer are always there in the small window: after a page was opened, the rest is done in it.
       if (small && pcReady()) off.delete("control_windows");
+      // A game of chess on the screen: only there, and the model plays each move itself.
+      const chessNow = small && pcReady() && (chessAsk(question) || (takenUp && Boolean(past1?.steps.some((s) => s.name === "chess"))));
+      if (chessNow) off.delete("chess"); else off.add("chess");
       if (small && plan && (seenWin && onlyHere || plan.tools.some((n) => off.has(n)))) plan = null;
-      const folder = seenWin ? { tools: ["control_windows"], steps: [forWindow(seenWin)] } : useTools && !api ? withControl(folderPlan(question), modelInfo.provider ? "" : question) : null;
+      const folder = chessNow ? { tools: ["chess", "control_windows", "browser_open"], steps: [`play chess on the screen of the user with the tool chess${seenWin ? `, window = "${seenWin.title.slice(0, 60).replace(/"/g, "'")}"` : ""}: first without move, then with the move you choose, again and again until the game is over. If no board is open: browser_open https://www.chess.com/play/computer, start a game against the computer with control_windows, then chess. A game against a person online is never played`] } : seenWin ? { tools: ["control_windows"], steps: [forWindow(seenWin)] } : useTools && !api ? withControl(folderPlan(question), modelInfo.provider ? "" : question) : null;
       // The work on the files of the folder is clear by itself: no planning round.
       if (folder) plan = { tools: [...folder.tools, ...(plan?.tools ?? [])], hint: `(${[...folder.steps, folder.tools.includes("control_windows") && usesProgram(question) ? "" : plan?.hint.replace(/^\(|\)$/g, "")].filter(Boolean).join("; ")}.)` };
       const named = useTools && !api ? calledByName(question) : [];
@@ -2120,7 +2128,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         lastMsg.content += `\n\n(The user has this web page ${CLI ? "open in IDARA's browser" : "open in the side panel"}: ${page} . If the request is about it, use browser_do (target = the words on the element) or browser_look to see it first; do not only describe it. ${/youtu\.?be/.test(page) ? `For a song or a video use the tool youtube, not clicks: action search reads all the result pages (title_has = a word or a part of a word that must be in the title), then play with the url of the one that fits; other = true for one not played yet.${playedNames().length ? ` Already played: ${playedNames().join(" | ")}.` : ""} When the user says no, another, \"I mean…\", what you gave was wrong: put their earlier words and the new ones together and search differently, never the same thing again.` : "To play a song or a video, click its title."} If the request is about something else, ignore the page.)`;
       }
       /** The tools that the plan and the words of the request speak of. */
-      const likely = selectTools(hasFiles, question, [...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(small && pcReady() ? ["control_windows"] : []), ...(page || direct ? BROWSER_TOOLS : []), ...(sounds ? AUDIO_TOOLS : []), ...(past1 && (same || speaksOfIt(said1)) ? past1.steps.map((s) => s.name) : [])], off);
+      const likely = selectTools(hasFiles, question, [...(plan?.tools ?? []), ...(wanted ? [wanted.tool] : []), ...(small && pcReady() ? ["control_windows"] : []), ...(chessNow ? ["chess", "browser_open"] : []), ...(page || direct ? BROWSER_TOOLS : []), ...(sounds ? AUDIO_TOOLS : []), ...(past1 && (same || speaksOfIt(said1)) ? past1.steps.map((s) => s.name) : [])], off);
       if (api && useTools) {
         const asked = wantedTools(question, [...(target ? [target.tool] : []), ...(direct ? [direct.name] : []), ...(page || direct ? ["browser_do", "browser_look"] : []), ...(sounds ? AUDIO_TOOLS : [])]);
         const more = new Set(messages.flatMap((m) => m.loads ?? []));
@@ -2155,6 +2163,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       let saidOnly = false;
       const quiz = small && useTools && pcReady() && practiceAsk(question);
       if (quiz && lastMsg?.role === "user") lastMsg.content += practiceHow(question);
+      if (small && useTools && lastMsg?.role === "user") lastMsg.content += SMALL_ANSWER;
       const hands = small && useTools && pcReady() && !direct?.only;
       let maxSteps = whole() ? API_STEPS : hands ? MAX_STEPS * 3 : onWeb(likely.map((t) => t.function.name)) ? MAX_STEPS * 2 : MAX_STEPS;
       const reviewOn = useTools && !readNow && (settings.reviewWork ?? true) && (!light || parts.length > 2) && !direct?.only && !(folder && !agentPlan && !FILE_WORK.test(question));

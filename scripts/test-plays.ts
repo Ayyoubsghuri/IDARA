@@ -113,6 +113,9 @@ r.oninput=()=>v.textContent="loud "+r.value;b.onclick=()=>h.textContent="chosen 
   is("a card is dropped where it belongs", /dropped one/.test(await again()), [t.slice(0, 1200), d1.slice(0, 500)]);
   const d2 = await use([{ do: "drag", ref: ref("Loose card"), to: ref("Other place") }]);
   is("and in a page that follows the mouse itself", /carried to other place/.test(await again()), d2.slice(0, 500));
+  const fast = Date.now();
+  await use([{ do: "drag", ref: ref("Loose card"), to: ref("Other place") }]);
+  is("  quickly", Date.now() - fast < 4000, Date.now() - fast);
   const d3 = await use([{ do: "drag", ref: ref("Loudness"), x: 80 }]), loud = Number(/loud (\d+)/.exec(await again())?.[1]);
   is("a slider goes where it is asked", loud >= 150 && loud <= 170, [loud, d3.slice(0, 500)]);
   const at = Date.now();
@@ -128,6 +131,23 @@ r.oninput=()=>v.textContent="loud "+r.value;b.onclick=()=>h.textContent="chosen 
   is("  and is clicked", /chosen now/.test(await again()), d5.slice(0, 500));
   const before = fs.readdirSync(os.tmpdir()).filter((f) => /^idara-look-/.test(f)).length, shot = await askIn.run((async () => ({ ok: true })) as any, () => control_windows({ window: "cards page", steps: [{ do: "picture" }] }));
   is("its picture is seen, and no file stays", (shot.images?.[0]?.length ?? 0) > 5000 && !shot.links?.length && fs.readdirSync(os.tmpdir()).filter((f) => /^idara-look-/.test(f)).length === before, shot.text);
+}
+// ---- Several things in one drag, and lines drawn with the mouse
+if (edge) {
+  fs.writeFileSync(path.join(box, "many.html"), `<title>many page</title><style>div{border:1px solid;padding:10px;margin:5px;width:260px;user-select:none}.on{background:#9cf}</style>
+<div class=i>File one</div><div class=i>File two</div><div class=i>File three</div><div id=z>Folder place</div><p id=o>nothing moved</p><canvas id=c role=img aria-label="Drawing sheet" width=300 height=200 style="border:1px solid"></canvas><p id=n>no line</p>
+<script>const l=[...document.querySelectorAll(".i")];let on=0;for(const d of l)d.onmousedown=e=>{if(e.ctrlKey){d.classList.toggle("on");return}if(!d.classList.contains("on")){l.forEach(x=>x.classList.remove("on"));d.classList.add("on")}on=1};
+let far=0,k=0,p=[];onmousemove=e=>{if(on)far++;if(k)p.push([e.offsetX,e.offsetY])};onmouseup=e=>{if(on&&far>3&&e.target===z)o.textContent="moved: "+l.filter(x=>x.classList.contains("on")).map(x=>x.textContent).join(" + ");on=far=0;if(k){lines++;const w=Math.max(...p.map(q=>q[0]))-Math.min(...p.map(q=>q[0]));n.textContent="lines "+lines+" wide "+Math.round(w)+" points "+p.length}k=0};let lines=0;c.onmousedown=e=>{k=1;p=[[e.offsetX,e.offsetY]]}</script>`);
+  spawn(edge, [`--user-data-dir=${path.join(box, "profile")}`, "--new-window", String(pathToFileURL(path.join(box, "many.html")))], { stdio: "ignore" });
+  const { control_windows } = await import("../server/windows.ts"), { askIn } = await import("../server/folder.ts");
+  const use = async (steps: object[]) => (await askIn.run((async () => ({ ok: true })) as any, () => control_windows({ window: "many page", steps }))).text;
+  let t = "";
+  for (let i = 0; i < 12 && !/File one/.test(t); i++) { await wait(1500); t = await use([{ do: "read" }]); }
+  const ref = (name: string) => new RegExp(`\\[(e\\d+)\\] \\w+ "${name}`).exec(t)?.[1], again = () => use([{ do: "wait", seconds: 0.5 }, { do: "read" }]);
+  const m = await use([{ do: "drag", ref: `${ref("File one")}, ${ref("File three")}`, to: ref("Folder place") }]);
+  is("two files are carried together", /moved: File one \+ File three/.test(await again()), [t.slice(0, 900), m.slice(0, 500)]);
+  const w = await use([{ do: "draw", ref: ref("Drawing sheet"), strokes: [[[10, 10], [90, 10]], { shape: "circle", x: 50, y: 50, r: 25 }] }]), a = await again(), wide = Number(/lines 2 wide (\d+)/.exec(a)?.[1]);
+  is("a line and a circle are drawn", wide > 80 && wide < 125, [wide, w.slice(0, 500), a.slice(-500)]);
 }
 // ---- Full screen with the key of the player, and out of it
 if (edge) {

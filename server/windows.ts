@@ -3,6 +3,7 @@
  * data/apps/pc.ps1 does it with Windows UI Automation; here is what is allowed: the user is asked for each program, never a
  * password field, never the terminal IDARA runs in, nor the windows that protect the computer.
  */
+import { stepWords } from "./plainAsk.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -203,6 +204,28 @@ const cut = (l: string[], most: number) => {
   const fields = l.slice(i).filter((x) => /^\s*\[e\d+\] (?:Edit|ComboBox)\b/.test(x)).slice(0, 8).map((x) => x.trim().slice(0, 200));
   return `${l.slice(0, i).join("\n")}\n… ${l.length - i} more lines: read with find (a name, a word of a button) shows them with their numbers${fields.length ? `\nFields further down:\n${fields.join("\n")}` : ""}`;
 };
+/** What is drawn: lines through places (0 to 100 of the sheet), or a circle, a rectangle, a line. */
+export function strokesOf(v: unknown): Array<{ at: Array<{ x: number; y: number }>; cx?: number; cy?: number }> | string {
+  const num = (n: unknown) => (n == null || n === "" || !Number.isFinite(Number(n)) ? NaN : Number(n)), dot = (p: any) => (Array.isArray(p) ? { x: num(p[0]), y: num(p[1]) } : { x: num(p?.x), y: num(p?.y) });
+  // One line alone: [[1, 2], [3, 4]].
+  const all = Array.isArray(v) ? (v.length > 1 && v.every((p) => (Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === "number")) || (p && typeof p === "object" && !Array.isArray(p) && !("shape" in p) && "x" in p && "y" in p && !("w" in p))) ? [v] : v) : v ? [v] : [];
+  const out: Array<{ at: Array<{ x: number; y: number }>; cx?: number; cy?: number }> = [];
+  for (const s of all as any[]) {
+    const shape = String(s?.shape ?? "").toLowerCase(), [x, y] = [num(s?.x), num(s?.y)];
+    if (/circle|ellipse|oval/.test(shape)) {
+      const w = num(s.r ?? s.radius) || num(s.w ?? s.width) / 2 || 10, h = num(s.r ?? s.radius) || num(s.h ?? s.height) / 2 || w;
+      out.push({ cx: x, cy: y, at: Array.from({ length: 37 }, (_, i) => ({ x: Math.round(Math.cos((i * Math.PI) / 18) * w * 10) / 10, y: Math.round(Math.sin((i * Math.PI) / 18) * h * 10) / 10 })) });
+    } else if (/rect|square/.test(shape)) {
+      const w = num(s.w ?? s.width), h = num(s.h ?? s.height ?? s.w ?? s.width);
+      out.push({ at: [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]].map(dot) });
+    } else out.push({ at: (Array.isArray(s) ? s : s?.at ?? s?.points ?? (s && "x2" in s ? [[s.x1 ?? s.x, s.y1 ?? s.y], [s.x2, s.y2]] : [])).map(dot) });
+  }
+  const dots = out.flatMap((s) => (s.cx === undefined ? s.at : [{ x: s.cx, y: s.cy! }]));
+  if (!out.length || out.some((s) => s.at.length < 1)) return "ERROR: draw needs strokes: [[[10,10],[50,80]], …] (places from 0 to 100 of the sheet), or {shape: \"circle\", x, y, r}, {shape: \"rect\", x, y, w, h}.";
+  if (dots.some((d) => !(d.x >= 0 && d.x <= 100 && d.y >= 0 && d.y <= 100))) return "ERROR: a place of the drawing is not between 0 and 100 (percent of the sheet).";
+  if (out.length > 80 || out.reduce((n, s) => n + s.at.length, 0) > 900) return "ERROR: too much in one call: 80 lines at most. Draw a part, look at it, then go on.";
+  return out;
+}
 const list = (w: Win[]) => w.map((x) => `- "${short(x.title, 120)}" (${x.program})${x.front ? " in front" : ""}`).join("\n") || "(no window)";
 
 export async function control_windows(a: Record<string, any>, signal?: AbortSignal, say?: (s: string) => void): Promise<FolderOutput> {
@@ -210,9 +233,9 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
   let steps: Array<Record<string, any>> = Array.isArray(a.steps) ? a.steps.filter((s) => s && typeof s === "object").map((s) => ({ ...s, do: String(s.do ?? s.action ?? "").toLowerCase() })) : [];
   if (!steps.length) steps = [{ do: a.window ? "read" : "windows" }];
   if (steps.length > 16) return { text: "ERROR: 16 steps at most in one call. Look at the result, then go on." };
-  const bad = steps.find((s) => !/^(windows|open|read|click|type|hover|drag|keys|scroll|picture|wait)$/.test(s.do));
-  if (bad) return { text: `ERROR: "${bad.do}" is not a step. Steps: windows, open, read, click, type, hover, drag, keys, scroll, picture, wait.` };
-  const acts = steps.some((s) => /^(open|click|type|drag|keys)$/.test(s.do));
+  const bad = steps.find((s) => !/^(windows|open|read|click|type|hover|drag|draw|keys|scroll|picture|wait)$/.test(s.do));
+  if (bad) return { text: `ERROR: "${bad.do}" is not a step. Steps: windows, open, read, click, type, hover, drag, draw, keys, scroll, picture, wait.` };
+  const acts = steps.some((s) => /^(open|click|type|drag|draw|keys)$/.test(s.do));
   if (isReadOnly() && acts) return { text: "ERROR: read-only mode is on: windows are only read (the user turns it off with /readonly)." };
   const listed = async (since: object = {}) => {
     const [r] = await pc({ steps: [{ do: "windows", ...since }] }, signal);
@@ -271,20 +294,29 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
     let strong = (STRONG_PROGRAMS.test(program) || STRONG_TITLE.test(target.title.trim())) && acts;
     const talks = TALKS.test(program) || TALKS.test(target.title), files = program.toLowerCase() === "explorer";
     // Clicks planned before the window was read: it is read now, and the model goes on with the real numbers.
-    const refOf = (v: unknown) => String(v ?? "").replace(/^\[|\]$/g, ""), known1 = (ref: string) => [...(k?.byId.values() ?? [])].find((x) => x.ref === ref);
+    const refOf = (v: unknown) => String(v ?? "").replace(/^\[|\]$/g, ""),
+      // Several things in one drag: "e3, e4" or a list.
+      refsOf = (s: Record<string, any>) => { const l = [s.ref ?? s.id ?? s.refs ?? ""].flat().flatMap((v) => String(v).split(/[\s,]+/)).map(refOf).filter(Boolean); return l.length ? [...new Set(l)] : [""]; }, known1 = (ref: string) => [...(k?.byId.values() ?? [])].find((x) => x.ref === ref);
     const onto = (s: Record<string, any>) => refOf(s.to ?? s.onto ?? s.target ?? s.ref ?? s.id);
-    const unread = steps.findIndex((s) => /^(click|type|hover|drag)$/.test(s.do) && (!known1(refOf(s.ref ?? s.id)) || (s.do === "drag" && !known1(onto(s)))));
+    const unread = steps.findIndex((s) => /^(click|type|hover|drag|draw)$/.test(s.do) && (refsOf(s).some((r) => !known1(r)) || (s.do === "drag" && !known1(onto(s)))));
     const early = unread >= 0;
     if (early) steps = [{ do: "read" }];
     for (const s of steps) {
-      if (/^(click|type|hover|drag)$/.test(s.do)) {
-        const ref = refOf(s.ref ?? s.id), it = known1(ref);
+      if (/^(click|type|hover|drag|draw)$/.test(s.do)) {
+        const [ref, ...more] = refsOf(s), it = known1(ref);
+        if (more.length && s.do !== "drag") return { text: `ERROR: ${s.do} takes one element. Several steps for several of them.` };
         if (!it) return { text: `ERROR: there is no element ${ref || "(no ref given)"} in what was read of this window. Read it first ({do: "read"}), then use the [e…] numbers.` };
         const called = (x: { ref: string; el: El }) => `${x.el.role}${x.el.name ? ` "${short(x.el.name, 80)}"` : ` ${x.ref}`}`, name = called(it);
         if (s.do === "hover") {
           told.push(`put the mouse over ${name}`);
           send.push({ do: "hover", id: it.el.id });
           kept.push({ do: "hover", on: markOf(it.el) });
+        } else if (s.do === "draw") {
+          const strokes = strokesOf(s.strokes);
+          if (typeof strokes === "string") return { text: strokes };
+          told.push(`draw ${strokes.length} line(s) on ${name}`);
+          send.push({ do: "draw", id: it.el.id, strokes });
+          kept.push({ do: "draw", on: markOf(it.el), strokes: s.strokes });
         } else if (s.do === "drag") {
           const there = known1(onto(s))!, part = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Math.max(-500, Math.min(600, Number(v))));
           let x = part(s.x);
@@ -293,8 +325,11 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
           // The end of a slider is its end, not further.
           if (self && it.el.role === "Slider") x = Math.max(0, Math.min(100, x ?? y ?? 0));
           strong ||= !self && (RISKY.test(there.el.name) || BIN.test(there.el.name));
-          told.push(self ? `move ${name}${x == null ? "" : ` to ${x}%`}` : `drag ${name} onto ${called(there)}`);
-          send.push({ do: "drag", id: it.el.id, onto: there.el.id, ...(x == null ? {} : { x }), ...(y == null ? {} : { y }) });
+          const others = self ? [] : more.filter((r) => r !== there.ref).map((r) => known1(r)!);
+          told.push(others.length ? `drag ${[it, ...others].map(called).join(", ")} onto ${called(there)}` : self ? `move ${name}${x == null ? "" : ` to ${x}%`}` : `drag ${name} onto ${called(there)}`);
+          send.push({ do: "drag", id: it.el.id, onto: there.el.id, ...(others.length ? { with: others.map((o) => o.el.id) } : {}), ...(s.slow ? { slow: true } : {}), ...(x == null ? {} : { x }), ...(y == null ? {} : { y }) });
+          // Several at once: an automation carries them one by one.
+          for (const o of others) kept.push({ do: "drag", on: markOf(o.el), onto: markOf(there.el) });
           kept.push({ do: "drag", on: markOf(it.el), ...(self ? {} : { onto: markOf(there.el) }), ...(x == null ? {} : { x }), ...(y == null ? {} : { y }) });
         } else if (s.do === "click") {
           strong ||= RISKY.test(it.el.name);
@@ -343,9 +378,9 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
     const watch = send.length > 0 && !/^(read|picture)$/.test(String(send[send.length - 1].do));
     if (watch) send.push({ do: "read", changes: true });
     if (!(await agreedFor(`window:${who}`, `the windows of ${who}`, `USE the window "${short(target.title, 80)}" (${who})`, told.join("\n"), strong))) return { text: REFUSED };
-    say?.(`${program}: ${told[0]}…`);
+    say?.(`${program}: ${told.map((x) => stepWords(x)).find(Boolean) || (told.some((x) => /^read/.test(x)) ? "reading" : "looking")}…`);
     // Reading needs no room: the user goes on seeing the answer.
-    const room = send.some((s) => /^(click|type|hover|drag|keys|scroll|picture)$/.test(String(s.do))) ? stepAside() : null;
+    const room = send.some((s) => /^(click|type|hover|drag|draw|keys|scroll|picture)$/.test(String(s.do))) ? stepAside() : null;
     const done = await pc({ window: target.id, program, steps: send }, signal).finally(() => room?.());
     const out: string[] = [];
     const images: string[] = [];
@@ -381,6 +416,16 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
   } finally {
     if (temp) fs.rmSync(temp, { recursive: true, force: true });
   }
+}
+/** One window for a tool that works in it by itself (chess): found and agreed as for control_windows. */
+export async function aim(want: string, what: string, detail: string, signal?: AbortSignal): Promise<Win | string> {
+  if (!possible) return "ERROR: the windows of other programs can only be used on Windows.";
+  if (isReadOnly()) return "ERROR: read-only mode is on (the user turns it off with /readonly).";
+  const [r] = await pc({ steps: [{ do: "windows" }] }, signal), own = new Set((r?.own ?? []).map((x) => x.toLowerCase()).filter((x) => x !== "explorer")), w = want.toLowerCase().trim();
+  const can = (r?.windows ?? []).filter((x) => !NEVER.test(x.program) && !NEVER_TITLE.test(x.title.trim()) && !own.has(x.program.toLowerCase()) && !STRONG_PROGRAMS.test(x.program)), fits = w ? can.filter((x) => x.title.toLowerCase().includes(w) || x.program.toLowerCase() === w) : can.filter((x) => x.front);
+  const t = fits.find((x) => x.front) ?? fits[0];
+  if (!t) return `ERROR: ${w ? `no window "${want}"` : "give window: a part of its title"}. Open windows:\n${list(can)}`;
+  return (await agreedFor(`window:${nameOf(t)}`, `the windows of ${nameOf(t)}`, `${what} in "${short(t.title, 80)}" (${nameOf(t)})`, detail)) ? t : REFUSED;
 }
 /** The programs that come with Windows, by the names people give them ("calculator" is calc for Windows). */
 const OWN_NAMES: Array<[RegExp, string]> = [

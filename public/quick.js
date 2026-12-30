@@ -60,7 +60,15 @@
     const down = $("card").scrollTop + $("card").clientHeight > $("card").scrollHeight - 30;
     $("out").replaceChildren(...all);
     if (down) $("card").scrollTop = $("card").scrollHeight;
+    few();
   }
+  /** Only a few lines are shown: the last ones while they are written, then the first ones. */
+  const few = () => {
+    const o = $("out"), more = o.scrollHeight > 130;
+    o.classList.toggle("cut", more);
+    o.scrollTop = work && !$("card").classList.contains("all") ? o.scrollHeight : 0;
+    $("all").hidden = !more || !!work;
+  };
 
   /** While the tools work, a strip is enough. wide: the user opened it again during this work. acts: a tool was used. */
   let mini = false, wide = false, acts = false;
@@ -89,8 +97,9 @@
     $("more").hidden = !more || !!work;
     $("rest").hidden = !cutOff || !!work;
     if (!work) $("doing").hidden = true;
+    if (!$("card").hidden) few();
   };
-  const doing = (t) => { $("doing").textContent = t; $("doing").hidden = !t; };
+  const doing = (t) => { $("doing").textContent = t; $("doing").hidden = !t; $("where").textContent = t || "Writing the answer…"; };
   const tall = () => { const a = $("ask"); a.style.height = "38px"; a.style.height = `${Math.min(110, Math.max(38, a.scrollHeight))}px`; };
   const stop = () => { work?.abort(); work = null; question = null; };
   const tellServer = (id, ok) => void fetch("/api/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, ok }) }).catch(() => {});
@@ -102,6 +111,8 @@
     news?.close();
     news = null;
     if (!e) return;
+    $("next").firstChild.textContent = e.title || "";
+    $("next").lastChild.textContent = e.about || "";
     $("yes").textContent = e.yes;
     $("nope").textContent = e.no;
     news = new EventSource("/api/phone/news");
@@ -117,7 +128,7 @@
   }
   /** A work of the tools that was stopped or failed: the next words are still about it. */
   let cutOff = false;
-  const clean = () => { cutOff = false; offer(null); result = ""; files = []; question = null; $("out").replaceChildren(); $("out").className = ""; $("files").replaceChildren(); $("asked").textContent = ""; $("from").hidden = true; old = false; };
+  const clean = () => { cutOff = false; offer(null); result = ""; files = []; question = null; $("out").replaceChildren(); $("out").className = ""; $("card").classList.remove("all"); $("all").textContent = "Show all"; $("all").hidden = true; $("files").replaceChildren(); $("asked").textContent = ""; $("from").hidden = true; old = false; };
 
   // It comes out of the edge each time it is called.
   const come = () => { for (const e of [$("tab"), $("bubble")]) e.style.animation = "none", void e.offsetWidth, (e.style.animation = ""); document.body.classList.remove("away"); };
@@ -231,7 +242,7 @@
     tall();
     doing("…");
     state();
-    const plain = (t) => { result += t; doing(""); $("out").className = "plain"; $("out").textContent = result.trimStart(); };
+    const plain = (t) => { result += t; doing(""); $("out").className = "plain"; $("out").textContent = result.trimStart(); few(); };
     try {
       let tools = !what && !text;
       if (!tools) await events("/api/quick", { what, ask, text, to: $("to").value }, signal, (e) => {
@@ -344,7 +355,36 @@
     fold(shut);
     if (!shut) $("ask").focus();
   };
-  q?.onPlace?.(({ left, up, top, from }) => { document.body.classList.toggle("left", left); document.body.classList.toggle("up", up); $("up").setAttribute("aria-pressed", String(up)); $("box").style.setProperty("--from", `${from}px`); $("box").style.setProperty("--t", `${top}px`); });
+  /** The glass: the picture of the screen, blurred once, stays where the screen is while the window moves over it. */
+  let screens = {}, spot = null, turn = 0;
+  const glass = () => {
+    const s = spot && screens[spot.screen], st = document.documentElement.style;
+    document.body.classList.toggle("glass", !!s);
+    if (!s) return;
+    st.setProperty("--behind", `url(${s.url})`);
+    st.setProperty("--size", `${s.w}px ${s.h}px`);
+    st.setProperty("--at", `${-spot.x}px ${-spot.y}px`);
+  };
+  q?.onBehind?.(async (l) => {
+    const mine = ++turn, all = {};
+    for (const s of l) {
+      const i = new Image();
+      i.src = s.url;
+      try { await i.decode(); } catch { continue; }
+      const c = document.createElement("canvas"), x = c.getContext("2d"), k = i.width / s.w;
+      (c.width = i.width), (c.height = i.height);
+      x.filter = `blur(${Math.max(2, 16 * k)}px) saturate(1.7)`;
+      // Larger than the picture: the blur has no pale edge.
+      x.drawImage(i, -8, -8, i.width + 16, i.height + 16);
+      all[s.id] = { w: s.w, h: s.h, url: c.toDataURL("image/jpeg", 0.9) };
+    }
+    if (mine === turn) (screens = all), glass();
+  });
+  q?.onPlace?.(({ left, up, top, from, screen, x, y }) => {
+    spot = { screen, x, y };
+    glass();
+     document.body.classList.toggle("left", left); document.body.classList.toggle("up", up); $("up").setAttribute("aria-pressed", String(up)); $("box").style.setProperty("--from", `${from}px`); $("box").style.setProperty("--t", `${top}px`);
+  });
   $("new").onclick = () => { stop(); turns = []; start(""); };
   addEventListener("keydown", (e) => { if (e.key === "Escape") q?.hide(); });
   // Beside the tab and the bubble, the clicks go to what is behind.
@@ -353,6 +393,7 @@
   q?.onAway?.(() => document.body.classList.add("away"));
   q?.onText(start);
   q?.onSelected?.(selected);
+  $("all").onclick = () => { const on = $("card").classList.toggle("all"); $("all").textContent = on ? "Show less" : "Show all"; $("all").setAttribute("aria-expanded", String(on)); };
   $("halt").onclick = () => $("stop").onclick();
   $("use").hidden = !q?.canPut;
   $("top").hidden = !q?.top;

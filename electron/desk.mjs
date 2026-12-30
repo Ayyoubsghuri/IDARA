@@ -2,7 +2,7 @@
  * What IDARA does outside its window: the notifications ("it is done"), the small window of the quick key,
  * and the icon near the clock when it goes on with its window closed.
  */
-import { BrowserWindow, Menu, Notification, Tray, app, clipboard, globalShortcut, ipcMain, nativeImage, powerMonitor, powerSaveBlocker, screen, shell } from "electron";
+import { BrowserWindow, Menu, Notification, Tray, app, clipboard, desktopCapturer, globalShortcut, ipcMain, nativeImage, powerMonitor, powerSaveBlocker, screen, shell } from "electron";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -97,7 +97,7 @@ export function desk({ window, url, icon, folder }) {
   };
 
   // ---- the small window: a tab at the edge of the screen (the right one at first), with a bubble to write in
-  const WIDE = 540, TAB = 352, EDGE = 14, STRIP = { width: 74, height: 196 };
+  const WIDE = 540, TAB = 352, EDGE = 14, STRIP = { width: 78, height: 262 }, STRIP_UP = { width: 400, height: 74 };
   /** mini: the strip. wanted: the user has it open (pc.ps1 can hide the strip for a moment). */
   let mini = false, wanted = false;
   /** The window beside the edge the user chose, with its tab at the height they chose. It is as high as the longest answer: what is empty lets the clicks through. */
@@ -106,11 +106,12 @@ export function desk({ window, url, icon, folder }) {
     const share = (n, usual) => (Number.isFinite(n) ? n : usual);
     const put = (x, y, width, height, at) => {
       small.setBounds({ x: area.x + x, y: area.y + y, width, height });
-      small.webContents.send("quick:place", { left, up, ...at });
+      const d = screen.getDisplayMatching(area);
+      small.webContents.send("quick:place", { left, up, ...at, screen: String(d.id), x: area.x + x - d.bounds.x, y: area.y + y - d.bounds.y });
     };
     // While it works: only a strip at the edge, as big as what is seen of it.
     if (mini) {
-      const { width, height } = up ? { width: STRIP.height, height: STRIP.width } : STRIP;
+      const { width, height } = up ? STRIP_UP : STRIP;
       const x = up ? fit(share(set.across, 0.5 - TAB / 2 / area.width) * area.width, area.width - width) : left ? 0 : area.width - width, y = up ? 0 : fit(share(set.at, 0.16) * area.height, area.height - height);
       put(x, y, width, height, { top: 0, from: 0 });
       return { x: area.x + x, y: area.y + y };
@@ -164,11 +165,27 @@ export function desk({ window, url, icon, folder }) {
     }
     place(area);
   };
+  /**
+   * The glass: a small picture of the screen, taken before the window comes, which the page blurs and shows behind its words. Windows blurs
+   * only whole rectangles by itself. It stays in memory, on this computer; without it the glass is only darker.
+   */
+  const behind = async () => {
+    if (process.platform !== "win32" && !process.env.IDARA_GLASS) return;
+    const late = new Promise((ok) => setTimeout(ok, 300, []));
+    const l = await Promise.race([desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 480, height: 480 } }).catch(() => []), late]), all = screen.getAllDisplays();
+    if (!small || small.isDestroyed()) return;
+    small.webContents.send("quick:behind", l.flatMap((s, i) => {
+      const d = all.find((x) => String(x.id) === s.display_id) ?? (all.length === l.length ? all[i] : null);
+      return d && !s.thumbnail.isEmpty() ? [{ id: String(d.id), w: d.bounds.width, h: d.bounds.height, url: `data:image/jpeg;base64,${s.thumbnail.toJPEG(80).toString("base64")}` }] : [];
+    }));
+  };
   const openSmall = async (text) => {
     if (!url()) return;
     if (!small) small = make();
     const w = small, area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
     if (w.webContents.isLoading()) await new Promise((ok) => { w.webContents.once("did-finish-load", ok); w.webContents.once("did-fail-load", ok); });
+    if (w.isDestroyed()) return;
+    if (!w.isVisible() || mini) await behind();
     if (w.isDestroyed()) return;
     clearTimeout(going);
     going = null;
@@ -212,15 +229,20 @@ export function desk({ window, url, icon, folder }) {
   const talk = (t) => ({
     id: String(t?.id ?? "").slice(0, 100), title: String(t?.title ?? "").slice(0, 200), ask: String(t?.ask ?? "").slice(0, 100_000).trim(),
     turns: (Array.isArray(t?.turns) ? t.turns : []).slice(-12).filter((m) => /^(user|assistant)$/.test(m?.role) && m.content).map((m) => ({ role: m.role, content: String(m.content).slice(0, 100_000) })),
-    ...(t?.follow?.id ? { follow: { id: String(t.follow.id).slice(0, 60), yes: String(t.follow.yes).slice(0, 20), no: String(t.follow.no).slice(0, 20) } } : {}),
+    ...(t?.follow?.id ? { follow: { id: String(t.follow.id).slice(0, 60), yes: String(t.follow.yes).slice(0, 20), no: String(t.follow.no).slice(0, 20), title: String(t.follow.title ?? "").slice(0, 300), about: String(t.follow.about ?? "").slice(0, 600) } } : {}),
   });
   const mine = (e) => small && e.sender === small.webContents;
   ipcMain.on("quick:follow", (e, on) => { if (mine(e)) (set.track = on === true), keepSet(), follow(); });
   /** At the top of the screen, or back at its side. */
   ipcMain.on("quick:up", (e, on) => { if (mine(e)) (set.up = on === true), keepSet(), place(screen.getDisplayMatching(small.getBounds()).workArea); });
   ipcMain.on("quick:top", (e, on) => { if (mine(e)) (set.top = on === true), keepSet(), small.setAlwaysOnTop(set.top); });
-  ipcMain.on("quick:mini", (e, on) => {
-    if (!mine(e) || (on === true) === mini) return;
+  let asked = false;
+  ipcMain.on("quick:mini", async (e, on) => {
+    if (!mine(e)) return;
+    asked = on === true;
+    // The strip is in no picture: what is behind can be taken again.
+    if (!asked && mini) await behind();
+    if (!small || asked !== (on === true) || asked === mini) return;
     apart = false;
     shrink(on === true);
     // Closed by the user during the work: it stays closed.

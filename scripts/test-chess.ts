@@ -1,0 +1,108 @@
+/**
+ * npx tsx scripts/test-chess.ts: chess on the screen. A page with a board and an opponent; here it is used through Playwright in place of
+ * Windows, on Windows with the true hands (pc.ps1) in Edge. PIECES=file.svg (a sheet of cm-chessboard) tries other pieces.
+ */
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { Chess } from "chess.js";
+import esbuild from "esbuild";
+import { chess, chessAsk, forgetGames, fromMoves, goodMoves, playedSince, shown } from "../server/chess.ts";
+import { askIn } from "../server/folder.ts";
+import { playAsk } from "../server/inFront.ts";
+import { onPc, setPc } from "../server/windows.ts";
+let bad = 0;
+const is = (what: string, ok: unknown, saw: unknown = "") => { console.log(`${ok ? "ok  " : "BAD "} ${what} ${ok ? "" : (typeof saw === "string" ? saw : JSON.stringify(saw)).slice(0, 1500)}`); if (!ok) bad++; };
+for (const t of ["play chess", "play chess against the computer", "joue aux échecs", "لعب الشطرنج", "make a move in this chess game"]) is(`chess: ${t}`, chessAsk(t) && !playAsk(t));
+for (const t of ["play a chess video on youtube", "who is the best chess player", "play weeknd", "what is this"]) is(`not chess: ${t}`, !chessAsk(t));
+is("mate in one, a free queen, a mate to avoid", goodMoves("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1", 800)[0].san === "Rd8#" && goodMoves("rnb1kbnr/pppp1ppp/8/4p3/4P2q/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 1", 800)[0].san === "Nxh4" && !/^(Nc6|a6|h6)$/.test(goodMoves("rnbqkbnr/pppp1ppp/8/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 0 1", 1200)[0].san), goodMoves("rnbqkbnr/pppp1ppp/8/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 0 1", 1200).slice(0, 3));
+const g0 = fromMoves("1. e4 e5 2. Nf3 {book} Nc6 3. ♗b5 a6 4. O-O?!");
+is("a list of moves is read", g0?.moveNumber() === 4 && g0.turn() === "b", g0?.fen());
+const g1 = new Chess(), a1 = shown(g1, "b"); g1.move("e4"); g1.move("d5"); const a2 = shown(g1, "b"); is("two moves are found from the picture alone", playedSince(new Chess(), "b", a2)?.join() === "e4,d5" && a1 !== a2);
+
+// The page: green or brown, its last move lit, dots for what can be played, a question for a new queen.
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "idara chess ")), lib = esbuild.buildSync({ stdin: { contents: 'export { Chess } from "chess.js"', resolveDir: process.cwd() }, bundle: true, write: false, format: "iife", globalName: "C" }).outputFiles[0].text, sheet = process.env.PIECES ? fs.readFileSync(process.env.PIECES, "utf-8").replace(/<\?xml.*?\?>/, "") : "";
+const page = (o: { flip?: boolean; light: string; dark: string; fen?: string; title: string; drag?: boolean; talk?: string }, name: string) => {
+  const f = path.join(dir, name);
+  fs.writeFileSync(f, `<!doctype html><meta charset=utf-8><title>${o.title}</title><body style="margin:0;background:#302e2b;color:#ddd;font:15px Arial;user-select:none"><div style="padding:9px 30px">${o.talk ?? "Computer level 1"}</div><div style="display:none">${sheet}</div><div id=b style="position:absolute;left:37px;top:44px;width:520px;height:520px"></div><div id=m style="position:absolute;left:590px;top:60px;width:200px"></div>
+<script>${lib}
+const g=new C.Chess(${o.fen ? JSON.stringify(o.fen) : ""}),flip=${Boolean(o.flip)},me=flip?"b":"w";let sel=null,last=[],ask=null,r=7;const N={p:"♟",n:"♞",b:"♝",r:"♜",q:"♛",k:"♚"};const rnd=()=>(r=r*16807%2147483647)/2147483647;
+const sq=i=>{const k=flip?63-i:i;return "abcdefgh"[k%8]+(8-(k>>3))};
+function draw(){b.innerHTML="";for(let i=0;i<64;i++){const s=sq(i),d=document.createElement("div"),dark=((i>>3)+i)%2,p=g.get(s);d.style.cssText="position:absolute;width:65px;height:65px;left:"+(i%8)*65+"px;top:"+(i>>3)*65+"px;background:"+(last.includes(s)||s==sel?(dark?"#bbca44":"#f5f682"):dark?${JSON.stringify(o.dark)}:${JSON.stringify(o.light)});
+if(i%8==0)d.innerHTML='<i style="position:absolute;left:3px;top:1px;font:bold 12px Arial;color:'+(dark?"#eee":"#555")+'">'+s[1]+"</i>";
+if(p)d.innerHTML+=${sheet ? "'<svg viewBox=\"0 0 40 40\" style=\"position:absolute;inset:0;width:65px;height:65px\"><use href=\"#'+p.color+p.type+'\"/></svg>'" : `'<span style="position:absolute;inset:0;text-align:center;font:52px/64px Segoe UI Symbol,DejaVu Sans,sans-serif;color:'+(p.color=="w"?"#fff":"#2b2925")+';-webkit-text-stroke:1.5px '+(p.color=="w"?"#444":"#111")+'">'+N[p.type]+"</span>"`};
+if(sel&&g.moves({square:sel,verbose:true}).some(m=>m.to==s))d.innerHTML+='<u style="position:absolute;left:22px;top:22px;width:21px;height:21px;border-radius:50%;background:#0003"></u>';b.append(d)}
+if(ask)["q","n","r","b"].forEach((t,k)=>{const d=document.createElement("div"),i=[...Array(64).keys()].find(i=>sq(i)==ask.to);d.textContent=N[t];d.style.cssText="position:absolute;z-index:3;width:65px;height:65px;font:50px/64px Segoe UI Symbol,DejaVu Sans;text-align:center;background:#fff;color:#222;left:"+(i%8)*65+"px;top:"+((i>>3)+k)*65+"px";d.dataset.t=t;b.append(d)});
+m.textContent=g.history().join(" ");document.title=${JSON.stringify(o.title)}+" "+g.history().length+(g.isGameOver()?" over":"")}
+function go(x){const k=g.move(x);last=[k.from,k.to];sel=ask=null;draw();if(!g.isGameOver())setTimeout(()=>{const l=g.moves();const k=g.move(l[Math.floor(rnd()*l.length)]);last=[k.from,k.to];draw()},500)}
+const where=e=>{const q=b.getBoundingClientRect(),c=Math.floor((e.clientX-q.left)/65),w=Math.floor((e.clientY-q.top)/65);return c<0||w<0||c>7||w>7?null:sq(w*8+c)};
+function to(s){const l=g.moves({square:sel,verbose:true}).filter(m=>m.to==s);if(!l.length)return 0;if(l[0].promotion){ask={from:sel,to:s};draw()}else go({from:sel,to:s});return 1}
+let from=null;onpointerdown=e=>{const s=where(e);if(ask){const t=e.target.dataset.t;if(t)go({...ask,promotion:t});return}if(!s||g.turn()!=me)return;if(${!o.drag}&&sel&&to(s))return;from=s;sel=g.get(s)?.color==me?s:null;draw()};onpointerup=e=>{const s=where(e);if(ask||!sel)return;if(s!=from)to(s)||(sel=null,draw());else if(${Boolean(o.drag)}){sel=null;draw()}};
+draw();if(me!=g.turn())setTimeout(()=>{const k=g.move(g.moves()[9]);last=[k.from,k.to];draw()},400);</script>`);
+  return f;
+};
+const WIN = process.platform === "win32", ENV = { ok: true };
+let show: (f: string, title: string) => Promise<void>, end = async () => {};
+if (WIN) {
+  const edge = ["C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe"].find((f) => fs.existsSync(f))!;
+  let child: ReturnType<typeof spawn> | undefined;
+  show = async (f, title) => {
+    child?.kill();
+    child = spawn(edge, [`--user-data-dir=${path.join(dir, `u${title}`)}`, "--no-first-run", "--no-default-browser-check", "--window-size=840,680", `--app=${pathToFileURL(f)}`], { stdio: "ignore" });
+    for (let i = 0; i < 25; i++) { await new Promise((ok) => setTimeout(ok, 600)); const [r] = await onPc({ steps: [{ do: "windows" }] }); if (r.windows?.some((w) => w.title.includes(title))) break; }
+    await new Promise((ok) => setTimeout(ok, 1500));
+  };
+  end = async () => void child?.kill();
+} else {
+  const { chromium } = createRequire(import.meta.url)("playwright") as any, browser = await chromium.launch(), p = await browser.newPage({ viewport: { width: 840, height: 680 } });
+  show = async (f) => { await p.goto(pathToFileURL(f).href); await p.waitForTimeout(700); };
+  end = () => browser.close();
+  setPc(async (ask) => {
+    const out: any[] = [];
+    for (const s of ask.steps as any[]) {
+      if (s.do === "windows") out.push({ do: s.do, ok: true, own: [], windows: [{ id: "7", title: await p.title(), program: "msedge", front: true }] });
+      else if (s.do === "read") out.push({ do: s.do, ok: true, title: await p.title(), elements: [{ id: "1", role: "Text", name: await p.innerText("body"), value: "", enabled: true }] });
+      else if (s.do === "grab") { await p.screenshot({ path: s.file }); out.push({ do: s.do, ok: true, x: 0, y: 0 }); }
+      else if (s.do === "wait") { await p.waitForTimeout(s.ms); out.push({ do: s.do, ok: true }); }
+      else if (s.do === "spots") {
+        if (s.carry) { await p.mouse.move(s.at[0].x, s.at[0].y); await p.mouse.down(); await p.mouse.move(s.at[1].x, s.at[1].y, { steps: 5 }); await p.mouse.up(); } else for (const d of s.at) { await p.mouse.click(d.x, d.y); await p.waitForTimeout(80); }
+        if (s.rest) await p.mouse.move(s.rest.x, s.rest.y);
+        out.push({ do: s.do, ok: true });
+      }
+    }
+    return out;
+  });
+}
+const go = (a: object) => askIn.run(async () => ENV, () => chess({ against: "computer", seconds: 8, ...a })).then((r) => r.text);
+/** As the model does: the first good move, or the second. */
+const next = (t: string) => /Good moves: (\S+) \(/.exec(t)?.[1] ?? "";
+try {
+  await show(page({ light: "#ebecd0", dark: "#739552", title: "Game A" }, "a.html"), "Game A");
+  let t = await go({ window: "Game A" });
+  is("the board is seen, white, my turn", /You are white/.test(t) && /YOUR TURN/.test(t), t);
+  is("a move that cannot be: said, nothing moved", /cannot be played/.test(await go({ window: "Game A", move: "Ke5" })));
+  let n = 0; const T = Date.now(), most = Number(process.env.MOVES) || 12;
+  while (next(t) && n < most) { t = await go({ window: "Game A", move: next(t) }); n++; if (/^ERROR/.test(t)) break; }
+  is(`${n} moves played, each answer of the other side known (${Math.round((Date.now() - T) / n)} ms a move)`, !/^ERROR/.test(t) && (n === most || /CHECKMATE: you won/.test(t)) && /they played|CHECKMATE/.test(t), t);
+  forgetGames();
+  const lost = await go({ window: "Game A" });
+  if (!/over/.test(t)) is("a game IDARA did not see from the start: it asks for its moves", /list of moves/.test(lost), lost);
+
+  await show(page({ flip: true, light: "#f0d9b5", dark: "#b58863", title: "Game B", drag: true }, "b.html"), "Game B");
+  forgetGames(); t = await go({ window: "Game B" });
+  is("from the side of black, another board: what white played is known", /You are black/.test(t) && /they played|YOUR TURN/.test(t), t);
+  t = await go({ window: "Game B", move: next(t) });
+  is("a board that takes no clicks: the piece is carried", /you played \S+, they played|they played/.test(t) && !/^ERROR/.test(t), t);
+
+  await show(page({ light: "#dee3e6", dark: "#8ca2ad", title: "Game R", talk: "Blitz 5+0 • Rated • Sara Example (1500)" }, "r.html"), "Game R");
+  forgetGames();
+  is("a rated game against a person is not played", /cheating/.test(await go({ window: "Game R" })) && /cheating/.test(await go({ window: "Game R", against: "person" })));
+  await show(page({ light: "#fff", dark: "#000", title: "Empty" }, "e.html"), "Empty");
+  fs.writeFileSync(path.join(dir, "n.html"), "<title>No board</title><h1>Hello</h1>"); await show(path.join(dir, "n.html"), "No board"); forgetGames();
+  is("no board: said, with what to open", /no chess board/.test(await go({ window: "No board" })));
+} finally { await end(); await new Promise((ok) => setTimeout(ok, WIN ? 1500 : 0)); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* Edge still holds it */ } }
+console.log(bad ? `${bad} BAD` : "all right");
+process.exit(bad ? 1 : 0);
