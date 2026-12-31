@@ -36,6 +36,9 @@ function run(steps: object[]): { did: Did[]; log: string } {
 }
 const LOOK = { do: "look", rows: 40, cols: 24 };
 if (!spawnSync(shell, ["-NoProfile", "-c", "1"]).error) {
+  // Windows has PowerShell 5.1, which reads less than the one this may run on.
+  const old = spawnSync(shell, ["-NoProfile", "-NonInteractive", ...(process.platform === "win32" ? ["-ExecutionPolicy", "Bypass"] : []), "-File", path.resolve("scripts/ps51.ps1"), path.join(DATA_DIR, "apps")], { encoding: "utf-8" });
+  is("the scripts can be read by the PowerShell of Windows", /found 0/.test(old.stdout), old.stdout + old.stderr);
   const a = run([LOOK, { do: "read", range: "B2", rows: 5, cols: 5 }, { do: "count", range: "A1:D4" }, { do: "count", range: "F1:F9" }, { do: "compute", formula: "=SUM(B2:B4)" }, { do: "compute", formula: "=BAD()" }, { do: "compute", formula: "=CELL" }]);
   const c = a.did[0]?.cells;
   is("the workbook is read: sheets, selection, dates, Arabic, a formula", a.did[0]?.book === "sales.xlsx" && a.did[0].sheets?.length === 2 && a.did[0].sheets[1].locked && a.did[0].selection === "B2" && c?.values[1].join() === "Rabat,2,10.5,2026-03-01" && c.values[2][0] === "فاس" && c.values[3][3] === "" && c.formulas[3][2] === "=B4*2", a);

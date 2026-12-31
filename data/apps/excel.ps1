@@ -239,7 +239,7 @@ function MatchIn($sheet, $step, [bool]$dry) {
             $name = NameKey $c[$i, $kt]
             if (-not $name) { continue }
             if ($has.ContainsKey($name)) { $rows[$i] = $has[$name]; $used[$name] = 1; if (-not $new -and [string]$c[$i, $place] -and [string]$c[$i, $place] -ne [string]$cells[$has[$name], $vc]) { $r.count++ } }
-            elseif ($missing.Count -lt 60) { [void]$missing.Add([string]$c[$i, $kt]) }
+            elseif ($missing.Count -lt 60) { [void]$missing.Add(([string]$c[$i, $kt])) }
         }
         if ($byName -and -not $new) { foreach ($i in $rows.Keys) { if ($i -le $h -and [string]$c[$i, $place] -and [string]$c[$i, $place] -ne [string]$cells[$rows[$i], $vc]) { $r.count++ } } }
         if ($rows.Count) { [void]$plan.Add(@{ sheet = $t; row = [int]$to.Row; col = [int]$to.Column + $place - 1; top = $top; rows = $rows; new = $new; beside = ($place -gt 1); h = [Math]::Max($h, $top + 1) }) }
