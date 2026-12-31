@@ -187,13 +187,18 @@ clear(); checks = [];
 answers = []; next = [];
 // ---- A step that does nothing is not done for ever, and old windows are forgotten
 {
-  const { inVain, forgetOldWindows } = await import("../server/didIt.ts");
+  const { inVain, forgetOld } = await import("../server/didIt.ts");
   const click = { window: "x", steps: [{ do: "click", ref: "e1" }] }, no = { ok: true, text: "Done: click. Nothing new is seen in it: check" }, yes = { ok: true, text: "New or changed: [e2] Text" };
   const log = [{ name: "control_windows", args: click, ...no }, { name: "control_windows", args: click, ...no }];
   is("the same click for nothing is counted", inVain(log, click, no) === 3 && inVain(log, click, yes) === 1 && inVain(log, { ...click, steps: [{ do: "click", ref: "e2" }] }, no) === 1 && inVain([{ name: "control_windows", args: click, ...yes }], click, { ok: true, text: "New or changed: [e3] Text" }) === 1, inVain(log, click, no));
-  const old = Array.from({ length: 5 }, (_, i) => ({ role: "tool", tool_name: "control_windows", content: `Window ${i} ${"x".repeat(3000)}` }));
-  forgetOldWindows(old);
-  is("only the last windows are kept whole", old.map((m) => m.content.length > 2000).join() === "false,false,true,true,true", old.map((m) => m.content.length));
+  // The model reads again what comes after a change: so nothing changes at most steps.
+  const old: any[] = [], changed: number[] = [];
+  for (let i = 0; i < 20; i++) {
+    old.push({ role: "tool", tool_name: "control_windows", content: `Window ${i} ${"x".repeat(4500)}` });
+    const was = JSON.stringify(old); forgetOld(old);
+    if (JSON.stringify(old) !== was) changed.push(i);
+  }
+  is("old windows are shortened several at once, not at each step", changed.join() === "8,15" && old.filter((m) => m.content.length > 2000).length === 6 && old.at(-1).content.length > 4000 && old.reduce((n, m) => n + m.content.length, 0) < 45_000, [changed, old.map((m) => m.content.length)]);
   clear(); checks = []; answers = ["It did not work."];
   next = Array.from({ length: 3 }, () => ["control_windows", { window: "Contrat", steps: [{ do: "click", ref: "e999" }] }] as [string, object]);
   r = await say("click the button here");

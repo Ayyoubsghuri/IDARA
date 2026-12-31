@@ -52,11 +52,22 @@ export function inVain(log: Array<{ name: string; args: Record<string, any>; ok:
   return n;
 }
 export const IN_VAIN = "\nNOTE: this is the same step as before, and again it changed nothing. Do not do it once more: read the window and take another way (another element, find with a word, scroll, a key).";
-/** What a window showed some steps ago is not on the screen any more: it only fills the memory of a small model, and its lines are taken for the present. */
-export function forgetOldWindows(messages: Array<{ role: string; content: string; tool_name?: string }>, keep = 3) {
-  for (const m of messages.filter((x) => x.role === "tool" && x.tool_name === "control_windows" && x.content.length > 1500).slice(0, -keep)) m.content = `${m.content.slice(0, 700)}\n(the rest is removed: the window has changed since; read it again to see it)`;
-  // A long game: only the last boards count.
-  for (const m of messages.filter((x) => x.role === "tool" && x.tool_name === "chess" && x.content.length > 200).slice(0, -keep)) m.content = m.content.split("\n")[0].slice(0, 200);
+/**
+ * What a window or a page showed some steps ago is not on the screen any more: it only fills the memory of a small model.
+ * But a model reads again all that comes after a message that changed. So old ones are shortened several at once, when
+ * they have become long (most: letters), and not one at each step.
+ */
+type Old = { role: string; content: string; tool_name?: string };
+export function forgetOld(messages: Old[], most = 38_000) {
+  const of = (long: number, names: string[], page = false) => messages.filter((m) => m.role === "tool" && names.includes(String(m.tool_name)) && m.content.length > long && (!page || m.content.includes("--- PAGE CONTENT")) && !m.content.includes(GONE));
+  const windows = of(1500, ["control_windows"]), pages = of(400, ["browser_open", "browser_do", "browser_look", "browser"], true), web = of(1900, ["web_search", "search_site", "web_read"], true), games = of(200, ["chess"]);
+  if ([...windows, ...pages, ...web, ...games].reduce((n, m) => n + m.content.length, 0) <= most) return;
+  for (const m of windows.slice(0, -2)) m.content = `${m.content.slice(0, 700)}\n(${GONE}: the window has changed since; read it again to see it)`;
+  for (const m of pages.slice(0, -2)) m.content = `${m.content.split("--- PAGE CONTENT")[0].trim().slice(0, 380)} (${GONE}: it is no longer on screen)`;
+  // What was searched and read is kept longer: the answer is made from it.
+  for (const m of web.slice(0, -3)) m.content = `${m.content.slice(0, 1800)}\n(${GONE}; read it again with web_read if needed)\n--- END OF PAGE CONTENT ---`;
+  for (const m of games.slice(0, -3)) m.content = m.content.split("\n")[0].slice(0, 200);
 }
+const GONE = "the rest of this earlier result is removed";
 /** Steps that change something: a window that was only read needs no check. */
 export const actsIn = (name: string, args: Record<string, any>) => name === "youtube" || name === "browser_open" || name === "chess" || (name === "control_windows" && Array.isArray(args.steps) && args.steps.some((s: any) => /^(open|click|type|drag|draw|keys)$/i.test(String(s?.do ?? s?.action ?? ""))));

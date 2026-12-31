@@ -4,6 +4,7 @@
  *  - File tools: read / split / filter / transform / merge Excel, statistics, charts, read Word/PDF, write Word.
  *  - File Studio tools: create live spreadsheets, charts and documents beside the chat.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { AUTOMATE_RE, filmWork, DASH_RE, NEWS_RE, GIS_RE, PICTURE_RE, PHOTO_RE, VIDEO_RE, WEB_RE } from "./toolHints.ts";
 import fs from "fs";
 import path from "path";
@@ -951,7 +952,7 @@ async function readPdfs(name: string, a: Record<string, any>): Promise<string> {
   for (const file of new Set(many?.filter((f) => /\.pdf$/i.test(f)) ?? keys.flatMap((k) => a[k] ?? []).map(String).filter((f) => /\.pdf$/i.test(f)))) {
     const p = workPath(file);
     if (!fs.existsSync(p)) continue;
-    notes.push(await preparePdf(p, { pages: a.pages, all, wait: convert || name === "extract_tables", info: () => readApart<number[]>("pdf_info", { path: p }), onStatus: toolStatus, signal: toolSignal }));
+    notes.push(await preparePdf(p, { pages: a.pages, all, wait: convert || name === "extract_tables", info: () => readApart<number[]>("pdf_info", { path: p }), onStatus: live.getStore()?.status, signal: live.getStore()?.signal }));
   }
   return notes.filter(Boolean).join("\n");
 }
@@ -964,14 +965,14 @@ async function run(name: string, a: Record<string, any>): Promise<ToolOutput> {
     const list = [a.path].flat().map(String);
     const files = list.some((p) => /[*?]/.test(p)) ? (await import("./folder.ts")).chosen({ paths: list }).map(rel) : list;
     if (!files.length) return { text: `ERROR: no file matches ${list.join(", ")}.` };
-    for (const [i, p] of files.slice(0, upTo(50, 1000)).entries()) toolSignal?.aborted || (toolStatus?.(`${i + 1} / ${files.length}: ${p}`), all.push(await run(name, { ...a, path: String(p), output: undefined }).catch((e) => ({ text: `ERROR: ${p}: ${e?.message ?? e}` }))));
+    for (const [i, p] of files.slice(0, upTo(50, 1000)).entries()) live.getStore()?.signal?.aborted || (live.getStore()?.status?.(`${i + 1} / ${files.length}: ${p}`), all.push(await run(name, { ...a, path: String(p), output: undefined }).catch((e) => ({ text: `ERROR: ${p}: ${e?.message ?? e}` }))));
     const bad = all.filter((x) => x.text.startsWith("ERROR"));
     return { text: `${all.length && bad.length === all.length ? "ERROR: " : ""}${all.length - bad.length} of ${files.length} file(s) ${name === "convert_file" ? "converted" : "read"}.${files.length > upTo(50, 1000) ? ` Only the first ${upTo(50, 1000)} were done: do the others in another call.` : ""}\n${all.map((x) => x.text).join("\n")}`, links: all.flatMap((x) => x.links ?? []) };
   }
   // A picture of a document is read as a scan.
   const picture = String(a.path ?? ""), asScan = /^(read_document|extract_tables)$/.test(name) || (name === "convert_file" && /xlsx|excel|csv|json|docx|word|md|markdown|txt|text/i.test(String(a.to ?? "")));
   if (asScan && PICTURE_FILE.test(picture) && fs.existsSync(workPath(picture))) {
-    const { readScanned } = await import("./scanBoard.ts"), p = await readScanned(picture, (s) => toolStatus?.(s), toolSignal);
+    const { readScanned } = await import("./scanBoard.ts"), p = await readScanned(picture, (s) => live.getStore()?.status?.(s), live.getStore()?.signal);
     if (!p) return { text: `ERROR: no text was found on ${picture}.` };
     a = { ...a, path: rel(p) };
   }
@@ -991,12 +992,12 @@ async function run(name: string, a: Record<string, any>): Promise<ToolOutput> {
 async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput> {
   await tableArgs(name, a);
   if (CLI) {
-    const done = (await controlTool(name, a, toolSignal, toolStatus)) ?? (await folderTool(name, a, toolSignal, toolStatus));
+    const done = (await controlTool(name, a, live.getStore()?.signal, live.getStore()?.status)) ?? (await folderTool(name, a, live.getStore()?.signal, live.getStore()?.status));
     if (done) return done;
   }
-  if (/^my_/.test(name)) return runMine(name, a, toolSignal, toolStatus);
-  if (!CLI && (name === "use_service" || name === "skill" || name === "control_windows" || name === "chess")) return (await controlTool(name, a, toolSignal, toolStatus)) as ToolOutput;
-  if (WINDOW_TOO.includes(name) || name === "zip_files" || name === "compress_files") return withStudio((await folderTool(name, a, toolSignal, toolStatus)) as ToolOutput);
+  if (/^my_/.test(name)) return runMine(name, a, live.getStore()?.signal, live.getStore()?.status);
+  if (!CLI && (name === "use_service" || name === "skill" || name === "control_windows" || name === "chess")) return (await controlTool(name, a, live.getStore()?.signal, live.getStore()?.status)) as ToolOutput;
+  if (WINDOW_TOO.includes(name) || name === "zip_files" || name === "compress_files") return withStudio((await folderTool(name, a, live.getStore()?.signal, live.getStore()?.status)) as ToolOutput);
   switch (name) {
     case "acronym": return { text: acronym({ query: String(a.query ?? a.acronym ?? "") }) };
     case "official_letter": {
@@ -1034,8 +1035,8 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
     case "fill_word_template": return withStudio(await fill_word_template(a as any));
     case "mail_merge": return mail_merge(a as any);
     case "merge_word": return withStudio(await merge_word(a as any));
-    case "pdf_tools": return withStudio(await pdf_tools(a as any, { onStatus: toolStatus }));
-    case "convert_file": return withStudio(await convert_file(a as any, { model: inUse.name, onStatus: toolStatus, signal: toolSignal }));
+    case "pdf_tools": return withStudio(await pdf_tools(a as any, { onStatus: live.getStore()?.status }));
+    case "convert_file": return withStudio(await convert_file(a as any, { model: inUse.name, onStatus: live.getStore()?.status, signal: live.getStore()?.signal }));
     case "edit_slide": {
       const { edit_slide, versioned } = await import("./slideEdit.ts");
       return withStudio(await versioned(a.path, () => edit_slide(a as any)));
@@ -1051,7 +1052,7 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
       const out = saveFile(r.svg, "diagramme", r.title, "svg");
       return { text: `Saved diagram: ${rel(out)} (it is already displayed to the user)`, links: [out], markdown: `![${r.title}](${fileUrl(out)})` };
     }
-    case "search_files": return search_files(a as any, toolStatus, toolSignal);
+    case "search_files": return search_files(a as any, live.getStore()?.status, live.getStore()?.signal);
     case "file_outline": return file_outline(a as any);
     case "find_files": return find_files(a as any);
     case "write_file": return write_file(a as any);
@@ -1139,7 +1140,7 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
       };
     }
     case "find_pictures": return find_pictures(a);
-    case "edit_picture": return editPicture(a as any, toolStatus, toolSignal);
+    case "edit_picture": return editPicture(a as any, live.getStore()?.status, live.getStore()?.signal);
     case "web_search":
     case "web_read":
     case "browser_open":
@@ -1151,7 +1152,7 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
     case "youtube":
     case "search_site":
     case "live_info": {
-      const r = await (name === "youtube" ? youtube(a) : name === "live_info" ? live_info(a) : name === "search_site" ? siteSearch(a, toolStatus, toolSignal) : webTool(name, a, toolStatus, toolSignal));
+      const r = await (name === "youtube" ? youtube(a) : name === "live_info" ? live_info(a) : name === "search_site" ? siteSearch(a, live.getStore()?.status, live.getStore()?.signal) : webTool(name, a, live.getStore()?.status, live.getStore()?.signal));
       if (r.image && r.files?.length) return { text: r.text, links: r.files, markdown: `![page](${fileUrl(r.files[0])})` };
       if (r.table) {
         const { name: title, columns, rows } = r.table;
@@ -1164,27 +1165,27 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
       return { text: r.text, ...(r.picture ? { studio: { id: "browser_live", name: "Browser", type: "web", updatedAt: Date.now(), web: { url: r.picture, path: "browser", kind: "jpg" } } } : {}) };
     }
     case "speak":
-      return speak(a, toolStatus, toolSignal);
+      return speak(a, live.getStore()?.status, live.getStore()?.signal);
     case "transcribe_audio":
-      return transcribe_audio(a, toolStatus);
+      return transcribe_audio(a, live.getStore()?.status);
     case "ffmpeg":
       if (isReadOnly()) return { text: "ERROR: read-only mode is on: nothing is made (the user turns it off with /readonly)." };
-      return ffmpegTool(a, toolStatus, toolSignal);
+      return ffmpegTool(a, live.getStore()?.status, live.getStore()?.signal);
     case "automate_browser":
-      return automate_browser(a, toolStatus, toolSignal);
+      return automate_browser(a, live.getStore()?.status, live.getStore()?.signal);
     case "html_video": {
       if (isReadOnly()) return { text: "ERROR: read-only mode is on: nothing is made (the user turns it off with /readonly)." };
-      const { web, ...r } = await html_video(a, toolStatus, toolSignal);
+      const { web, ...r } = await html_video(a, live.getStore()?.status, live.getStore()?.signal);
       return { ...r, ...(web ? { studio: { id: newId(), name: path.basename(web.path), type: "web" as const, updatedAt: Date.now(), web } } : {}) } as ToolOutput;
     }
     case "edit_audio":
-      return edit_audio(a, toolStatus, toolSignal);
+      return edit_audio(a, live.getStore()?.status, live.getStore()?.signal);
     case "compare_documents":
       return compare_documents(a);
     case "send_to_phone":
       return { text: `Sent to the phone: ${(await import("./phone/phone.ts")).sendToPhone(a.path ?? a.file)}. The user gets a notification on it.`, links: [] };
     case "mail":
-      return mail(a, toolStatus, toolSignal);
+      return mail(a, live.getStore()?.status, live.getStore()?.signal);
     case "schedule_task":
       return schedule_task(a);
     case "search_news":
@@ -1197,7 +1198,7 @@ async function runOne(name: string, a: Record<string, any>): Promise<ToolOutput>
     }
     case "create_video":
     case "edit_video": {
-      const r = name === "create_video" ? await create_video(a, toolStatus) : await edit_video(a, toolStatus);
+      const r = name === "create_video" ? await create_video(a, live.getStore()?.status) : await edit_video(a, live.getStore()?.status);
       return { text: r.text, ...(r.file ? { links: [r.file], studio: { id: newId(), name: path.basename(r.file), type: "web", updatedAt: Date.now(), web: r.web } } : {}) };
     }
     case "gis_import": return gis_import(a);
@@ -1345,15 +1346,16 @@ function webCall(name: string, args: Record<string, any>): { name: string; args:
 }
 const clearEmpty = (c: { name: string; args: Record<string, any> }) => ({ name: c.name, args: Object.fromEntries(Object.entries(c.args).filter(([, v]) => v !== undefined)) });
 
-let toolSignal: AbortSignal | undefined;
+/** Two tools may work at the same time: each keeps its own Stop and its own line of news. */
+const live = new AsyncLocalStorage<{ signal?: AbortSignal; status?: (s: string) => void }>();
 /** One ffmpeg command and nothing else. */
 const FF_LINE = /^"?ff(mpeg|probe)(\.exe)?"?\s(?!.*(&&|\|\|?\s*\w|\s>{1,2}\s?\S))/i;
-let toolStatus: ((s: string) => void) | undefined;
 /** The model of the conversation: it may read a chart when it sees pictures. */
 export const useModel = (name: string) => { inUse.name = name; };
 export async function executeTool(name: string, args: Record<string, unknown>, signal?: AbortSignal, onStatus?: (s: string) => void): Promise<ToolExecution> {
-  toolSignal = signal;
-  toolStatus = onStatus;
+  return live.run({ signal, status: onStatus }, () => execute(name, args));
+}
+async function execute(name: string, args: Record<string, unknown>): Promise<ToolExecution> {
   try {
     name = TOOL_ALIAS[name] ?? name;
     // ffmpeg asked for as a command: the one of IDARA does it, it need not be installed on the computer.
@@ -1389,7 +1391,7 @@ export async function executeTool(name: string, args: Record<string, unknown>, s
     // A model that can see looks at the slides it made, without asking for them.
     let images = (out as FolderOutput).images;
     const deck = ok && whole() && /^(create_presentation|edit_slide|edit_powerpoint)$/.test(name) ? out.links?.find((p) => /\.pptx$/i.test(p) && fs.existsSync(p)) : undefined;
-    if (deck && !signal?.aborted) {
+    if (deck && !live.getStore()?.signal?.aborted) {
       const { asSent, deckViews } = await import("./view.ts");
       const views = await deckViews(deck, name === "edit_slide" && Number(args.slide) > 0 ? [Number(args.slide)] : undefined).catch(() => []);
       images = await Promise.all(views.map(asSent));

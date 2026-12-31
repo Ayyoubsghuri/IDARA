@@ -1,5 +1,10 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.66.3 (2026-12-31)
+
+- Long work is faster: old windows and pages are put away several at once, not at each step, so the AI reads much less again.
+- Several web searches asked for together now run at the same time, not one after another.
+
 ## 1.66.2 (2026-12-31)
 
 - Chess: when the other side has played and IDARA does not recognise the move, it takes the board as it stands after a few seconds and goes on. Before, it kept waiting.

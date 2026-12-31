@@ -97,7 +97,7 @@ import { loaded, newClock, timed as clocked, took } from "./clock.ts";
 import { given, modelIsApi, spend, spent, upTo, whole } from "./room.ts";
 import { MORE, REST, Toolbox, inParts, lighten, readRest, wantedTools } from "./toolbox.ts";
 import { keepTalk, recall, toolsOf } from "./kept.ts";
-import { DID_SCHEMA, type Did, IN_VAIN, actsIn, forgetOldWindows, inVain, didOf, didPrompt, goOn, notDone } from "./didIt.ts";
+import { DID_SCHEMA, type Did, IN_VAIN, actsIn, forgetOld, inVain, didOf, didPrompt, goOn, notDone } from "./didIt.ts";
 import { TAKES_FOR_EXAM, practiceAsk, practiceHow } from "./practice.ts";
 import { onlySays, sameAgain, sameNote, withoutPlans } from "./sameAgain.ts";
 import { asksLeave, checkMessage, folderList } from "./apiWork.ts";
@@ -2649,18 +2649,30 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         release();
 
         const seen: string[] = [];
-        for (const call of calls) {
-          const name = call.function?.name ?? "unknown";
-          let args: Record<string, unknown> = {};
-          if (typeof call.function?.arguments === "string") {
-            try {
-              args = JSON.parse(call.function.arguments);
-            } catch {
-              args = {};
-            }
-          } else if (call.function?.arguments) args = call.function.arguments;
+        const argsOf = (call: OllamaToolCall): Record<string, unknown> => {
+          const a = call.function?.arguments;
+          if (typeof a !== "string") return a ?? {};
+          try { return JSON.parse(a) ?? {}; } catch { return {}; }
+        };
+        /** Searches and pages that were asked for in one go do not wait for each other. Shops and lists of sites are one long work: one after another. */
+        const ahead = new Map<OllamaToolCall, ReturnType<typeof runTool>>(), keyOf = (c: OllamaToolCall) => JSON.stringify([c.function?.name, argsOf(c)]);
+        const asksAll = wholeAsk((body.messages ?? []).filter((m) => m.role === "user").map((m) => String(m.content ?? "")));
+        const apart = (c: OllamaToolCall) => /^(web_search|web_read|live_info)$/.test(c.function?.name ?? "") && !/youtube/i.test(String(argsOf(c).site ?? ""));
+        const canJoin = calls.length > 1 && !isShopping(asksAll) && !manySites(asksAll);
+        for (const [at, call] of calls.entries()) {
+          const name = call.function?.name ?? "unknown", args = argsOf(call);
           toolsRan = true;
-          const result = await runTool(name, args, step);
+          if (canJoin && !ahead.has(call) && apart(call)) {
+            const keys = new Set<string>();
+            for (const c of calls.slice(at, at + 4)) {
+              if (!apart(c) || keys.has(keyOf(c))) break;
+              keys.add(keyOf(c));
+              const run = runTool(c.function!.name!, argsOf(c), step);
+              run.catch(() => {});
+              ahead.set(c, run);
+            }
+          }
+          const result = await (ahead.get(call) ?? runTool(name, args, step));
           const got = (result as { got?: string[] }).got ?? [];
           // Pictures it did not ask for are of no use to a model that sees none.
           const blind = modelInfo.vision === false && result.images?.length && name !== "look_at_image";
@@ -2671,13 +2683,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           if (result.images?.length && !blind) seen.push(...result.images);
           // An API model has room for them, and pays less for a conversation that does not change behind it.
           if (whole()) continue;
-          // Old pages fill the model's memory: keep the last two whole, and one line of the others.
-          const old = (names: string[], keep: number) =>
-            messages.filter((m) => m.role === "tool" && names.includes(String(m.tool_name)) && m.content.includes("--- PAGE CONTENT") && m.content.length > 400).slice(0, -keep);
-          for (const m of old(["browser_open", "browser_do", "browser_look", "browser"], 2)) m.content = `${m.content.split("--- PAGE CONTENT")[0].trim().slice(0, 380)} (page content removed: it is no longer on screen)`;
-          forgetOldWindows(messages as any);
-          // What was searched and read is kept longer: the answer is made from it.
-          for (const m of old(["web_search", "search_site", "web_read"], 3)) m.content = `${m.content.slice(0, 1800)}\n(rest removed; read it again with web_read if needed)\n--- END OF PAGE CONTENT ---`;
+          forgetOld(messages as any);
         }
         // A PDF is made from the Word file.
         const doc = wanted?.ext === "pdf" && !made() ? toolLog.filter((l) => l.ok && l.name === "write_report" && l.files[0]?.endsWith(".docx")).pop() : null;

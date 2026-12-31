@@ -4,6 +4,7 @@
  * the code is IDARA's own and needs no Python: the desktop app's Chromium is driven through the DevTools
  * protocol, or Playwright's when the server runs outside the desktop app.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "fs";
 import path from "path";
 import { madeFile } from "./folder.ts";
@@ -1096,6 +1097,16 @@ export async function fetchPage(d: Driver, url: string, ms = 12_000): Promise<Pa
   }
 }
 
+/** There is one page: two searches at the same time read their sites together, and take turns in it. */
+const inPage = new AsyncLocalStorage<boolean>();
+let queue: Promise<unknown> = Promise.resolve();
+export function alone<T>(work: () => Promise<T>): Promise<T> {
+  if (inPage.getStore()) return work();
+  const mine = queue.then(() => inPage.run(true, work));
+  queue = mine.catch(() => {});
+  return mine;
+}
+
 /** Several at a time, in order. */
 export async function inParallel<A, B>(list: A[], n: number, f: (x: A, i: number) => Promise<B>): Promise<B[]> {
   const out: B[] = new Array(list.length);
@@ -1112,8 +1123,7 @@ export async function inParallel<A, B>(list: A[], n: number, f: (x: A, i: number
 /** Pages made by scripts give no text when fetched: open them. */
 export async function readShown(d: Driver, url: string): Promise<PageRead | null> {
   try {
-    await goTo(d, url);
-    const s = await evaluate<Snap>(d, SNAPSHOT);
+    const s = await alone(async () => { await goTo(d, url); return evaluate<Snap>(d, SNAPSHOT); });
     return /^(chrome-error|about):/.test(s.url) ? null : { url: s.url, title: s.title, text: s.text, date: "", description: "" };
   } catch {
     return null;
@@ -1160,8 +1170,7 @@ export async function engineList(d: Driver, q: string, also: string[] = []): Pro
   let problem = "";
   for (const engine of ["https://duckduckgo.com/html/?q=", "https://www.bing.com/search?q="]) {
     try {
-      await goTo(d, engine + encodeURIComponent(q));
-      found = await evaluate(d, LIST);
+      found = await alone(async () => { await goTo(d, engine + encodeURIComponent(q)); return evaluate<FoundPage[]>(d, LIST); });
       if (found.length) break;
     } catch (err: any) {
       problem = String(err?.message ?? err);
@@ -1190,13 +1199,15 @@ let fromSearch = { url: "", query: "" };
 async function webSearch(a: Record<string, any>, say?: (s: string) => void): Promise<BrowserResult> {
   const query = String(a.query ?? a.q ?? a.text ?? "").trim();
   if (!query) return { text: "ERROR: give query: the words to search." };
-  const d = await open();
+  const d = await alone(() => open());
   const site = String(a.site ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
   const own = SITES[site.replace(/^www\.|\.(com|org)$/g, "")];
   if (/^(www\.)?youtube(\.com)?$/.test(site)) return (await import("./webSites.ts")).youtube({ action: "search", query });
   if (own) {
-    await goTo(d, own + encodeURIComponent(query));
-    return report(d, `Searched ${site} for "${query}". Open or play a result with browser_do click.`);
+    return alone(async () => {
+      await goTo(d, own + encodeURIComponent(query));
+      return report(d, `Searched ${site} for "${query}". Open or play a result with browser_do click.`);
+    });
   }
   const q = site ? `${query} site:${site}` : query;
   let { found, problem } = await engineList(d, q);
@@ -1241,9 +1252,13 @@ async function webSearch(a: Record<string, any>, say?: (s: string) => void): Pro
   const rank = (p: PageRead) => answers(p.text, query);
   const pages = [...opened, ...inside].map((p, i) => ({ p, i, r: rank(p) })).sort((x, y) => y.r - x.r || x.i - y.i).slice(0, n + (inside.length ? 1 : 0)).map((x) => x.p);
   // The list of results is not what the user wants to see: the page that answers best is.
+  let seen1: Awaited<ReturnType<typeof picture>> | undefined;
   if (pages[0]) {
-    await timeout(goTo(d, pages[0].url), 8000, "slow").catch(() => {});
-    fromSearch = { url: await evaluate<string>(d, "location.href").catch(() => ""), query: q };
+    seen1 = await alone(async () => {
+      await timeout(goTo(d, pages[0].url), 8000, "slow").catch(() => {});
+      fromSearch = { url: await evaluate<string>(d, "location.href").catch(() => ""), query: q };
+      return picture(d);
+    });
   }
   // Nothing read speaks of it: the best site is to be searched inside before answering.
   const best = pages[0] ?? found[0];
@@ -1259,7 +1274,7 @@ async function webSearch(a: Record<string, any>, say?: (s: string) => void): Pro
       ...pages.map((p) => `\n### ${p.title} — ${p.url.slice(0, 160)}${p.date ? ` (${p.date})` : ""}\n${passages(p.text, query, each)}`),
       FENCE_END,
     ].join("\n"),
-    picture: await picture(d),
+    picture: seen1 ?? (await alone(() => picture(d))),
   };
 }
 
@@ -1268,7 +1283,7 @@ const list = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === "str
 async function webRead(a: Record<string, any>): Promise<BrowserResult> {
   const urls = list(a.urls ?? a.url).slice(0, upTo(8, 40));
   if (!urls.length) return { text: "ERROR: give urls: the addresses to read." };
-  const d = await open();
+  const d = await alone(() => open());
   const pages = await inParallel(urls, 5, (u) => fetchPage(d, u));
   let shown = false;
   for (const [i, p] of pages.entries()) {
