@@ -3,6 +3,8 @@
 ## 1.66.2 (2026-12-31)
 
 - Chess: when the other side has played and IDARA does not recognise the move, it takes the board as it stands after a few seconds and goes on. Before, it kept waiting.
+- Chess is much faster: at each move the AI gets one short question, not the whole conversation again. It still chooses each move itself.
+- A new chess calculator: it thinks 0.3 seconds in place of 1.5, and plays better.
 - Chess: it says "They played. Choosing my move…" while the model thinks.
 
 ## 1.66.1 (2026-12-31)

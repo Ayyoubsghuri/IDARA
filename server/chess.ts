@@ -4,89 +4,24 @@
  * A picture only tells where white and black pieces stand; with the game from its beginning, that says which move was played.
  */
 import { Chess, type Move, type Square } from "chess.js";
+import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { MATE, Mind, nameOf } from "./chessMind.ts";
 import { lastMover, learnPieces, readPosition } from "./chessEyes.ts";
 import type { ToolOutput } from "./files.ts";
 import { type Win, aim, onPc, playing, stepAside } from "./windows.ts";
 
 // ------------------------------------------------------------------ good moves
-const WORTH: Record<string, number> = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
-/** Where a piece stands well, from the side of white, a8 first. */
-const PLACE: Record<string, number[]> = Object.fromEntries(Object.entries({
-  p: "0 0 0 0 0 0 0 0 50 50 50 50 50 50 50 50 10 10 20 30 30 20 10 10 5 5 10 25 25 10 5 5 0 0 0 20 20 0 0 0 5 -5 -10 0 0 -10 -5 5 5 10 10 -20 -20 10 10 5 0 0 0 0 0 0 0 0",
-  n: "-50 -40 -30 -30 -30 -30 -40 -50 -40 -20 0 0 0 0 -20 -40 -30 0 10 15 15 10 0 -30 -30 5 15 20 20 15 5 -30 -30 0 15 20 20 15 0 -30 -30 5 10 15 15 10 5 -30 -40 -20 0 5 5 0 -20 -40 -50 -40 -30 -30 -30 -30 -40 -50",
-  b: "-20 -10 -10 -10 -10 -10 -10 -20 -10 0 0 0 0 0 0 -10 -10 0 5 10 10 5 0 -10 -10 5 5 10 10 5 5 -10 -10 0 10 10 10 10 0 -10 -10 10 10 10 10 10 10 -10 -10 5 0 0 0 0 5 -10 -20 -10 -10 -10 -10 -10 -10 -20",
-  r: "0 0 0 0 0 0 0 0 5 10 10 10 10 10 10 5 -5 0 0 0 0 0 0 -5 -5 0 0 0 0 0 0 -5 -5 0 0 0 0 0 0 -5 -5 0 0 0 0 0 0 -5 -5 0 0 0 0 0 0 -5 0 0 0 5 5 0 0 0",
-  q: "-20 -10 -10 -5 -5 -10 -10 -20 -10 0 0 0 0 0 0 -10 -10 0 5 5 5 5 0 -10 -5 0 5 5 5 5 0 -5 0 0 5 5 5 5 0 -5 -10 5 5 5 5 5 0 -10 -10 0 5 0 0 0 0 -10 -20 -10 -10 -5 -5 -10 -10 -20",
-  k: "-30 -40 -40 -50 -50 -40 -40 -30 -30 -40 -40 -50 -50 -40 -40 -30 -30 -40 -40 -50 -50 -40 -40 -30 -30 -40 -40 -50 -50 -40 -40 -30 -20 -30 -30 -40 -40 -30 -30 -20 -10 -20 -20 -20 -20 -20 -20 -10 20 20 0 0 0 0 20 20 20 30 10 0 0 10 30 20",
-}).map(([k, v]) => [k, v.split(" ").map(Number)]));
-/** At the end of a game the king goes to the middle. */
-const KING_LATE = Array.from({ length: 64 }, (_, i) => 30 - 12 * (Math.abs((i % 8) - 3.5) + Math.abs((i >> 3) - 3.5) - 1));
-/** For the side to move. */
-function worth(g: Chess): number {
-  let sum = 0, heavy = 0;
-  const kings: Array<[number, number]> = [];
-  g.board().forEach((row, r) => row.forEach((p, c) => {
-    if (!p) return;
-    const s = p.color === "w" ? 1 : -1, i = (p.color === "w" ? r : 7 - r) * 8 + c;
-    if (p.type === "k") return void kings.push([s, i]);
-    if (p.type !== "p") heavy += WORTH[p.type];
-    sum += s * (WORTH[p.type] + PLACE[p.type][i]);
-  }));
-  for (const [s, i] of kings) sum += s * (heavy < 2600 ? KING_LATE : PLACE.k)[i];
-  return g.turn() === "w" ? sum : -sum;
-}
-const MATE = 100_000;
-/** The moves from best to worst, looked at deeper and deeper until the time is over. */
-export function goodMoves(fen: string, ms = 1500): Array<{ san: string; from: string; to: string; score: number }> {
-  const g = new Chess(fen), until = Date.now() + ms;
-  // The short road of chess.js: its public one writes the name of each move, which takes most of the time.
-  const x = g as unknown as { _moves(o?: object): any[]; _makeMove(m: any): void; _undoMove(): void };
-  const first = (m: any) => (m.captured ? 10 * WORTH[m.captured] - WORTH[m.piece] / 10 + 1000 : 0) + (m.promotion === "q" ? 9000 : 0);
-  let n = 0;
-  const late = () => (++n & 127) === 0 && Date.now() > until;
-  const look = (depth: number, a: number, b: number, ply: number): number => {
-    if (late()) throw new Error("time");
-    const quiet = depth <= 0;
-    if (quiet) {
-      const now = worth(g);
-      if (now >= b || depth < -6) return now;
-      a = Math.max(a, now);
-    }
-    const all = x._moves();
-    if (!all.length) return g.isCheck() ? ply - MATE : 0;
-    if (!quiet && ply && g.isInsufficientMaterial()) return 0;
-    const moves = (quiet ? all.filter((m) => m.captured || m.promotion === "q") : all).sort((p, q) => first(q) - first(p));
-    for (const m of moves) {
-      x._makeMove(m);
-      let v: number;
-      try { v = -look(depth - 1, -b, -a, ply + 1); } finally { x._undoMove(); }
-      if (v >= b) return v;
-      if (v > a) a = v;
-    }
-    return a;
-  };
-  let root = g.moves({ verbose: true }).map((m) => ({ m, score: 0 }));
-  for (let depth = 1; depth <= 6; depth++) {
-    try {
-      const done: typeof root = [];
-      let best = -Infinity;
-      for (const r of root) {
-        g.move(r.m.san);
-        // The same position again and again is a draw: not what a side that wins wants.
-        try { done.push({ m: r.m, score: g.isDraw() ? 0 : -look(depth - 1, -Infinity, -(best - 60), 1) }); } finally { g.undo(); }
-        best = Math.max(best, done.at(-1)!.score);
-      }
-      root = done.sort((p, q) => q.score - p.score);
-      if (Math.abs(root[0]?.score ?? 0) > MATE - 50) break;
-    } catch (e: any) {
-      if (e?.message !== "time") throw e;
-      break;
-    }
-  }
-  return root.map(({ m, score }) => ({ san: m.san, from: m.from, to: m.to, score }));
+/** The moves from best to worst. before: the positions of the game so far: to come back to one of them again is a draw, not what a side that wins wants. */
+export function goodMoves(fen: string, ms = 300, before: string[] = []): Array<{ san: string; from: string; to: string; score: number }> {
+  const g = new Chess(fen);
+  return new Mind(fen, before).best(ms).map(({ m, score }) => {
+    const x = g.move({ from: nameOf(m & 127), to: nameOf((m >> 7) & 127), promotion: " nbrq"[((m >> 14) & 7) - 1] });
+    g.undo();
+    return { san: x.san, from: x.from, to: x.to, score };
+  });
 }
 
 // ------------------------------------------------------------------ the board in a picture
@@ -277,6 +212,8 @@ const over = (g: Chess, me: "w" | "b") => (g.isCheckmate() ? `CHECKMATE: ${g.tur
 const COUNTS = /\brated\b|\bclass[ée]e?\b|مصنف/i, NOT_COUNTS = /\b(unrated|casual|amicale|computer|ordinateur|stockfish|bots?|engine|level \d|niveau \d)\b|الكمبيوتر|الحاسوب/i;
 const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((ok) => { const t = setTimeout(ok, ms); signal?.addEventListener("abort", () => (clearTimeout(t), ok()), { once: true }); });
 
+/** Asks the model of the conversation for one move. */
+export const picks = new AsyncLocalStorage<(prompt: string) => Promise<{ move?: unknown } | null>>();
 export async function chess(a: Record<string, any>, signal?: AbortSignal, say: (t: string) => void = () => {}): Promise<ToolOutput> {
   if (/person|human|online|rated|friend online/i.test(String(a.against ?? ""))) return { text: "ERROR: not done: moves from a program in an online game against a person are cheating on every chess site, and the account is closed for it. Offer to play against the computer of the site." };
   const win = await aim(String(a.window ?? ""), "PLAY CHESS", "It looks at the board and moves the pieces with the mouse.", signal, lastWin);
@@ -289,7 +226,21 @@ export async function chess(a: Record<string, any>, signal?: AbortSignal, say: (
       const [r] = await onPc({ window: win.id, program: win.program, steps: [{ do: "read" }] }, signal), text = `${r?.title ?? ""} ${(r?.elements ?? []).filter((e) => !e.off).map((e) => e.name).join(" ").slice(0, 60_000)}`;
       if (COUNTS.test(text) && !NOT_COUNTS.test(text)) return { text: "ERROR: not done: this is a rated game against a person. Moves from a program are cheating there, and the account is closed for it. Offer to play against the computer of the site." };
     }
-    return { text: await turn(win, dir, a, signal, say) };
+    let text = await turn(win, dir, a, signal, say);
+    // The game goes on here: at each move the model is asked one short question. Sent through the whole conversation, it would read all of it again each time.
+    const pick = picks.getStore();
+    for (let n = 0; pick && n < 300 && !signal?.aborted && !/^ERROR/.test(text) && !isOver(text); n++) {
+      let move = "";
+      if (/YOUR TURN/.test(text)) {
+        say("Chess: choosing my move…");
+        const now = games.get(win.id)!.chess, said = String((await pick(`You play chess. The board now, after the last move:\n${text.replace(/ Choose one and call chess[^\n]*/, "")}\n\nWhich move do you play? Answer with JSON: {"move": "..."}, one move as written above.`).catch(() => null))?.move ?? "").trim();
+        move = now.moves().find((m) => m.replace(/[+#]$/, "") === said.replace(/^\d+\s*\.+\s*/, "").replace(/[+#!?]+$/, "")) ?? "";
+        // It said none: the conversation goes on with it as usual.
+        if (!move) break;
+      }
+      text = await turn(win, dir, { ...a, moves: undefined, move }, signal, say);
+    }
+    return { text: signal?.aborted ? "ERROR: stopped by the user" : text };
   } catch (e: any) {
     return { text: `ERROR: ${signal?.aborted ? "stopped by the user" : String(e?.message ?? e).slice(0, 400)}` };
   } finally {
@@ -322,11 +273,11 @@ async function turn(win: Win, dir: string, a: Record<string, any>, signal: Abort
       same = b && b.squares === before ? same + 1 : 0;
       before = b?.squares ?? "";
       // The same picture again and again: nothing is on its way, one square is only read wrong.
-      if (!last && same >= 2) last = nearly(g.chess, g.me, before);
-      if (stuck && same >= 4 && !last) last = closest(g.chess, g.me, before);
+      if (!last && same >= 3) last = nearly(g.chess, g.me, before);
+      if (stuck && same >= 7 && !last) last = closest(g.chess, g.me, before);
       if (last && enough(last)) return last;
       if (stuck && (await stuck(last ? null : b, same))) return null;
-      await wait(350, signal);
+      await wait(200, signal);
     } while (Date.now() < until && !signal?.aborted);
     return last;
   };
@@ -378,9 +329,9 @@ async function turn(win: Win, dir: string, a: Record<string, any>, signal: Abort
     const from = Date.now(), most = Math.min(180, Math.max(5, Number(a.seconds) || 60)) * 1000;
     const l = await settle(now, most, (x) => x.length === 1, async (b, same) => {
       // Nothing changed, and whose turn it is was only a guess: the last move is lit on the board, else a computer does not think this long.
-      if (now.guess && !b) return same >= 2 && ((picture && now.box && lastMover(picture, { ...now.box, squares: shown(now.chess, me) }) === (me === "w" ? "b" : "w")) || Date.now() - from > Math.min(most * 0.8, 12_000)) ? turnTo(me) : false;
+      if (now.guess && !b) return same >= 4 && ((picture && now.box && lastMover(picture, { ...now.box, squares: shown(now.chess, me) }) === (me === "w" ? "b" : "w")) || Date.now() - from > Math.min(most * 0.8, 12_000)) ? turnTo(me) : false;
       // The board stands still and is another one than after any move: they played, and it is taken as it stands now.
-      if (!b || same < 5 || !picture) return false;
+      if (!b || same < 9 || !picture) return false;
       const r = await readPosition(picture, b, me), m = r?.sure ? { chess: new Chess(r.fen), what: "" } : moved(now.chess, me, b.squares);
       if (!m) return false;
       now.chess = m.chess; now.read = true; now.guess = false; now.missed = 0; playing.add(win.id);
@@ -428,7 +379,7 @@ function tell(g: Game, news: string[]): string {
   const head = `${news.length ? `${news.join(", ")}.\n` : ""}You are ${side} (capital letters = white). Move ${g.chess.moveNumber()}.\n${draw(g.chess, g.me)}\n`;
   if (end) return `${head}${end}. The game is over: tell the user.`;
   if (!mine) return `${head}The other side has not played yet. Call chess again without move to wait for it.`;
-  const best = goodMoves(g.chess.fen()), l = best.filter((x) => x.score > best[0].score - 60).slice(0, 3), say = (s: number) => (s > MATE - 50 ? "wins by checkmate" : s < 50 - MATE ? "is mated later" : `${s >= 0 ? "+" : ""}${(s / 100).toFixed(1)}`);
+  const best = goodMoves(g.chess.fen(), 300, g.chess.history({ verbose: true }).map((m) => m.before)), l = best.filter((x) => x.score > best[0].score - 60).slice(0, 3), say = (s: number) => (s > MATE - 200 ? "wins by checkmate" : s < 200 - MATE ? "is mated later" : `${s >= 0 ? "+" : ""}${(s / 100).toFixed(1)}`);
   return `${head}${g.chess.isCheck() ? "You are in CHECK. " : ""}YOUR TURN. Good moves: ${l.map((x) => `${x.san} (${say(x.score)})`).join(", ")}. Choose one and call chess with move = it. The game goes on until it is over: do not stop to ask.`;
 }
 /** "Play chess", "joue aux échecs", "العب الشطرنج"; not a film or a video about it. */

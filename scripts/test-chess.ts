@@ -11,7 +11,8 @@ import { pathToFileURL } from "node:url";
 import { Chess } from "chess.js";
 import esbuild from "esbuild";
 import { forgetPieces } from "../server/chessEyes.ts";
-import { chess, chessAsk, closest, forgetGames, fromMoves, gameWaits, goodMoves, isOver, moved, nearly, playedLong, playedSince, shown } from "../server/chess.ts";
+import { chess, chessAsk, closest, forgetGames, fromMoves, gameWaits, goodMoves, isOver, moved, nearly, picks, playedLong, playedSince, shown } from "../server/chess.ts";
+import { Mind } from "../server/chessMind.ts";
 import { askIn } from "../server/folder.ts";
 import { playAsk } from "../server/inFront.ts";
 import { onPc, setPc } from "../server/windows.ts";
@@ -20,6 +21,13 @@ const is = (what: string, ok: unknown, saw: unknown = "") => { console.log(`${ok
 for (const t of ["play chess", "play chess against the computer", "joue aux échecs", "لعب الشطرنج", "make a move in this chess game"]) is(`chess: ${t}`, chessAsk(t) && !playAsk(t));
 for (const t of ["play a chess video on youtube", "who is the best chess player", "play weeknd", "what is this"]) is(`not chess: ${t}`, !chessAsk(t));
 is("mate in one, a free queen, a mate to avoid", goodMoves("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1", 800)[0].san === "Rd8#" && goodMoves("rnb1kbnr/pppp1ppp/8/4p3/4P2q/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 1", 800)[0].san === "Nxh4" && !/^(Nc6|a6|h6)$/.test(goodMoves("rnbqkbnr/pppp1ppp/8/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 0 1", 1200)[0].san), goodMoves("rnbqkbnr/pppp1ppp/8/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR b KQkq - 0 1", 1200).slice(0, 3));
+{ // Its own rules are those of chess: every line of play to some depth is counted, against the numbers that are known.
+  const count = (g: Mind, d: number): number => { let n = 0; for (const m of g.moves()) if (g.make(m)) { n += d > 1 ? count(g, d - 1) : 1; g.undo(); } return n; };
+  const l: Array<[string, number, number]> = [["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", 4, 197281], ["r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", 3, 97862], ["8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", 5, 674624], ["r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1", 4, 422333], ["rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8", 3, 62379]];
+  is("the rules: castling, taking in passing, new pieces, checks", l.every(([f, d, n]) => count(new Mind(f), d) === n), l.map(([f, d]) => count(new Mind(f), d)));
+  const f = "7k/8/8/8/8/8/5Q2/6K1 w - - 0 1", first = goodMoves(f, 200)[0], g = new Chess(f); g.move(first.san);
+  is("a side that wins does not come back to the same position", goodMoves(f, 200, [g.fen()])[0].san !== first.san || goodMoves(f, 200, [g.fen()])[0].score > 90_000, first);
+}
 const g0 = fromMoves("1. e4 e5 2. Nf3 {book} Nc6 3. ♗b5 a6 4. O-O?!");
 is("a list of moves is read", g0?.moveNumber() === 4 && g0.turn() === "b", g0?.fen());
 const g1 = new Chess(), a1 = shown(g1, "b"); g1.move("e4"); g1.move("d5"); const a2 = shown(g1, "b"); is("two moves are found from the picture alone", playedSince(new Chess(), "b", a2)?.join() === "e4,d5" && a1 !== a2);
@@ -116,6 +124,11 @@ try {
     is("  pieces never seen before: still taken up, or said, never a new game", /YOUR TURN|Click nothing/.test(strange), strange);
   }
 
+  { // One call: the model is asked for each move in a few words, until the end.
+    await show(page({ light: "#ebecd0", dark: "#739552", title: "Game L" }, "l.html"), "Game L"); forgetGames();
+    const asked: string[] = [], at = Date.now(), some = 8, l = await picks.run(async (p) => (asked.push(p), { move: asked.length > some ? "none" : next(p) }), () => go({ window: "Game L" }));
+    is(`the model plays move after move without the conversation (${Math.round((Date.now() - at) / asked.length)} ms a move, ${asked[3]?.length} letters)`, (asked.length === some + 1 || isOver(l)) && asked.every((p) => p.length < 900 && !/call chess/.test(p)) && /they played|over/.test(asked[2] ?? "") && !/^ERROR/.test(l), [asked.length, asked[2], l]);
+  }
   await show(page({ light: "#ebecd0", dark: "#739552", title: "Game J", jump: true }, "j.html"), "Game J");
   forgetGames(); t = await go({ window: "Game J" }); const at = Date.now();
   t = await go({ window: "Game J", move: next(t), seconds: 40 });

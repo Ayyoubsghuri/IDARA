@@ -66,7 +66,7 @@ import { inTheirBrowser } from "./ownBrowser.ts";
 import { FULL_SAID, GIVES_BACK, IN_PANEL, ON_PC, doMedia, fullAsk, fullScreen, mediaAsk, playAsk, showFile, titleInFront } from "./inFront.ts";
 import { beforeWord, forWord, onWord, warmWord, wordInFront } from "./wordLive.ts";
 import { NEW_FILE, OWN_FILES, aboutWindow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
-import { CHESS_SITE, chessAsk, gameWaits, isOver } from "./chess.ts";
+import { CHESS_SITE, chessAsk, gameWaits, isOver, picks } from "./chess.ts";
 import { forChess, lastWindow, playing, refOfMark, wantsPicture, pcReady, warmPc, RISKY, type Win } from "./windows.ts";
 import { REFUSED, FOLDER_PROMPT, type Question, type Reply, agreedFor, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { automationAsk, automations, deleteAutomation, newWork, noteDone, runAutomation, saveAutomation } from "./automation.ts";
@@ -1468,7 +1468,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           ? { ok: false, text: `ERROR: ${name} is not used from the small window: work on the user's screen, with control_windows, or say in one sentence what cannot be done here.`, links: [] }
         : off.has(name) && !((CLI || name === "control_windows") && CONTROL_TOOLS.has(name))
           ? { ok: false, text: `ERROR: ${name} is switched off in the settings (Customize). Tell the user they can switch it on there.`, links: [] }
-          : await hereNow.run(here, () => askIn.run(yes ?? askUser, () => clocked("tools", () => forChess.run(playsChess, () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text }))))));
+          : await hereNow.run(here, () => askIn.run(yes ?? askUser, () => clocked("tools", () => forChess.run(playsChess, () => picks.run((p) => askJson(p, { type: "object", properties: { move: { type: "string" } }, required: ["move"] }, 60), () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text })))))));
       after?.(result.links.map((l) => l.path));
       // The same file made again and again: tell the model to stop if it is right.
       const again = result.links[0]?.path;
@@ -1479,7 +1479,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         const vain = inVain(toolLog, args, result);
         if (vain >= 2) result.text += IN_VAIN;
         if (vain >= 5) stuckOn = name;
-        if (playsChess && result.ok && actsIn(name, args)) result.text += "\nNOTE: if the game has begun, call chess now (without move). If the page asks for one more click to start it, do that first.";
+        if (playsChess && result.ok && actsIn(name, args) && !isOver(result.text)) result.text += "\nNOTE: if the game has begun, call chess now (without move). If the page asks for one more click to start it, do that first.";
       }
       // The same call with the same result, again and again: it goes round in circles (an API model has a hundred steps).
       if (whole()) {
