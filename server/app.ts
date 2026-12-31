@@ -533,6 +533,22 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     res.json({ ok: true });
   });
   if (CLI) {
+    // idara gaia (cli/gaia.mjs)
+    app.post("/api/gaia", async (req, res) => {
+      const b = req.body ?? {};
+      try {
+        const g = await import("./gaia.ts");
+        if (b.do === "load") return void res.json(await g.load(String(b.key ?? "")));
+        // The folder that is emptied is the one of the test, never the one of the user.
+        if (!process.env.IDARA_GAIA || fs.realpathSync(WORK) !== fs.realpathSync(g.DESK)) throw new Error("this is not the folder of the test");
+        if (b.do === "lay") return void (g.lay(String(b.id)), res.json({ ok: true }));
+        if (b.do === "judge") return void res.json(g.judge(String(b.id), String(b.text ?? "")));
+        if (b.do === "awake") (globalThis as any).ordoAwake?.(b.on === true);
+        res.json({ ok: true });
+      } catch (e: any) {
+        res.status(400).json({ error: String(e?.message ?? e) });
+      }
+    });
     app.post("/api/folder", async (req, res) => {
       const kept = path.join(FOLDER_STATE, "conversation.json");
       const what = String(req.body?.action);

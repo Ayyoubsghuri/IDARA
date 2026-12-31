@@ -39,6 +39,20 @@ setInterval(() => {
   }
 }, 1500);
 
+/** idara gaia: a place of its own. What the user made and told IDARA is neither read nor changed; only the chosen engine and the models come along. */
+function testPlace(state) {
+  const place = path.join(state, "gaia"), own = path.join(place, "state"), desk = path.join(place, "desk");
+  for (const d of [own, desk, path.join(state, "models")]) fs.mkdirSync(d, { recursive: true });
+  for (const f of ["engine.json", "speech-gpu.json", "scan-off", "scan-best", "net-search-off"]) {
+    fs.rmSync(path.join(own, f), { force: true });
+    if (fs.existsSync(path.join(state, f))) fs.copyFileSync(path.join(state, f), path.join(own, f));
+  }
+  if (!fs.existsSync(path.join(own, "models"))) fs.symlinkSync(path.join(state, "models"), path.join(own, "models"), "junction");
+  process.env.IDARA_GAIA = place;
+  process.env.ORDO_STATE_DIR = own;
+  process.env.ORDO_WORK_DIR = desk;
+}
+
 // Not awaited at the top: Electron only becomes ready once this file has been read.
 async function boot() {
   const documents = app ? app.getPath("documents") : path.join(os.homedir(), "Documents");
@@ -56,6 +70,7 @@ async function boot() {
     }
   }
   process.env.ORDO_STATE_DIR ||= path.join(base, ".ordo");
+  if (process.env.IDARA_GAIA) testPlace(process.env.ORDO_STATE_DIR);
   if (app) {
     // Its own browser storage: the desktop app can be open at the same time, and several terminals too.
     const data = path.join(app.getPath("appData"), "ORDO-terminal");
@@ -77,6 +92,11 @@ async function boot() {
       return win;
     };
     globalThis.ordoMainWindow = window;
+    let awake = -1;
+    globalThis.ordoAwake = (on) => {
+      if (on && awake < 0) awake = electron.powerSaveBlocker.start("prevent-app-suspension");
+      else if (!on && awake >= 0) electron.powerSaveBlocker.stop(awake), (awake = -1);
+    };
     globalThis.ordoShowBrowser = (front) => {
       const w = window();
       // Without taking the keyboard from the terminal, unless the user asked for the window.

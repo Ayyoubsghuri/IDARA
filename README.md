@@ -45,6 +45,8 @@ idara
 
 It works on the files of that folder. It shows you what it does, asks before it deletes, closes, sends or pays, and `/undo` puts the folder back. (`/yes`: be asked before every step.) [All the commands](docs/GUIDE.md#idara-in-the-terminal-cmd)
 
+`idara gaia` asks your own model the 53 questions of the public [GAIA](https://huggingface.co/datasets/gaia-benchmark/GAIA) test, level 1, and gives the score. `idara gaia 5` asks only five.
+
 ## On your phone
 
 Settings → **Phone** → **Connect a phone**, then scan the code with your Android phone (Android 10 or newer). The app comes from your own computer, not from the Play Store, so Android asks you to allow it once.
@@ -77,5 +79,6 @@ Phone and computer must be on the same Wi-Fi. Away from home, a private network 
 - [ZXing](https://github.com/zxing/zxing) (Apache-2.0): reads the code in the phone app. [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT, © Kazuhiko Arase): draws it.
 - [Playwright](https://github.com/microsoft/playwright) (Apache-2.0, Microsoft): the automation of websites.
 - [chess.js](https://github.com/jhlywa/chess.js) (BSD-2-Clause, © Jeff Hlywa): the rules of chess.
+- [hyparquet](https://github.com/hyparam/hyparquet) (MIT, Hyperparam): reads the questions of the GAIA test.
 - [croner](https://github.com/Hexagon/croner) (MIT, © Hexagon): the times of the cron requests. [ImapFlow](https://github.com/postalsys/imapflow) and [Mailparser](https://github.com/nodemailer/mailparser) (MIT, © Postal Systems OÜ / Andris Reinman), [Nodemailer](https://github.com/nodemailer/nodemailer) (MIT-0, © Andris Reinman): the mail.
 - [sqlite-vec](https://github.com/asg017/sqlite-vec) (MIT, © 2024 Alex Garcia) and [Qwen3-Embedding](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) (Apache-2.0, Qwen), downloaded by Ollama only when you install it: finding by meaning.

@@ -6,6 +6,7 @@
 - Goal: write a list, one thing on each line. IDARA works and checks until all of it is met, or says what is not.
 - Run overnight: one long task with a time limit, and a token budget for an online model. Nobody is asked: what deletes, sends or closes something is left and listed under "Needs you". The computer stays awake.
 - Voice conversation (Ctrl+Shift+J): speak, hear the reply, speak again. The sound of your voice stays on the computer; an online model gets only the words.
+- `idara gaia` in cmd: the public GAIA test, 53 questions with one right answer, on your own model, with the score at the end. Stop it when you want, it goes on from there.
 - When a small model writes a broken tool call, it fills in a strict form of that tool, instead of failing.
 - A new Excel keeps the name it was given: some models lost it, and each file was written over the one before.
 

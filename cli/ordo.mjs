@@ -1029,6 +1029,7 @@ const HELP = `IDARA ${VERSION} in a terminal: open a folder, type idara, say wha
 
   idara                      talk to IDARA about the files of this folder
   idara "organize by type"   one request, then leave
+  idara gaia                 the GAIA test: 53 questions, then the score (idara gaia 5: only five)
   idara -c                   continue the last conversation of this folder
   type notes.txt | idara "summarize"
 
@@ -1074,6 +1075,9 @@ async function main() {
   }
   // "idara ." and "idara C:\Work": the folder to work in.
   if (words.length === 1 && (words[0] === "." || /^([a-z]:)?[\\/]|^\.\.?[\\/]/i.test(words[0])) && fs.existsSync(words[0]) && fs.statSync(words[0]).isDirectory()) where = path.resolve(words.shift());
+  // "idara gaia", "idara gaia 5", "idara gaia again": in a folder of its own.
+  const test = words[0] === "gaia" && words.slice(1).every((w) => /^(\d+|again)$/.test(w)) ? words.splice(0).slice(1) : null;
+  if (test) (process.env.IDARA_GAIA = "1"), (where = os.homedir());
   if (!fs.existsSync(where) || !fs.statSync(where).isDirectory()) return print(red(`No such folder: ${where}`)), leave(2);
   where = fs.realpathSync(where);
 
@@ -1090,7 +1094,7 @@ async function main() {
   }
 
   let ask = words.join(" ").trim();
-  if (!process.stdin.isTTY && !state.task) {
+  if (!process.stdin.isTTY && !state.task && !test) {
     let piped = "";
     process.stdin.setEncoding("utf-8");
     for await (const c of process.stdin) if ((piped += c).length > 200000) break;
@@ -1099,7 +1103,7 @@ async function main() {
     if (!ask) return print(HELP), leave(2);
   }
 
-  if (!ask) {
+  if (!ask && !test) {
     top.folder = where;
     if (TTY && COLOR && process.env.TERM !== "dumb") screen.start();
     if (!screen.on) {
@@ -1128,6 +1132,13 @@ async function main() {
   if (!health.ready) {
     if (state.model && !health.ollama && !/^(claude|openai|xai):/.test(state.model)) print(`  ${red("Ollama is not running.")} ${health.ollamaInstalled ? "Start the Ollama app, then ask again." : `Install it: ${health.ollamaDownload}`} ${dim("Or /model to choose another model.")}`);
     else print(`  ${yellow(model ? `The model ${model} cannot be used now.` : "No model yet.")} ${orange("/key")} to use Claude, ChatGPT or Grok with your API key, ${health.ollama ? `or install one: ${orange("ollama pull <name>")}` : `or a free model on this computer with Ollama: ${health.ollamaDownload}`}\n  ${dim("Tip for local use, with 24 GB of graphics memory: ollama pull qwen3.6:35b-a3b")}`);
+  }
+  if (test) {
+    if (!health.ready) return leave(1);
+    const { gaia } = await import("./gaia.mjs"), stop = new AbortController(), listen = () => { keys(true); onKey = (k) => (k === "\x1b" || k === "\x03") && stop.abort(); };
+    const hidden = async (t) => { const k = await secret(t); listen(); return k; };
+    listen();
+    return leave(await gaia(test, { call, print, secret: hidden, spin, model, bold, dim, green, red, orange, stop: stop.signal }).catch((e) => (print(`  ${red("✖")} ${String(e?.message ?? e).replace(/^KEY: /, "")}`), 1)));
   }
   if (system) print(`  ${yellow("This is a folder of Windows: IDARA only looks here, it changes nothing.")}`);
   if (resume) await command("/resume");
