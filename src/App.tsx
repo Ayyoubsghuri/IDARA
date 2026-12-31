@@ -29,6 +29,8 @@ import {
 import { PALETTE } from "@/src/lib/palette";
 import type { OrbMode } from "@/src/components/brand/Orb";
 import { BrandMark } from "@/src/components/brand/Brand";
+import { VoiceTalk } from "@/src/components/chat/VoiceTalk";
+import { NightBar } from "@/src/components/chat/NightBar";
 import { VoiceStage } from "@/src/components/chat/VoiceStage";
 import { cn, deriveConversationTitle, uid } from "@/src/lib/utils";
 import { ConversationsModal } from "@/src/components/chat/ConversationsModal";
@@ -578,6 +580,11 @@ export default function App() {
     []
   );
 
+  /** The voice conversation is open: its requests are spoken ones. */
+  const spoken = useRef(false);
+  const [talking, setTalking] = useState(false);
+  /** When the long task that runs now began, and its hours. */
+  const [night, setNight] = useState<{ from: number; hours: number } | null>(null);
   const runStream = useCallback(
     async (convId: string, historyForApi: ChatMessage[]) => {
       const assistantId = uid("msg");
@@ -607,6 +614,8 @@ export default function App() {
       );
 
       setIsStreaming(true);
+      if (settings.mode === "night" && !spoken.current) setNight({ from: Date.now(), hours: settings.nightHours });
+      let words = "";
       const controller = new AbortController();
       abortRef.current = controller;
 
@@ -639,6 +648,7 @@ export default function App() {
               planFirst: settings.planFirst ?? true,
               reviewWork: settings.reviewWork ?? true,
               effort: settings.effort ?? "medium",
+              ...(spoken.current ? { mode: "voice" } : settings.mode !== "chat" ? { mode: settings.mode, hours: settings.nightHours, tokens: settings.nightTokens } : {}),
               browserTools: settings.browserTools ?? true,
               videoTools: settings.videoTools ?? true,
               model: settings.model || "",
@@ -701,6 +711,7 @@ export default function App() {
               );
             } else if (event.type === "text_delta" && event.text) {
               const delta = event.text;
+              words += delta;
               updateAssistantMessage(convId, assistantId, (msg) => ({
                 ...msg,
                 content: msg.content + delta,
@@ -860,10 +871,12 @@ export default function App() {
         }
       } finally {
         setIsStreaming(false);
+        setNight(null);
         setAsked((l) => l.filter((q) => q.conv !== convId));
         setPick((p) => (p?.conv === convId ? null : p));
         abortRef.current = null;
       }
+      return words;
     },
     [settings, updateAssistantMessage, openFileInStudio]
   );
@@ -871,7 +884,7 @@ export default function App() {
   const sendMessage = useCallback(
     async (text: string, attachmentsToSend: ChatAttachment[], inConv?: string) => {
       const trimmed = text.trim();
-      if (!trimmed && attachmentsToSend.length === 0) return;
+      if (!trimmed && attachmentsToSend.length === 0) return "";
 
       const userMessage: ChatMessage = {
         id: uid("msg"),
@@ -912,10 +925,34 @@ export default function App() {
 
       setInputValue("");
       setPendingAttachments([]);
-      await runStream(targetConvId, nextHistory);
+      return await runStream(targetConvId, nextHistory);
     },
     [activeId, conversations, draftId, runStream]
   );
+
+  // The conversation goes on while its text changes: each turn is sent with what is there now.
+  const sendNow = useRef(sendMessage);
+  sendNow.current = sendMessage;
+  const openTalk = useCallback(() => {
+    if (isStreaming) return;
+    spoken.current = true;
+    setTalking(true);
+  }, [isStreaming]);
+  const closeTalk = useCallback(() => {
+    spoken.current = false;
+    setTalking(false);
+  }, []);
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        if (talking) closeTalk();
+        else openTalk();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [talking, openTalk, closeTalk]);
 
   /** No: the buttons go. Yes, here or on the phone: the work goes on in its conversation. */
   answerFollow.current = (f, ok) => {
@@ -1111,8 +1148,9 @@ export default function App() {
             )}
           >
             <div className={cn("flex min-h-0 flex-1 flex-col", !showRightPane && "mx-auto w-full max-w-3xl")}>
+            {talking && <VoiceTalk send={(a) => sendNow.current("", [a])} stop={() => abortRef.current?.abort()} question={(asked.find((q) => q.conv === activeId) ?? null) !== null} onClose={closeTalk} />}
             {voice && <VoiceStage level={voiceLevel} onClose={() => voice.cancel()} onDone={() => voice.done()} startedAt={voice.startedAt} />}
-            <div ref={chatBoxRef} className={cn("relay-scroll flex-1 overflow-y-auto px-5", activeConversation && "chat-stream-mask", voice && "hidden")}>
+            <div ref={chatBoxRef} className={cn("relay-scroll flex-1 overflow-y-auto px-5", activeConversation && "chat-stream-mask", (voice || talking) && "hidden")}>
               <div ref={chatContentRef} className="flex min-h-full flex-col justify-end pb-3 pt-5">
                 {!activeConversation ? (
                   <div className="flex flex-1 flex-col">
@@ -1143,8 +1181,10 @@ export default function App() {
               </div>
             </div>
 
-            <div className="shrink-0 px-4 pb-4 pt-1.5">
+            <div className={cn("shrink-0 px-4 pb-4 pt-1.5", talking && "hidden")}>
+              {night && <NightBar from={night.from} hours={night.hours} onStop={() => abortRef.current?.abort()} />}
               <Composer
+                onTalk={openTalk}
                 value={inputValue}
                 onChange={setInputValue}
                 attachments={pendingAttachments}

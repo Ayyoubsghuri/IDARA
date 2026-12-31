@@ -56,6 +56,8 @@ import { changeSlide, deckState } from "./slideBox.ts";
 import { undoSlides } from "./slideEdit.ts";
 import { addMade, boardRoutes } from "./boardApi.ts";
 import { QUICK, RESEARCH, THERE, needsWeb } from "./research.ts";
+import { ROUNDS, SAME, VOICE_NOTE, Watch, ending, goalNote, hoursOf, itemsOf, modeOf, nightNote, tokensOf } from "./modes.ts";
+import { brokenCall, wrongShape } from "./callFix.ts";
 import { DETAILED, askedLength, askedPages, researchAnswer, workKind, workMore } from "./workMore.ts";
 import { CAN, usesProgram, CONTROL_TOOLS, SKILLS, controlPlan, controlPrompt, keepConversation, removeSkill, skills, withControl } from "./control.ts";
 import { answersIt, beforeText, excelInFront, forExcel, noExcel, goesOnInExcel, onExcel, warmExcel } from "./excelLive.ts";
@@ -140,6 +142,11 @@ interface ClientSettings {
   reviewWork?: boolean;
   /** How much work goes into it. low: a draft, no plan and no check. max: documents made page by page. */
   effort?: "low" | "medium" | "max";
+  /** Goal, night or voice (modes.ts); nothing: an ordinary chat. */
+  mode?: string;
+  /** night: hours at most, and tokens of an online model at most (0 = no limit). */
+  hours?: number;
+  tokens?: number;
   /** Set from the effort (and by versions before 1.55). */
   workMore?: boolean;
   browserTools?: boolean;
@@ -758,6 +765,19 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     }
   });
 
+  /** The voice conversation: an answer read aloud, one line of JSON for each piece of sound. */
+  app.post("/api/say", async (req, res) => {
+    const stop = new AbortController(), give = (o: object) => void (res.writableEnded || res.write(`${JSON.stringify(o)}\n`));
+    res.on("close", () => stop.abort());
+    res.setHeader("Content-Type", "application/x-ndjson");
+    try {
+      const { sayAloud } = await import("./extras.ts");
+      await sayAloud(String(req.body?.text ?? ""), (wav) => give({ wav: wav.toString("base64") }), (status) => give({ status }), stop.signal);
+    } catch (e: any) {
+      give({ error: String(e?.message ?? e).slice(0, 400) });
+    }
+    res.end();
+  });
   // Docling, the exact reader of PDF files: its state, and its installation or removal.
   app.get("/api/docling", (_req, res) => res.json(doclingState()));
   app.post("/api/docling", async (req, res) => {
@@ -965,6 +985,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     const draft = settings.effort === "low";
     if (settings.effort) settings.workMore = settings.effort === "max";
     if (draft) settings.planFirst = settings.reviewWork = false;
+    const mode = CLI || body.quick ? null : modeOf(settings.mode), keeps = mode === "goal" || mode === "night" ? mode : null;
+    // The list is the plan, and the check is what a goal is made of. Spoken: the answer at once.
+    if (keeps) (settings.planFirst = false), (settings.reviewWork = true);
+    if (mode === "voice") (settings.planFirst = settings.reviewWork = false), (settings.thinkingLevel = "low");
     const level = settings.thinkingLevel === "minimal" ? "low" : settings.thinkingLevel ?? "medium";
     // The model the user picked and what it can do.
     const chosen = await resolveModel(settings.model).catch((e: Error) => e);
@@ -1008,7 +1032,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     const useTools = settings.enableFunctionTools ?? true;
     /** false: a model without tool calling. IDARA then makes it choose the tools through JSON forms. */
     let native = modelInfo.tools !== false;
-    const thinkOption = thinkFor(modelInfo, level);
+    const thinkOption = mode === "voice" && modelInfo.thinking !== false && !api ? noThink(modelInfo) : thinkFor(modelInfo, level);
 
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -1043,6 +1067,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     res.on("close", () => clearInterval(alive));
 
     const toolLog: ToolLogEntry[] = [];
+    /** A long task: its limits, and what waits for the user. */
+    const watch = mode === "night" ? new Watch(hoursOf(settings.hours), tokensOf(settings.tokens), () => { const u = spent(); return u ? u.read + u.wrote : 0; }).start() : null;
+    /** The tools stop at the limit too; the last words of the model do not. */
+    const toolSignal = watch ? AbortSignal.any([abort.signal, watch.signal]) : abort.signal;
+    /** The computer does not fall asleep in the middle of it. */
+    const awake = (on: boolean) => keeps && (globalThis as any).ordoDesk?.awake?.(on);
+    awake(true);
+    let lastCheck: Review | null = null, gaveUp = false, goals: string[] = [];
     let release = () => {};
     /** A question in the middle of the work: the window or the terminal shows it, and the work waits. */
     newClock();
@@ -1056,6 +1088,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       };
       const no = () => end({ ok: false });
       if (abort.signal.aborted) return no();
+      if (watch) return done(watch.answer(q, goesOn(q)));
       // In cmd the step is shown, and /yes decides (cli/ordo.mjs).
       if (!CLI && goesOn(q)) return done({ ok: true });
       abort.signal.addEventListener("abort", no, { once: true });
@@ -1468,12 +1501,12 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           ? { ok: false, text: `ERROR: ${name} is not used from the small window: work on the user's screen, with control_windows, or say in one sentence what cannot be done here.`, links: [] }
         : off.has(name) && !((CLI || name === "control_windows") && CONTROL_TOOLS.has(name))
           ? { ok: false, text: `ERROR: ${name} is switched off in the settings (Customize). Tell the user they can switch it on there.`, links: [] }
-          : await hereNow.run(here, () => askIn.run(yes ?? askUser, () => clocked("tools", () => forChess.run(playsChess, () => picks.run((p) => askJson(p, { type: "object", properties: { move: { type: "string" } }, required: ["move"] }, 60), () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text })))))));
+          : await hereNow.run(here, () => askIn.run(yes ?? askUser, () => clocked("tools", () => forChess.run(playsChess, () => picks.run((p) => askJson(p, { type: "object", properties: { move: { type: "string" } }, required: ["move"] }, 60), () => executeTool(name, args, toolSignal, (text) => writeSse(res, { type: "tool_status", id, text })))))));
       after?.(result.links.map((l) => l.path));
       // The same file made again and again: tell the model to stop if it is right.
       const again = result.links[0]?.path;
       const times = again ? toolLog.filter((l) => l.files.includes(again)).length + 1 : 0;
-      if (result.ok && times >= 5) stuckOn = again;
+      if (result.ok && times >= (keeps ? 12 : 5)) stuckOn = again;
       if (result.ok && times >= 3) result.text += `\nNOTE: you have now written ${again} ${times} times. If it contains what the user asked, do not write it again: answer.`;
       if (name === "control_windows") {
         const vain = inVain(toolLog, args, result);
@@ -1630,7 +1663,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         // The model said nothing after its tools: the user is told what was made.
         if (!said.trim() && ready.length) writeSse(res, { type: "text_delta", text: `${lang === "ar" ? "جاهز" : lang === "fr" ? "C'est prêt" : "Ready"}: ${ready.slice(-4).map((f) => `**${f}**`).join(lang === "ar" ? "، " : ", ")}` });
         // "Would you like me to …?": a yes or a no is enough, here or on the phone.
-        const more = !CLI && !failed ? followUp(said) : null;
+        if (keeps) writeSse(res, { type: "text_delta", text: ending({ mode: keeps, items: goals, review: lastCheck, stuck: gaveUp, watch, lang: lang ?? "en" }) });
+        const more = !CLI && !failed && !keeps ? followUp(said) : null;
         if (more) {
           const id = `follow_${Math.random().toString(36).slice(2)}`;
           const about = followAbout(said, more.title, lang ?? "en", question);
@@ -1885,8 +1919,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       if (goingOn && lastMsg?.role === "user") lastMsg.content += `\n\n(This is about the user's earlier request: "${goingOn.slice(0, 3000)}". ${past1 && past1.end !== "done" ? "The work on it was cut off before the end." : "For the user it is not complete."} What was done for it is above. Keep what is done, do what is still missing of THAT request, then say what is done. Start no other subject.)`;
       const latestRequest = lastMsg?.role === "user" ? lastMsg.content : question;
       /** "Sort it, color the total and make a chart": each one is done, and checked. */
-      const parts = partsOf(question), rules = hasRules(question);
-      if (!api && !goingOn && parts.length && lastMsg?.role === "user") lastMsg.content += partsNote(parts);
+      const listed = keeps ? itemsOf(String(goingOn || question)) : [];
+      const parts = mode === "goal" ? listed : partsOf(question), rules = hasRules(question);
+      goals = parts.length ? parts : [question];
+      if (mode && lastMsg?.role === "user") lastMsg.content += mode === "goal" ? goalNote(parts) : mode === "night" ? nightNote(watch!.hours) : VOICE_NOTE;
+      if (!api && !goingOn && mode !== "goal" && parts.length && lastMsg?.role === "user") lastMsg.content += partsNote(parts);
       if (itFile && lastMsg?.role === "user") lastMsg.content += `\n\n(This is about "${rel(itFile)}", the file you just made, not about what it was made from.)`;
       // Verified meaning of the acronyms in the request.
       const hints = acronymHints(question);
@@ -1945,7 +1982,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const clear = useTools && !direct ? directSplit(question, (lastUser?.attachments ?? []).filter(isDataFile).map((a) => path.join(UPLOADS, String(a.name ?? ""))))
         ?? directConvert(question, (lastUser?.attachments ?? []).map((a) => path.join(UPLOADS, String(a.name ?? ""))),
           body.messages.flatMap((m) => m.attachments ?? []).filter((a) => a.scan).map((a) => path.join(UPLOADS, String(a.name ?? "")))) : null;
-      const splitAsk = clear && !off.has(clear.name) ? clear : null;
+      const splitAsk = clear && !keeps && !off.has(clear.name) ? clear : null;
       // The files the user names are opened by IDARA itself: no model can then say it has no access to them.
       /** The kind of file asked for. A small model is led to it; the others are only told when they stop before the work. */
       const target = useTools && !onlyHere && !direct && plan?.tools[0] !== "schedule_task" && !onlyFile(question) ? wantedFile(question) : null;
@@ -2007,8 +2044,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const asKind = (canWork && (settings.workMore || !api || longFilm) ? workKind(question, target, plan?.tools ?? (api && longFilm ? toolPlan(question, { hasFiles, lastHasFiles, hasVideo: recentWork("videos"), off })?.tools : null) ?? []) : null) ?? ((longTalk || longDoc) && REPORT.test(question) ? "docx" as const : null);
       const asPages = askedPages(question);
       // A long recording does not fit in one request: it is read part by part, whatever the switch.
-      const kind = asKind && (settings.workMore || ((longTalk || longDoc) && asKind !== "video") || (asKind === "video" ? longFilm || (!api && !filmSeconds && !draft && !QUICK.test(question) && !askedTemplate(question) && !TALL_RE.test(question) && needsWeb(question, hasOwn, off)) : !api && !draft && !QUICK.test(question) && !THERE.test(question) && !(asPages && asPages < 4) && (asKind === "pptx" || needsWeb(question, hasOwn, off)))) ? asKind : null;
-      const studies = !kind && !api && canWork && !target && !hasOwn && !trivial && RESEARCH.test(question) && needsWeb(question, false, off);
+      const kind = asKind && (settings.workMore || ((longTalk || longDoc) && asKind !== "video") || (asKind === "video" ? longFilm || (!api && !filmSeconds && !draft && !QUICK.test(question) && !askedTemplate(question) && !TALL_RE.test(question) && needsWeb(question, hasOwn, off)) : !api && !draft && !QUICK.test(question) && !THERE.test(question) && !(asPages && asPages < 4) && (asKind === "pptx" || needsWeb(question, hasOwn, off)))) && mode !== "goal" && mode !== "voice" ? asKind : null;
+      const studies = !kind && mode !== "goal" && mode !== "voice" && !api && canWork && !target && !hasOwn && !trivial && RESEARCH.test(question) && needsWeb(question, false, off);
       if (kind || studies) {
         const uploads = (list: ClientMessage[]) => list.flatMap((m) => m.attachments ?? []).map((a) => `uploads/${path.basename(String(a.name ?? ""))}`).filter((p) => fs.existsSync(path.resolve(WORK, p)));
         const attached = uploads(lastUser ? [lastUser] : []), named = sources.map(rel);
@@ -2061,13 +2098,13 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         const chatted = body.messages.length > 1;
         const work = {
           kind: kind ?? "docx" as const, brisk: !settings.workMore, spoken: heardOnly, talk, request: question, files, facts: [...hints, ...(!files.length && / found: \d/.test(found) ? [`In the user's files (only if it is about the subject): ${found.slice(0, upTo(3000, 40_000))}`] : [])], web: !heardOnly && needsWeb(question, Boolean(files.length || (chatted && question.trim().split(/\s+/).length < 7)), off), before: body.messages.length > 1 ? history.slice(0, -1).slice(-upTo(4, 1e6)).map((m) => `${m.role === "user" ? "User" : "IDARA"}: ${forget(String(m.content ?? "")).slice(0, upTo(2500))}`).join("\n") : "",
-          lang: to, native, off, signal: abort.signal, step, run: (name: string, args: Record<string, unknown>) => runTool(name, args, 0), write: (text: string) => writeSse(res, { type: "text_delta", text }),
+          lang: to, native, off, signal: toolSignal, step, run: (name: string, args: Record<string, unknown>) => runTool(name, args, 0), write: (text: string) => writeSse(res, { type: "text_delta", text }),
           chat: async (messages: any[], more: Record<string, unknown>) => {
             // It thinks when it writes a page, not when it fills in a form. Without the switch it writes from the facts at once: ten long thoughts would take half an hour.
             const deep = Boolean(more.tools) && Boolean(settings.workMore) && thinkOption !== undefined, stepId = `thought_work_${++thoughts}`, started = Date.now();
             let open = false;
             try {
-              return await streamChat({ model, messages, stream: true, ...(deep ? { think: thinkOption } : modelInfo.thinking === false ? {} : { think: noThink(modelInfo) }), ...more }, abort.signal, (t) => {
+              return await streamChat({ model, messages, stream: true, ...(deep ? { think: thinkOption } : modelInfo.thinking === false ? {} : { think: noThink(modelInfo) }), ...more }, toolSignal, (t) => {
                 if (!deep) return;
                 if (!open) (open = true), writeSse(res, { type: "reasoning_start", stepId });
                 writeSse(res, { type: "reasoning_delta", stepId, text: t });
@@ -2077,12 +2114,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             }
           },
         };
-        const r = kind ? await workMore(work) : await researchAnswer({ ...work, stream: (messages, more) => streamChat({ model, messages: messages as any, stream: true, ...(modelInfo.thinking === false ? {} : { think: noThink(modelInfo) }), ...more }, abort.signal, () => {}, () => {}) });
+        const r: { ok: boolean; text: string } = await (async () => kind ? workMore(work) : await researchAnswer({ ...work, stream: (messages, more) => streamChat({ model, messages: messages as any, stream: true, ...(modelInfo.thinking === false ? {} : { think: noThink(modelInfo) }), ...more }, toolSignal, () => {}, () => {}) }))().catch((e: unknown) => { if (!watch?.look()) throw e; return { ok: false, text: "" }; });
         if (abort.signal.aborted) return;
+        if (watch?.look()) return finish();
         if (r.ok) {
           // What was corrected in the recording, and what only its owner can settle.
           const checked = talk ? [...heardIn.values()].filter((h) => h.long).map((h) => heardNote(h.t, detectLanguage(question) ?? "en")).filter(Boolean).join("\n\n") : "";
           writeSse(res, { type: "text_delta", text: [r.text, checked].filter(Boolean).join("\n\n") });
+          if (keeps) lastCheck = { verdict: "pass", checks: [], fixes: [] }, (goals = [question]);
           finish();
           return;
         }
@@ -2141,7 +2180,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       let readNow = !bigGiven && !native && !wanted && sources.length > 0 && onlyReads(question);
       /** Something to do on a page, in a few words ("full screen, and after 10 seconds play the other one"): the model does it with its tools at once. No planner, no reviewer, no long thinking. */
       const onPc = Boolean(folder?.tools.includes("control_windows")) && usesProgram(question);
-      const light = !api && useTools && (!folder || onPc) && !splitAsk && !wanted && !kind && !hasOwn && question.length < 300 && (onPc || Boolean(direct) || (plan ? plan.tools.every((n) => /^(browser_(open|do|look)|youtube|live_info|speak)$/.test(n) || (n === "web_search" && Boolean(page))) : Boolean(page)));
+      const light = !keeps && !api && useTools && (!folder || onPc) && !splitAsk && !wanted && !kind && !hasOwn && question.length < 300 && (onPc || Boolean(direct) || (plan ? plan.tools.every((n) => /^(browser_(open|do|look)|youtube|live_info|speak)$/.test(n) || (n === "web_search" && Boolean(page))) : Boolean(page)));
       /** A short request without a file to read or to make needs no plan either. */
       const short = light || (!wanted && !hasOwn && !plan && question.trim().split(/\s+/).length <= 12);
       const agentPlan = !short && !bigGiven && !api && !writeNow && !readNow && useTools && (settings.planFirst ?? true) && !trivial && !direct && !splitAsk && !folder
@@ -2185,6 +2224,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       let think: string | boolean | undefined = thinkOption;
       let reasoningCounter = 0;
       let loopRetried = false;
+      /** Calls put into their right shape with a form. */
+      let reshaped = 0;
       let antiLoop: Record<string, number> = {};
       let nudged = false;
       /** Times that IDARA itself went further into the web, because the answer came before the information. */
@@ -2193,7 +2234,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const looks = /^web_(search|scrape)$/.test(plan?.tools[0] ?? "") && !ADDRESS.test(wholeAsk(asks));
       let toolsRan = Boolean(goingOn && toolLog.some((l) => l.ok));
       let reviews = 0;
-      let reviewedAt = 0;
+      let reviewedAt = 0, leftBefore = "", sameLeft = 0;
       let wrote = false;
       setBrowserConsent(question);
       setScheduleConsent(question);
@@ -2209,7 +2250,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       /** Times it was sent back to its game since the last move, and the work done by then. */
       let sentBack = 0, sentAt = -1;
       let maxSteps = chessNow ? 260 : whole() ? API_STEPS : hands ? MAX_STEPS * 3 : onWeb(likely.map((t) => t.function.name)) ? MAX_STEPS * 2 : MAX_STEPS;
-      const reviewOn = useTools && !readNow && (settings.reviewWork ?? true) && (!light || parts.length > 2) && !direct?.only && !(folder && !agentPlan && !FILE_WORK.test(question));
+      if (keeps) maxSteps = Math.max(maxSteps, mode === "night" ? 1000 : 200);
+      if (keeps) readNow = false;
+      const reviewOn = keeps ? true : useTools && !readNow && (settings.reviewWork ?? true) && (!light || parts.length > 2) && !direct?.only && !(folder && !agentPlan && !FILE_WORK.test(question));
       messages.push(...opened);
       if (opened.length) toolsRan = true;
       const made = () => !wanted || toolLog.some((l) => l.ok && l.files.some((f) => f.toLowerCase().endsWith(`.${wanted.ext}`)));
@@ -2317,7 +2360,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             reasoningId = "";
           }
         };
-        const lastStep = step === maxSteps - 1 || Boolean(stuckOn);
+        const lastStep = step === maxSteps - 1 || Boolean(stuckOn) || Boolean(watch?.look());
         if (lastStep) messages.push({ role: "user", content: "(No more tool calls. Answer now in a few sentences: what is done, which file holds it, and what is missing, honestly.)" + (lang ? LANGUAGE_HINT[lang] : "") });
         let first = true;
         // A long work: what was read long ago shrinks too, all in one go.
@@ -2340,9 +2383,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         // While a request that needs a tool has not used one, hold the answer back: if the model
         // answered from memory it is reminded, and only the answer based on the tool is shown.
         // A task that will be reviewed is shown only once the review has passed.
-        const willReview = !api && reviewOn && reviews < MAX_REVIEWS && Boolean(plan || agentPlan || toolsRan || parts.length || (rules && hasLength(question)));
+        const willReview = (!api || Boolean(keeps)) && reviewOn && reviews < (keeps ? ROUNDS[keeps] : MAX_REVIEWS) && Boolean(keeps || plan || agentPlan || toolsRan || parts.length || (rules && hasLength(question)));
         /** An API model is asked once to look at what it made before the user does. */
-        const willCheck = api && reviewOn && !reviews && toolLog.some((l) => l.ok && l.files.length) && !sureResult(toolLog);
+        const willCheck = api && !keeps && reviewOn && !reviews && toolLog.some((l) => l.ok && l.files.length) && !sureResult(toolLog);
         const mayAsk = api && Boolean(target) && !nudged && !toolLog.some((l) => l.ok && l.files.length);
         const holdBack = light || quiz || same || (hands && toolLog.some((l) => actsIn(l.name, l.args))) || Boolean(seeks && further < 2 && (goFurther() || (looks && !toolLog.length))) || Boolean(plan && !toolsRan && !nudged) || willReview || willCheck || mayAsk || (!api && useTools && forced < 3 && (!made() || sources.length > 0));
         let held = "";
@@ -2388,13 +2431,20 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             step--;
             continue;
           }
+          // It wrote a call that Ollama or llama.cpp cannot read: the form gives the same call in the right shape.
+          if (!api && useTools && !lastStep && brokenCall(err) && reshaped < 4 && !abort.signal.aborted) {
+            reshaped++;
+            closeReasoning();
+            const call = await force();
+            if (!call) continue;
+            reply = { role: "assistant", content: "", tool_calls: [call] };
+          } else
           // Models without tool support (some local models): continue as a plain chat.
           if (native && /does not support tools|tools? (are|is) not supported/i.test(String(err))) {
             native = false;
             step--;
             continue;
-          }
-          throw err;
+          } else throw err;
         }
         closeReasoning();
         emit(lead.flush());
@@ -2611,13 +2661,21 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           }
           // Review the real results; if they are not good enough, send the agent back with precise fixes.
           // Only a text was corrected since the last review: nothing new to check.
-          const nothingNew = reviews > 0 && toolLog.length === reviewedAt;
+          const nothingNew = !keeps && reviews > 0 && toolLog.length === reviewedAt;
           if (willReview && !nothingNew && step < maxSteps - 2) {
             reviews++;
             reviewedAt = toolLog.length;
             const review = await runReview(reviews, { question: latestRequest, plan: agentPlan, facts: hints, answer: shown, level: think, parts, rules });
             if (abort.signal.aborted) break;
-            if (review?.verdict === "fix") {
+            if (keeps) {
+              lastCheck = review;
+              // The same things missing again and again: it cannot do them, and more rounds would only cost time.
+              const left = review?.verdict === "fix" ? JSON.stringify(review.asked?.some((a) => !a.done) ? review.asked.filter((a) => !a.done).map((a) => a.part) : review.fixes) : "";
+              sameLeft = left && left === leftBefore ? sameLeft + 1 : 1;
+              leftBefore = left;
+              gaveUp = Boolean(left) && sameLeft >= SAME;
+            }
+            if (review?.verdict === "fix" && !gaveUp) {
               messages.push({ role: "user", content: fixMessage(review) + (lang ? LANGUAGE_HINT[lang] : "") });
               continue;
             }
@@ -2654,6 +2712,14 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           if (typeof a !== "string") return a ?? {};
           try { return JSON.parse(a) ?? {}; } catch { return {}; }
         };
+        // Broken JSON, or a second wrong call of the same tool: the model fills in its strict form instead.
+        if (!api && native && reshaped < 4) for (const call of calls) {
+          const name = call.function?.name ?? "", params = (TOOL_DECLARATIONS as ToolDef[]).find((t) => t.function.name === name)?.function.parameters, wrong = params ? wrongShape(params, call.function?.arguments) : "";
+          if (!wrong || !(typeof call.function.arguments === "string" || (toolLog.at(-1)?.name === name && !toolLog.at(-1)!.ok))) continue;
+          reshaped++;
+          const again = await force(name);
+          if (again && !wrongShape(params, again.function.arguments)) call.function.arguments = again.function.arguments;
+        }
         /** Searches and pages that were asked for in one go do not wait for each other. Shops and lists of sites are one long work: one after another. */
         const ahead = new Map<OllamaToolCall, ReturnType<typeof runTool>>(), keyOf = (c: OllamaToolCall) => JSON.stringify([c.function?.name, argsOf(c)]);
         const asksAll = wholeAsk((body.messages ?? []).filter((m) => m.role === "user").map((m) => String(m.content ?? "")));
@@ -2715,6 +2781,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     } catch (err) {
       if (!abort.signal.aborted) writeSse(res, { type: "error", error: friendlyError(err instanceof Error ? err.message : String(err)) });
     } finally {
+      watch?.end();
+      awake(false);
       keepIt();
       story?.end(abort.signal.aborted ? "stopped" : failed || /⚠️[^\n]*$/.test(said.trim()) ? "error" : "done");
       undo?.end();

@@ -145,6 +145,31 @@ export async function speak(a: Record<string, any>, say?: (s: string) => void, s
   }
 }
 
+/** A spoken answer, in pieces for the window that plays them: heard from its first sentences on. */
+export async function sayAloud(said: string, piece: (wav: Buffer) => void, say: (s: string) => void, signal: AbortSignal): Promise<void> {
+  const text = plainSpeech(said).slice(0, 4000);
+  if (!text) return;
+  const lang = tongueOf(text), dir = fs.mkdtempSync(path.join(os.tmpdir(), "idara_say_")), out = path.join(dir, "all.wav");
+  try {
+    let why = "", given = 0;
+    const windows = async () => { await windowsVoice(text, lang, out, 1); piece(fs.readFileSync(out)); };
+    // The Arabic voice is 3.6 GB: in the middle of a conversation the voice of Windows answers when there is one.
+    if (lang === "ar" && WIN && !(await import("./darija.ts")).arabicVoice().here) try { return await windows(); } catch { /* no Arabic voice in this Windows */ }
+    try {
+      const { pocket } = await import("./audio.ts");
+      await pocket(text, lang, "", 1, out, say, { dir, count: 0, ready: (n) => { while (given < n) piece(fs.readFileSync(path.join(dir, `${++given}.wav`))); } }, signal);
+      if (!given && !signal.aborted) piece(fs.readFileSync(out));
+      return;
+    } catch (e: any) {
+      if (signal.aborted || given) return;
+      why = String(e?.message ?? e);
+    }
+    await windows().catch((e) => { throw new Error(why || String(e?.message ?? e)); });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // ------------------------------------------------------------------ two versions of a document
 /** Longest common subsequence: which items of a and b go together. */
 function align<T>(a: T[], b: T[], same: (x: T, y: T) => boolean): Array<[number, number]> {

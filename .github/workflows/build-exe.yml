@@ -85,6 +85,10 @@ jobs:
         shell: bash
         run: npx tsx scripts/test-parts.ts
 
+      - name: Goal, Run overnight and Voice conversation
+        shell: bash
+        run: npx tsx scripts/test-modes.ts
+
       - name: Each tool opens its own file again
         shell: bash
         run: npx tsx scripts/test-proven.ts

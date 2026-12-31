@@ -1291,6 +1291,8 @@ const SPELLINGS: string[][] = [
   ["paths", "path", "file", "files", "file_path", "file_paths", "filepath", "filename", "file_name", "input", "input_path", "input_file", "source"],
   ["to", "format", "target", "target_format", "output_format", "to_format"],
   ["output", "output_path", "output_file", "output_name", "output_filename", "filename", "file_name"],
+  // A new Excel: every one was called "tableau.xlsx" when the name came as filename, each over the one before.
+  ["name", "filename", "file_name", "output_filename", "output_file"],
 ];
 export function spelling(params: any, args: Record<string, unknown>): Record<string, unknown> {
   const known = params?.properties;

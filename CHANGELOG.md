@@ -1,5 +1,14 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.67.0 (2026-12-31)
+
+- A new menu beside the +: Chat, Goal, Run overnight, Voice conversation.
+- Goal: write a list, one thing on each line. IDARA works and checks until all of it is met, or says what is not.
+- Run overnight: one long task with a time limit, and a token budget for an online model. Nobody is asked: what deletes, sends or closes something is left and listed under "Needs you". The computer stays awake.
+- Voice conversation (Ctrl+Shift+J): speak, hear the reply, speak again. The sound of your voice stays on the computer; an online model gets only the words.
+- When a small model writes a broken tool call, it fills in a strict form of that tool, instead of failing.
+- A new Excel keeps the name it was given: some models lost it, and each file was written over the one before.
+
 ## 1.66.3 (2026-12-31)
 
 - Long work is faster: old windows and pages are put away several at once, not at each step, so the AI reads much less again.

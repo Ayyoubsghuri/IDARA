@@ -200,9 +200,16 @@ export interface WorkspaceSettings {
   browserTools: boolean;
   /** The agent may make videos. */
   videoTools: boolean;
+  /** How the next requests are worked on. Voice is not kept: it is a conversation that is opened. */
+  mode: WorkMode;
+  /** Run overnight: hours at most, and tokens of an online model at most (0 = no limit). */
+  nightHours: number;
+  nightTokens: number;
   /** Version of the colours the settings were saved with. */
   look: number;
 }
+
+export type WorkMode = "chat" | "goal" | "night";
 
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
   theme: "light",
@@ -223,6 +230,9 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
   effort: "medium",
   browserTools: true,
   videoTools: true,
+  mode: "chat",
+  nightHours: 8,
+  nightTokens: 2_000_000,
   look: 4,
 };
 

@@ -21,6 +21,7 @@ import {
   uid,
 } from "@/src/lib/utils";
 import { EFFORTS } from "@/src/lib/effort";
+import { ModeMenu } from "./ModeMenu";
 import { fileToPcm16k } from "@/src/lib/audio";
 import { explainMic, followLevel, listMics, openMic, saveMic, savedMic, type MicProblem } from "@/src/lib/mic";
 import { GgufDialog, openGguf } from "./GgufDialog";
@@ -53,6 +54,7 @@ interface ComposerProps {
   settings: WorkspaceSettings;
   onUpdateSettings: (patch: Partial<WorkspaceSettings>) => void;
   /** The user speaks (how to stop), how loud, or has finished (null). */
+  onTalk: () => void;
   onVoice?: (v: { cancel: () => void; done: () => void; startedAt: number } | number | null) => void;
 }
 
@@ -119,6 +121,7 @@ export function Composer({
   settings,
   onUpdateSettings,
   onVoice,
+  onTalk,
 }: ComposerProps) {
   const { models, providers, refresh: refreshModels, defaultModel } = useModels();
   const currentModel = settings.model || defaultModel;
@@ -400,6 +403,10 @@ export function Composer({
             placeholder={
               isDragging
                 ? "Déposez vos fichiers Excel, CSV, Word ou PDF… / ضع ملفاتك هنا"
+                : settings.mode === "goal"
+                ? "Your list, one thing on each line (Shift+Enter)"
+                : settings.mode === "night"
+                ? "One long task: say what must be there at the end"
                 : "اسأل IDARA… / Posez votre question ou joignez un fichier Excel, Word, PDF"
             }
             dir="auto"
@@ -439,6 +446,7 @@ export function Composer({
               <TooltipContent>Joindre un fichier (Excel, CSV, Word, PDF)</TooltipContent>
             </Tooltip>
 
+            <ModeMenu settings={settings} online={isApi(currentModel)} busy={isStreaming} onUpdate={onUpdateSettings} onTalk={onTalk} />
             <GgufDialog onReady={useNew} />
             <ModelsDialog onModel={useNew} />
             <Select
@@ -499,7 +507,8 @@ export function Composer({
               </SelectContent>
             </Select>
 
-            <Select
+            {/* A long task shows its limits in this place. */}
+            {settings.mode !== "night" && <Select
               value={settings.thinkingLevel}
               onValueChange={(val) =>
                 onUpdateSettings({
@@ -531,9 +540,9 @@ export function Composer({
                   ))}
                 </SelectGroup>
               </SelectContent>
-            </Select>
+            </Select>}
 
-            <Select value={settings.effort} onValueChange={(val) => onUpdateSettings({ effort: val as Effort })}>
+            {settings.mode !== "night" && <Select value={settings.effort} onValueChange={(val) => onUpdateSettings({ effort: val as Effort })}>
               <SelectTrigger aria-label="Effort" title="Effort: how much work goes into it" className={cn("h-9 shrink-0 gap-1 rounded-full px-2 [&>svg:last-child]:hidden", settings.effort === "max" && "border-transparent bg-white/90 text-[#111]")}>
                 <Layers className="h-3.5 w-3.5 shrink-0" />
                 <SelectValue>
@@ -553,7 +562,7 @@ export function Composer({
                   ))}
                 </SelectGroup>
               </SelectContent>
-            </Select>
+            </Select>}
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
