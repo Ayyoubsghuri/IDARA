@@ -422,12 +422,12 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
   }
 }
 /** One window for a tool that works in it by itself (chess): found and agreed as for control_windows. */
-export async function aim(want: string, what: string, detail: string, signal?: AbortSignal): Promise<Win | string> {
+export async function aim(want: string, what: string, detail: string, signal?: AbortSignal, /** The window it was: a page changes its title. */ before = ""): Promise<Win | string> {
   if (!possible) return "ERROR: the windows of other programs can only be used on Windows.";
   if (isReadOnly()) return "ERROR: read-only mode is on (the user turns it off with /readonly).";
   const [r] = await pc({ steps: [{ do: "windows" }] }, signal), own = new Set((r?.own ?? []).map((x) => x.toLowerCase()).filter((x) => x !== "explorer")), w = want.toLowerCase().trim();
   const can = (r?.windows ?? []).filter((x) => !NEVER.test(x.program) && !NEVER_TITLE.test(x.title.trim()) && !own.has(x.program.toLowerCase()) && !STRONG_PROGRAMS.test(x.program)), fits = w ? can.filter((x) => x.title.toLowerCase().includes(w) || x.program.toLowerCase() === w) : can.filter((x) => x.front);
-  const t = fits.find((x) => x.front) ?? fits[0];
+  const t = fits.find((x) => x.front) ?? fits[0] ?? (before ? can.find((x) => x.id === before) ?? can.find((x) => x.front) : undefined);
   if (!t) return `ERROR: ${w ? `no window "${want}"` : "give window: a part of its title"}. Open windows:\n${list(can)}`;
   return (await agreedFor(`window:${nameOf(t)}`, `the windows of ${nameOf(t)}`, `${what} in "${short(t.title, 80)}" (${nameOf(t)})`, detail)) ? t : REFUSED;
 }

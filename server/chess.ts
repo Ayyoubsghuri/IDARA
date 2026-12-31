@@ -163,7 +163,13 @@ function standing(p: Pixels, b: { x: number; y: number; size: number }): string 
 // ------------------------------------------------------------------ the game
 interface Game { chess: Chess; me: "w" | "b"; box?: { x: number; y: number; size: number } }
 const games = new Map<string, Game>();
-export const forgetGames = () => games.clear();
+/** The window of the last look: after "Play" its title is another one. */
+let lastWin = "front";
+/** What the last look said, for who has to know whether the game goes on. */
+export const isOver = (t: string) => /The game is over: tell the user|stopped by the user|rated game against a person|online game against a person/.test(t);
+/** An address where chess is played. */
+export const CHESS_SITE = /chess/i;
+export const forgetGames = () => { games.clear(); lastWin = "front"; };
 /** The position as the picture would show it. */
 export const shown = (g: Chess, me: "w" | "b"): string => { const s = g.board().flat().map((p) => p?.color ?? ".").join(""); return me === "w" ? s : [...s].reverse().join(""); };
 /** What was played since, one move or two, to come to what is seen. */
@@ -210,8 +216,9 @@ const wait = (ms: number, signal?: AbortSignal) => new Promise<void>((ok) => { c
 
 export async function chess(a: Record<string, any>, signal?: AbortSignal, say: (t: string) => void = () => {}): Promise<ToolOutput> {
   if (/person|human|online|rated|friend online/i.test(String(a.against ?? ""))) return { text: "ERROR: not done: moves from a program in an online game against a person are cheating on every chess site, and the account is closed for it. Offer to play against the computer of the site." };
-  const win = await aim(String(a.window ?? ""), "PLAY CHESS", "It looks at the board and moves the pieces with the mouse.", signal);
+  const win = await aim(String(a.window ?? ""), "PLAY CHESS", "It looks at the board and moves the pieces with the mouse.", signal, lastWin);
   if (typeof win === "string") return { text: win };
+  lastWin = win.id;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "idara-chess-")), back = stepAside();
   try {
     const old = games.get(win.id);
@@ -254,7 +261,7 @@ async function turn(win: Win, dir: string, a: Record<string, any>, signal: Abort
   };
   let g = games.get(win.id);
   let seen = await grab(g);
-  if (!seen) return "ERROR: no chess board is seen in this window. It must be whole on the screen, in two plain colours. If no game is open: browser_open https://www.chess.com/play/computer, start a game there with control_windows, then call chess again.";
+  if (!seen) return "ERROR: no chess board is seen in this window. It must be whole on the screen, in two plain colours. If no game is open: browser_open https://www.chess.com/play/computer, start a game there with control_windows, then call chess again. If a page of chess is open already, do not open it again: read it with control_windows, close what lies over the board, click what starts the game, then call chess again.";
   const news: string[] = [], take = (l: string[]) => { for (const m of l) { const who = g!.chess.turn() === g!.me ? "you" : "they"; g!.chess.move(m); news.push(`${who} played ${m}`); } };
   let since = g ? playedSince(g.chess, g.me, seen.squares) : null;
   if (g && !since) since = await settle(g, 2500, () => true);
@@ -284,7 +291,7 @@ async function turn(win: Win, dir: string, a: Record<string, any>, signal: Abort
     if (!m) return `ERROR: ${move} cannot be played now, nothing was moved.\n${tell(now, news)}`;
     say(`Chess: ${m.san}`);
     const l = await put(now, m, corner, win, settle, signal);
-    if (!l) return `ERROR: ${m.san} was not taken by the board: it still shows the position before. Look at the window (control_windows, picture): is it a finished game, a question on top, or not your turn?`;
+    if (!l) return `ERROR: ${m.san} was not taken by the board: it still shows the position before. Most often the game has not begun yet: read the window with control_windows and click what starts it (Choose, Start, Play; often two, one after the other), then call chess again. Or a question is on top (close it), or the game is finished. Do not open the site again.`;
     take(l);
     await theirs();
   }

@@ -62,7 +62,7 @@ export function Light({ busy }: { busy: boolean }) {
   }, [busy]);
   return (
     <>
-      <canvas ref={ref} width={W} height={H} className="absolute inset-0 h-full w-full" aria-hidden="true" />
+      <canvas ref={ref} width={W} height={H} className="light-colours absolute inset-0 h-full w-full" aria-hidden="true" />
       <i className="light-grain" aria-hidden="true" />
     </>
   );

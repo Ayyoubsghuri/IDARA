@@ -175,6 +175,8 @@ export interface StudioFile {
 export interface WorkspaceSettings {
   theme: ThemeMode;
   accent: AccentPreset;
+  /** The main window is glass: what is behind it shines through, blurred (Windows 11). */
+  glass: boolean;
   density: ChatDensity;
   width: ContentWidth;
   thinkingLevel: ThinkingLevel;
@@ -205,6 +207,7 @@ export interface WorkspaceSettings {
 export const DEFAULT_SETTINGS: WorkspaceSettings = {
   theme: "light",
   accent: "ember",
+  glass: false,
   density: "comfortable",
   width: "focused",
   thinkingLevel: "medium",

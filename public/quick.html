@@ -45,7 +45,7 @@
   #bubble { flex:none; position:relative; display:flex; flex-direction:column; gap:10px; max-height:100%; padding:14px; border-radius:30px; background:var(--pane); box-shadow:var(--rim),0 14px 30px -12px #0009; pointer-events:auto; transform-origin:calc(100% + 24px) 70px; animation:out .3s .1s cubic-bezier(.2,.9,.25,1) both }
   .away #tab { animation:come .15s ease-in reverse both }
   .away #bubble { animation:out .13s ease-in reverse both }
-  /* While it works: a strip at the edge of the screen, alight, with what stops it. */
+  /* While it works: a quiet strip at the edge of the screen, with what stops it. */
   #tab #halt { display:none }
   .mini #bubble, .mini #tab > svg, .mini #open, .mini #close { display:none }
   .mini #tab #halt { display:grid }
@@ -53,11 +53,10 @@
   #tab #where { display:none }
   .mini #tab #where { position:relative; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:5; overflow:hidden; width:64px; font-size:10.5px; line-height:13px; text-align:center; color:#fff; overflow-wrap:anywhere }
   .up.mini #tab #where { flex:1; width:auto; -webkit-line-clamp:3; font-size:13px; line-height:17px; text-align:start; padding-inline:8px }
-  .mini #tab { top:4px; right:0; width:74px; height:254px; padding:10px 0; gap:5px; background:#0c0c10ee; border-radius:26px 0 0 26px; animation:none; pointer-events:auto; box-shadow:inset 0 0 0 2px var(--o2); }
+  .mini #tab { top:4px; right:0; width:74px; height:254px; padding:10px 0; gap:5px; background:#141418f2; border-radius:26px 0 0 26px; animation:none; pointer-events:auto; box-shadow:inset 0 0 0 1px #ffffff2e; }
   .mini.left #tab { border-radius:0 26px 26px 0; right:auto; left:0 }
-  .mini #tab::before { clip-path:none; background:none; border-radius:inherit; box-shadow:inset 0 0 0 2px var(--o3),inset 0 0 18px 2px var(--o2); animation:blink 1s ease-in-out infinite alternate; pointer-events:none }
+  .mini #tab::before { display:none }
   .mini #tab .me { font-size:0; line-height:0; padding:2px 0 }
-  .mini #tab #halt i { background:radial-gradient(circle at 34% 24%,var(--o3),var(--o2) 52%,var(--b)) }
   #up[aria-pressed=true], #use[aria-pressed=true], #top[aria-pressed=true] { border-color:var(--o2); color:#fff } #use, #top, #up { color:var(--soft) }
   /* At the top of the screen: the tab lies down, with the bubble under it. --from: where the tab starts in this window. */
   .up #box { padding:0 24px 24px }
@@ -83,13 +82,12 @@
   .bot { width:38px; height:38px }
   .busy .eyes { transform-origin:256px 240px; animation:look 2.4s ease-in-out infinite }
   @keyframes look { 0%,100% { transform:translateX(-26px) } 38%,46% { transform:translateX(26px) } 49% { transform:translateX(26px) scaleY(.12) } 52%,60% { transform:translateX(26px) } }
-  @keyframes beat { to { transform:scale(1.14); box-shadow:0 0 26px 3px color-mix(in srgb,var(--o2) 90%,transparent) } }
   #bar { display:flex; align-items:flex-end; gap:8px; padding:5px 5px 5px 17px; border-radius:25px; background:#00000066; border:1px solid var(--line); box-shadow:inset 0 1px 3px #0006 }
   [dir=rtl]#bar { padding:5px 17px 5px 5px }
   #bar:focus-within { border-color:color-mix(in srgb,var(--o3) 80%,transparent) }
   #ask { flex:1; min-width:0; resize:none; border:0; outline:0; background:none; font-size:15.5px; line-height:24px; height:38px; max-height:110px; padding:7px 0; color:#fff }
   #ask::placeholder { color:#ffffff94 }
-  .go { flex:none; width:38px; height:38px; border-radius:50%; display:grid; place-items:center; color:#fff; background:radial-gradient(circle at 34% 24%,var(--o3),var(--o2) 52%,var(--b)); box-shadow:inset 0 1px 0 #ffffff59 }
+  .go { flex:none; width:38px; height:38px; border-radius:50%; display:grid; place-items:center; color:#fff; background:var(--a) }
   .go:hover { filter:brightness(1.1) }
   .go svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
 
@@ -109,8 +107,7 @@
   #asked { color:var(--soft); font-size:12.5px; margin-bottom:5px; overflow-wrap:anywhere }
   #asked:empty { display:none }
   #doing { display:flex; align-items:center; gap:8px; color:var(--soft); font-size:13px }
-  #doing::before { content:""; flex:none; width:8px; height:8px; border-radius:50%; background:var(--o2); animation:blink .9s ease-in-out infinite alternate }
-  @keyframes blink { from { opacity:.25 } }
+  #doing::before { content:""; flex:none; width:8px; height:8px; border-radius:50%; background:var(--o2) }
   #out { overflow-wrap:anywhere; user-select:text }
   #out > * + * { margin-top:.6em }
   /* A few lines are enough beside a work; the rest is one click away. */

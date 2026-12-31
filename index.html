@@ -62,6 +62,7 @@
         var th = st.look === 4 ? st.theme : "light";
         document.documentElement.dataset.accent = (st.look >= 3 && st.accent) || "ember";
         if (th === "dark" || (th === "system" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
+        if (st.glass && window.ordoDesktop && window.ordoDesktop.glass) document.documentElement.classList.add("glass");
       } catch (e) {}
     </script>
   </head>

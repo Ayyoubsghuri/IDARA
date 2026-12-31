@@ -1,5 +1,11 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.65.4 (2026-12-31)
+
+- Chess goes on after "Play": IDARA finds the board again when the page changes its title, starts to play, and does not stop before the game is over. It no longer opens the site a second time.
+- The orange light around the small window while it works is gone: a quiet strip instead.
+- Glass for the main window: what is behind IDARA shines through, blurred. Settings, Appearance, "Glass". It works with every theme, light and dark, and is off until you turn it on. It needs Windows 11, version 22H2 or later.
+
 ## 1.65.3 (2026-12-31)
 
 - Excel in the small window is much faster: IDARA keeps its connection to Excel open instead of starting it again for each look and each step.

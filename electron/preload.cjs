@@ -4,7 +4,9 @@ const { contextBridge, ipcRenderer, webUtils } = require("electron");
 contextBridge.exposeInMainWorld("ordoDesktop", {
   platform: process.platform,
   /** Match the native window buttons (minimise / maximise / close) to the app theme. */
-  setTheme: (dark, look) => ipcRenderer.send("titlebar:theme", Boolean(dark), String(look ?? "")),
+  setTheme: (dark, look, glass, mode) => ipcRenderer.send("titlebar:theme", Boolean(dark), String(look ?? ""), Boolean(glass), String(mode ?? "")),
+  /** Glass for the main window: Windows 11 22H2 or later. */
+  glass: process.platform === "win32" && Number(process.getSystemVersion().split(".")[2]) >= 22621,
   /** Open the work folder (uploads and generated files) in the file explorer. */
   openWorkFolder: () => ipcRenderer.send("open:work-folder"),
   /** Where a file chosen or dropped by the user is (a model of several GB is not sent through the page). */

@@ -31,6 +31,7 @@ const win = { id: "5", title: "Contrat.docx - Word", program: "winword", front: 
 let opened: string[] = [], tubeIs = "", looked = 0, plays: string[] = [], playing = 1;
 setPc(async (a) => a.steps.map((s) => s.do === "full" ? (plays.push(`full ${s.key} ${s.off}`), { do: "full", ok: true, count: 1 }) : s.do === "media" ? (plays.push(`${s.what}${s.value ?? ""}`), { do: "media", ok: true, count: playing }) : (s.do === "under" || s.do === "windows" ? { do: String(s.do), ok: true, windows: opened.length && tubeIs ? [{ id: "9", title: `${tubeIs} - YouTube - Google Chrome`, program: "chrome", front: true }, win] : [win], own: [] } : (looked++, { do: String(s.do), ok: true, title: win.title, elements: [{ id: "a", role: "Document", name: "Contrat", value: "Shop lease, 12 months", depth: 0, off: false, enabled: true, password: false }] }))));
 const port = await startServer({ port: 0 } as any);
+const { createCanvas } = await import("@napi-rs/canvas");
 Object.defineProperty(process, "platform", { value: "win32" });
 async function say(content: string, quick = true, talk: { session: string; before: object[] } | null = null) {
   asked = []; looked = 0;
@@ -325,6 +326,38 @@ is("  then it is back", seen.at(-1) === false && seen.filter((x) => !x).length =
   is("  two that look the same: none is clicked", !acts().length && /there 2 times/.test(r.sent), [acts(), r.sent.slice(-900)]);
   r = await say("delete automation new page");
   is("  deleted", /is deleted/.test(r.text) && !automations().length, r.text);
+}
+// ---- Chess: "I have clicked Play" is not the end, the page has another title then, and the site is not opened a second time
+{
+  const { Chess } = await import("chess.js"), { forgetGames } = await import("../server/chess.ts");
+  const g = new Chess(), replies = ["e5", "Nc6", "Nf6"], S = 60;
+  let title = "Play against the computer - Browser", begun = false, from = "", id = 0;
+  const board = () => {
+    const c = createCanvas(600, 520), x = c.getContext("2d");
+    x.fillStyle = "#302e2b"; x.fillRect(0, 0, 600, 520);
+    g.board().forEach((row, r) => row.forEach((p, k) => {
+      x.fillStyle = (r + k) % 2 ? "#739552" : "#ebecd0"; x.fillRect(20 + k * S, 20 + r * S, S, S);
+      if (!p) return;
+      x.beginPath(); x.arc(20 + (k + 0.5) * S, 20 + (r + 0.5) * S, 19, 0, 7); x.fillStyle = p.color === "w" ? "#fff" : "#222"; x.fill(); x.lineWidth = 2; x.strokeStyle = "#222"; x.stroke();
+    }));
+    return c.toBuffer("image/png");
+  };
+  const square = (p: { x: number; y: number }) => "abcdefgh"[Math.floor((p.x - 20) / S)] + (8 - Math.floor((p.y - 20) / S));
+  setPc(async (a) => a.steps.map((s: any) => {
+    if (s.do === "windows" || s.do === "under") return { do: s.do, ok: true, own: [], windows: [{ id: "95", title, program: "browser", front: true }] };
+    if (s.do === "click") (begun = true), (title = "White to move - Browser");
+    if (s.do === "grab") fs.writeFileSync(s.file, board());
+    if (s.do === "spots" && begun) for (const p of s.at) { const q = square(p); if (from) { try { g.move({ from, to: q }); const y = replies.shift(); if (y && !g.isGameOver()) g.move(y); } catch { /* not a move */ } from = ""; } else from = q; }
+    return { do: String(s.do), ok: true, title, x: 0, y: 0, elements: [{ id: `b${id++}`, role: "Button", name: "Play", value: "", depth: 1, off: false, enabled: true, password: false }] };
+  }));
+  forgetGames();
+  const w = "Play against the computer";
+  next = [["control_windows", { window: w, steps: [{ do: "click", ref: "e1" }] }], null as any, ["chess", { window: w }], ["chess", { window: w, move: "e4" }], null as any, ["browser_open", { url: "https://www.chess.com/play/computer" }], ["chess", { window: w, move: "Bc4" }], ["chess", { window: w, move: "Qh5" }], ["chess", { window: w, move: "Qxf7" }]];
+  answers = ["I have clicked Play. Enjoy your game!", "I played e4.", "Checkmate, we won."];
+  r = await say("play chess");
+  is("chess: gone on with after Play, with another title, until checkmate", g.isCheckmate() && g.history().length === 7 && !next.length, [g.history(), next, r.sent.slice(-1500)]);
+  is("  the site is not opened again", /not opened again/.test(r.sent), r.sent.slice(r.sent.indexOf("chess.com/play") - 200).slice(0, 1200));
+  is("  only the end is told", /Checkmate, we won/.test(r.text) && !/Enjoy your game/.test(r.text), r.text.slice(-900));
 }
 console.log(bad ? `${bad} BAD` : "all right");
 process.exit(bad ? 1 : 0);

@@ -18,7 +18,9 @@ declare global {
   interface Window {
     ordoDesktop?: {
       platform: string;
-      setTheme: (dark: boolean, look?: string) => void;
+      /** This Windows can blur what is behind a window. */
+      glass?: boolean;
+      setTheme: (dark: boolean, look?: string, glass?: boolean, mode?: string) => void;
       openWorkFolder: () => void;
       pathOf?: (file: File) => string;
       mic?: { status: () => Promise<string>; openSettings: () => void };

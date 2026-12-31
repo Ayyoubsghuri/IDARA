@@ -206,7 +206,8 @@ export default function App() {
         settings.theme === "dark" ||
         (settings.theme === "system" && prefersDark);
       root.classList.toggle("dark", shouldDark);
-      window.ordoDesktop?.setTheme(shouldDark, settings.accent);
+      root.classList.toggle("glass", Boolean(settings.glass && window.ordoDesktop?.glass));
+      window.ordoDesktop?.setTheme(shouldDark, settings.accent, settings.glass, settings.theme);
     };
 
     applyTheme();
@@ -217,7 +218,7 @@ export default function App() {
       mq.addEventListener("change", applyTheme);
       return () => mq.removeEventListener("change", applyTheme);
     }
-  }, [settings.theme, settings.accent]);
+  }, [settings.theme, settings.accent, settings.glass]);
 
   // Persist settings, conversations, and studio files
   useEffect(() => {

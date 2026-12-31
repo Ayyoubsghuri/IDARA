@@ -90,6 +90,17 @@ export function SettingsSheet({
                 </button>
               ))}
             </div>
+            {window.ordoDesktop && (
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <div>
+                  <p className="text-xs font-medium text-foreground">Glass</p>
+                  <p className="text-[11px] text-subtle-foreground">
+                    {window.ordoDesktop.glass ? "What is behind the window shines through, blurred. Works with every theme" : "Needs Windows 11, version 22H2 or later"}
+                  </p>
+                </div>
+                <Switch aria-label="Glass" checked={Boolean(settings.glass && window.ordoDesktop.glass)} disabled={!window.ordoDesktop.glass} onCheckedChange={(glass) => onUpdateSettings({ glass })} />
+              </div>
+            )}
           </section>
 
           {/* Theme: the paper, the light and every colour */}

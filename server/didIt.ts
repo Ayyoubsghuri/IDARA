@@ -55,6 +55,8 @@ export const IN_VAIN = "\nNOTE: this is the same step as before, and again it ch
 /** What a window showed some steps ago is not on the screen any more: it only fills the memory of a small model, and its lines are taken for the present. */
 export function forgetOldWindows(messages: Array<{ role: string; content: string; tool_name?: string }>, keep = 3) {
   for (const m of messages.filter((x) => x.role === "tool" && x.tool_name === "control_windows" && x.content.length > 1500).slice(0, -keep)) m.content = `${m.content.slice(0, 700)}\n(the rest is removed: the window has changed since; read it again to see it)`;
+  // A long game: only the last boards count.
+  for (const m of messages.filter((x) => x.role === "tool" && x.tool_name === "chess" && x.content.length > 200).slice(0, -keep)) m.content = m.content.split("\n")[0].slice(0, 200);
 }
 /** Steps that change something: a window that was only read needs no check. */
 export const actsIn = (name: string, args: Record<string, any>) => name === "youtube" || name === "browser_open" || name === "chess" || (name === "control_windows" && Array.isArray(args.steps) && args.steps.some((s: any) => /^(open|click|type|drag|draw|keys)$/i.test(String(s?.do ?? s?.action ?? ""))));

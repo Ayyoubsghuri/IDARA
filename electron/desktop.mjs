@@ -4,7 +4,7 @@
  * or menu; IDARA's own top bar is the draggable title bar and the native minimise / maximise / close buttons
  * are drawn over its right end.
  */
-import { BrowserWindow, Menu, app, dialog, ipcMain, nativeImage, session, shell, systemPreferences } from "electron";
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeImage, nativeTheme, session, shell, systemPreferences } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -34,10 +34,10 @@ app.setPath("userData", path.join(app.getPath("appData"), "ordo"));
 const LOOK_FILE = path.join(app.getPath("userData"), "look.txt");
 const lastLook = () => {
   try {
-    const [look, mode] = fs.readFileSync(LOOK_FILE, "utf-8").trim().split(" ");
-    return { look: themeOf(look), dark: mode === "dark" };
+    const [look, mode, glass] = fs.readFileSync(LOOK_FILE, "utf-8").trim().split(" ");
+    return { look: themeOf(look), dark: mode === "dark", glass: glass === "glass" };
   } catch {
-    return { look: "ember", dark: false };
+    return { look: "ember", dark: false, glass: false };
   }
 };
 const groundOf = ({ look, dark }) => GROUNDS[look][dark ? "dark" : "light"];
@@ -55,6 +55,8 @@ const colourLinks = ({ look }) => {
 const TITLEBAR_HEIGHT = 63; // IDARA's top bar is 64px
 // Behind the page once it is there: the black frame.
 const FRAME = "#0f1011";
+/** Glass: Windows itself blurs what is behind the window (Windows 11 22H2 or later). */
+const canGlass = process.platform === "win32" && Number(process.getSystemVersion().split(".")[2]) >= 22621;
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -109,7 +111,7 @@ function createWindow() {
     minHeight: 600,
     show: false,
     title: "IDARA",
-    backgroundColor: groundOf(lastLook()),
+    ...(canGlass && lastLook().glass ? { backgroundMaterial: "acrylic", backgroundColor: "#00000000" } : { backgroundColor: groundOf(lastLook()) }),
     icon: iconOf(lastLook()),
     titleBarStyle: "hidden",
     ...(isMac
@@ -170,12 +172,14 @@ function createWindow() {
   win.loadFile(path.join(here, "splash.html"), { query: { look: last.look, dark: last.dark ? "1" : "0" } });
 }
 
-ipcMain.on("titlebar:theme", (event, dark, look) => {
+let glassOn = canGlass && lastLook().glass;
+ipcMain.on("titlebar:theme", (event, dark, look, wanted, mode) => {
   const w = BrowserWindow.fromWebContents(event.sender);
-  const now = { look: themeOf(look), dark }, last = lastLook();
-  if (now.look !== last.look || now.dark !== last.dark) {
+  const glass = canGlass && Boolean(wanted);
+  const now = { look: themeOf(look), dark, glass }, last = lastLook();
+  if (now.look !== last.look || now.dark !== last.dark || now.glass !== last.glass) {
     try {
-      fs.writeFileSync(LOOK_FILE, `${now.look} ${dark ? "dark" : "light"}`);
+      fs.writeFileSync(LOOK_FILE, `${now.look} ${dark ? "dark" : "light"}${glass ? " glass" : ""}`);
     } catch {
       /* the next opening screen is the usual one */
     }
@@ -184,7 +188,11 @@ ipcMain.on("titlebar:theme", (event, dark, look) => {
     if (now.look !== last.look) w.setIcon(nativeImage.createFromPath(iconOf(now))), colourLinks(now);
     try {
       w.setTitleBarOverlay({ ...BUTTONS, height: TITLEBAR_HEIGHT });
-      w.setBackgroundColor(FRAME);
+      // The glass of Windows is light or dark like IDARA; without glass, as Windows is.
+      const source = glass && ["light", "dark"].includes(mode) ? mode : "system";
+      if (nativeTheme.themeSource !== source) nativeTheme.themeSource = source;
+      if (glass !== glassOn) w.setBackgroundMaterial(glass ? "acrylic" : "none"), (glassOn = glass);
+      w.setBackgroundColor(glass ? "#00000000" : FRAME);
     } catch {
       /* window without overlay */
     }
