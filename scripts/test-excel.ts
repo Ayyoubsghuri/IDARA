@@ -20,13 +20,13 @@ const why = (x: object) => { const c = checked(x); return typeof c === "string" 
 is("the sheet inside a range is understood", (checked({ do: "read", range: "'My data'!$b$2:c4" }) as any).sheet === "My data" && (checked({ do: "read", range: "'My data'!$b$2:c4" }) as any).range === "$B$2:C4", checked({ do: "read", range: "'My data'!$b$2:c4" }));
 is("a phone number keeps its zero, a formula stays one", JSON.stringify((checked({ do: "write", range: "A1", values: [["0612345678", 5, "=A2+1", "-5"]] }) as any).values) === `[["'0612345678",5,"=A2+1","-5"]]`);
 is("nothing goes outside the workbook", [{ do: "formula", range: "A1", formula: '=WEBSERVICE("http://x")' }, { do: "write", range: "A1", values: [["='C:\\x\\[a.xlsx]S'!A1"]] }, { do: "compute", formula: "=cmd|'/c calc'!A0" }, { do: "formula", range: "A1", formula: 'hyperlink("x")' }].every((x) => /outside/.test(why(x))));
-is("what cannot be is said", /range/.test(why({ do: "format", range: "all" })) && /unknown/.test(why({ do: "save" })) && /whole column/.test(why({ do: "formula", range: "D:D", formula: "=1" })) && /needs column/.test(why({ do: "sort" })));
+is("what cannot be is said", /range/.test(why({ do: "format", range: "all" })) && /unknown/.test(why({ do: "print" })) && /whole column/.test(why({ do: "formula", range: "D:D", formula: "=1" })) && /needs column/.test(why({ do: "sort" })));
 
 // ---- the script itself, with the stand-in in place of the part that finds Excel
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "idara excel ")), script = path.join(dir, "excel.ps1");
 const real = fs.readFileSync(path.join(DATA_DIR, "apps", "excel.ps1"), "utf-8"), part = /#region attach[\s\S]*?#endregion/;
 is("the script has its part that finds Excel", part.test(real));
-fs.writeFileSync(script, real.replace(part, () => `Add-Type -TypeDefinition ([IO.File]::ReadAllText('${path.resolve("scripts/fake-excel.cs").replace(/'/g, "''")}'))\nfunction Attach($w) { return (New-Object FWindow) }`));
+fs.writeFileSync(script, real.replace(part, () => `Add-Type -TypeDefinition ([IO.File]::ReadAllText('${path.resolve("scripts/fake-excel.cs").replace(/'/g, "''")}'))\nfunction Attach($w) { return (New-Object FWindow) }\nfunction SideBySide($all) { [Console]::Error.WriteLine('XL side ' + $all.Count) }`));
 const shell = process.platform === "win32" ? "powershell.exe" : "pwsh";
 function run(steps: object[]): { did: Did[]; log: string } {
   const file = path.join(dir, "steps.json");
@@ -81,6 +81,20 @@ if (!spawnSync(shell, ["-NoProfile", "-c", "1"]).error) {
   is("  and from the other workbook into this one", mt.did[7]?.ok && mt.did[8]?.cells?.values.map((l) => l[4]).join() === "N,1,,3", mt.did.slice(7));
   const mx = [{ key: "City", column: "Tax", to_book: "stock" }, { key: "Qty", column: "Price", to_book: "stock" }, { key: "City", column: "Qty", to_sheet: "Locked", to_book: "sales.xlsx" }].map((x) => run([{ do: "match", ...x }]).did[0]);
   is("  no such column, no such name: said, with what there is", /no column 'Tax'.*City, Qty, Price, Date/.test(mx[0]?.why ?? "") && /none of the names/.test(mx[1]?.why ?? "") && mx[2]?.ok === false, mx);
+  const ga = run([{ do: "gather", source: true, to_sheet: "Together" }, { do: "read", sheet: "Together", range: "A1:Z9", rows: 9, cols: 9 }, { do: "gather", to_sheet: "Together" }]);
+  is("the tables of three workbooks in one sheet, same titles together", ga.did[0]?.ok && ga.did[0].count === 7 && ga.did[1]?.cells?.values[0].slice(0, 8).join() === "Source,City,Qty,Price,Date,Area,Note,N" && ga.did[1].cells.values.slice(1).map((l) => l[0]).join().startsWith("sales,sales,sales,stock,list") && ga.did[1].cells.values[7][2] === 77, [ga.did, ga.log]);
+  is("  never over a sheet that holds something", ga.did[2]?.ok === false && /holds something/.test(ga.did[2].why ?? ""), ga.did[2]);
+  const gs = run([{ do: "gather", books: ["stock"], every: true, to_book: "new", to_sheet: "Towns", source: true }]);
+  is("  all the sheets of one, in a new workbook", gs.did[0]?.count === 3 && /Book2, sheet Towns: Rabat \(1\)/.test(gs.did[0].name ?? ""), gs);
+  const cm = run([{ do: "compare", to_book: "list.xlsx" }, { do: "compare", key: "City", to_book: "list.xlsx", fill: "#FFF2A8" }, { do: "compare", to_book: "stock.xlsx" }]);
+  is("two tables compared by name: what differs, what is only in one", cm.did[0]?.count === 2 && /^Agadir \/ Qty: 1 -> 77$/m.test([cm.did[0].changed].flat().join("\n")) && [cm.did[0].first].flat().join() === "فاس" && [cm.did[0].second].flat().join() === "Tangier", cm.did[0]);
+  is("  coloured when asked", cm.did[1]?.ok && cm.log.includes("fill C6 ") && cm.log.includes("fill A5:C5 "), [cm.did[1], cm.log]);
+  is("  nothing in common: said, with the titles", cm.did[2]?.ok === false && /no column of names/.test(cm.did[2].why ?? ""), cm.did[2]);
+  const op = run([{ do: "open_book", name: "sales north" }, { do: "write", book: "sales north.xlsx", range: "C1", values: [["New"]] }, { do: "add_sheet", book: "sales north", name: "Extra" }, { do: "side_by_side" }, { do: "close_book", book: "sales north" }, { do: "open_book", name: "sales" }]);
+  is("a workbook is opened by its name, no macro runs, worked in, closed", op.did.slice(0, 5).every((d) => d.ok) && op.log.includes("opened sales north.xlsx macros 3") && op.did[1]?.cells?.values[0][0] === "New" && op.log.includes("closed sales north.xlsx") && op.log.includes("side 4"), op);
+  const og = run([{ do: "open_book", name: "ghost" }]), ow = run([{ do: "open_book", name: "sale" }]), ov = run([{ do: "save" }]);
+  is("  open already: that one; not found, or several: said", op.did[5]?.ok && op.did[5].name === "sales.xlsx" && /no workbook/.test(og.did[0]?.why ?? "") && /several files/.test(ow.did[0]?.why ?? ""), [op.did[5], og, ow]);
+  is("  never saved without a place", /no place on the disk/.test(ov.did[0]?.why ?? ""), ov);
   delete process.env.FAKE_TOWNS;
   const cx = run([{ do: "copy_to", to_book: "ghost.xlsx", to_sheet: "A" }]), cy = run([{ do: "copy_to", to_sheet: "Locked", range: "F1:G2" }]);
   is("  not open, or empty: said", /not open/.test(cx.did[0]?.why ?? "") && /empty/.test(cy.did[0]?.why ?? ""), [cx.did, cy.did]);
@@ -122,6 +136,8 @@ is("a question is counted by Excel, nothing is copied or changed", r?.text === "
   const two = async (answers: any[]) => { steps = []; asked = []; prompts = []; let i = 0; return askIn.run(async (q) => (asked.push(q), { ok: true }), () => onExcel({ ask: ask2, before, lang: "en", picture: false, online: "", say: () => {}, model: async (p) => (prompts.push(p), answers[Math.min(i++, answers.length - 1)]) }, win)); };
   r = await two([one]); put = steps.find((s) => s.do === "match");
   is("two workbooks: done in one go, the AI sees both and which is left", r?.text === "Each town has its tax now." && prompts.length === 1 && put?.column === "tax" && put.sheet === "All" && /"taxes.xlsx", on the LEFT/.test(prompts[0]) && /"towns.xlsx", on the RIGHT/.test(prompts[0]) && /2\tRabat\t4\t12/.test(prompts[0]), [r, prompts.length, steps]);
+  r = await two([{ here: true, steps: [{ do: "write", book: "taxes.xlsx", range: "D1", values: [["x"]] }, { do: "save", book: "taxes.xlsx" }], done: true, say: "Saved." }, { here: true, steps: [{ do: "write", book: "taxes.xlsx", range: "D1", values: [["x"]] }], done: true, say: "Written." }]);
+  is("  saved only when the user says so; the other workbook is kept as it was first", r?.text === "Written." && !steps.some((s) => s.do === "save") && steps.some((s) => s.do === "copy" && s.of === "taxes.xlsx") && steps.find((s) => s.do === "count")?.book === "taxes.xlsx" && /taxes/.test(r.copy ?? ""), [r, steps]);
   r = await two([{ here: false, steps: [], done: true, say: "I do not see a tax column." }]);
   is("  it gives up: its reason is told, not \"no steps\"", /I do not see a tax column/.test(r?.text ?? ""), r);
   before = `User: ${ask}\nYou: I could not do it in Excel.`;
@@ -153,7 +169,7 @@ is("a question is counted by Excel, nothing is copied or changed", r?.text === "
   const two = { ...sheet, books: [{ name: "stock.xlsx", sheets: [{ name: "Items", used: "A1:A2" }] }] };
   const ask = async (step: object, room = 0) => { steps = []; asked = []; prompts = []; setHand(async (a) => { steps.push(...a.steps); return a.steps.map((s: any) => (s.do === "look" ? two : { do: s.do, ok: true, count: room, name: "stock.xlsx, sheet Items" })); }); return askIn.run(async (q) => (asked.push(q), { ok: true }), () => onExcel({ ask: "copy the table to stock", before: "", lang: "en", picture: false, online: "", say: () => {}, model: async (p: string) => (prompts.push(p), { here: true, steps: [step], done: true, say: "Copied." }) } as any, win)); };
   const c1 = await ask({ do: "copy_to", range: "A1:B4", to_book: "stock.xlsx", to_sheet: "Items" });
-  is("copied to the other workbook: both files are kept as they were, nothing asked", c1?.text === "Copied." && !asked.length && steps.map((s) => s.do).join() === "look,copy,copy,copy_to" && steps[2].of === "stock.xlsx" && /"stock\.xlsx" \(sheets: "Items" A1:A2\)/.test(prompts[0]), [c1, steps]);
+  is("copied to the other workbook: the one that changes is kept as it was, nothing asked", c1?.text === "Copied." && !asked.length && steps.map((s) => s.do).join() === "look,copy,copy_to" && steps[1].of === "stock.xlsx" && /"stock\.xlsx" \(sheets: "Items" A1:A2\)/.test(prompts[0]), [c1, steps]);
   await ask({ do: "copy_to", range: "A1:B4", to_sheet: "Other", to: "C3" }, 5);
   is("  over cells that hold something: asked first", asked.length === 1 && /write over the cells at C3 \(Other\)/.test(asked[0].detail), asked);
   is("  the names are understood", (checked({ do: "copy_to", range: "[stock.xlsx]Items!A1:A2", to: "Data!H1" }) as any).book === "stock.xlsx" && (checked({ do: "copy_to", range: "A1", to: "Data!H1" }) as any).to_sheet === "Data" && /needs to_sheet/.test(why({ do: "copy_to", range: "A1:B2" })));

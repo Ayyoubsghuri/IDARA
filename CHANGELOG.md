@@ -1,5 +1,12 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.66.0 (2026-12-31)
+
+- Several Excel files at once: every step works in any open file. New: put many files or sheets into one table, compare two tables (the differences can be coloured), open a file by its name, put the files side by side, save or close when you ask.
+- Word from the small window: IDARA works in the open document itself: write, correct, shorten, translate, headings and lists, tables, comments, the look.
+- Several Word files at once: copy a part from one into another, change a word in all of them, join them into one, compare two.
+- A copy of every file is kept before it is changed. In Word one Ctrl+Z takes everything back.
+
 ## 1.65.6 (2026-12-31)
 
 - Two Excel files side by side: IDARA now sees inside both and knows which one is on the left and which on the right.

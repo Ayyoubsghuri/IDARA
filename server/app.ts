@@ -64,6 +64,7 @@ import { followUp, saysChanged, yesTo } from "./followUp.ts";
 import { SMALL_ANSWER, followAbout, plainly } from "./plainAsk.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
 import { FULL_SAID, GIVES_BACK, IN_PANEL, ON_PC, doMedia, fullAsk, fullScreen, mediaAsk, playAsk, showFile, titleInFront } from "./inFront.ts";
+import { beforeWord, forWord, onWord, warmWord, wordInFront } from "./wordLive.ts";
 import { NEW_FILE, OWN_FILES, aboutWindow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
 import { CHESS_SITE, chessAsk, gameWaits, isOver } from "./chess.ts";
 import { forChess, lastWindow, playing, refOfMark, wantsPicture, pcReady, warmPc, RISKY, type Win } from "./windows.ts";
@@ -329,7 +330,7 @@ const settled = (t: string) => (t.slice(-1800).match(/(^|[\n.)\]*] *)(all good|d
 
 /** Ask the model (of Ollama, or of a provider) and read its answer as it comes. Calls the callbacks for thinking and content chunks; returns the full assistant message. */
 /** When IDARA last wrote on the screen, by conversation: "make it shorter" is about that. */
-const onScreenAt = new Map<string, number>(), onExcelAt = new Map<string, { at: number; win: Win }>();
+const onScreenAt = new Map<string, number>(), onExcelAt = new Map<string, { at: number; win: Win }>(), onWordAt = new Map<string, { at: number; win: Win }>();
 
 /** Its seconds are counted for the user: writing the answer, and coming into memory. */
 const streamChat: typeof askModel = (...a) => clocked("model", () => askModel(...a));
@@ -622,7 +623,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
   // The small window is open: the helpers of Windows and Excel start now, not at the first request.
   if (!CLI) app.post("/api/quick/ready", (_req, res) => {
     res.json({ ok: true });
-    if (pcReady()) void warmPc().then(async () => { if (await excelInFront()) await warmExcel(); }).catch(() => {});
+    if (pcReady()) void warmPc().then(async () => { if (await excelInFront()) await warmExcel(); else if (await wordInFront("")) await warmWord(); }).catch(() => {});
   });
   if (!CLI) app.post("/api/quick/open", async (req, res) => {
     res.json({ ok: await showFile(String(req.body?.path ?? "")).catch(() => false) });
@@ -1690,6 +1691,24 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
 
       /** Excel looked at the request and it was for something else. */
       let notHere = false;
+      // Over a document that is open in Word: in its text, and in the other documents that are open.
+      if (pcReady() && !CLI && body.quick && !lastHasFiles && !body.board && !/\b(?:excel|workbook|classeur)\b|اكسل|إكسل/i.test(question) && forWord(question) && (aboutWindow(question) || Date.now() - (onWordAt.get(conv)?.at ?? 0) < 900_000)) {
+        const win = await wordInFront(question, abort.signal).catch((e) => (console.error("Word was not looked for:", String(e?.message ?? e).slice(0, 300)), null));
+        if (win) {
+          const id = "word_1", startedAt = Date.now(), base = { id, name: "control_windows", displayName: "Working in Word", kind: "function", arguments: {}, startedAt };
+          writeSse(res, { type: "tool_call", toolCall: { ...base, status: "running" } });
+          const before = body.messages.slice(-5, -1).map((m) => `${m.role === "user" ? "User" : "You"}: ${String(m.content ?? "").slice(0, 600)}`).join("\n");
+          const work: ScreenWork = { ask: question.slice(0, 6000), before, lang: lang ?? "", picture: false, online: api ? String(modelInfo.provider) : "", model: askJson, say: (text) => writeSse(res, { type: "tool_status", id, text }), signal: abort.signal };
+          const done = await askIn.run(askUser, () => onWord(work, win)).catch((e) => ({ text: String(e?.message ?? e), copy: undefined }));
+          if (abort.signal.aborted) return;
+          writeSse(res, { type: "tool_result", toolCall: { ...base, status: "completed", result: { output: done?.text ?? "not about the open document", files: done?.copy ? [rel(done.copy)] : [] }, durationMs: Date.now() - startedAt } });
+          if (done) {
+            onWordAt.set(conv, { at: Date.now(), win });
+            writeSse(res, { type: "text_delta", text: `${done.text}${done.copy ? `\n\n${beforeWord(lang ?? "")} **${path.basename(done.copy)}**` : ""}` });
+            return finish();
+          }
+        }
+      }
       // Over a workbook that is open in Excel: in its cells.
       if (pcReady() && !CLI && body.quick && !lastHasFiles && !body.board && (forExcel(question) || goesOnInExcel(question))) {
         // Another window came between: the workbook of this conversation is still the one that is meant.

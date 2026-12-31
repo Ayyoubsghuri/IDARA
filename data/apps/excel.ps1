@@ -1,5 +1,5 @@
 # Works in the workbook the user has open in Excel, through Excel itself (COM). Started by server/excelLive.ts, which checks every step
-# and asks the user; the steps come as JSON (on its input, or in a file named by ORDO_STEPS_FILE), the answer is JSON. Never saves, never closes the workbook.
+# and asks the user; the steps come as JSON (on its input, or in a file named by ORDO_STEPS_FILE), the answer is JSON. Saves or closes only by a step that server/excelLive.ts lets pass when the user asks for it.
 # ASCII only: Windows PowerShell 5.1 reads this file in the code page of the computer.
 $ErrorActionPreference = 'Stop'
 foreach ($m in 'Microsoft.PowerShell.Utility', 'Microsoft.PowerShell.Management') { try { Import-Module "$PSHOME\Modules\$m\$m.psd1" -ErrorAction Stop } catch { } }
@@ -23,8 +23,19 @@ public static class OrdoExcel {
         object o;
         return AccessibleObjectFromWindow(sheet, 0xFFFFFFF0, ref iid, out o) == 0 ? o : null;
     }
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+    [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint a, uint b, ref RECT r, uint c);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int how);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint how);
+    // The windows beside each other, from left to right, over the free part of the screen.
+    public static void Side(long[] all) {
+        RECT r = new RECT(); SystemParametersInfo(0x30, 0, ref r, 0);
+        int w = (r.R - r.L) / all.Length;
+        for (int i = 0; i < all.Length; i++) { ShowWindow((IntPtr)all[i], 9); SetWindowPos((IntPtr)all[i], IntPtr.Zero, r.L + i * w, r.T, w, r.B - r.T, 0x14); }
+    }
 }
 '@
+function SideBySide($all) { [OrdoExcel]::Side([long[]]$all) }
 function Attach([string]$window) {
     $w = [OrdoExcel]::Of([IntPtr][int64]$window)
     if ($null -eq $w) { Fail 'Excel does not let this workbook be used. If a yellow bar says Protected View, click Enable Editing; else click in a cell, then ask again' }
@@ -278,6 +289,144 @@ function MatchIn($sheet, $step, [bool]$dry) {
     return $r
 }
 
+# The table of a sheet: its cells, and the row of its titles (the first one with two cells or more).
+function TableOf($sheet) {
+    $to = $sheet.UsedRange; $c = Raw $to; $h = [int]$to.Rows.Count; $w = [int]$to.Columns.Count; $top = 0
+    for ($i = 1; $i -le [Math]::Min(6, $h) -and -not $top; $i++) { $full = 0; for ($j = 1; $j -le $w; $j++) { if ([string]$c[$i, $j]) { $full++ } }; if ($full -ge [Math]::Min(2, $w) -and $full -gt 0) { $top = $i } }
+    return @{ sheet = $sheet; range = $to; cells = $c; h = $h; w = $w; top = $top }
+}
+function AsText($x) { if ($x -is [int]) { return Plain $x } if ($x -is [string] -and $x -match '^[\d=+\-@.]') { return "'$x" } return $x }
+# Several tables under each other in one sheet: the columns with the same title come together.
+function GatherIn($step) {
+    $in = if ($step.to_book -eq 'new') { $null } elseif ($step.to_book) { BookOf ([string]$step.to_book) } else { $book }
+    $name = if ($step.to_sheet) { [string]$step.to_sheet } else { 'All' }
+    $from = New-Object System.Collections.ArrayList
+    $wanted = @($step.books | Where-Object { $_ }); $books = New-Object System.Collections.ArrayList
+    if ($wanted.Count) { foreach ($b in $wanted) { [void]$books.Add((BookOf ([string]$b))) } } else { [void]$books.Add($book); foreach ($b in (Others)) { [void]$books.Add($b) } }
+    foreach ($b in $books) {
+        $all = if ($step.every -or $books.Count -eq 1) { @($b.Worksheets | ForEach-Object { $_ }) } elseif ($step.sheet) { @(SheetIn $b ([string]$step.sheet)) } else { @($b.ActiveSheet) }
+        foreach ($s in $all) {
+            if ($null -eq $s) { Fail "there is no sheet '$($step.sheet)' in $($b.Name)" }
+            if ([int]$s.Visible -ne -1 -or ($null -ne $in -and [string]$b.Name -eq [string]$in.Name -and ([string]$s.Name).Trim() -eq $name)) { continue }
+            $t = TableOf $s
+            if ($t.top -and $t.h -gt $t.top) { [void]$from.Add($t) }
+        }
+    }
+    if ($from.Count -lt 2) { Fail 'gather needs two tables or more: other open workbooks, or every = true for all the sheets' }
+    $titles = New-Object System.Collections.ArrayList; $place = @{}; $total = 0
+    foreach ($t in $from) {
+        $t.map = @{}; $mine = @{}
+        for ($j = 1; $j -le $t.w; $j++) {
+            $title = [string]$t.cells[$t.top, $j]; $k = NameKey $title
+            if (-not $k) { $any = $false; for ($i = $t.top + 1; $i -le $t.h -and -not $any; $i++) { if ([string]$t.cells[$i, $j]) { $any = $true } }; if (-not $any) { continue }; $k = "column $j"; $title = "Column $j" }
+            # Two columns with one title in the same table stay two.
+            $n = 2; $base = $k; while ($mine.ContainsKey($k)) { $k = "$base ($n)"; $n++ }
+            $mine[$k] = 1
+            if (-not $place.ContainsKey($k)) { [void]$titles.Add(@{ text = $title; t = $t; col = $j }); $place[$k] = $titles.Count }
+            $t.map[$j] = $place[$k]
+        }
+        $total += $t.h - $t.top
+    }
+    $extra = [int][bool]$step.source; $w = $titles.Count + $extra
+    if (($total + 1) * $w -gt 400000) { Fail 'too many cells to put together in one go' }
+    $table = New-Object 'object[,]' ($total + 1), $w
+    if ($extra) { $table[0, 0] = if ($step.title) { [string]$step.title } else { 'Source' } }
+    for ($j = 0; $j -lt $titles.Count; $j++) { $table[0, ($j + $extra)] = AsText $titles[$j].text }
+    $at = 0; $told = @()
+    foreach ($t in $from) {
+        $first = $at; $label = if ($books.Count -gt 1) { ([string]$t.sheet.Parent.Name) -replace '\.xl\w+$', '' } else { [string]$t.sheet.Name }
+        if ($books.Count -gt 1 -and $step.every) { $label = "$label - $($t.sheet.Name)" }
+        for ($i = $t.top + 1; $i -le $t.h; $i++) {
+            $any = $false; foreach ($j in $t.map.Keys) { if ([string]$t.cells[$i, $j]) { $any = $true; break } }
+            if (-not $any) { continue }
+            $at++; if ($extra) { $table[$at, 0] = AsText $label }
+            foreach ($j in $t.map.Keys) { $table[$at, ($t.map[$j] - 1 + $extra)] = AsText $t.cells[$i, $j] }
+        }
+        $told += "$label ($($at - $first))"
+    }
+    $new = $null
+    if ($null -eq $in) { $in = $xl.Workbooks.Add(); $target = $in.Worksheets.Item(1); $target.Name = $name }
+    else {
+        $target = SheetIn $in $name
+        if ($null -eq $target) { $target = $new = $in.Worksheets.Add($none, $in.Worksheets.Item($in.Worksheets.Count)); $target.Name = $name }
+        elseif ([int]$xl.WorksheetFunction.CountA($target.UsedRange) -gt 0) { Fail "the sheet '$name' of $($in.Name) holds something already: give another to_sheet" }
+    }
+    $xl.ScreenUpdating = $false
+    try {
+        $target.DisplayRightToLeft = [bool]$from[0].sheet.DisplayRightToLeft
+        for ($j = 0; $j -lt $titles.Count; $j++) {
+            $o = $titles[$j]; $src = $o.t.range.Columns.Item($o.col); $col = $target.Range('A1').Offset(0, $j + $extra)
+            [void]$src.Rows.Item($o.t.top).Copy(); [void]$col.PasteSpecial(-4122)
+            if ($at) { $look = $src.Rows.Item($o.t.top + 1).NumberFormat; if ($look) { $col.Offset(1, 0).Resize($at, 1).NumberFormat = $look } }
+            $col.ColumnWidth = $src.ColumnWidth
+        }
+        SetFormula $target.Range('A1').Resize($total + 1, $w) $table
+        if ($extra) { [void]$target.Range('B1').Copy(); [void]$target.Range('A1').PasteSpecial(-4122); [void]$target.Range('A1').Resize($at + 1, 1).Columns.AutoFit() }
+    } catch { $why = $_; if ($null -ne $new) { $xl.DisplayAlerts = $false; try { [void]$new.Delete() } catch { } finally { $xl.DisplayAlerts = $true } }; throw $why }
+    finally { try { $xl.CutCopyMode = 0 } catch { }; $xl.ScreenUpdating = $true; try { [void]$book.Activate() } catch { } }
+    return @{ count = $at; name = "$at rows of $($from.Count) tables in $($in.Name), sheet $($name): $(@($told | Select-Object -First 40) -join ', ')"; range = [string]$target.Range('A1').Resize($at + 1, $w).Address($false, $false); cells = (Cells $target.Range('A1').Resize([Math]::Min(4, $at + 1), $w) 4 16) }
+}
+# Two tables, name by name: what is only in one, and the cells that differ. Coloured in the second one when a colour is given.
+function CompareIn($sheet, $step) {
+    $a = TableOf $sheet
+    $in = if ($step.to_book) { BookOf ([string]$step.to_book) } else { $book }
+    $other = if ($step.to_sheet) { SheetIn $in ([string]$step.to_sheet) } else { $in.ActiveSheet }
+    if ($null -eq $other) { Fail "there is no sheet '$($step.to_sheet)' in $($in.Name)" }
+    if ([string]$in.Name -eq [string]$sheet.Parent.Name -and [string]$other.Name -eq [string]$sheet.Name) { Fail 'compare needs two tables: give to_book or to_sheet for the second one' }
+    $b = TableOf $other
+    if (-not $a.top -or -not $b.top) { Fail 'one of the two sheets holds no table' }
+    $ka = 0; $kb = 0
+    if ($step.key) { $ka = (ColumnBy $a.cells $a.range ([string]$step.key))[0]; $kb = (ColumnBy $b.cells $b.range ([string]$(if ($step.to_key) { $step.to_key } else { $step.key })))[0] }
+    $both = @(); for ($i = 1; $i -le $a.w; $i++) { $k = NameKey $a.cells[$a.top, $i]; if ($k) { for ($j = 1; $j -le $b.w; $j++) { if ((NameKey $b.cells[$b.top, $j]) -eq $k) { $both += , @($i, $j); break } } } }
+    $rowsOf = { param($t, $c) $m = @{}; for ($i = $t.top + 1; $i -le $t.h; $i++) { $k = NameKey $t.cells[$i, $c]; if ($k -and -not $m.ContainsKey($k)) { $m[$k] = $i } }; return $m }
+    if (-not $ka -or -not $kb) {
+        # Not said: the column with this title in both that tells the most rows apart and is found in both.
+        $most = 0
+        foreach ($p in $both) { $x = & $rowsOf $a $p[0]; $y = & $rowsOf $b $p[1]; $n = 0; foreach ($k in $x.Keys) { if ($y.ContainsKey($k)) { $n++ } }; if ($n -gt $most) { $most = $n; $ka = $p[0]; $kb = $p[1] } }
+    }
+    if (-not $ka -or -not $kb) { Fail "no column of names is the same in both. Titles there: $(Titles $a.cells $a.range). And: $(Titles $b.cells $b.range)" }
+    $x = & $rowsOf $a $ka; $y = & $rowsOf $b $kb
+    $changed = New-Object System.Collections.ArrayList; $n = 0; $onlyA = @(); $onlyB = @()
+    $xl.ScreenUpdating = $false
+    try {
+        for ($i = $a.top + 1; $i -le $a.h; $i++) {
+            $k = NameKey $a.cells[$i, $ka]
+            if (-not $k -or $x[$k] -ne $i) { continue }
+            if (-not $y.ContainsKey($k)) { $onlyA += [string]$a.cells[$i, $ka]; continue }
+            foreach ($p in $both) {
+                if ($p[0] -eq $ka) { continue }
+                $u = $a.cells[$i, $p[0]]; $v = $b.cells[$y[$k], $p[1]]
+                $same = if ($u -is [double] -and $v -is [double]) { [Math]::Abs($u - $v) -le 1e-9 * [Math]::Max(1, [Math]::Abs($u)) } else { ([string]$u).Trim() -eq ([string]$v).Trim() }
+                if ($same) { continue }
+                $n++
+                if ($changed.Count -lt 60) { $line = "$([string]$a.cells[$i, $ka]) / $([string]$a.cells[$a.top, $p[0]]): $(Plain $u) -> $(Plain $v)"; [void]$changed.Add($line) }
+                if ($step.fill) { $other.Range('A1').Offset([int]$b.range.Row + $y[$k] - 2, [int]$b.range.Column + $p[1] - 2).Interior.Color = (Color $step.fill) }
+            }
+        }
+        for ($i = $b.top + 1; $i -le $b.h; $i++) {
+            $k = NameKey $b.cells[$i, $kb]
+            if (-not $k -or $y[$k] -ne $i -or $x.ContainsKey($k)) { continue }
+            $onlyB += [string]$b.cells[$i, $kb]
+            if ($step.fill) { $b.range.Rows.Item($i).Interior.Color = (Color $step.fill) }
+        }
+    } finally { $xl.ScreenUpdating = $true }
+    return @{ count = $n; name = "$n cells differ; $($onlyA.Count) only in $($sheet.Parent.Name) $($sheet.Name); $($onlyB.Count) only in $($in.Name) $($other.Name)"; changed = @($changed); first = @($onlyA | Select-Object -First 60); second = @($onlyB | Select-Object -First 60) }
+}
+# A workbook by its name: beside the ones that are open, or among the last ones used. Its macros do not run.
+function OpenBook([string]$name) {
+    $bare = [IO.Path]::GetFileName($name) -replace '\.(xl\w+|csv)$', ''
+    foreach ($b in $xl.Workbooks) { if (([string]$b.Name -replace '\.\w+$', '') -eq $bare) { return $b } }
+    $files = New-Object System.Collections.ArrayList
+    try { foreach ($f in $xl.RecentFiles) { [void]$files.Add([string]$f.Path) } } catch { }
+    foreach ($b in $xl.Workbooks) { if ([string]$b.Path -and (Test-Path -LiteralPath ([string]$b.Path))) { foreach ($f in [IO.Directory]::GetFiles([string]$b.Path)) { [void]$files.Add($f) } } }
+    $hits = @($files | Where-Object { $_ -match '\.(xl\w+|csv)$' -and [IO.Path]::GetFileName($_) -notlike '~$*' -and [IO.Path]::GetFileNameWithoutExtension($_) -eq $bare } | Select-Object -Unique)
+    if (-not $hits.Count) { $hits = @($files | Where-Object { $_ -match '\.(xl\w+|csv)$' -and [IO.Path]::GetFileName($_) -notlike '~$*' -and [IO.Path]::GetFileName($_).IndexOf($bare, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | Select-Object -Unique) }
+    if (-not $hits.Count) { Fail "no workbook '$name' beside the open ones or among the last ones used: ask the user to open it" }
+    if ($hits.Count -gt 1) { Fail "several files have that name: $(@($hits | Select-Object -First 6 | ForEach-Object { [IO.Path]::GetFileName($_) }) -join ', '). Give the whole name" }
+    $was = $xl.AutomationSecurity; $xl.AutomationSecurity = 3
+    try { return $xl.Workbooks.Open($hits[0], 0) } finally { $xl.AutomationSecurity = $was }
+}
+
 # One request: its own scope, so that nothing of Excel is held once it is answered (else Excel would stay in memory after the user closes it).
 function Work($ask) {
 $results = New-Object System.Collections.ArrayList
@@ -459,9 +608,32 @@ foreach ($step in @($ask.steps)) {
             'clear' { [void](RangeOf $sheet $step).ClearContents() }
             'insert' { $to = RangeOf $sheet $step; if ($step.columns) { [void]$to.EntireColumn.Insert() } else { [void]$to.EntireRow.Insert() } }
             'delete' { $to = RangeOf $sheet $step; if ($step.columns) { [void]$to.EntireColumn.Delete() } else { [void]$to.EntireRow.Delete() } }
+            'gather' { $m = GatherIn $step; foreach ($k in @($m.Keys)) { $r[$k] = $m[$k] } }
+            'compare' { $m = CompareIn $sheet $step; foreach ($k in @($m.Keys)) { $r[$k] = $m[$k] } }
+            'open_book' { $b = OpenBook ([string]$step.name); $r.name = [string]$b.Name; $r.cells = Cells $b.ActiveSheet.UsedRange 5 16; try { [void]$book.Activate() } catch { } }
+            'side_by_side' {
+                $all = @(); $names = @($step.books | Where-Object { $_ })
+                $list = if ($names.Count) { @($names | ForEach-Object { BookOf ([string]$_) }) } else { @($book) + @((Others) | ForEach-Object { $_ }) }
+                foreach ($b in @($list | Select-Object -First 4)) { $all += [long]$b.Windows.Item(1).Hwnd }
+                if ($all.Count -lt 2) { Fail 'only one workbook is open' }
+                SideBySide $all
+                $r.name = @($list | Select-Object -First 4 | ForEach-Object { [string]$_.Name }) -join ' | '
+            }
+            'save' {
+                $b = $sheet.Parent
+                if (-not [string]$b.Path) { Fail "$($b.Name) has no place on the disk yet: the user presses Ctrl+S and chooses one" }
+                if ($b.ReadOnly) { Fail "$($b.Name) is open to be read only" }
+                $b.Save(); $r.name = [string]$b.Name
+            }
+            'close_book' {
+                $b = $sheet.Parent
+                if (-not $b.Saved) { Fail "$($b.Name) has changes that are not saved: it is not closed. Save it first if the user wants that" }
+                $r.name = [string]$b.Name; [void]$b.Close($false)
+            }
             'add_sheet' {
-                $last = $book.Worksheets.Item($book.Worksheets.Count)
-                $new = $book.Worksheets.Add($none, $last)
+                $home2 = $sheet.Parent
+                $last = $home2.Worksheets.Item($home2.Worksheets.Count)
+                $new = $home2.Worksheets.Add($none, $last)
                 if ($step.name) { $new.Name = [string]$step.name }
                 $r.name = [string]$new.Name
             }
@@ -490,7 +662,8 @@ foreach ($step in @($ask.steps)) {
                 if ($groups.Count -lt 2) { Fail "column $($step.column) holds one value only: choose another column" }
                 if ($groups.Count -gt 150) { Fail "column $($step.column) holds $($groups.Count) different values, too many sheets (150 at most)" }
                 $taken = @{}; $free = @{}
-                foreach ($s in $book.Worksheets) {
+                $home2 = $sheet.Parent
+                foreach ($s in $home2.Worksheets) {
                     $low = ([string]$s.Name).ToLower(); $taken[$low] = 1
                     # An empty sheet with the right name is filled, not doubled.
                     if ($s.Visible -eq -1 -and [string]$s.Name -ne [string]$sheet.Name -and -not $s.ProtectContents -and $xl.WorksheetFunction.CountA($s.UsedRange) -eq 0) { $free[$low] = $s }
@@ -510,7 +683,7 @@ foreach ($step in @($ask.steps)) {
                             $name = $base.Substring(0, [Math]::Min($base.Length, 31 - $end.Length)).Trim() + $end
                         }
                         $taken[$name.ToLower()] = 1
-                        if ($null -eq $new) { $new = $book.Worksheets.Add($none, $book.Worksheets.Item($book.Worksheets.Count)); [void]$made.Add($new); $new.Name = $name }
+                        if ($null -eq $new) { $new = $home2.Worksheets.Add($none, $home2.Worksheets.Item($home2.Worksheets.Count)); [void]$made.Add($new); $new.Name = $name }
                         $new.DisplayRightToLeft = [bool]$sheet.DisplayRightToLeft
                         $rows = @(1) + @($groups[$key]); $at = 1; $i = 0; $full = 0
                         while ($i -lt $rows.Count) {

@@ -33,7 +33,7 @@ for (const t of ["open my sheet in google", "copy the sheet to word", "send this
 // ---- the helper that stays
 const shell = process.platform === "win32" ? "powershell.exe" : "pwsh";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "idara fast ")), script = path.join(dir, "excel.ps1");
-fs.writeFileSync(script, fs.readFileSync(path.join(DATA_DIR, "apps", "excel.ps1"), "utf-8").replace(/#region attach[\s\S]*?#endregion/, () => `Add-Type -TypeDefinition ([IO.File]::ReadAllText('${path.resolve("scripts/fake-excel.cs").replace(/'/g, "''")}'))\nfunction Attach($w) { return ($global:books = New-Object FWindow) }`));
+fs.writeFileSync(script, fs.readFileSync(path.join(DATA_DIR, "apps", "excel.ps1"), "utf-8").replace(/#region attach[\s\S]*?#endregion/, () => `Add-Type -TypeDefinition ([IO.File]::ReadAllText('${path.resolve("scripts/fake-excel.cs").replace(/'/g, "''")}'))\nfunction Attach($w) { return ($global:books = New-Object FWindow) }\nfunction SideBySide($all) { }`));
 if (!spawnSync(shell, ["-NoProfile", "-c", "1"]).error) {
   const h = new Hand(shell, ["-NoProfile", "-NonInteractive", ...(process.platform === "win32" ? ["-ExecutionPolicy", "Bypass"] : []), "-File", script]);
   const ask = async (steps: object[]) => { const t = Date.now(), r = await h.ask(JSON.stringify({ window: "1", steps })); return { did: [JSON.parse(r!).results].flat() as Did[], ms: Date.now() - t }; };

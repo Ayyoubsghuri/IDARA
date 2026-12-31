@@ -360,5 +360,14 @@ is("  then it is back", seen.at(-1) === false && seen.filter((x) => !x).length =
   is("  in a game no hint and no new game is clicked, only what closes a pop-up", pressed.join() === "Play,Close", [pressed, r.sent.split("tool_name").filter((x) => /^[^{]{0,20}control_windows/.test(x)).map((x) => x.slice(0, 420))]);
   is("  only the end is told", /Checkmate, we won/.test(r.text) && !/Enjoy your game/.test(r.text), r.text.slice(-900));
 }
+{ // Word is open and lets itself be used: the work is done in it, not with clicks
+  const { setWordHand } = await import("../server/wordLive.ts"), did: any[] = [];
+  setPc(async (a) => a.steps.map((s) => s.do === "under" || s.do === "windows" ? { do: String(s.do), ok: true, windows: [win], own: [] } : { do: String(s.do), ok: true, title: win.title, elements: [] }) as any);
+  setWordHand(async (a) => { did.push(...a.steps); return a.steps.map((x: any) => x.do === "look" ? { do: "look", ok: true, doc: "Contrat.docx", cursor: 1, shown: { count: 1, more: false, lines: [{ n: 1, text: "Shop lease, 12 months" }] }, docs: [] } : { do: x.do, ok: true, name: x.file }); });
+  r = await say("make it 24 months");
+  is("over Word: its text is in what the AI gets, nothing is clicked", did[0]?.do === "look" && asked.some((q) => /Shop lease, 12 months/.test(JSON.stringify(q.messages)) && q.format), [did, r.text.slice(-600)]);
+  did.length = 0; await say("play starboy on youtube"); is("  a song is not for Word", !did.length, did);
+  did.length = 0; await say("make it 24 months", false); is("  nor what is said in the main window", !did.length, did);
+}
 console.log(bad ? `${bad} BAD` : "all right");
 process.exit(bad ? 1 : 0);
