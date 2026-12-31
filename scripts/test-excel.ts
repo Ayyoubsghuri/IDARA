@@ -66,6 +66,17 @@ if (!spawnSync(shell, ["-NoProfile", "-c", "1"]).error) {
   is("  from the other workbook to a chosen cell", cp.did[5]?.range === "H1:H2" && cp.did[5].cells?.values[1][0] === "Pen", cp.did[5]);
   is("  to a new workbook", cp.did[6]?.ok && /Book2, sheet Data/.test(cp.did[6].name ?? ""), cp.did[6]);
   is("  what is in the way is counted, nothing written", cp.did[7]?.count === 4 && cp.did[8]?.count === 0 && fs.existsSync(path.join(dir, "stock copy.xlsx")), cp.did.slice(7));
+  process.env.FAKE_TOWNS = "1";
+  const mt = run([LOOK, { do: "match", key: "city", column: "Price", to_book: "stock" }, { do: "read", book: "stock.xlsx", sheet: "Rabat", range: "A1:D3", rows: 9, cols: 9 }, { do: "read", book: "stock.xlsx", sheet: "فاس", range: "A1:D3", rows: 9, cols: 9 }, { do: "match_room", key: "City", column: "Qty", to_book: "list.xlsx" },
+    { do: "match", key: "A", column: "B", to_book: "list.xlsx", to_sheet: "All" }, { do: "read", book: "list.xlsx", range: "A1:D6", rows: 9, cols: 9 }, { do: "match", book: "list.xlsx", sheet: "All", key: "city", column: "N", to_sheet: "Data" }, { do: "read", range: "A1:E4", rows: 9, cols: 9 }]);
+  is("the other workbook is seen inside, and which one is on the right", mt.did[0]?.left === 640 && mt.did[0].books?.[0].left === 0 && mt.did[0].books[0].cells?.values[0].join() === "Area,Note", mt.did[0]);
+  is("each sheet named after a town gets its own value", mt.did[1]?.ok && mt.did[1].count === 2 && mt.did[2]?.cells?.values.slice(0, 2).map((l) => l.join()).join("|") === "Area,Note,Price,|9,,10.5," && mt.did[3]?.cells?.values[1][2] === 8 && [mt.did[1].missing].flat().join() === "Oujda", [mt.did.slice(1, 4), mt.log]);
+  is("  its look is the one of the column beside it", mt.log.includes("Rabat: look B1:B2 to C1:C2"), mt.log);
+  is("  a list under a heading: written beside each name, the others left as they are", mt.did[4]?.count === 1 && mt.did[5]?.count === 2 && mt.did[6]?.cells?.values.slice(2).map((l) => l[2]).join() === "Qty,2,,1" && [mt.did[5].missing].flat().join() === "Tangier", mt.did.slice(4, 7));
+  is("  and from the other workbook into this one", mt.did[7]?.ok && mt.did[8]?.cells?.values.map((l) => l[4]).join() === "N,1,,3", mt.did.slice(7));
+  const mx = [{ key: "City", column: "Tax", to_book: "stock" }, { key: "Qty", column: "Price", to_book: "stock" }, { key: "City", column: "Qty", to_sheet: "Locked", to_book: "sales.xlsx" }].map((x) => run([{ do: "match", ...x }]).did[0]);
+  is("  no such column, no such name: said, with what there is", /no column 'Tax'.*City, Qty, Price, Date/.test(mx[0]?.why ?? "") && /none of the names/.test(mx[1]?.why ?? "") && mx[2]?.ok === false, mx);
+  delete process.env.FAKE_TOWNS;
   const cx = run([{ do: "copy_to", to_book: "ghost.xlsx", to_sheet: "A" }]), cy = run([{ do: "copy_to", to_sheet: "Locked", range: "F1:G2" }]);
   is("  not open, or empty: said", /not open/.test(cx.did[0]?.why ?? "") && /empty/.test(cy.did[0]?.why ?? ""), [cx.did, cy.did]);
   is("the copy is there", fs.existsSync(path.join(dir, "نسخة copy.xlsx")));
@@ -97,6 +108,18 @@ full = 0; r = await go([{ here: true, steps: [{ do: "delete", range: "A2:A3" }],
 is("deleting is always asked", asked.length === 1 && asked[0].danger && /delete the rows of A2:A3/.test(asked[0].detail) && r?.text === "Deleted.", [r, asked]);
 r = await go([{ here: true, steps: [{ do: "compute", formula: "SUM(B2:B4)" }], done: true, say: "guess" }, { here: true, steps: [], done: true, say: "8 in all." }]);
 is("a question is counted by Excel, nothing is copied or changed", r?.text === "8 in all." && !r.copy && /= 8/.test(prompts[1]), [r, prompts[1]?.slice(-400)]);
+{ // Two workbooks side by side: what the user asked over them
+  const towns = { ...sheet, book: "towns.xlsx", left: 700, books: [{ name: "taxes.xlsx", left: 0, active: "All", sheets: [{ name: "All", used: "A1:C9" }], cells: { row: 1, col: 1, rows: 9, cols: 3, values: [["Town", "Area", "tax"], ["Rabat", 4, 12]], formulas: [] } }] } as any;
+  const keep = sheet.books; let put: any;
+  Object.assign(sheet, towns);
+  const ask = "i want you to use excel from left and copy colum tax into right excel so each town on right excel have its own tax value", one = { here: true, steps: [{ do: "match", book: "taxes.xlsx", sheet: "All", key: "Town", column: "tax", to_book: "towns.xlsx" }], done: true, say: "Each town has its tax now." };
+  const two = async (answers: any[]) => { steps = []; asked = []; prompts = []; let i = 0; return askIn.run(async (q) => (asked.push(q), { ok: true }), () => onExcel({ ask, before: "", lang: "en", picture: false, online: "", say: () => {}, model: async (p) => (prompts.push(p), answers[Math.min(i++, answers.length - 1)]) }, win)); };
+  r = await two([one]); put = steps.find((s) => s.do === "match");
+  is("two workbooks: done in one go, the AI sees both and which is left", r?.text === "Each town has its tax now." && prompts.length === 1 && put?.column === "tax" && put.sheet === "All" && /"taxes.xlsx", on the LEFT/.test(prompts[0]) && /"towns.xlsx", on the RIGHT/.test(prompts[0]) && /2\tRabat\t4\t12/.test(prompts[0]), [r, prompts.length, steps]);
+  r = await two([{ here: false, steps: [], done: true, say: "I do not see a tax column." }]);
+  is("  it gives up: its reason is told, not \"no steps\"", /I do not see a tax column/.test(r?.text ?? ""), r);
+  Object.assign(sheet, { book: "sales.xlsx", books: keep, left: undefined });
+}
 {
   // "color rows taht ahve …" and a small model that says only "highlight"
   const seen = { active: "Data", sheets: [{ name: "Data", used: "A1:D9", locked: false, hidden: false, tables: [] }], cells: { row: 1, col: 1, rows: 9, cols: 4, formulas: [], values: [["Commune", "النوع", "Qty", "x"], ["Agadir", "جماعة حضرية", 5, ""], ["Fes", "جماعة قروية", 9, ""], ["Rabat", "جماعة حضرية", 2, ""]] } } as any;

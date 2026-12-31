@@ -20,8 +20,9 @@ public class FRange : IEnumerable {
     public object HasFormula { get { for (int i = 0; i < H; i++) for (int j = 0; j < W; j++) { var t = Get(Row + i, Column + j, true) as string; if (t != null && t.StartsWith("=")) return null; } return false; } }
     static FRange Held;
     public object Copy() { Held = this; return true; }
-    public object PasteSpecial(int kind) { for (int i = 0; i < Held.H; i++) for (int j = 0; j < Held.W; j++) { var v = Held.Get(Held.Row + i, Held.Column + j, false); if (v != null) S.C[(Row + i) * 1000 + Column + j] = v; } S.Log("values " + Address(false, false)); return true; }
+    public object PasteSpecial(int kind) { if (kind == -4122) { S.Log("look " + Held.Address(false, false) + " to " + Address(false, false)); return true; } for (int i = 0; i < Held.H; i++) for (int j = 0; j < Held.W; j++) { var v = Held.Get(Held.Row + i, Held.Column + j, false); if (v != null) S.C[(Row + i) * 1000 + Column + j] = v; } S.Log("values " + Address(false, false)); return true; }
     public object Copy(object to) { var t = (FRange)to; for (int i = 0; i < H; i++) for (int j = 0; j < W; j++) { object v; if (S.C.TryGetValue((Row + i) * 1000 + Column + j, out v)) t.S.C[(t.Row + i) * 1000 + t.Column + j] = v; } t.S.Log("copied " + Address(false, false) + " to " + t.Address(false, false)); return true; }
+    public FRange Offset(int r, int c) { return new FRange(S, Row + r, Column + c, H, W); }
     public FRange Resize(int h, int w) { return new FRange(S, Row, Column, h, w); }
     static string L(int n) { return (n > 26 ? L((n - 1) / 26) : "") + (char)(65 + (n - 1) % 26); }
     public string Address(bool a, bool b) { string x = L(Column) + Row; return H == 1 && W == 1 ? x : x + ":" + L(Column + W - 1) + (Row + H - 1); }
@@ -50,7 +51,7 @@ public class FSheet {
     public void Activate() { Log("activate"); } public object Delete() { B.Worksheets.All.Remove(this); Log("deleted, alerts " + B.X.DisplayAlerts); return true; }
 }
 public class FSheets : IEnumerable { public FBook B; public ArrayList All = new ArrayList(); public int Count { get { return All.Count; } } public IEnumerator GetEnumerator() { return All.GetEnumerator(); } public FSheet Item(int i) { return (FSheet)All[i - 1]; } public FSheet Add(object a, object after) { var s = new FSheet(B, "Sheet9"); All.Add(s); return s; } }
-public class FWin { public bool Visible = true; } public class FWins { public FWin Item(int i) { return new FWin(); } }
+public class FWin { public bool Visible = true; public double Left; } public class FWins { public FWin One = new FWin(); public FWin Item(int i) { return One; } }
 public class FBooks : IEnumerable { public FApp X; public ArrayList All = new ArrayList(); public IEnumerator GetEnumerator() { return All.GetEnumerator(); } public FBook Make(string n, string s) { var b = new FBook { X = X, Name = n }; b.Worksheets = new FSheets { B = b }; b.Worksheets.All.Add(new FSheet(b, s)); b.ActiveSheet = b.Worksheets.Item(1); All.Add(b); return b; } public FBook Add() { return Make("Book2", "Sheet1"); } }
 public class FBook { public FWins Windows = new FWins(); public void Activate() { } public FApp X; public string Name = "sales.xlsx"; public bool ReadOnly; public FSheets Worksheets; public FSheet ActiveSheet; public void SaveCopyAs(string f) { System.IO.File.WriteAllText(f, "copy"); } }
 public class FFunctions { public double CountA(object o) { var r = (FRange)o; int n = 0; for (int i = 0; i < r.H; i++) for (int j = 0; j < r.W; j++) if (r.S.C.ContainsKey((r.Row + i) * 1000 + r.Column + j)) n++; return n; } }
@@ -61,6 +62,14 @@ public class FWindow {
         Parent = new FBook { X = Application }; Parent.Worksheets = new FSheets { B = Parent }; var s = new FSheet(Parent, "Data"); var l = new FSheet(Parent, "Locked") { ProtectContents = true }; Parent.Worksheets.All.Add(s); Parent.Worksheets.All.Add(l); Parent.ActiveSheet = s;
         object[][] v = { new object[] { "City", "Qty", "Price", "Date" }, new object[] { "Rabat", 2.0, 10.5, new DateTime(2026, 3, 1) }, new object[] { "\u0641\u0627\u0633", 5.0, 8.0, new DateTime(2026, 3, 2) }, new object[] { "Agadir", 1.0, "=B4*2", null } };
         for (int i = 0; i < v.Length; i++) for (int j = 0; j < v[i].Length; j++) if (v[i][j] != null) s.C[(i + 1) * 1000 + j + 1] = v[i][j];
-        Application.Selection = s.Range("B2"); Application.Workbooks = new FBooks { X = Application }; Application.Workbooks.All.Add(Parent); var o = Application.Workbooks.Make("stock.xlsx", "Items"); o.Worksheets.Item(1).C[1001] = "Item"; o.Worksheets.Item(1).C[2001] = "Pen";
+        Application.Selection = s.Range("B2"); Application.Workbooks = new FBooks { X = Application }; Application.Workbooks.All.Add(Parent); var o = Application.Workbooks.Make("stock.xlsx", "Items"); o.Worksheets.Item(1).C[1001] = "Item"; o.Worksheets.Item(1).C[2001] = "Pen"; Parent.Windows.One.Left = 640;
+        // Asked by a test: a workbook with one sheet for each town, under it one table, one that is locked.
+        if (Environment.GetEnvironmentVariable("FAKE_TOWNS") != null) {
+            o.Worksheets.All.Clear();
+            foreach (var n in new[] { "Rabat", "\u0641\u0627\u0633", "Oujda" }) { var x = new FSheet(o, n); x.C[1001] = "Area"; x.C[1002] = "Note"; x.C[2001] = 9.0; o.Worksheets.All.Add(x); }
+            o.ActiveSheet = o.Worksheets.Item(1);
+            var y = Application.Workbooks.Make("list.xlsx", "All"); var z = y.Worksheets.Item(1);
+            z.C[1001] = "Towns of the north"; z.C[3001] = "N"; z.C[3002] = "city"; z.C[3003] = "Qty"; z.C[4001] = 1.0; z.C[4002] = " RABAT"; z.C[5001] = 2.0; z.C[5002] = "Tangier"; z.C[6001] = 3.0; z.C[6002] = "agadir"; z.C[6003] = 77.0;
+        }
     }
 }

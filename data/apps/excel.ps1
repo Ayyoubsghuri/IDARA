@@ -154,6 +154,130 @@ function FillRows($to, $step, $value) {
     return $hits.Count
 }
 
+# ---- match: each name gets its value from another table.
+# The same name written a little otherwise (accents and forms of Arabic letters, signs, spaces) is the same name.
+function NameKey($v) {
+    if ($null -eq $v) { return '' }
+    if ($v -is [double] -or $v -is [int]) { return ([double]$v).ToString('R') }
+    $t = ([string]$v).Normalize([Text.NormalizationForm]::FormKC).ToLowerInvariant()
+    $t = $t -replace '[\u064B-\u0652\u0640]', '' -replace '[\u0623\u0625\u0622]', ([string][char]0x627) -replace '\u0649', ([string][char]0x64A) -replace '\u0629', ([string][char]0x647)
+    return ($t -replace '[^\p{L}\p{N}]+', ' ').Trim()
+}
+# The cells of a range by their place, whole (nothing is cut), one cell alone too.
+function Raw($range) {
+    $got = $range.Value2; $n = [int]$range.Rows.Count; $w = [int]$range.Columns.Count
+    $all = New-Object 'object[,]' ($n + 1), ($w + 1)
+    if ($got -isnot [Array]) { $all[1, 1] = $got } else { for ($i = 1; $i -le $n; $i++) { for ($j = 1; $j -le $w; $j++) { $all[$i, $j] = $got.GetValue($i, $j) } } }
+    return , $all
+}
+# A column said by its title or by its letter: its place in the range, and the row of the titles when the title was found.
+function ColumnBy($cells, $range, [string]$said) {
+    $n = [int]$range.Rows.Count; $w = [int]$range.Columns.Count; $want = NameKey $said
+    if ($want) { foreach ($loose in $false, $true) { for ($i = 1; $i -le [Math]::Min(5, $n); $i++) { for ($j = 1; $j -le $w; $j++) {
+        $k = NameKey $cells[$i, $j]
+        if ($k -eq $want -or ($loose -and $want.Length -gt 2 -and $k.Length -lt 60 -and (" $k ").Contains(" $want "))) { return @($j, $i) }
+    } } } }
+    if ($said -match '^\$?([A-Za-z]{1,3})\$?\d*$') { $j = [int]$range.Worksheet.Range("$($Matches[1].ToUpper())1").Column - [int]$range.Column + 1; if ($j -ge 1 -and $j -le $w) { return @($j, 0) } }
+    return @(0, 0)
+}
+function Titles($cells, $range) {
+    $all = @(); $w = [int]$range.Columns.Count
+    for ($i = 1; $i -le [Math]::Min(5, [int]$range.Rows.Count); $i++) { $all = @(); for ($j = 1; $j -le $w; $j++) { if ([string]$cells[$i, $j]) { $all += [string]$cells[$i, $j] } }; if ($all.Count -gt 1) { break } }
+    return ($all | Select-Object -First 25) -join ', '
+}
+function MatchIn($sheet, $step, [bool]$dry) {
+    $r = @{ count = 0 }
+    $from = RangeOf $sheet $step; $cells = Raw $from; $n = [int]$from.Rows.Count
+    $k = ColumnBy $cells $from ([string]$step.key); $v = ColumnBy $cells $from ([string]$step.column)
+    if (-not $k[0]) { Fail "there is no column '$($step.key)' in sheet $($sheet.Name) of $($sheet.Parent.Name). Its titles: $(Titles $cells $from)" }
+    if (-not $v[0]) { Fail "there is no column '$($step.column)' in sheet $($sheet.Name) of $($sheet.Parent.Name). Its titles: $(Titles $cells $from)" }
+    $kc = $k[0]; $vc = $v[0]; $head = [Math]::Max($k[1], $v[1])
+    if (-not $head) { for ($i = 1; $i -le [Math]::Min(5, $n); $i++) { if ([string]$cells[$i, $kc] -and [string]$cells[$i, $vc]) { $head = $i; break } } }
+    if (-not $head) { Fail 'the first rows of these columns are empty' }
+    $title = [string]$cells[$head, $vc]; if ($step.title) { $title = [string]$step.title }
+    $keyTitle = NameKey $cells[$head, $kc]
+    # name -> the row that has its value
+    $has = @{}; $said = @{}; $twice = New-Object System.Collections.ArrayList
+    for ($i = $head + 1; $i -le $n; $i++) {
+        $name = NameKey $cells[$i, $kc]
+        if (-not $name -or [string]$cells[$i, $vc] -eq '') { continue }
+        if ($has.ContainsKey($name)) { if ([string]$cells[$has[$name], $vc] -ne [string]$cells[$i, $vc] -and -not $twice.Contains($said[$name])) { [void]$twice.Add($said[$name]) }; continue }
+        $has[$name] = $i; $said[$name] = [string]$cells[$i, $kc]
+    }
+    if (-not $has.Count) { Fail "column '$title' holds no value beside a name" }
+    $in = if ($step.to_book) { BookOf ([string]$step.to_book) } else { $book }
+    $targets = New-Object System.Collections.ArrayList
+    if ($step.to_sheet) { $t = SheetIn $in ([string]$step.to_sheet); if ($null -eq $t) { Fail "there is no sheet '$($step.to_sheet)' in $($in.Name)" }; [void]$targets.Add($t) }
+    else { foreach ($t in $in.Worksheets) { if ([int]$t.Visible -eq -1 -and -not ([string]$in.Name -eq [string]$sheet.Parent.Name -and [string]$t.Name -eq [string]$sheet.Name)) { [void]$targets.Add($t) } } }
+    if (-not $targets.Count) { Fail 'match needs to_book or to_sheet: where the names are that get the values' }
+    $plan = New-Object System.Collections.ArrayList; $missing = New-Object System.Collections.ArrayList; $seen = New-Object System.Collections.ArrayList; $used = @{}; $closed = New-Object System.Collections.ArrayList
+    foreach ($t in $targets) {
+        $to = $t.UsedRange; $c = Raw $to; $h = [int]$to.Rows.Count; $w = [int]$to.Columns.Count
+        # Its column of names: the one that is said, or the one with the same title, or the one that holds most of the names.
+        $kt = 0; $top = 0
+        foreach ($s in @([string]$step.to_key, $keyTitle)) { if ($s -and -not $kt) { $x = ColumnBy $c $to $s; if ($x[0]) { $kt = $x[0]; $top = $x[1] } } }
+        $best = 0; $most = 0; $mine = 0
+        for ($j = 1; $j -le $w; $j++) { $hits = 0; for ($i = 1; $i -le $h; $i++) { if ($has.ContainsKey((NameKey $c[$i, $j]))) { $hits++ } }; if ($j -eq $kt) { $mine = $hits }; if ($hits -gt $most) { $most = $hits; $best = $j } }
+        if (-not $mine -and $most) { $kt = $best; $top = 0 }
+        # No such column: a sheet for each name, the name of the sheet says it (cut at 31 letters by Excel).
+        $byName = ''
+        if (-not $most) {
+            $name = NameKey $t.Name
+            if ($has.ContainsKey($name)) { $byName = $name } else { foreach ($x in $has.Keys) { if (([string]$t.Name).Length -ge 28 -and $x.StartsWith($name)) { $byName = $x; break } } }
+            if (-not $byName) { if ($seen.Count -lt 60) { [void]$seen.Add([string]$t.Name) }; continue }
+        }
+        if ($t.ProtectContents) { [void]$closed.Add([string]$t.Name); continue }
+        if (-not $top) { for ($i = 1; $i -le [Math]::Min(5, $h); $i++) { $full = 0; for ($j = 1; $j -le $w; $j++) { if ([string]$c[$i, $j]) { $full++ } }; if ($full -ge [Math]::Min(2, $w)) { $top = $i; break } } }
+        if ($top -and $kt -and -not $byName -and $has.ContainsKey((NameKey $c[$top, $kt]))) { $top = 0 }
+        # Where the values go: the column that has this title already, else the first free one after the table.
+        $place = 0; $end = 0
+        for ($j = 1; $j -le $w; $j++) { if ($top -and (NameKey $c[$top, $j]) -eq (NameKey $title)) { $place = $j }; for ($i = 1; $i -le $h; $i++) { if ([string]$c[$i, $j]) { $end = $j; break } } }
+        $new = -not $place; if ($new) { $place = $end + 1 }
+        $rows = @{}
+        for ($i = $top + 1; $i -le [Math]::Max($h, $top + 1); $i++) {
+            if ($byName) { $any = $h -le $top -or $end -eq 0; if (-not $any) { for ($j = 1; $j -le $w; $j++) { if ([string]$c[$i, $j]) { $any = $true; break } } }; if ($any) { $rows[$i] = $has[$byName]; $used[$byName] = 1 }; continue }
+            $name = NameKey $c[$i, $kt]
+            if (-not $name) { continue }
+            if ($has.ContainsKey($name)) { $rows[$i] = $has[$name]; $used[$name] = 1; if (-not $new -and [string]$c[$i, $place] -and [string]$c[$i, $place] -ne [string]$cells[$has[$name], $vc]) { $r.count++ } }
+            elseif ($missing.Count -lt 60) { [void]$missing.Add([string]$c[$i, $kt]) }
+        }
+        if ($byName -and -not $new) { foreach ($i in $rows.Keys) { if ($i -le $h -and [string]$c[$i, $place] -and [string]$c[$i, $place] -ne [string]$cells[$rows[$i], $vc]) { $r.count++ } } }
+        if ($rows.Count) { [void]$plan.Add(@{ sheet = $t; row = [int]$to.Row; col = [int]$to.Column + $place - 1; top = $top; rows = $rows; new = $new; beside = ($place -gt 1); h = [Math]::Max($h, $top + 1) }) }
+    }
+    if ($dry) { return $r }
+    if ($closed.Count) { Fail "these sheets are protected, nothing was written: $(@($closed | Select-Object -First 5) -join ', ')" }
+    if (-not $plan.Count) { Fail "none of the names of column '$($cells[$head, $kc])' was found there. The names are like: $(@($said.Values | Select-Object -First 5) -join ', '). There: $(@(@($missing) + @($seen) | Select-Object -First 8) -join ', '). Choose another key column" }
+    $r.count = 0; $first = $null; $xl.ScreenUpdating = $false
+    try {
+        foreach ($p in $plan) {
+            $t = $p.sheet; $list = @($p.rows.Keys | Sort-Object)
+            $at = { param($i, $left) $t.Range('A1').Offset($p.row + $i - 2, $p.col - 1 - $left) }
+            if ($p.new) {
+                # The look of the column beside it, then the numbers as they are written where they come from.
+                if ($p.beside) { [void](& $at 1 1).Resize($p.h, 1).Copy(); [void](& $at 1 0).Resize($p.h, 1).PasteSpecial(-4122) }
+                (& $at 1 0).ColumnWidth = $from.Columns.Item($vc).ColumnWidth
+                if ($p.top) { SetFormula (& $at $p.top 0) $title }
+            }
+            # A new column goes in at once; in one that is there, only the cells of the names are touched.
+            $count = $list[-1] - $list[0] + 1; $table = New-Object 'object[,]' $count, 1
+            if ($p.new) { $look = $from.Columns.Item($vc).Rows.Item($p.rows[$list[0]]).NumberFormat; if ($look) { (& $at $list[0] 0).Resize($count, 1).NumberFormat = $look } }
+            foreach ($i in $list) {
+                $x = $cells[$p.rows[$i], $vc]
+                # A text stays a text: 0612, =x
+                if ($x -is [int]) { $x = Plain $x } elseif ($x -is [string] -and $x -match '^[\d=+\-@.]') { $x = "'$x" }
+                if ($p.new) { $table[($i - $list[0]), 0] = $x } else { SetFormula (& $at $i 0) $x }
+                $r.count++
+            }
+            if ($p.new) { if ($count -eq 1) { SetFormula (& $at $list[0] 0) $table[0, 0] } else { SetFormula (& $at $list[0] 0).Resize($count, 1) $table } }
+            if ($null -eq $first) { $first = $p; $r.range = "$($t.Name)!$([string](& $at $list[0] 0).Address($false, $false))"; $r.cells = Cells (& $at ([Math]::Max(1, $p.top)) 0).Resize([Math]::Min(5, $p.h), 1) 5 1 }
+        }
+    } finally { try { $xl.CutCopyMode = 0 } catch { }; $xl.ScreenUpdating = $true }
+    $r.name = "'$title' written for $($r.count) rows in $($plan.Count) sheet(s) of $($in.Name)"
+    $r.missing = @(@($missing) + @($seen) | Select-Object -First 30)
+    $r.twice = @($twice | Select-Object -First 20)
+    return $r
+}
+
 # One request: its own scope, so that nothing of Excel is held once it is answered (else Excel would stay in memory after the user closes it).
 function Work($ask) {
 $results = New-Object System.Collections.ArrayList
@@ -180,11 +304,15 @@ foreach ($step in @($ask.steps)) {
                     [void]$r.sheets.Add(@{ name = [string]$s.Name; used = [string]$s.UsedRange.Address($false, $false); locked = [bool]$s.ProtectContents; hidden = ([int]$s.Visible -ne -1); tables = @($names) })
                 }
                 try { $r.selection = [string]$xl.Selection.Address($false, $false) } catch { $r.selection = '' }
+                $r.left = $(try { [double]$book.Windows.Item(1).Left } catch { 0 })
                 $r.books = New-Object System.Collections.ArrayList
                 foreach ($b in (Others)) {
                     $in = @()
                     foreach ($s in $b.Worksheets) { $in += @{ name = [string]$s.Name; used = [string]$s.UsedRange.Address($false, $false) } }
-                    [void]$r.books.Add(@{ name = [string]$b.Name; sheets = @($in) })
+                    $one = @{ name = [string]$b.Name; sheets = @($in); active = [string]$b.ActiveSheet.Name; left = $(try { [double]$b.Windows.Item(1).Left } catch { 0 }) }
+                    # Its first rows: a request about two workbooks cannot be understood from their names.
+                    if ($r.books.Count -lt 4) { try { $one.cells = Cells $b.ActiveSheet.UsedRange 5 ([int]$step.cols) } catch { } }
+                    [void]$r.books.Add($one)
                 }
                 $r.cells = Cells $book.ActiveSheet.UsedRange ([int]$step.rows) ([int]$step.cols)
             }
@@ -242,6 +370,10 @@ foreach ($step in @($ask.steps)) {
                 $r.name = "$($in.Name), sheet $($target.Name)"
                 $r.range = [string]$there.Address($false, $false)
                 $r.cells = Cells $there 4 12
+            }
+            { $_ -eq 'match' -or $_ -eq 'match_room' } {
+                $m = MatchIn $sheet $step ($step.do -eq 'match_room')
+                foreach ($k in @($m.Keys)) { $r[$k] = $m[$k] }
             }
             'compute' {
                 $v = $sheet.Evaluate([string]$step.formula)
