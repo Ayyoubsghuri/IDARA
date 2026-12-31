@@ -65,8 +65,8 @@ import { SMALL_ANSWER, followAbout, plainly } from "./plainAsk.ts";
 import { inTheirBrowser } from "./ownBrowser.ts";
 import { FULL_SAID, GIVES_BACK, IN_PANEL, ON_PC, doMedia, fullAsk, fullScreen, mediaAsk, playAsk, showFile, titleInFront } from "./inFront.ts";
 import { NEW_FILE, OWN_FILES, aboutWindow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
-import { CHESS_SITE, chessAsk, isOver } from "./chess.ts";
-import { lastWindow, refOfMark, wantsPicture, pcReady, warmPc, RISKY, type Win } from "./windows.ts";
+import { CHESS_SITE, chessAsk, gameWaits, isOver } from "./chess.ts";
+import { forChess, lastWindow, playing, refOfMark, wantsPicture, pcReady, warmPc, RISKY, type Win } from "./windows.ts";
 import { REFUSED, FOLDER_PROMPT, type Question, type Reply, agreedFor, askIn, beginTurn, endTurn, folderPlan, goesOn, history, setAsk, setReadOnly, undoLast, walkFolder, watchFolder } from "./folder.ts";
 import { automationAsk, automations, deleteAutomation, newWork, noteDone, runAutomation, saveAutomation } from "./automation.ts";
 import { ToolDef, asText, choosePrompt, chooseSchema, codes, fillPrompt, namedFiles, foundPrompt, WHO_RE, isFound, unusedLines, refuses, inLanguage, onlyReads, readerPrompt, rightLanguage, splitTitle, textCalls, writeIn, writerPrompt, wantedFile, pictureArgs, slidesToChange, whereIs } from "./drive.ts";
@@ -1433,7 +1433,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // A second call for the same request would play a second song over the first.
       const once = small && /^(browser_open|youtube)$/.test(name) ? (name === "youtube" ? "play" : String(args.url ?? "")) : "";
       // The site of a game that is open: anew, the game would be lost.
-      const inGame = playsChess && name === "browser_open" && CHESS_SITE.test(String(args.url ?? "")) && toolLog.some((l) => l.ok && (/^(browser_open|chess)$/.test(l.name) || (l.name === "control_windows" && /chess/i.test(l.text.slice(0, 200)))));
+      const inGame = playsChess && name === "browser_open" && CHESS_SITE.test(String(args.url ?? "")) && (playing.size > 0 || toolLog.some((l) => l.ok && (/^(browser_open|chess)$/.test(l.name) || (l.name === "control_windows" && /chess/i.test(l.text.slice(0, 200))))));
       const own = inGame ? { ok: false, text: "ERROR: not opened again: the page of chess is open already, and opening it anew loses the game. Read it with control_windows, click what starts the game if it has not begun, then call chess." } : once && shownHere.has(once) ? { ok: true, text: `Already done, not opened a second time: ${shownHere.get(once)}` } : small && once ? await inTheirBrowser({ tool: name, args, ask: said, conv, lang: "", page: "", front: true, signal: abort.signal, say: (text) => writeSse(res, { type: "tool_status", id, text }) }).catch((e) => ({ ok: false, text: `ERROR: the browser of the user could not be opened: ${e?.message ?? e}` })) : (name === "browser_open" && opensOnly) || (name === "youtube" && args.action === "play" && said.length < 300) ? await askIn.run(askUser, async () => inTheirBrowser({ tool: name, args, ask: said, conv, lang: detectLanguage(said) ?? "", page: await openPage().catch(() => ""), signal: abort.signal, say: (text) => writeSse(res, { type: "tool_status", id, text }) })).catch((e) => ({ ok: false, text: `ERROR: the browser of the user could not be opened: ${e?.message ?? e}` })) : null;
       if (once && own?.ok && !shownHere.has(once) && name === "browser_open" && /^https?:/i.test(String(args.url ?? ""))) noteDone(here.id, { open: String(args.url), program: "", title: "", steps: [] });
       if (once && own?.ok) shownHere.set(once, own.text);
@@ -1462,7 +1462,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           ? { ok: false, text: `ERROR: ${name} is not used from the small window: work on the user's screen, with control_windows, or say in one sentence what cannot be done here.`, links: [] }
         : off.has(name) && !((CLI || name === "control_windows") && CONTROL_TOOLS.has(name))
           ? { ok: false, text: `ERROR: ${name} is switched off in the settings (Customize). Tell the user they can switch it on there.`, links: [] }
-          : await hereNow.run(here, () => askIn.run(yes ?? askUser, () => clocked("tools", () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text })))));
+          : await hereNow.run(here, () => askIn.run(yes ?? askUser, () => clocked("tools", () => forChess.run(playsChess, () => executeTool(name, args, abort.signal, (text) => writeSse(res, { type: "tool_status", id, text }))))));
       after?.(result.links.map((l) => l.path));
       // The same file made again and again: tell the model to stop if it is right.
       const again = result.links[0]?.path;
@@ -1902,9 +1902,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       // A game of chess on the screen: only there, and the model plays each move itself.
       const chessNow = small && pcReady() && (chessAsk(question) || (takenUp && Boolean(past1?.steps.some((s) => s.name === "chess"))));
       playsChess = chessNow;
+      const waits = chessNow && gameWaits(question);
       if (chessNow) off.delete("chess"); else off.add("chess");
       if (small && plan && (seenWin && onlyHere || plan.tools.some((n) => off.has(n)))) plan = null;
-      const folder = chessNow ? { tools: ["chess", "control_windows", "browser_open"], steps: [`play chess on the screen of the user with the tool chess${seenWin ? `, window = "${seenWin.title.slice(0, 60).replace(/"/g, "'")}"` : ""}: first without move, then with the move you choose, again and again until the game is over. If no board is open: browser_open https://www.chess.com/play/computer, start a game against the computer with control_windows, then chess. A game against a person online is never played`] } : seenWin ? { tools: ["control_windows"], steps: [forWindow(seenWin)] } : useTools && !api ? withControl(folderPlan(question), modelInfo.provider ? "" : question) : null;
+      const folder = chessNow ? { tools: ["chess", "control_windows", "browser_open"], steps: [waits ? `a game of chess goes on already in the window of the user: go on with it with the tool chess, first without move, then with the move you choose, again and again until it is over. Start no other game, open no page and click nothing beside the board` : `play chess on the screen of the user with the tool chess${seenWin ? `, window = "${seenWin.title.slice(0, 60).replace(/"/g, "'")}"` : ""}: first without move, then with the move you choose, again and again until the game is over. If no board is open: browser_open https://www.chess.com/play/computer, start a game against the computer with control_windows, then chess. A game against a person online is never played`] } : seenWin ? { tools: ["control_windows"], steps: [forWindow(seenWin)] } : useTools && !api ? withControl(folderPlan(question), modelInfo.provider ? "" : question) : null;
       // The work on the files of the folder is clear by itself: no planning round.
       if (folder) plan = { tools: [...folder.tools, ...(plan?.tools ?? [])], hint: `(${[...folder.steps, folder.tools.includes("control_windows") && usesProgram(question) ? "" : plan?.hint.replace(/^\(|\)$/g, "")].filter(Boolean).join("; ")}.)` };
       const named = useTools && !api ? calledByName(question) : [];
@@ -2439,7 +2440,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           if (sentBack < 4) {
             sentBack++;
             if (held) (held = ""), (wrote = wroteBefore);
-            messages.push({ role: "user", content: `(Automatic check of IDARA, not a message of the user: the game of chess is NOT over, so you are not finished. ${seen?.ok ? "Call chess now: with your move when it is your turn, without move to wait for the other side." : "Read the window with control_windows, click what starts the game against the computer (Choose, Start or Play; many sites want two clicks, one after the other), then call chess without move."} You choose the moves yourself: do not ask, do not stop, do not open the site again.)` });
+            messages.push({ role: "user", content: `(Automatic check of IDARA, not a message of the user: the game of chess is NOT over, so you are not finished. ${seen?.ok || playing.size ? "Call chess now, and click nothing else in the window: with your move when it is your turn, without move to wait for the other side." : "Read the window with control_windows, click what starts the game against the computer (Choose, Start or Play; many sites want two clicks, one after the other), then call chess without move."} You choose the moves yourself: do not ask, do not stop, do not open the site again.)` });
             continue;
           }
         }

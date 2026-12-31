@@ -331,7 +331,7 @@ is("  then it is back", seen.at(-1) === false && seen.filter((x) => !x).length =
 {
   const { Chess } = await import("chess.js"), { forgetGames } = await import("../server/chess.ts");
   const g = new Chess(), replies = ["e5", "Nc6", "Nf6"], S = 60;
-  let title = "Play against the computer - Browser", begun = false, from = "", id = 0;
+  let title = "Play against the computer - Browser", begun = false, from = "", pressed: string[] = [];
   const board = () => {
     const c = createCanvas(600, 520), x = c.getContext("2d");
     x.fillStyle = "#302e2b"; x.fillRect(0, 0, 600, 520);
@@ -345,18 +345,19 @@ is("  then it is back", seen.at(-1) === false && seen.filter((x) => !x).length =
   const square = (p: { x: number; y: number }) => "abcdefgh"[Math.floor((p.x - 20) / S)] + (8 - Math.floor((p.y - 20) / S));
   setPc(async (a) => a.steps.map((s: any) => {
     if (s.do === "windows" || s.do === "under") return { do: s.do, ok: true, own: [], windows: [{ id: "95", title, program: "browser", front: true }] };
-    if (s.do === "click") (begun = true), (title = "White to move - Browser");
+    if (s.do === "click") pressed.push(s.id), (begun = true), (title = "White to move - Browser");
     if (s.do === "grab") fs.writeFileSync(s.file, board());
     if (s.do === "spots" && begun) for (const p of s.at) { const q = square(p); if (from) { try { g.move({ from, to: q }); const y = replies.shift(); if (y && !g.isGameOver()) g.move(y); } catch { /* not a move */ } from = ""; } else from = q; }
-    return { do: String(s.do), ok: true, title, x: 0, y: 0, elements: [{ id: `b${id++}`, role: "Button", name: "Play", value: "", depth: 1, off: false, enabled: true, password: false }] };
+    return { do: String(s.do), ok: true, title, x: 0, y: 0, elements: ["Play", "Hint", "New game", "Close"].map((name) => ({ id: name, role: "Button", name, value: "", depth: 1, off: false, enabled: true, password: false })) };
   }));
   forgetGames();
   const w = "Play against the computer";
-  next = [["control_windows", { window: w, steps: [{ do: "click", ref: "e1" }] }], null as any, ["chess", { window: w }], ["chess", { window: w, move: "e4" }], null as any, ["browser_open", { url: "https://www.chess.com/play/computer" }], ["chess", { window: w, move: "Bc4" }], ["chess", { window: w, move: "Qh5" }], ["chess", { window: w, move: "Qxf7" }]];
+  next = [["control_windows", { window: w, steps: [{ do: "click", ref: "e1" }] }], null as any, ["chess", { window: w }], ["chess", { window: w, move: "e4" }], null as any, ["control_windows", { window: "White", steps: [{ do: "click", ref: "e2" }] }], ["control_windows", { window: "White", steps: [{ do: "click", ref: "e3" }] }], ["control_windows", { window: "White", steps: [{ do: "click", ref: "e4" }] }], ["browser_open", { url: "https://www.chess.com/play/computer" }], ["chess", { window: w, move: "Bc4" }], ["chess", { window: w, move: "Qh5" }], ["chess", { window: w, move: "Qxf7" }]];
   answers = ["I have clicked Play. Enjoy your game!", "I played e4.", "Checkmate, we won."];
   r = await say("play chess");
   is("chess: gone on with after Play, with another title, until checkmate", g.isCheckmate() && g.history().length === 7 && !next.length, [g.history(), next, r.sent.slice(-1500)]);
   is("  the site is not opened again", /not opened again/.test(r.sent), r.sent.slice(r.sent.indexOf("chess.com/play") - 200).slice(0, 1200));
+  is("  in a game no hint and no new game is clicked, only what closes a pop-up", pressed.join() === "Play,Close", [pressed, r.sent.split("tool_name").filter((x) => /^[^{]{0,20}control_windows/.test(x)).map((x) => x.slice(0, 420))]);
   is("  only the end is told", /Checkmate, we won/.test(r.text) && !/Enjoy your game/.test(r.text), r.text.slice(-900));
 }
 console.log(bad ? `${bad} BAD` : "all right");

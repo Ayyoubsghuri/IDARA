@@ -10,7 +10,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Chess } from "chess.js";
 import esbuild from "esbuild";
-import { chess, chessAsk, forgetGames, fromMoves, goodMoves, playedSince, shown } from "../server/chess.ts";
+import { forgetPieces } from "../server/chessEyes.ts";
+import { chess, chessAsk, forgetGames, fromMoves, gameWaits, goodMoves, isOver, nearly, playedLong, playedSince, shown } from "../server/chess.ts";
 import { askIn } from "../server/folder.ts";
 import { playAsk } from "../server/inFront.ts";
 import { onPc, setPc } from "../server/windows.ts";
@@ -23,6 +24,14 @@ const g0 = fromMoves("1. e4 e5 2. Nf3 {book} Nc6 3. ♗b5 a6 4. O-O?!");
 is("a list of moves is read", g0?.moveNumber() === 4 && g0.turn() === "b", g0?.fen());
 const g1 = new Chess(), a1 = shown(g1, "b"); g1.move("e4"); g1.move("d5"); const a2 = shown(g1, "b"); is("two moves are found from the picture alone", playedSince(new Chess(), "b", a2)?.join() === "e4,d5" && a1 !== a2);
 
+{ // One square read wrong, three moves nobody saw
+  const g = new Chess(); ["e4", "e5", "Nf3", "Nc6"].forEach((m) => g.move(m));
+  const after = new Chess(g.fen()); after.move("Bb5"); const l = [...shown(after, "w")]; l[27] = "b";
+  is("one square read wrong: the move is known all the same", nearly(g, "w", l.join(""))?.join() === "Bb5" && nearly(g, "w", [...shown(g, "w")].map((x, i) => (i === 30 ? "w" : x)).join(""))?.length === 0, nearly(g, "w", l.join("")));
+  after.move("a6"); after.move("Bxc6");
+  is("three moves nobody saw", playedLong(g, "w", shown(after, "w"))?.join() === "Bb5,a6,Bxc6");
+  is("what ends a game", isOver("x. The game is over: tell the user.") && !isOver("ERROR: the board is not seen now. The game still goes on."));
+}
 // The page: green or brown, its last move lit, dots for what can be played, a question for a new queen.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "idara chess ")), lib = esbuild.buildSync({ stdin: { contents: 'export { Chess } from "chess.js"', resolveDir: process.cwd() }, bundle: true, write: false, format: "iife", globalName: "C" }).outputFiles[0].text, sheet = process.env.PIECES ? fs.readFileSync(process.env.PIECES, "utf-8").replace(/<\?xml.*?\?>/, "") : "";
 const page = (o: { flip?: boolean; light: string; dark: string; fen?: string; title: string; drag?: boolean; talk?: string }, name: string) => {
@@ -33,6 +42,7 @@ const g=new C.Chess(${o.fen ? JSON.stringify(o.fen) : ""}),flip=${Boolean(o.flip
 const sq=i=>{const k=flip?63-i:i;return "abcdefgh"[k%8]+(8-(k>>3))};
 function draw(){b.innerHTML="";for(let i=0;i<64;i++){const s=sq(i),d=document.createElement("div"),dark=((i>>3)+i)%2,p=g.get(s);d.style.cssText="position:absolute;width:65px;height:65px;left:"+(i%8)*65+"px;top:"+(i>>3)*65+"px;background:"+(last.includes(s)||s==sel?(dark?"#bbca44":"#f5f682"):dark?${JSON.stringify(o.dark)}:${JSON.stringify(o.light)});
 if(i%8==0)d.innerHTML='<i style="position:absolute;left:3px;top:1px;font:bold 12px Arial;color:'+(dark?"#eee":"#555")+'">'+s[1]+"</i>";
+if(p&&p.type=="k"&&g.isAttacked(s,p.color=="w"?"b":"w"))d.innerHTML+='<div style="position:absolute;inset:0;background:radial-gradient(ellipse at center,#f00 0%,#e70000 25%,rgba(169,0,0,0) 89%)"></div>';
 if(p)d.innerHTML+=${sheet ? "'<svg viewBox=\"0 0 40 40\" style=\"position:absolute;inset:0;width:65px;height:65px\"><use href=\"#'+p.color+p.type+'\"/></svg>'" : `'<span style="position:absolute;inset:0;text-align:center;font:52px/64px Segoe UI Symbol,DejaVu Sans,sans-serif;color:'+(p.color=="w"?"#fff":"#2b2925")+';-webkit-text-stroke:1.5px '+(p.color=="w"?"#444":"#111")+'">'+N[p.type]+"</span>"`};
 if(sel&&g.moves({square:sel,verbose:true}).some(m=>m.to==s))d.innerHTML+='<u style="position:absolute;left:22px;top:22px;width:21px;height:21px;border-radius:50%;background:#0003"></u>';b.append(d)}
 if(ask)["q","n","r","b"].forEach((t,k)=>{const d=document.createElement("div"),i=[...Array(64).keys()].find(i=>sq(i)==ask.to);d.textContent=N[t];d.style.cssText="position:absolute;z-index:3;width:65px;height:65px;font:50px/64px Segoe UI Symbol,DejaVu Sans;text-align:center;background:#fff;color:#222;left:"+(i%8)*65+"px;top:"+((i>>3)+k)*65+"px";d.dataset.t=t;b.append(d)});
@@ -89,7 +99,16 @@ try {
   is(`${n} moves played, each answer of the other side known (${Math.round((Date.now() - T) / n)} ms a move)`, !/^ERROR/.test(t) && (n === most || /CHECKMATE: you won/.test(t)) && /they played|CHECKMATE/.test(t), t);
   forgetGames();
   const lost = await go({ window: "Game A" });
-  if (!/over/.test(t)) is("a game IDARA did not see from the start: it asks for its moves", /list of moves/.test(lost), lost);
+  if (!/game is over/.test(t)) {
+    const rows = (x: string) => x.split("\n").filter((l) => /^[1-8] /.test(l)).join("\n");
+    is("everything forgotten in the middle: the pieces are read from the picture, the same position", rows(lost) === rows(t) && /YOUR TURN/.test(lost), [lost, t]);
+    const on = await go({ window: "Game A", move: next(lost) });
+    is("  and the game goes on from there", /you played \S+, they played/.test(on), on);
+    is("  asked again after a stop: the same game", gameWaits("play chess") && !gameWaits("start a new game of chess"));
+    forgetGames(); forgetPieces();
+    const strange = await go({ window: "Game A" });
+    is("  pieces never seen before: still taken up, or said, never a new game", /YOUR TURN|Click nothing/.test(strange), strange);
+  }
 
   await show(page({ flip: true, light: "#f0d9b5", dark: "#b58863", title: "Game B", drag: true }, "b.html"), "Game B");
   forgetGames(); t = await go({ window: "Game B" });

@@ -3,6 +3,7 @@
  * data/apps/pc.ps1 does it with Windows UI Automation; here is what is allowed: the user is asked for each program, never a
  * password field, never the terminal IDARA runs in, nor the windows that protect the computer.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { timed } from "./clock.ts";
 import { stepWords } from "./plainAsk.ts";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -240,6 +241,7 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
   const bad = steps.find((s) => !/^(windows|open|read|click|type|hover|drag|draw|keys|scroll|picture|wait)$/.test(s.do));
   if (bad) return { text: `ERROR: "${bad.do}" is not a step. Steps: windows, open, read, click, type, hover, drag, draw, keys, scroll, picture, wait.` };
   const acts = steps.some((s) => /^(open|click|type|drag|draw|keys)$/.test(s.do));
+  if (forChess.getStore() && playing.size && steps.some((s) => /^(open|type|drag|draw|keys)$/.test(s.do))) return { text: IN_GAME };
   if (isReadOnly() && acts) return { text: "ERROR: read-only mode is on: windows are only read (the user turns it off with /readonly)." };
   const listed = async (since: object = {}) => {
     const [r] = await pc({ steps: [{ do: "windows", ...since }] }, signal);
@@ -304,6 +306,7 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
     const onto = (s: Record<string, any>) => refOf(s.to ?? s.onto ?? s.target ?? s.ref ?? s.id);
     const unread = steps.findIndex((s) => /^(click|type|hover|drag|draw)$/.test(s.do) && (refsOf(s).some((r) => !known1(r)) || (s.do === "drag" && !known1(onto(s)))));
     const early = unread >= 0;
+    if (forChess.getStore() && playing.has(target.id) && steps.some((s) => s.do === "click" && refsOf(s).some((r) => known1(r) && !SHUTS.test(known1(r)!.el.name)))) return { text: IN_GAME };
     if (early) steps = [{ do: "read" }];
     for (const s of steps) {
       if (/^(click|type|hover|drag|draw)$/.test(s.do)) {
@@ -336,7 +339,7 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
           for (const o of others) kept.push({ do: "drag", on: markOf(o.el), onto: markOf(there.el) });
           kept.push({ do: "drag", on: markOf(it.el), ...(self ? {} : { onto: markOf(there.el) }), ...(x == null ? {} : { x }), ...(y == null ? {} : { y }) });
         } else if (s.do === "click") {
-          strong ||= RISKY.test(it.el.name);
+          strong ||= RISKY.test(it.el.name) && !(forChess.getStore() && playing.has(target.id));
           told.push(`${s.double ? "double-click" : s.right ? "right-click" : "click"} ${name}`);
           send.push({ do: "click", id: it.el.id, double: Boolean(s.double), right: Boolean(s.right) });
           kept.push({ do: "click", on: markOf(it.el), ...(s.double ? { double: true } : {}), ...(s.right ? { right: true } : {}) });
@@ -421,11 +424,18 @@ export async function control_windows(a: Record<string, any>, signal?: AbortSign
     if (temp) fs.rmSync(temp, { recursive: true, force: true });
   }
 }
+/** The windows where a game of chess goes on: a click beside the board (Hint, Resign, New game) would spoil it. */
+export const playing = new Set<string>();
+/** True while the answer is about that game: another request may use the window as always. */
+export const forChess = new AsyncLocalStorage<boolean>();
+const SHUTS = /^\W*(close|dismiss|ok(ay)?|got it|no,? thanks|not now|maybe later|x|×|✕|fermer|non merci|plus tard|إغلاق|حسنا|لاحقا)\W*$/i;
+export const IN_GAME = "ERROR: not done: a game of chess is going on in this window. Nothing beside the board is clicked: no hint, no undo, no resign, no new game, no other page. Call chess: without move to see where the game stands, or with your move. Only what closes a pop-up over the board (Close, OK) may be clicked.";
 /** One window for a tool that works in it by itself (chess): found and agreed as for control_windows. */
 export async function aim(want: string, what: string, detail: string, signal?: AbortSignal, /** The window it was: a page changes its title. */ before = ""): Promise<Win | string> {
   if (!possible) return "ERROR: the windows of other programs can only be used on Windows.";
   if (isReadOnly()) return "ERROR: read-only mode is on (the user turns it off with /readonly).";
   const [r] = await pc({ steps: [{ do: "windows" }] }, signal), own = new Set((r?.own ?? []).map((x) => x.toLowerCase()).filter((x) => x !== "explorer")), w = want.toLowerCase().trim();
+  for (const id of playing) if (r?.windows?.length && !r.windows.some((x) => x.id === id)) playing.delete(id);
   const can = (r?.windows ?? []).filter((x) => !NEVER.test(x.program) && !NEVER_TITLE.test(x.title.trim()) && !own.has(x.program.toLowerCase()) && !STRONG_PROGRAMS.test(x.program)), fits = w ? can.filter((x) => x.title.toLowerCase().includes(w) || x.program.toLowerCase() === w) : can.filter((x) => x.front);
   const t = fits.find((x) => x.front) ?? fits[0] ?? (before ? can.find((x) => x.id === before) ?? can.find((x) => x.front) : undefined);
   if (!t) return `ERROR: ${w ? `no window "${want}"` : "give window: a part of its title"}. Open windows:\n${list(can)}`;

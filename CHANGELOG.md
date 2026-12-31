@@ -1,5 +1,11 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.65.5 (2026-12-31)
+
+- Chess: a king in check no longer confuses IDARA. The red light that sites put behind the king made it lose the game in the middle.
+- Chess: IDARA now recognises the pieces themselves from the picture. It takes up a game at any point, also after you stopped it: say "play chess" and it goes on with the same game.
+- Chess: during a game it clicks nothing beside the board: no hint, no take back, no resign, no new game. Only a pop-up over the board is closed.
+
 ## 1.65.4 (2026-12-31)
 
 - Chess goes on after "Play": IDARA finds the board again when the page changes its title, starts to play, and does not stop before the game is over. It no longer opens the site a second time.

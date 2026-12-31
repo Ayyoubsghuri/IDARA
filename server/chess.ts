@@ -7,8 +7,9 @@ import { Chess, type Move, type Square } from "chess.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { learnPieces, readPosition } from "./chessEyes.ts";
 import type { ToolOutput } from "./files.ts";
-import { type Win, aim, onPc, stepAside } from "./windows.ts";
+import { type Win, aim, onPc, playing, stepAside } from "./windows.ts";
 
 // ------------------------------------------------------------------ good moves
 const WORTH: Record<string, number> = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
@@ -141,15 +142,22 @@ function isBoard(p: Pixels, b: { x: number; y: number; size: number }): boolean 
   const g = Array.from({ length: 64 }, (_, i) => ground(p, b, i >> 3, i % 8)), mid = (odd: number) => { const l = g.filter((_, i) => ((i >> 3) + (i % 8)) % 2 === odd); return [0, 1, 2].map((k) => l.map((v) => v[k]).sort((x, y) => x - y)[16]); }, [a, c] = [mid(0), mid(1)];
   return far(a, c) > 24 && g.filter((v, i) => far(v, ((i >> 3) + (i % 8)) % 2 ? c : a) < 22).length >= 54;
 }
+/** Sites put a red light behind a king in check: it is no part of the piece. */
+export const isRed = (v: number[]) => v[0] - Math.max(v[1], v[2]) > 28;
+export function inCheck(p: Pixels, b: { x: number; y: number; size: number }, r: number, c: number): boolean {
+  let n = 0, all = 0;
+  for (let y = 0.06; y < 0.95; y += 0.06) for (let x = 0.06; x < 0.95; x += 0.06) (all++, isRed(rgb(p, b.x + (c + x) * b.size, b.y + (r + y) * b.size)) && n++);
+  return n / all > 0.18;
+}
 function standing(p: Pixels, b: { x: number; y: number; size: number }): string {
   let out = "";
   for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
-    const g = ground(p, b, r, c);
+    const g = ground(p, b, r, c), red = inCheck(p, b, r, c);
     let all = 0, other = 0, light = 0, dark = 0;
     for (let y = 0.2; y < 0.86; y += 0.03) for (let x = 0.2; x < 0.81; x += 0.03) {
       const v = rgb(p, b.x + (c + x) * b.size, b.y + (r + y) * b.size);
       all++;
-      if (far(v, g) < 20) continue;
+      if (far(v, g) < 20 || (red && isRed(v))) continue;
       other++;
       const l = 0.3 * v[0] + 0.59 * v[1] + 0.11 * v[2];
       if (l > 185) light++; else if (l < 110) dark++;
@@ -161,15 +169,23 @@ function standing(p: Pixels, b: { x: number; y: number; size: number }): string 
 }
 
 // ------------------------------------------------------------------ the game
-interface Game { chess: Chess; me: "w" | "b"; box?: { x: number; y: number; size: number } }
+interface Game { chess: Chess; me: "w" | "b"; box?: { x: number; y: number; size: number }; /** Looks in a row that said nothing. */ missed?: number; /** Taken up in the middle, read from the picture; guess: whose turn it is was not sure. */ read?: boolean; guess?: boolean }
 const games = new Map<string, Game>();
 /** The window of the last look: after "Play" its title is another one. */
 let lastWin = "front";
 /** What the last look said, for who has to know whether the game goes on. */
-export const isOver = (t: string) => /The game is over: tell the user|stopped by the user|rated game against a person|online game against a person/.test(t);
+export const isOver = (t: string) => /The game is over: tell the user|cannot be followed any more|stopped by the user|rated game against a person|online game against a person/.test(t);
 /** An address where chess is played. */
 export const CHESS_SITE = /chess/i;
-export const forgetGames = () => { games.clear(); lastWin = "front"; };
+export const forgetGames = () => { games.clear(); playing.clear(); lastWin = "front"; };
+/** A new request: a game that goes on is taken up again, one that could not be followed is not. True when one goes on. */
+export function gameWaits(ask: string): boolean {
+  if (/\b(new|another|fresh|next) (chess )?(game|match|one)\b|\brematch\b|\bstart over\b|\bplay again\b|\bresign\b|\bnouvelle partie\b|\babandonne|(لعبة|مباراة|طرح) (جديدة|أخرى|اخرى)/i.test(ask)) forgetGames();
+  for (const [id, g] of games) if ((g.missed ?? 0) >= 3) games.delete(id), playing.delete(id);
+  return playing.size > 0;
+}
+/** What a page says when a game ended without the last move of the board: time, a resignation. */
+const ENDED = /[^.\n]{0,40}\b(game over|you (won|lost|win|lose)\b|(won|wins|victory) by|by (resignation|timeout|agreement|abandonment)|on time\b|game aborted|(white|black) (won|wins|is victorious|resigned)|partie termin[ée]e|vous avez (gagn[ée]|perdu))[^.\n]{0,40}|انتهت المباراة|لقد (فزت|خسرت)/i;
 /** The position as the picture would show it. */
 export const shown = (g: Chess, me: "w" | "b"): string => { const s = g.board().flat().map((p) => p?.color ?? ".").join(""); return me === "w" ? s : [...s].reverse().join(""); };
 /** What was played since, one move or two, to come to what is seen. */
@@ -187,6 +203,28 @@ export function playedSince(g: Chess, me: "w" | "b", seen: string): string[] | n
     return null;
   };
   return step(1) ?? step(2);
+}
+/** One square is read wrong (a hint, an arrow, a check in red): the one move, or none, that all the other squares agree with. */
+export function nearly(g: Chess, me: "w" | "b", seen: string): string[] | null {
+  const off = () => { const s = shown(g, me); let n = 0; for (let i = 0; i < 64; i++) if (s[i] !== seen[i]) n++; return n; };
+  if (off() === 1) return [];
+  const one = (l: Array<{ l: string[]; n: number }>) => { l.sort((a, b) => a.n - b.n); return l[0]?.n === 1 && (l[1]?.n ?? 9) > 1 ? l[0].l : null; }, first: Array<{ l: string[]; n: number }> = [], second: typeof first = [];
+  for (const m of g.moves({ verbose: true }).filter((x) => !x.promotion || x.promotion === "q")) {
+    g.move(m.san);
+    const n = off();
+    first.push({ l: [m.san], n });
+    if (n <= 5) for (const k of g.moves({ verbose: true }).filter((x) => !x.promotion || x.promotion === "q")) { g.move(k.san); second.push({ l: [m.san, k.san], n: off() }); g.undo(); }
+    g.undo();
+  }
+  return one(first) ?? one(second);
+}
+/** Three moves were played while nobody looked (the user stopped it, and went on alone for a while). */
+export function playedLong(g: Chess, me: "w" | "b", seen: string): string[] | null {
+  for (const m of g.moves({ verbose: true }).filter((x) => !x.promotion || x.promotion === "q")) {
+    g.move(m.san);
+    try { const l = playedSince(g, me, seen); if (l) return [m.san, ...l]; } finally { g.undo(); }
+  }
+  return null;
 }
 const START = new Chess();
 /** A game that begins: from which side, and whether white has played already. */
@@ -237,44 +275,74 @@ export async function chess(a: Record<string, any>, signal?: AbortSignal, say: (
 async function turn(win: Win, dir: string, a: Record<string, any>, signal: AbortSignal | undefined, say: (t: string) => void): Promise<string> {
   let corner = { x: 0, y: 0 };
   const file = path.join(dir, "board.png");
+  let picture: Pixels | null = null;
   const grab = async (g?: Game): Promise<Seen | null> => {
     const [r] = (await onPc({ window: win.id, program: win.program, steps: [{ do: "grab", file }] }, signal)) as Array<{ ok: boolean; why?: string; x?: number; y?: number }>;
     if (!r?.ok) throw new Error(r?.why || "the window could not be seen");
     corner = { x: r.x ?? 0, y: r.y ?? 0 };
     const { createCanvas, loadImage } = await import("@napi-rs/canvas"), i = await loadImage(fs.readFileSync(file)), c = createCanvas(i.width, i.height), t = c.getContext("2d");
     t.drawImage(i, 0, 0);
-    const b = findBoard({ width: i.width, height: i.height, data: t.getImageData(0, 0, i.width, i.height).data }, g?.box);
+    picture = { width: i.width, height: i.height, data: t.getImageData(0, 0, i.width, i.height).data };
+    const b = findBoard(picture, g?.box);
     if (g && b) g.box = { x: b.x, y: b.y, size: b.size };
     return b;
   };
   /** Until the picture says a position that can be: a piece on its way is on no square. */
   const settle = async (g: Game, ms: number, enough: (l: string[]) => boolean): Promise<string[] | null> => {
     const until = Date.now() + ms;
-    let last: string[] | null = null;
+    let last: string[] | null = null, same = 0, before = "";
     do {
       const b = await grab(g);
       last = b ? playedSince(g.chess, g.me, b.squares) : null;
+      same = b && b.squares === before ? same + 1 : 0;
+      before = b?.squares ?? "";
+      // The same picture again and again: nothing is on its way, one square is only read wrong.
+      if (!last && same >= 2) last = nearly(g.chess, g.me, before);
       if (last && enough(last)) return last;
       await wait(350, signal);
     } while (Date.now() < until && !signal?.aborted);
     return last;
   };
   let g = games.get(win.id);
+  const begun = Boolean(g && (g.read || g.chess.history().length));
+  const words = async () => { const [r] = await onPc({ window: win.id, program: win.program, steps: [{ do: "read" }] }, signal); return (r?.elements ?? []).map((e) => e.name).filter(Boolean); };
+  /** A game that goes on is never given up for one bad look, and never begun anew by itself. */
+  const lost = async (why: string): Promise<string> => {
+    const end = ENDED.exec((await words().catch(() => [])).join("\n"))?.[0].trim();
+    if (end) return games.delete(win.id), playing.delete(win.id), `The window says: "${end}". The game is over: tell the user.`;
+    g!.missed = (g!.missed ?? 0) + 1;
+    return g!.missed >= 3 ? `ERROR: ${why}. This game cannot be followed any more: tell the user in one sentence, and do not start another game.` : `ERROR: ${why}. The game still goes on. Call chess again without move. If something lies over the board, close it first (Close, OK). Click nothing else and start no other game.`;
+  };
   let seen = await grab(g);
+  for (let n = 0; !seen && begun && n < 4 && !signal?.aborted; n++) await wait(500, signal), (seen = await grab(g));
+  if (!seen && begun) return lost("the board is not seen now");
   if (!seen) return "ERROR: no chess board is seen in this window. It must be whole on the screen, in two plain colours. If no game is open: browser_open https://www.chess.com/play/computer, start a game there with control_windows, then call chess again. If a page of chess is open already, do not open it again: read it with control_windows, close what lies over the board, click what starts the game, then call chess again.";
-  const news: string[] = [], take = (l: string[]) => { for (const m of l) { const who = g!.chess.turn() === g!.me ? "you" : "they"; g!.chess.move(m); news.push(`${who} played ${m}`); } };
+  const news: string[] = [], take = (l: string[]) => { for (const m of l) { const who = g!.chess.turn() === g!.me ? "you" : "they"; g!.chess.move(m); news.push(`${who} played ${m}`); } g!.missed = 0; if (l.length) g!.guess = false; if (g!.read || g!.chess.history().length) playing.add(win.id); };
   let since = g ? playedSince(g.chess, g.me, seen.squares) : null;
-  if (g && !since) since = await settle(g, 2500, () => true);
+  if (g && !since) since = (await settle(g, 2500, () => true)) ?? playedLong(g.chess, g.me, seen.squares);
   if (!g || !since) {
-    g = fresh(seen.squares) ?? undefined;
-    if (!g && a.moves) {
-      const chess = fromMoves(String(a.moves)), me = (["w", "b"] as const).find((m) => chess && shown(chess, m) === seen!.squares);
-      if (!chess || !me) return "ERROR: these moves do not lead to the board that is seen. Read the whole list of moves of the window again (from move 1), and give it as it is.";
-      g = { chess, me };
+    const next = fresh(seen.squares) ?? undefined, old = g;
+    g = next;
+    // The beginning of a game: here it is sure what stands where, so the pieces of this site are learned.
+    if (g && picture) { const l = g.chess.board().flat().map((p) => (p ? (p.color === "w" ? p.type.toUpperCase() : p.type) : ".")); learnPieces(picture, seen, (g.me === "w" ? l : l.reverse()).join("")); }
+    // A game in the middle: read from the picture, which piece on which square.
+    if (!g && !a.moves && picture) {
+      let now: Seen | null = seen;
+      for (let n = 0; n < 4 && !g && !signal?.aborted; n++) {
+        const r = now && (await readPosition(picture, now));
+        if (r) { g = { chess: new Chess(r.fen), me: r.me, read: true, guess: true }; seen = now!; news.push("This game was taken up as it stands"); } else await wait(500, signal), (now = await grab());
+      }
     }
-    if (!g) return "ERROR: this game did not begin with IDARA, so the picture alone does not tell which piece is which. Read the window with control_windows, take its list of moves from move 1, and call chess again with moves = that list. Or start a new game.";
+    if (!g) {
+      const chess = fromMoves(a.moves ? String(a.moves) : (await words().catch(() => [])).join(" ")), me = (["w", "b"] as const).find((m) => chess && shown(chess, m) === seen!.squares);
+      if (chess && me) g = { chess, me };
+      else if (old && begun) return (g = old), lost("the pieces do not stand as the last move left them");
+      else if (a.moves) return "ERROR: these moves do not lead to the board that is seen. Read the whole list of moves of the window again (from move 1), and give it as it is.";
+    }
+    if (!g) return "ERROR: this game did not begin with IDARA, so the picture alone does not tell which piece is which. Read the window with control_windows, take its list of moves from move 1, and call chess again with moves = that list. Click nothing in the game.";
     g.box = { x: seen.x, y: seen.y, size: seen.size };
     games.set(win.id, g);
+    if (g.read || g.chess.history().length) playing.add(win.id); else playing.delete(win.id);
   } else take(since);
   const now = g, me = g.me;
   const theirs = async () => {
@@ -282,7 +350,10 @@ async function turn(win: Win, dir: string, a: Record<string, any>, signal: Abort
     say("Chess: waiting for the other side…");
     const l = await settle(now, Math.min(180, Math.max(5, Number(a.seconds) || 60)) * 1000, (x) => x.length === 1);
     if (l?.length) take(l);
+    else if (now.guess && !signal?.aborted) turnTo(me);
   };
+  /** Whose turn it is was only a guess: the other one, then. */
+  const turnTo = (c: "w" | "b"): boolean => { const f = now.chess.fen().split(" "); f[1] = c; f[3] = "-"; now.guess = false; try { now.chess = new Chess(f.join(" ")); return true; } catch { return false; } };
   await theirs();
   const move = String(a.move ?? "").trim();
   if (move && now.chess.turn() === me && !over(now.chess, me)) {
@@ -291,10 +362,13 @@ async function turn(win: Win, dir: string, a: Record<string, any>, signal: Abort
     if (!m) return `ERROR: ${move} cannot be played now, nothing was moved.\n${tell(now, news)}`;
     say(`Chess: ${m.san}`);
     const l = await put(now, m, corner, win, settle, signal);
-    if (!l) return `ERROR: ${m.san} was not taken by the board: it still shows the position before. Most often the game has not begun yet: read the window with control_windows and click what starts it (Choose, Start, Play; often two, one after the other), then call chess again. Or a question is on top (close it), or the game is finished. Do not open the site again.`;
+    if (!l && now.guess && !signal?.aborted && turnTo(me === "w" ? "b" : "w")) { await theirs(); return now.chess.turn() === me ? tell(now, news) : lost(`${m.san} was not taken by the board`); }
+    if (!l && (now.read || now.chess.history().length)) return signal?.aborted ? "ERROR: stopped by the user" : lost(`${m.san} was not taken by the board`);
+    if (!l) return `ERROR: ${m.san} was not taken by the board: it still shows the position before. Most often the game has not begun yet: read the window with control_windows and click what starts it (Choose, Start, Play; often two, one after the other), then call chess again. Or a question is on top (close it). Do not open the site again.`;
     take(l);
     await theirs();
   }
+  if (over(now.chess, me)) games.delete(win.id), playing.delete(win.id);
   return tell(now, news);
 }
 /** The piece is put there by two clicks; when the board does not take them, it is carried. */
