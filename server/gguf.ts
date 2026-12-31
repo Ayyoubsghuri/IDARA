@@ -11,6 +11,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { ensureOllamaRunning, findOllama } from "../scripts/setup-core.mjs";
 import { NUM_CTX, OLLAMA_HOST, WORK } from "./config.ts";
+import { uses } from "./llama.ts";
 import { listModels } from "./models.ts";
 
 export interface GgufState {
@@ -278,6 +279,7 @@ async function tryIt(name: string, signal: AbortSignal) {
   state.step = "Starting the model";
   state.done = state.total = 0;
   try {
+    uses(name);
     const r = await call("/api/chat", { body: { model: name, messages: [{ role: "user", content: "Say OK." }], stream: false, options: { num_ctx: NUM_CTX, num_predict: 8 } }, signal: AbortSignal.any([signal, AbortSignal.timeout(600_000)]) });
     if (!r.last?.message) throw new Error("it gave no answer");
   } catch (err) {

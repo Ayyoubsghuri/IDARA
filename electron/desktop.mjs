@@ -78,12 +78,14 @@ for (const envFile of [path.join(workDir, "ordo.env"), path.join(ROOT, ".env")])
 
 let win = null;
 let baseUrl = "";
+let letGo = null, freed = false;
 const extras = desk({ window: () => (win && !win.isDestroyed() ? win : null), url: () => baseUrl, icon: () => iconOf(lastLook()), folder: app.getPath("userData") });
 // The agent's web page is laid inside this window (server/browser.ts).
 globalThis.ordoMainWindow = () => (win && !win.isDestroyed() ? win : null);
 
 async function startServer() {
-  const { startServer: start } = await import(pathToFileURL(path.join(ROOT, "build", "server.mjs")).href);
+  const { startServer: start, letGo: free } = await import(pathToFileURL(path.join(ROOT, "build", "server.mjs")).href);
+  letGo = free;
   try {
     return await start({ port: PREFERRED_PORT, production: true });
   } catch (err) {
@@ -213,7 +215,15 @@ ipcMain.on("mic:settings", () => {
   if (url) shell.openExternal(url).catch(() => {});
 });
 
-app.on("second-instance", () => extras.show());
+// Opened again while it ends: the new one starts after it.
+app.on("second-instance", () => (freed ? app.relaunch() : extras.show()));
+// Closed is closed: the model leaves the memory first (a few seconds at most), then everything ends.
+app.on("will-quit", (e) => {
+  if (freed || !letGo) return;
+  freed = true;
+  e.preventDefault();
+  void Promise.race([letGo().catch(() => {}), new Promise((ok) => setTimeout(ok, 6000))]).then(() => app.quit());
+});
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);

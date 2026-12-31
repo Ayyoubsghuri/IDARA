@@ -69,6 +69,10 @@ jobs:
         shell: bash
         run: npx tsx scripts/test-excel.ts && npx tsx scripts/test-word.ts && npx tsx scripts/test-fast.ts
 
+      - name: The model leaves the memory when IDARA is closed
+        shell: bash
+        run: npx tsx scripts/test-memory.ts
+
       - name: A new conversation sees no file of the others
         shell: bash
         run: npx tsx scripts/test-new-chat.ts

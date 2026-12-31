@@ -362,8 +362,9 @@ function leave(code = 0) {
   spin.stop();
   screen.end();
   if (process.stdin.isTTY) process.stdin.setRawMode(false);
+  // On Windows a kill leaves it no time to free the memory of the model: it sees within two seconds that the terminal is gone, and ends by itself.
   try {
-    engine?.kill();
+    if (process.platform !== "win32" || !port) engine?.kill();
   } catch {
     /* already stopped */
   }

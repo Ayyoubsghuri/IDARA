@@ -21,7 +21,15 @@ const tell = (o) => {
   fs.writeFileSync(`${ready}.part`, JSON.stringify(o));
   fs.renameSync(`${ready}.part`, ready);
 };
-const quit = () => (app ? app.exit(0) : process.exit(0));
+let letGo = null, leaving = false;
+const end = () => (app ? app.exit(0) : process.exit(0));
+/** The model leaves the memory first. */
+const quit = () => {
+  if (leaving) return;
+  leaving = true;
+  void Promise.race([letGo?.().catch(() => {}), new Promise((ok) => setTimeout(ok, letGo ? 6000 : 0))]).then(end);
+};
+for (const s of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(s, quit);
 // The terminal was closed: stop too.
 setInterval(() => {
   try {
@@ -77,7 +85,8 @@ async function boot() {
       return true;
     };
   }
-  const { startServer } = await import(pathToFileURL(path.join(ROOT, "build", "server.mjs")).href);
+  const { startServer, letGo: free } = await import(pathToFileURL(path.join(ROOT, "build", "server.mjs")).href);
+  letGo = free;
   tell({ port: await startServer({ port: 0, production: true, key }) });
   const core = await import(pathToFileURL(path.join(ROOT, "scripts", "setup-core.mjs")).href);
   await core.ensureOllamaRunning(core.findOllama()).catch(() => {});

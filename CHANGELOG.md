@@ -1,5 +1,11 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.66.1 (2026-12-31)
+
+- When you close IDARA, the model leaves the memory and the graphics card. An Ollama that IDARA started is closed too.
+- When little memory is left, the model leaves after 5 minutes without a question, not 30.
+- Settings, under the engine: a "Free memory" button.
+
 ## 1.66.0 (2026-12-31)
 
 - Several Excel files at once: every step works in any open file. New: put many files or sheets into one table, compare two tables (the differences can be coloured), open a file by its name, put the files side by side, save or close when you ask.

@@ -104,7 +104,11 @@ async function end(r: Running, wait = 10_000) {
   if (gone(r.proc)) return;
   await new Promise<void>((ok) => { const limit = setTimeout(ok, 5000); r.proc.once("exit", () => (clearTimeout(limit), ok())); r.proc.kill(); });
 }
-export const stopLlama = async (): Promise<void> => { if (running) await end(running); };
+export const stopLlama = async (wait?: number): Promise<void> => { if (running) await end(running, wait); };
+export const llamaBusy = () => Boolean(running?.busy);
+/** The models IDARA asked for, and when it last did: what it loaded it lets go again (letGo.ts). */
+export const used = Object.assign(new Set<string>(), { at: 0 });
+export const uses = (name: string) => { used.add(name); used.at = Date.now(); };
 /** The model it holds, for the work that needs the graphics card. */
 export const heldByLlama = () => (running && !gone(running.proc) ? { name: running.name, mib: running.size / 1048576 } : null);
 
@@ -164,8 +168,9 @@ function ready(name: string, signal?: AbortSignal): Promise<Running> {
   turn = mine.catch(() => {});
   return mine;
 }
-/** Like Ollama: after five minutes without a question the memory is given back. */
+/** Like Ollama: after a while without a question the memory is given back. */
 function release(r: Running) {
+  used.at = Date.now();
   r.busy = Math.max(0, r.busy - 1);
   clearTimeout(r.idle);
   if (!r.busy) (r.idle = setTimeout(() => void end(r), STAYS)), r.idle.unref();
@@ -255,6 +260,7 @@ async function chatByLlama(body: Record<string, any>, signal: AbortSignal): Prom
 /** /api/chat of Ollama, by the engine the user chose. */
 export async function localChat(body: Record<string, any>, signal: AbortSignal): Promise<Response> {
   const name = String(body.model);
+  uses(name);
   if (byLlama() && !refused.has(name)) {
     try {
       return await chatByLlama(body, signal);
@@ -269,6 +275,7 @@ export async function localChat(body: Record<string, any>, signal: AbortSignal):
 }
 /** The same, whole at once. ollama: a small helper that does not take the place of the model of the conversation. */
 export async function wholeChat(body: Record<string, any>, signal: AbortSignal, ollama = false): Promise<Response> {
+  uses(String(body.model));
   if (ollama || !byLlama() || refused.has(String(body.model))) return fetch(`${OLLAMA_HOST}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, signal, body: JSON.stringify({ ...body, stream: false }) });
   const res = await localChat({ ...body, stream: true }, signal);
   if (!res.ok) return res;
@@ -278,6 +285,7 @@ export async function wholeChat(body: Record<string, any>, signal: AbortSignal, 
 }
 /** Loads the model before the first question. null: it is for Ollama to do. */
 export async function loadLlama(name: string): Promise<boolean | null> {
+  uses(name);
   if (!byLlama() || refused.has(name)) return null;
   try {
     release(await ready(name));

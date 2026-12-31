@@ -10,9 +10,10 @@ const NAMES: Record<Engine, string> = { ollama: "Ollama", llama: "llama.cpp" };
 export function EngineSetting({ open, model }: { open: boolean; model?: string }) {
   const [state, setState] = useState<EngineState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [free, setFree] = useState<"" | "now" | "done">("");
   const ask = (body?: object) => fetch("/api/engine", body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined).then((r) => r.json()).then(setState).catch(() => {});
   useEffect(() => {
-    if (open) void ask();
+    if (open) setFree(""), void ask();
   }, [open]);
   const testing = state?.test.running;
   useEffect(() => {
@@ -43,6 +44,13 @@ export function EngineSetting({ open, model }: { open: boolean; model?: string }
         </div>
       </div>
       {state.refused.map((r) => <p key={r.model} className="text-[11px] text-subtle-foreground">{r.model} still uses Ollama: {r.why}.</p>)}
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 text-[11px] text-subtle-foreground">
+          {free === "done" ? "The model has left the memory. It loads again at your next question." : "The model stays in the memory up to 30 minutes after an answer, 5 when little memory is left. It leaves when you close IDARA."}
+        </p>
+        <Button variant="outline" size="sm" className="shrink-0" disabled={busy || testing || free === "now"}
+          onClick={() => { setFree("now"); void fetch("/api/memory/free", { method: "POST" }).then((r) => setFree(r.ok ? "done" : ""), () => setFree("")); }}>{free === "now" ? "Freeing…" : "Free memory"}</Button>
+      </div>
       {state.possible && (
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 text-[11px] text-subtle-foreground tabular-nums">

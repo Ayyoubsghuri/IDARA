@@ -85,7 +85,10 @@ import { TONGUE, otherTongue, translateText } from "./translateDoc.ts";
 import { chooseCard, gpuState } from "./gpu.ts";
 import { findNames, keepNames, knownNames, onlyWriting } from "./speakers.ts";
 import { forgetFailed, llamaServer } from "./darija.ts";
+import { freeMemory, letGo, watchMemory } from "./letGo.ts";
 import { loadAhead } from "./ready.ts";
+/** For the program around it, when it is closed. */
+export { letGo };
 import { doclingCard, doclingState, installDocling, removeDocling, warmDocling } from "./docling.ts";
 import { AUDIO_TOOLS, clockOf, hearFile, keepText, nameVoices, notSound, samplesOf, saveText, speakersAsked, timed } from "./audio.ts";
 import { type Transcript, pcmToFloat as samplesOfPcm, transcribePcm, transcribeSamples } from "./transcribe.ts";
@@ -494,6 +497,7 @@ async function appsAnswer(words: string, remove: string) {
 
 export async function startServer(opts: StartOptions = {}): Promise<number> {
   ensureWorkDirs();
+  watchMemory();
   const app = express();
   if (CLI) {
     if (!opts.key) throw new Error("a terminal needs a key");
@@ -786,6 +790,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
 
   // Ollama or llama.cpp for the models of this computer, and which is quicker here.
   app.get("/api/engine", (_req, res) => { res.json(engineState()); });
+  app.post("/api/memory/free", async (_req, res) => { res.json(await freeMemory()); });
   app.post("/api/engine", async (req, res) => {
     try {
       if (req.body?.use === "llama" || req.body?.use === "ollama") await chooseEngine(req.body.use);

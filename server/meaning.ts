@@ -8,6 +8,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import type { DatabaseSync } from "node:sqlite";
 import { OLLAMA_HOST, STATE, rel } from "./config.ts";
+import { uses } from "./llama.ts";
 
 export const MEANING_MODEL = "qwen3-embedding:0.6b";
 const DB = path.join(STATE, "meaning.db"), LONG = 700, MOST = 1500;
@@ -28,6 +29,7 @@ export async function meaningReady(again = false): Promise<boolean> {
   return seen.here;
 }
 const embed = async (input: string[], ms: number, signal?: AbortSignal) => {
+  uses(MEANING_MODEL);
   const d: any = await (await call("/api/embed", { model: MEANING_MODEL, input, truncate: true, keep_alive: "5m", options: { num_gpu: 0, num_ctx: 1024 } }, ms, signal)).json();
   if (d.embeddings?.length !== input.length) throw new Error("the small model gave no numbers");
   return (d.embeddings as number[][]).map((e) => new Float32Array(e));
