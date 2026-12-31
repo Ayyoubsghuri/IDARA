@@ -4,6 +4,7 @@
 
 - Two Excel files side by side: IDARA now sees inside both and knows which one is on the left and which on the right.
 - "Copy the price column into the other Excel so that each city has its own price": done in one step, also when the other file has a sheet for each city. Names without a value are told.
+- "I mean the other file": it goes on with your request, corrected, and no longer asks for column names that are in the open files.
 - When it cannot do something in Excel it says why, not "the model gave no steps".
 
 ## 1.65.5 (2026-12-31)

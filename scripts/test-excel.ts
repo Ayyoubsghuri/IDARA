@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DATA_DIR, WORK } from "../server/config.ts";
-import { type Did, checked, doubts, excelInFront, filled, forExcel, goesOnInExcel, onExcel, setHand } from "../server/excelLive.ts";
+import { type Did, putsRight, checked, doubts, excelInFront, filled, forExcel, goesOnInExcel, onExcel, setHand } from "../server/excelLive.ts";
 import { type Question, askIn } from "../server/folder.ts";
 import { directWeb } from "../server/toolHints.ts";
 import { setPc } from "../server/windows.ts";
@@ -13,6 +13,8 @@ fs.mkdirSync(WORK, { recursive: true });
 let bad = 0;
 const is = (what: string, ok: unknown, saw: unknown = "") => { console.log(`${ok ? "ok  " : "BAD "} ${what} ${ok ? "" : JSON.stringify(saw)}`); if (!ok) bad++; };
 for (const t of ["add a total under this", "sort by price", "ajoute une colonne TVA", "احسب المجموع", "how much is the average", "make the headers bold", "رتب حسب المدينة", "surligne les doublons"]) is(`for the workbook: ${t}`, forExcel(t));
+for (const t of ["i mean to stock.xlsx", "no, i meant the left one", "je veux dire l'autre", "لا، أقصد الثاني"]) is(`puts right: ${t}`, putsRight(t));
+for (const t of ["what does it mean", "note this", "no", "another column please"]) is(`does not: ${t}`, !putsRight(t));
 for (const t of ["play a song", "open gmail and write to Sara", "make a powerpoint of this table", "hi", "what is the weather here"]) is(`not for the workbook: ${t}`, !forExcel(t));
 const why = (x: object) => { const c = checked(x); return typeof c === "string" ? c : ""; };
 is("the sheet inside a range is understood", (checked({ do: "read", range: "'My data'!$b$2:c4" }) as any).sheet === "My data" && (checked({ do: "read", range: "'My data'!$b$2:c4" }) as any).range === "$B$2:C4", checked({ do: "read", range: "'My data'!$b$2:c4" }));
@@ -113,11 +115,19 @@ is("a question is counted by Excel, nothing is copied or changed", r?.text === "
   const keep = sheet.books; let put: any;
   Object.assign(sheet, towns);
   const ask = "i want you to use excel from left and copy colum tax into right excel so each town on right excel have its own tax value", one = { here: true, steps: [{ do: "match", book: "taxes.xlsx", sheet: "All", key: "Town", column: "tax", to_book: "towns.xlsx" }], done: true, say: "Each town has its tax now." };
-  const two = async (answers: any[]) => { steps = []; asked = []; prompts = []; let i = 0; return askIn.run(async (q) => (asked.push(q), { ok: true }), () => onExcel({ ask, before: "", lang: "en", picture: false, online: "", say: () => {}, model: async (p) => (prompts.push(p), answers[Math.min(i++, answers.length - 1)]) }, win)); };
+  let ask2 = ask, before = "";
+  const two = async (answers: any[]) => { steps = []; asked = []; prompts = []; let i = 0; return askIn.run(async (q) => (asked.push(q), { ok: true }), () => onExcel({ ask: ask2, before, lang: "en", picture: false, online: "", say: () => {}, model: async (p) => (prompts.push(p), answers[Math.min(i++, answers.length - 1)]) }, win)); };
   r = await two([one]); put = steps.find((s) => s.do === "match");
   is("two workbooks: done in one go, the AI sees both and which is left", r?.text === "Each town has its tax now." && prompts.length === 1 && put?.column === "tax" && put.sheet === "All" && /"taxes.xlsx", on the LEFT/.test(prompts[0]) && /"towns.xlsx", on the RIGHT/.test(prompts[0]) && /2\tRabat\t4\t12/.test(prompts[0]), [r, prompts.length, steps]);
   r = await two([{ here: false, steps: [], done: true, say: "I do not see a tax column." }]);
   is("  it gives up: its reason is told, not \"no steps\"", /I do not see a tax column/.test(r?.text ?? ""), r);
+  before = `User: ${ask}\nYou: I could not do it in Excel.`;
+  for (const x of ["i mean to towns.xlsx", "i mean the other one", "أقصد الملف الآخر"]) {
+    ask2 = x; r = await two([{ here: false, steps: [], done: true, say: "" }, one]);
+    is(`  put right by the user, taken for something else: sent back, then done: ${x}`, r?.text === "Each town has its tax now." && /puts right the request/.test(prompts[0]), [r, prompts.length]);
+    r = await two([{ here: true, steps: [], done: true, say: "What is the exact name of the Tax column in your source Excel file?" }, one]);
+    is("    it asks for a column it can see: sent back too", r?.text === "Each town has its tax now." && prompts.length === 2 && /titles of the columns are above/.test(prompts[1]), [r, prompts.length]);
+  }
   Object.assign(sheet, { book: "sales.xlsx", books: keep, left: undefined });
 }
 {
