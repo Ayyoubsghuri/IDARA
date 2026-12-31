@@ -7,7 +7,7 @@ import { Chess, type Move, type Square } from "chess.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { learnPieces, readPosition } from "./chessEyes.ts";
+import { lastMover, learnPieces, readPosition } from "./chessEyes.ts";
 import type { ToolOutput } from "./files.ts";
 import { type Win, aim, onPc, playing, stepAside } from "./windows.ts";
 
@@ -218,6 +218,31 @@ export function nearly(g: Chess, me: "w" | "b", seen: string): string[] | null {
   }
   return one(first) ?? one(second);
 }
+/** Several squares are read wrong: a move changes two squares or more, so the true one is ahead of every other, and of no move at all, by two. */
+export function closest(g: Chess, me: "w" | "b", seen: string): string[] | null {
+  const off = () => { const s = shown(g, me); let n = 0; for (let i = 0; i < 64; i++) if (s[i] !== seen[i]) n++; return n; };
+  const l: Array<{ l: string[]; n: number }> = [{ l: [], n: off() }];
+  for (const m of g.moves({ verbose: true }).filter((x) => !x.promotion || x.promotion === "q")) { g.move(m.san); l.push({ l: [m.san], n: off() }); g.undo(); }
+  l.sort((a, b) => a.n - b.n);
+  return l[0].n <= 5 && (l[1]?.n ?? 99) - l[0].n >= 2 ? l[0].l : null;
+}
+/** A piece was taken for another one, so its move looks impossible: it stands where it is seen now, and how it went tells what it is. The game after it. */
+export function moved(g: Chess, me: "w" | "b", seen: string): { chess: Chess; what: string } | null {
+  const they = me === "w" ? "b" : "w", l = me === "w" ? [...seen] : [...seen].reverse(), was = g.board().flat(), name = (i: number) => `${"abcdefgh"[i % 8]}${8 - (i >> 3)}` as Square;
+  const gone = l.flatMap((x, i) => (was[i]?.color === they && x === "." ? [i] : [])), came = l.flatMap((x, i) => (was[i]?.color !== they && x === they ? [i] : [])), odd = l.filter((x, i) => (was[i]?.color === me && x === ".") || (!was[i] && x === me)).length;
+  if (gone.length !== 1 || came.length !== 1 || odd > 1 || was[came[0]]?.type === "k") return null;
+  const [a, b] = [gone[0], came[0]], dx = Math.abs((a % 8) - (b % 8)), dy = Math.abs((a >> 3) - (b >> 3)), ahead = ((b >> 3) - (a >> 3)) * (they === "w" ? -1 : 1), takes = Boolean(was[b]), type = was[a]!.type;
+  const can: Record<string, boolean> = { n: dx * dy === 2, b: dx === dy, r: !dx || !dy, q: dx === dy || !dx || !dy, k: dx < 2 && dy < 2, p: takes ? dx === 1 && ahead === 1 : !dx && (ahead === 1 || (ahead === 2 && (a >> 3) === (they === "w" ? 6 : 1))) };
+  let is = can[type] || type === "k" ? type : can.n ? "n" : can.b ? "b" : can.r ? "r" : "";
+  if (!is) return null;
+  if (is === "p" && (b >> 3) % 7 === 0) is = "q";
+  const next = new Chess(g.fen());
+  next.remove(name(a)); next.remove(name(b));
+  if (!next.put({ type: is as Move["piece"], color: they }, name(b))) return null;
+  const f = next.fen().split(" ");
+  f[1] = me; f[3] = "-"; f[4] = "0"; f[5] = String(g.moveNumber() + (me === "w" ? 1 : 0));
+  try { const chess = new Chess(f.join(" ")); return chess.isAttacked(chess.findPiece({ type: "k", color: they })[0], me) ? null : { chess, what: `${name(a)}-${name(b)}` }; } catch { return null; }
+}
 /** Three moves were played while nobody looked (the user stopped it, and went on alone for a while). */
 export function playedLong(g: Chess, me: "w" | "b", seen: string): string[] | null {
   for (const m of g.moves({ verbose: true }).filter((x) => !x.promotion || x.promotion === "q")) {
@@ -288,7 +313,7 @@ async function turn(win: Win, dir: string, a: Record<string, any>, signal: Abort
     return b;
   };
   /** Until the picture says a position that can be: a piece on its way is on no square. */
-  const settle = async (g: Game, ms: number, enough: (l: string[]) => boolean): Promise<string[] | null> => {
+  const settle = async (g: Game, ms: number, enough: (l: string[]) => boolean, stuck?: (b: Seen | null, same: number) => Promise<boolean>): Promise<string[] | null> => {
     const until = Date.now() + ms;
     let last: string[] | null = null, same = 0, before = "";
     do {
@@ -298,7 +323,9 @@ async function turn(win: Win, dir: string, a: Record<string, any>, signal: Abort
       before = b?.squares ?? "";
       // The same picture again and again: nothing is on its way, one square is only read wrong.
       if (!last && same >= 2) last = nearly(g.chess, g.me, before);
+      if (stuck && same >= 4 && !last) last = closest(g.chess, g.me, before);
       if (last && enough(last)) return last;
+      if (stuck && (await stuck(last ? null : b, same))) return null;
       await wait(350, signal);
     } while (Date.now() < until && !signal?.aborted);
     return last;
@@ -348,9 +375,20 @@ async function turn(win: Win, dir: string, a: Record<string, any>, signal: Abort
   const theirs = async () => {
     if (over(now.chess, me) || now.chess.turn() === me) return;
     say("Chess: waiting for the other side…");
-    const l = await settle(now, Math.min(180, Math.max(5, Number(a.seconds) || 60)) * 1000, (x) => x.length === 1);
+    const from = Date.now(), most = Math.min(180, Math.max(5, Number(a.seconds) || 60)) * 1000;
+    const l = await settle(now, most, (x) => x.length === 1, async (b, same) => {
+      // Nothing changed, and whose turn it is was only a guess: the last move is lit on the board, else a computer does not think this long.
+      if (now.guess && !b) return same >= 2 && ((picture && now.box && lastMover(picture, { ...now.box, squares: shown(now.chess, me) }) === (me === "w" ? "b" : "w")) || Date.now() - from > Math.min(most * 0.8, 12_000)) ? turnTo(me) : false;
+      // The board stands still and is another one than after any move: they played, and it is taken as it stands now.
+      if (!b || same < 5 || !picture) return false;
+      const r = await readPosition(picture, b, me), m = r?.sure ? { chess: new Chess(r.fen), what: "" } : moved(now.chess, me, b.squares);
+      if (!m) return false;
+      now.chess = m.chess; now.read = true; now.guess = false; now.missed = 0; playing.add(win.id);
+      news.push(`they played${m.what ? ` ${m.what}` : ", the board is taken as it stands now"}`);
+      return true;
+    });
     if (l?.length) take(l);
-    else if (now.guess && !signal?.aborted) turnTo(me);
+    if (now.chess.turn() === me && !over(now.chess, me)) say("Chess: they played. Choosing my move…");
   };
   /** Whose turn it is was only a guess: the other one, then. */
   const turnTo = (c: "w" | "b"): boolean => { const f = now.chess.fen().split(" "); f[1] = c; f[3] = "-"; now.guess = false; try { now.chess = new Chess(f.join(" ")); return true; } catch { return false; } };

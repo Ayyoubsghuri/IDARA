@@ -1,5 +1,10 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.66.2 (2026-12-31)
+
+- Chess: when the other side has played and IDARA does not recognise the move, it takes the board as it stands after a few seconds and goes on. Before, it kept waiting.
+- Chess: it says "They played. Choosing my move…" while the model thinks.
+
 ## 1.66.1 (2026-12-31)
 
 - When you close IDARA, the model leaves the memory and the graphics card. An Ollama that IDARA started is closed too.

@@ -95,12 +95,12 @@ async function fromFonts(): Promise<Set1[]> {
 // ------------------------------------------------------------------ a position
 export interface Read { fen: string; me: "w" | "b"; /** From a design that was learned: as good as sure. */ sure: boolean }
 /** Whose move was the last one: sites colour its two squares, one of them empty. */
-function lastMover(p: Pixels, b: Seen): "w" | "b" | null {
+export function lastMover(p: Pixels, b: Seen): "w" | "b" | null {
   const g = Array.from({ length: 64 }, (_, i) => groundOf(p, b, i >> 3, i % 8)), mid = (odd: number) => { const l = g.filter((_, i) => ((i >> 3) + (i % 8)) % 2 === odd); return [0, 1, 2].map((k) => l.map((v) => v[k]).sort((x, y) => x - y)[16]); }, two = [mid(0), mid(1)];
   const lit = g.map((v, i) => (far(v, two[((i >> 3) + (i % 8)) % 2]) > 16 ? i : -1)).filter((i) => i >= 0), full = lit.filter((i) => b.squares[i] !== ".");
   return lit.length === 2 && full.length === 1 ? (b.squares[full[0]] as "w" | "b") : null;
 }
-export async function readPosition(p: Pixels, b: Seen): Promise<Read | null> {
+export async function readPosition(p: Pixels, b: Seen, mine1?: "w" | "b"): Promise<Read | null> {
   const faces = Array.from({ length: 64 }, (_, i) => (b.squares[i] === "." ? null : faceOf(p, b, i >> 3, i % 8))), at = [...faces.keys()].filter((i) => b.squares[i] !== ".");
   if (at.length < 2 || at.some((i) => !faces[i])) return null;
   const with1 = (s: Set1, how: "all" | "tight") => {
@@ -129,12 +129,14 @@ export async function readPosition(p: Pixels, b: Seen): Promise<Read | null> {
   }
   // Which side is below: the pawns go away from their king's side.
   const row = (k: string) => { const l = [...letters.keys()].filter((i) => (k === "w" ? /[A-Z]/ : /[a-z]/).test(letters[i])); return l.reduce((n, i) => n + (i >> 3), 0) / Math.max(1, l.length); };
-  const me = row("w") >= row("b") ? "w" : "b", last = lastMover(p, b);
+  const me = mine1 ?? (row("w") >= row("b") ? "w" : "b"), last = lastMover(p, b);
   if (me === "b") letters = letters.reverse();
   if (letters.filter((x) => x === "K").length !== 1 || letters.filter((x) => x === "k").length !== 1 || letters.some((x, i) => /p/i.test(x) && (i < 8 || i > 55)) || letters.filter((x) => x === "P").length > 8 || letters.filter((x) => x === "p").length > 8) return null;
   const board = Array.from({ length: 8 }, (_, r) => letters.slice(r * 8, r * 8 + 8).join("").replace(/\.+/g, (x) => String(x.length))).join("/");
   const castle = `${letters[60] === "K" ? `${letters[63] === "R" ? "K" : ""}${letters[56] === "R" ? "Q" : ""}` : ""}${letters[4] === "k" ? `${letters[7] === "r" ? "k" : ""}${letters[0] === "r" ? "q" : ""}` : ""}` || "-";
   const with2 = (turn: "w" | "b") => { try { const g = new Chess(`${board} ${turn} ${castle} - 0 20`), other = turn === "w" ? "b" : "w"; return g.isAttacked(g.findPiece({ type: "k", color: other })[0], turn) ? null : g.fen(); } catch { return null; } };
+  // In a game that is followed the side is known, and that it is its turn.
+  if (mine1) { const fen = with2(mine1); return fen ? { fen, me, sure } : null; }
   const turn = last ? (last === "w" ? "b" : "w") : me, fen = with2(turn) ?? with2(turn === "w" ? "b" : "w");
   return fen ? { fen, me, sure } : null;
 }
