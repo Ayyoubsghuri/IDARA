@@ -1,5 +1,12 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.67.1 (2026-12-31)
+
+- Voice conversation talks back: a new quick voice for Arabic, French, English and more. It is fetched once (400 MB) when you open the conversation, then works without the internet.
+- When you speak Darija, it answers in standard Arabic.
+- It hears you with a noisy or a weak microphone. "Send now" sends what you said at once, and you can choose another microphone when it hears nothing.
+- The screen says what it is doing, and why when the sound does not come.
+
 ## 1.67.0 (2026-12-31)
 
 - A new menu beside the +: Chat, Goal, Run overnight, Voice conversation.
