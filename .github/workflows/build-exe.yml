@@ -185,8 +185,8 @@ jobs:
           ORDO_WORK_DIR: ${{ runner.temp }}/docling-test
           ORDO_DOCLING_DIR: ${{ runner.temp }}/docling
 
-      # A program with a window cannot read the keyboard in cmd: "ordo" runs on this console Node (MIT), IDARA.exe does the work behind it.
-      - name: Get the console program of "ordo"
+      # A program with a window cannot read the keyboard in cmd: "idara" runs on this console Node (MIT), IDARA.exe does the work behind it.
+      - name: Get the console program of "idara"
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force bin/node | Out-Null
@@ -209,7 +209,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-      - name: Install it and try "ordo" in cmd on this Windows
+      - name: Install it and try "idara" in cmd on this Windows
         shell: pwsh
         timeout-minutes: 12
         run: ./scripts/test-terminal.ps1
