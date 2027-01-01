@@ -1,5 +1,11 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.69.0 (2027-01-01)
+
+- A browser helper for Chrome and Edge (Settings, "Browser helper"): a small extension that you add once. With it IDARA looks through the whole page, also what loads while scrolling, brings what you asked for on the screen, and clicks and writes in the right place. It speaks only with IDARA on your computer, and never reads passwords or card numbers.
+- Chess from the large window too: write "play chess" there, and IDARA plays on the board that is open on your screen. Come back to the window of IDARA and the game waits; go back to the board and it goes on.
+- Chess is much stronger: a new engine finds the moves, and the AI now chooses only between moves that are equally good.
+
 ## 1.68.0 (2027-01-01)
 
 - Voice conversation in the small window too: press the microphone, say what to do, and hear the answer. Closing the small window closes the microphone.
