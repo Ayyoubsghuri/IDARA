@@ -3,13 +3,14 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { createCanvas } from "@napi-rs/canvas";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
 const box = fs.mkdtempSync(path.join(os.tmpdir(), "idara routes "));
 process.env.ORDO_WORK_DIR = box;
 process.env.ORDO_PHONE_FILE = path.join(box, "phone.json");
 // The tools of Windows are declared when it starts.
 const TRUE = process.platform;
 Object.defineProperty(process, "platform", { value: "win32" });
+let says: string[] = [];
 let bad = 0, tools: string[] = [], asked: string[] = [], turn = 0, json: any[] = [], calls: any[] = [];
 const is = (what: string, ok: unknown, saw: unknown = "") => { console.log(`${ok ? "ok  " : "BAD "} ${what} ${ok ? "" : JSON.stringify(saw)?.slice(0, 1800)}`); if (!ok) bad++; };
 const model = http.createServer(async (q, r) => {
@@ -20,6 +21,8 @@ const model = http.createServer(async (q, r) => {
   const x = JSON.parse(b);
   if (x.format) { asked.push(x.messages.at(-1).content); return void r.end(JSON.stringify({ message: { content: JSON.stringify(json.shift() ?? {}) }, done: true }) + "\n"); }
   if (!turn++) tools = (x.tools ?? []).map((t: any) => t.function.name);
+  const t = says.shift();
+  if (t) return void r.end(JSON.stringify({ message: { content: t }, done: true }) + "\n");
   const c = calls.shift();
   r.end(JSON.stringify({ message: c ? { content: "", tool_calls: [{ function: c }] } : { content: "It is done." }, done: true }) + "\n");
 }).listen(0, "127.0.0.1");
@@ -28,17 +31,18 @@ process.env.OLLAMA_HOST_URL = `http://127.0.0.1:${(model.address() as any).port}
 const { startServer } = await import("../server/app.ts"), W = await import("../server/windows.ts"), F = await import("../server/foldersLive.ts"), P = await import("../server/slidesLive.ts"), S = await import("../server/settings.ts"), O = await import("../server/outlook.ts");
 let front = { id: "7", title: "offer.pptx - PowerPoint", program: "POWERPNT", front: true };
 const hands: any[] = [];
-let inked = 0;
+let inked = 0, pasted: Buffer | null = null;
+const L = await import("../server/paintLive.ts"); L.setPaintDraw(async (svg) => { const i = await loadImage(Buffer.from(svg)), c = createCanvas(i.width, i.height); c.getContext("2d").drawImage(i, 0, 0); return { png: c.toBuffer("image/png"), width: i.width, height: i.height }; });
 const white = (() => { const c = createCanvas(900, 700), x = c.getContext("2d"); x.fillStyle = "#222"; x.fillRect(0, 0, 900, 700); x.fillStyle = "#fff"; x.fillRect(100, 150, 700, 450); return c.toBuffer("image/png"); })();
-W.setPc(async (a) => a.steps.map((s: any) => (s.do === "under" || s.do === "windows" ? { do: s.do, ok: true, own: [], windows: [front] } : { do: s.do, ok: true, title: front.title, elements: [], ...(s.do === "draw" ? (hands.push(["paint", s]), { count: inked }) : {}), ...(s.do === "grab" ? (fs.writeFileSync(s.file, white), { x: 0, y: 0 }) : {}), ...(s.do === "picture" ? (fs.writeFileSync(s.file, white), {}) : {}) })) as any);
+W.setPc(async (a) => a.steps.map((s: any) => (s.do === "under" || s.do === "windows" ? { do: s.do, ok: true, own: [], windows: [front] } : { do: s.do, ok: true, title: front.title, elements: [], ...(s.do === "draw" ? (hands.push(["paint", s]), { count: inked }) : {}), ...(s.do === "put_picture" ? (hands.push(["paint", s]), (pasted = fs.readFileSync(s.file)), {}) : {}), ...(s.do === "grab" ? (fs.writeFileSync(s.file, pasted ?? white), { x: 0, y: 0 }) : {}), ...(s.do === "picture" ? (fs.writeFileSync(s.file, white), {}) : {}) })) as any);
 P.setSlidesHand(async (a) => a.steps.map((s: any) => (hands.push(["slides", s]), s.do === "look" ? { do: "look", ok: true, doc: "offer.pptx", current: 1, slides: [{ n: 1, shapes: [{ ref: "1", kind: "title", text: "Our offer", size: 30, at: [5, 5, 90, 15] }] }] } : s.do === "copy" ? { do: "copy", ok: true, name: path.join(box, "before.pptx") } : { do: s.do, ok: true })));
 const home = path.join(box, "home"), at = path.join(home, "Downloads"); fs.mkdirSync(at, { recursive: true }); for (const n of ["a.pdf", "b.pdf", "c.txt"]) fs.writeFileSync(path.join(at, n), n);
 F.setFilesHand(async (a) => a.steps.map((s: any) => (hands.push(["files", s]), { do: s.do, ok: true, path: at, known: { home, downloads: at }, selected: [] })));
 S.setSettingsHand(async (a) => a.steps.map((s: any) => (hands.push(["settings", s]), { do: s.do, ok: true, value: "on" })));
 O.setOutlook(true); O.setOutlookHand(async (a) => a.steps.map((s: any) => (hands.push(["outlook", s]), { do: s.do, ok: true, total: 1, folder: "Inbox", list: [{ id: "L", from: "Sara", address: "s@example.com", to: "", subject: "Hello", at: "2026-05-01", unread: true, files: 0 }] })) as any);
 const port = await startServer({ port: 0, production: true });
-async function say(content: string, o: { json?: any[]; calls?: any[]; session?: string } = {}) {
-  json = o.json ?? []; calls = o.calls ?? []; tools = []; asked = []; turn = 0; hands.length = 0;
+async function say(content: string, o: { json?: any[]; calls?: any[]; says?: string[]; session?: string } = {}) {
+  json = o.json ?? []; calls = o.calls ?? []; says = o.says ?? []; tools = []; asked = []; turn = 0; hands.length = 0;
   const res = await fetch(`http://127.0.0.1:${port}/api/chat`, { method: "POST", signal: AbortSignal.timeout(40_000), headers: { "Content-Type": "application/json" }, body: JSON.stringify({ quick: true, session: o.session ?? "quick_r", settings: { model: "fake:1b", planFirst: false, reviewWork: false }, messages: [{ role: "user", content }] }) });
   let text = ""; for (const l of (await res.text()).split("\n\n")) if (l.startsWith("data: ")) { const e = JSON.parse(l.slice(6)); if (e.type === "text_delta") text += e.text; }
   return { text, tools, hands: hands.map(([w, s]) => `${w}:${s.do}`).join(), asked: asked.length };
@@ -60,12 +64,15 @@ try {
   r = await say("reply to this message that I agree", { calls: [{ name: "outlook", arguments: { action: "find" } }] });
   is("Outlook in front: its own tool too", r.tools.includes("outlook") && r.hands.startsWith("outlook:find"), r);
   front = { id: "9", title: "Some film - YouTube - Google Chrome", program: "chrome", front: true };
-  front = { id: "11", title: "Untitled - Paint", program: "mspaint", front: true };
-  const draw = { name: "control_windows", arguments: { window: "Paint", steps: [{ do: "draw", strokes: [[[20, 80], [50, 20], [80, 80], [20, 80]]] }] } }, good = { asked: [{ part: "a house", seen: "a house", done: true }], next: "" };
+  front = { id: "11", title: "Untitled - Krita", program: "krita", front: true };
+  const draw = { name: "control_windows", arguments: { window: "Krita", steps: [{ do: "draw", strokes: [[[20, 80], [50, 20], [80, 80], [20, 80]]] }] } }, good = { asked: [{ part: "a house", seen: "a house", done: true }], next: "" };
   inked = 98; r = await say("draw a house", { calls: [null, draw], json: [good] });
-  is("Paint: it says that it drew and did not: sent back, then it draws", r.hands === "paint:draw" && !/⚠️/.test(r.text) && /done/.test(r.text), r);
+  is("a program to draw in: it says that it drew and did not: sent back, then it draws", r.hands === "paint:draw" && !/⚠️/.test(r.text) && /done/.test(r.text), r);
   inked = 0; r = await say("draw a house", { calls: [draw], json: [good, good, good] });
   is("  the sheet stays empty: never told as drawn", /still empty/.test(r.text) && !/It is done/.test(r.text), r);
+  front = { id: "12", title: "Untitled - Paint", program: "mspaint", front: true };
+  r = await say("draw a house", { session: "quick_p", says: ["title: A house\nbackground: #BFE6F7\ngrass | rect | inside at the bottom of sheet | 50 | 160 x 25 | #7CC36A\nwall | rect | on top of grass | 50 | 70 x 35 | #F2D7A0\nroof | triangle | on top of wall | 50 | 84 x 25 | #B5452C"] });
+  is("Paint: the parts of the drawing are put on the sheet", /^Drawn in Paint: \*\*A house/.test(r.text) && r.hands === "paint:put_picture" && !r.tools.length, r);
   front = { id: "9", title: "Some film - YouTube - Google Chrome", program: "chrome", front: true };
   r = await say("what is this about"); is("other work: these tools are not in the list", !r.tools.includes("windows_settings") && !r.tools.includes("outlook"), r);
 } catch (e: any) { is("no error", false, String(e?.stack ?? e)); }

@@ -1,5 +1,12 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.72.0
+
+- Drawing in Paint is done in a new way. The AI chooses the parts (walls, roof, door, sun), their size and their colour, and says what stands on what; IDARA counts the places, so the roof sits on the walls and the door on the ground. Before, the AI had to give single lines by their place, and the drawing fell apart.
+- "Make the roof blue", "add a tree": changes the drawing that is there.
+- A chart is no longer put in Paint when a drawing was asked for.
+- The drawing is looked at on the sheet before IDARA says that it is there. Ctrl+Z in Paint brings back what was on it.
+
 ## 1.71.1
 
 - "Draw a house" in Paint: the sheet is looked at after drawing. When nothing is on it, IDARA draws again, and if it still does not work it says so. Before, it could say "I have drawn a house" over an empty sheet.

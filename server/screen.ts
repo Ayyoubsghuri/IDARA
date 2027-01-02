@@ -130,7 +130,7 @@ const check: Record<string, string> = { ar: "لم أتمكن من التحقق �
 export interface ScreenWork {
   ask: string; before: string; lang: string; picture: boolean;
   /** The company whose model is used, when it is not on this computer. */ online: string;
-  model: (prompt: string, format: object, predict: number, images: string[]) => Promise<any>;
+  model: (prompt: string, format: object | null, predict: number, images: string[]) => Promise<any>;
   say: (s: string) => void; signal?: AbortSignal;
   /** A message is open in the window. */ open?: boolean; /** The user said no to the look. */ refused?: boolean;
   /** Set when a text was to be written in this window and could not be: no file is made in its place. */ lost?: string;

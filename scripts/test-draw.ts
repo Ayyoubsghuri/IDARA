@@ -3,10 +3,12 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createCanvas } from "@napi-rs/canvas";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { DATA_DIR, WORK } from "../server/config.ts";
 import { notDrawn } from "../server/didIt.ts";
 import { askIn } from "../server/folder.ts";
+import { drawPrompt, drawn, lineOf, placed, planOf } from "../server/drawing.ts";
+import { forPaint, onPaint, setPaintDraw } from "../server/paintLive.ts";
 import { saysDone } from "../server/followUp.ts";
 import { chartOf, chartPicture, setChartDraw } from "../server/liveChart.ts";
 import { PAINTS, drawAsk, sheetIn } from "../server/sheet.ts";
@@ -63,6 +65,52 @@ const chart = { kind: "bar", title: "Sales", labels: ["Jan", "Feb"], series: [{ 
 sent = []; r = await use([{ do: "put", chart }]); const put = sent.find((s) => s.do === "put_picture");
 is("a chart is put in, its file is removed after", put?.there && !fs.existsSync(put.file) && /put the chart "Sales"/.test(r.text), [r.text, put]);
 is("  a picture from outside the folder is refused", /^ERROR/.test((await use([{ do: "put", file: "/etc/hosts" }])).text));
+
+// ---- a drawing of parts: where each one is, is counted
+const house1 = `title: A house
+background: #E0F7FA
+main body | rect | on top of ground | 50 | 100 x 60 | #F4D03F
+roof | triangle | on top of main body | 50 | 120 x 40 | #C0392B
+door | rect | inside main body | 50, 45 | 12 x 30 | #795548
+window 1 | rect | inside main body | 25, 30 | 15 x 15 | light blue
+window 2 | square | inside main body | 30, 30 | 15 x 15 | #B3E5FC
+grass | rect | inside at the bottom of sheet | 50 | 160 x 20 | #8BC34A
+sun | circle | inside sheet | 90, 12 | 14 x 14 | #FFC107
+sun | circle | inside sheet | 90, 12 | 14 x 14 | #FFC107
+nonsense | blob
+sky | rect | inside sheet | 50 | 160 x 100 | #87CEEB`, plan = planOf(house1)!, at = placed(plan), of = (n: string) => at[plan.parts.findIndex((p) => p.name === n)], touch = (a: number, b: number) => Math.abs(a - b) < 1;
+is("the parts are read, a part said twice once, the sky first", plan.parts.length === 8 && plan.parts[0].name === "sky" && plan.parts.find((p) => p.name === "window 2")!.kind === "rect", plan.parts.map((p) => p.name));
+const [body, roof, door, grass, w1, w2] = ["main body", "roof", "door", "grass", "window 1", "window 2"].map(of);
+is("  the house stands on the grass, the roof on the house, the door on the floor", touch(body.t + body.h, grass.t) && touch(roof.t + roof.h, body.t) && touch(roof.l + roof.w / 2, body.l + body.w / 2) && touch(door.t + door.h, body.t + body.h), at);
+is("  all of it is on the sheet, no window on another", roof.t >= 0 && (w1.l + w1.w <= w2.l || w2.l + w2.w <= w1.l), at);
+is("  a change gets the drawing that is there", /main body \| rect \| on top of/.test(drawPrompt("blue roof", "", plan)) && planOf(plan.parts.map(lineOf).join("\n"))!.parts.length === 8);
+is("  what it says never becomes a part of a page", !/<script|onload/.test(drawn(planOf(`a <script>x</script> | text | inside sheet | 50, 50 | 50 x 20 | "onload="x | text <script>alert(1)</script>`)!)));
+is("  nothing to draw: said", planOf("I have drawn a house.") === null);
+is("  a loop of parts ends", placed(planOf("a | rect | on top of b | 50 | 9 x 9 | red\nb | rect | on top of a | 50 | 9 x 9 | red")!).length === 2);
+
+// ---- put on the sheet of Paint, and looked at
+const canvas = createCanvas(900, 700), ink = canvas.getContext("2d"); let takes = true, lets = true, keys = 0, puts = 0, model = house1, prompt = "";
+const clean = () => { ink.fillStyle = "#222"; ink.fillRect(0, 0, 900, 700); ink.fillStyle = "#fff"; ink.fillRect(100, 150, 700, 450); };
+setPaintDraw(async (svg) => { const [, w, h] = /width="(\d+)" height="(\d+)"/.exec(svg)!.map(Number), c = createCanvas(w, h), i = await loadImage(Buffer.from(svg)); c.getContext("2d").drawImage(i, 0, 0, w, h); return { png: c.toBuffer("image/png"), width: w, height: h }; });
+let size = [0, 0];
+setPc((async (a: any) => { const out: any[] = []; for (const s of a.steps) { let more = {};
+  if (s.do === "put_picture") { puts++; const i = await loadImage(fs.readFileSync(s.file)); size = [i.width, i.height]; if (takes) ink.drawImage(i, 100, 150, 700, 450); }
+  if (s.do === "keys") { keys++; if (!lets) clean(); }
+  if (s.do === "grab") { fs.writeFileSync(s.file, canvas.toBuffer("image/png")); more = { x: 0, y: 0 }; }
+  if (s.do === "under" || s.do === "windows") more = { own: [], windows: [{ id: "5", title: "Untitled - Paint", program: "mspaint", front: true }] };
+  if (s.do === "read") more = { elements: [{ id: "a", role: "Text", name: "300 × 200px", value: "" }, { id: "b", role: "Text", name: "1536 × 960px", value: "" }] };
+  out.push({ do: s.do, ok: true, title: "Untitled - Paint", ...more }); } return out; }) as any);
+const paint = (ask: string) => yes(() => onPaint({ ask, before: "", lang: "en", picture: false, online: "", model: async (p: string) => ((prompt = p), { text: model }), say: () => {} } as any, "c1"));
+clean(); let o1 = await paint("draw a house");
+is("drawn as large as the sheet, seen, let go", /^Drawn in Paint: \*\*A house/.test(o1?.text ?? "") && size.join() === "1536,960" && puts === 1 && keys === 1, [o1, size, puts, keys]);
+is("  the next words are about this drawing", forPaint("make the roof blue", "c1", "mspaint") && !forPaint("make the roof blue", "other", "mspaint") && !forPaint("make the roof blue", "c1", "chrome") && forPaint("ajoute un arbre", "c1", "mspaint") && forPaint("أضف شجرة", "c1", "mspaint") && ["what is the weather tomorrow", "make the volume louder", "save it as house.png", "how do I add text", "واش كاين الشمس غدا"].every((t) => !forPaint(t, "c1", "mspaint")));
+await paint("make the roof blue"); is("  and it is given", /on the sheet now:[\s\S]*roof \| triangle/.test(prompt));
+model = "NO"; is("  other words: not for it", (await paint("what time is it")) === null);
+model = house1; clean(); takes = false; puts = 0; o1 = await paint("draw a house");
+is("not seen on the sheet: tried twice, never told as drawn", /^⚠️/.test(o1?.text ?? "") && puts === 2, [o1, puts]);
+takes = true; lets = false; puts = 0; clean(); o1 = await paint("draw a house");
+is("Esc takes it away: put in again", /^Drawn/.test(o1?.text ?? "") && puts === 2, [o1, puts]);
+is("what is for Paint", forPaint("draw a house", "x", "mspaint") && forPaint("open paint and draw a cat", "x", "") && forPaint("ارسم سيارة", "x", "mspaint") && !forPaint("draw a chart of sales", "x", "mspaint") && !forPaint("draw a house", "x", "winword") && !forPaint("put this in bold", "x", "mspaint"));
 
 // ---- the chart
 const c = chartOf(chart) as any;

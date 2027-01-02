@@ -71,6 +71,7 @@ import { folderInFront, forFolder, onFolder, undoFolder } from "./foldersLive.ts
 import { hasOutlook, outlookAsk } from "./outlook.ts";
 import { forSettings } from "./settings.ts";
 import { DRAW_HOW, PAINTS, drawAsk } from "./sheet.ts";
+import { forPaint, onPaint } from "./paintLive.ts";
 import { beforeSlides, forSlides, onSlides, slidesInFront, warmSlides } from "./slidesLive.ts";
 import { beforeWord, forWord, onWord, warmWord, wordInFront } from "./wordLive.ts";
 import { NEW_FILE, OWN_FILES, aboutWindow, commentHow, forScreen, forWindow, onScreen, type ScreenWork, theirPlace, windowBehind } from "./screen.ts";
@@ -1822,6 +1823,15 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         if (done) writeSse(res, { type: "text_delta", text: `${done.text}${done.copy ? `\n\n${note} **${path.basename(done.copy)}**` : ""}` });
         return Boolean(done);
       };
+      // "Draw a house" in Paint: the AI says its parts, and they are put on the sheet.
+      if (pcReady() && !CLI && useTools && !lastHasFiles && !body.board && !/<text>/.test(question) && (body.quick || /\bpaint\b|الرسام/i.test(question))) {
+        const front = body.quick ? (await windowBehind(question, abort.signal, true).catch(() => null))?.program ?? "" : "";
+        if (forPaint(question, conv, front)) {
+          const done = await inProgram("the drawing", "Drawing in Paint", "paint", (w) => onPaint(w, conv));
+          if (abort.signal.aborted) return;
+          if (done) return finish();
+        }
+      }
       // Over slides that are open in PowerPoint: in them.
       if (pcReady() && !CLI && body.quick && !lastHasFiles && !body.board && forSlides(question) && (aboutWindow(question) || Date.now() - (onSlidesAt.get(conv) ?? 0) < 900_000)) {
         const win = await slidesInFront(question, abort.signal).catch((e) => (console.error("PowerPoint was not looked for:", String(e?.message ?? e).slice(0, 300)), null));
