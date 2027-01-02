@@ -107,6 +107,7 @@ import { given, modelIsApi, spend, spent, upTo, whole } from "./room.ts";
 import { MORE, REST, Toolbox, inParts, lighten, readRest, wantedTools } from "./toolbox.ts";
 import { keepTalk, recall, toolsOf } from "./kept.ts";
 import { DID_SCHEMA, type Did, IN_VAIN, actsIn, notDrawn, forgetOld, inVain, didOf, didPrompt, goOn, notDone } from "./didIt.ts";
+import { LAST_CALL, Search, WORK_TIME, lookAgain, minutesOf, orLate, worthALook } from "./inTime.ts";
 import { TAKES_FOR_EXAM, practiceAsk, practiceHow } from "./practice.ts";
 import { onlySays, sameAgain, sameNote, withoutPlans } from "./sameAgain.ts";
 import { asksLeave, checkMessage, folderList } from "./apiWork.ts";
@@ -153,6 +154,8 @@ interface ClientSettings {
   mode?: string;
   /** night: hours at most, and tokens of an online model at most (0 = no limit). */
   hours?: number;
+  /** The answer is wanted within so many minutes. */
+  minutes?: number;
   tokens?: number;
   /** Set from the effort (and by versions before 1.55). */
   workMore?: boolean;
@@ -1124,6 +1127,10 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
     /** A long task: its limits, and what waits for the user. */
     const watch = mode === "night" ? new Watch(hoursOf(settings.hours), tokensOf(settings.tokens), () => { const u = spent(); return u ? u.read + u.wrote : 0; }).start() : null;
     /** The tools stop at the limit too; the last words of the model do not. */
+    /** Over when it is time to answer: the work stops, and what was found is said. */
+    const minutes = minutesOf(settings.minutes), late = minutes ? AbortSignal.timeout(Math.round(minutes * 60_000 * WORK_TIME)) : null;
+    const searching = new Search();
+    let thoughts = "";
     const toolSignal = watch ? AbortSignal.any([abort.signal, watch.signal]) : abort.signal;
     /** The computer does not fall asleep in the middle of it. */
     const awake = (on: boolean) => keeps && (globalThis as any).ordoDesk?.awake?.(on);
@@ -1580,6 +1587,11 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         const follows = name === "command_output" || name === "control_windows";
         if (rounds >= 3 && !follows) result.text += `\nNOTE: this is the same call with the same result, ${rounds} times now. Try another way, or answer with what you have.`;
         if (rounds >= (follows ? 40 : 6)) stuckOn = name;
+      }
+      // A local model searches on and on: it is told when nothing new comes, and answers in the end.
+      if (!api && !keeps && !small) {
+        result.text += searching.see(name, result.ok, result.text);
+        if (searching.stuck && !wantedFile(latestAsk)) stuckOn = name;
       }
       // A subject of the world written after one search is what everybody already knows.
       if (api && result.ok && /^(create_presentation|write_report)$/.test(name) && !draft && !QUICK.test(latestAsk) && !box?.warned && needsWeb(latestAsk, (body.messages ?? []).some((m) => (m.attachments ?? []).length > 0), off)) {
@@ -2341,6 +2353,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
       const looks = /^web_(search|scrape)$/.test(plan?.tools[0] ?? "") && !ADDRESS.test(wholeAsk(asks));
       let toolsRan = Boolean(goingOn && toolLog.some((l) => l.ok));
       let reviews = 0;
+      /** The answer was looked at once more; what it said before. */
+      let looked2 = false, saidFirst = "";
       let reviewedAt = 0, leftBefore = "", sameLeft = 0;
       let wrote = false;
       setBrowserConsent(question);
@@ -2470,8 +2484,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             reasoningId = "";
           }
         };
-        const lastStep = step === maxSteps - 1 || Boolean(stuckOn) || Boolean(watch?.look());
-        if (lastStep) messages.push({ role: "user", content: "(No more tool calls. Answer now in a few sentences: what is done, which file holds it, and what is missing, honestly.)" + (lang ? LANGUAGE_HINT[lang] : "") });
+        const over = Boolean(late?.aborted), lastStep = step === maxSteps - 1 || Boolean(stuckOn) || Boolean(watch?.look()) || over;
+        if (lastStep) messages.push({ role: "user", content: (over || (searching.stuck && !toolLog.some((l) => l.files.length)) ? LAST_CALL(over ? thoughts.slice(-3000) || " " : "") : "(No more tool calls. Answer now in a few sentences: what is done, which file holds it, and what is missing, honestly.)") + (lang ? LANGUAGE_HINT[lang] : "") });
         let first = true;
         // A long work: what was read long ago shrinks too, all in one go.
         if (box) lighten(messages, messages.length - 8, hides ? 150_000 : 60_000, hides ? 40_000 : 20_000);
@@ -2483,7 +2497,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           // The last step is kept for the answer.
           // An API model keeps its tools in view then too, without the right to use them: the conversation speaks of them.
           ...(useTools && native && !readNow && (!lastStep || modelInfo.provider) ? { tools: box ? box.list : tools, ...(lastStep ? { tool_choice: "none" } : {}) } : {}),
-          ...(think !== undefined ? { think } : {}),
+          // The time is nearly over: no long thinking before the answer.
+          ...(over && think !== undefined ? { think: noThink(modelInfo) } : think !== undefined ? { think } : {}),
           ...(talkKey ? { talk: talkKey } : {}),
         };
         let reply: OllamaMessage;
@@ -2493,11 +2508,13 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         // While a request that needs a tool has not used one, hold the answer back: if the model
         // answered from memory it is reminded, and only the answer based on the tool is shown.
         // A task that will be reviewed is shown only once the review has passed.
-        const willReview = (!api || Boolean(keeps)) && reviewOn && reviews < (keeps ? ROUNDS[keeps] : MAX_REVIEWS) && Boolean(keeps || plan || agentPlan || toolsRan || parts.length || (rules && hasLength(question)));
+        // Without thinking a model only says its answer again (tried with a small one): then the usual review is enough.
+        const willLook = !api && Boolean(think) && think !== "low" && !keeps && !light && !small && !quiz && !looked2 && !late?.aborted && !lastStep && useTools && !wanted && worthALook(question, toolLog);
+        const willReview = !late?.aborted && (!api || Boolean(keeps)) && reviewOn && reviews < (keeps ? ROUNDS[keeps] : MAX_REVIEWS) && Boolean(keeps || plan || agentPlan || toolsRan || parts.length || (rules && hasLength(question)));
         /** An API model is asked once to look at what it made before the user does. */
         const willCheck = api && !keeps && reviewOn && !reviews && toolLog.some((l) => l.ok && l.files.length) && !sureResult(toolLog);
         const mayAsk = api && Boolean(target) && !nudged && !toolLog.some((l) => l.ok && l.files.length);
-        const holdBack = light || quiz || drawsNow || same || told || (hands && toolLog.some((l) => actsIn(l.name, l.args))) || Boolean(seeks && further < 2 && (goFurther() || (looks && !toolLog.length))) || Boolean(plan && !toolsRan && !nudged) || willReview || willCheck || mayAsk || (!api && useTools && forced < 3 && (!made() || sources.length > 0));
+        const holdBack = willLook || light || quiz || drawsNow || same || told || (hands && toolLog.some((l) => actsIn(l.name, l.args))) || Boolean(seeks && further < 2 && (goFurther() || (looks && !toolLog.length))) || Boolean(plan && !toolsRan && !nudged) || willReview || willCheck || mayAsk || (!api && useTools && forced < 3 && (!made() || sources.length > 0));
         let held = "";
         const emit = (t: string) => {
           if (!t) return;
@@ -2520,8 +2537,9 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
           if (next) reply = { role: "assistant", content: "", tool_calls: [next] };
           else reply = await streamChat(
             native && !readNow ? request : { ...request, messages: asText(readNow && isFound(found) ? [{ role: "system", content: readerPrompt(inLanguage(lang)) }, { role: "user", content: foundPrompt(question, found) }] : readNow ? [{ role: "system", content: readerPrompt(inLanguage(lang)) }, ...messages.slice(1)] : messages) },
-            abort.signal,
+            late && !over ? AbortSignal.any([abort.signal, late]) : abort.signal,
             (t) => {
+              if (late) thoughts = (thoughts + t).slice(-6000);
               if (!reasoningId) {
                 reasoningId = `thought_${step}_${++reasoningCounter}`;
                 reasoningStart = Date.now();
@@ -2536,6 +2554,13 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             { maxThinking: light ? 1500 : settings.workMore || api ? 12000 : 6000, keep: keepTools }
           );
         } catch (err) {
+          // The time for work is over in the middle of a thought: the next step is the answer.
+          if (late?.aborted && !over && !abort.signal.aborted) {
+            closeReasoning();
+            held = "";
+            maxSteps = Math.max(maxSteps, step + 2);
+            continue;
+          }
           // Models without thinking support reject the "think" option: retry once without it.
           if (think !== undefined && /think/i.test(String(err))) {
             think = undefined;
@@ -2586,6 +2611,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             held = held ? t.rest : "";
           }
         }
+        // Looked at once more, and it said nothing new: its first answer stands.
+        if (!calls.length && !shown.trim() && saidFirst) emit(saidFirst);
         // It refuses, or stops before the file asked for exists: remind it once, then make it do it.
         const missing = !api && useTools && !calls.length && !lastStep && step < maxSteps - 2 && forced < 3 && (!made() ? wanted!.tool : refuses(shown) || (nudged && (missingFileClaim(withoutPlans(shown), toolLog.flatMap((l) => l.files)) || (plan && !toolsRan))) ? "?" : "");
         // It says it has no access to a file that is open in front of it: ask it the question with the file only.
@@ -2779,13 +2806,24 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
             messages.push({ role: "user", content: "(Now write the answer for the user, with no other tool: what was done, the result, and the files, in a few short sentences.)" + (lang ? LANGUAGE_HINT[lang] : "") });
             continue;
           }
+          // A figure worked out by code, or a question about a file: the model reads the request again before the user sees the answer.
+          if (willLook && shown.trim() && step < maxSteps - 2) {
+            looked2 = true;
+            saidFirst = shown;
+            held = "";
+            wrote = wroteBefore;
+            // It is the review of a single question. Several things asked for are still reviewed one by one.
+            if (parts.length < 2) (reviews = MAX_REVIEWS), (reviewedAt = toolLog.length);
+            messages.push({ role: "user", content: lookAgain(question, toolLog) + (lang ? LANGUAGE_HINT[lang] : "") });
+            continue;
+          }
           // Review the real results; if they are not good enough, send the agent back with precise fixes.
           // Only a text was corrected since the last review: nothing new to check.
           const nothingNew = !keeps && reviews > 0 && toolLog.length === reviewedAt;
           if (willReview && !nothingNew && step < maxSteps - 2) {
             reviews++;
             reviewedAt = toolLog.length;
-            const review = await runReview(reviews, { question: latestRequest, plan: agentPlan, facts: hints, answer: shown, level: think, parts, rules });
+            const review = await orLate(runReview(reviews, { question: latestRequest, plan: agentPlan, facts: hints, answer: shown, level: think, parts, rules }), late, () => null);
             if (abort.signal.aborted) break;
             if (keeps) {
               lastCheck = review;
@@ -2858,7 +2896,7 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
               ahead.set(c, run);
             }
           }
-          const result = await (ahead.get(call) ?? runTool(name, args, step));
+          const result = await orLate(ahead.get(call) ?? runTool(name, args, step), late, () => ({ ok: false, text: "ERROR: stopped, the time is nearly over.", links: [] }) as any);
           const got = (result as { got?: string[] }).got ?? [];
           // Pictures it did not ask for are of no use to a model that sees none.
           const blind = modelInfo.vision === false && result.images?.length && name !== "look_at_image";

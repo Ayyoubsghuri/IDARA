@@ -10,12 +10,12 @@ const time = (ms) => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.floor
 /** One question, in a conversation of its own. */
 async function ask(call, model, n, q, onStep, stop) {
   const messages = [{ role: "user", content: `${q.question}${q.file ? `\n\n(The file is in this folder: ${q.file})` : ""}${HOW}` }], session = `gaia-${Date.now().toString(36)}-${n}`;
-  const limit = AbortSignal.any([stop, AbortSignal.timeout(MINUTES * 60_000)]);
+  const until = Date.now() + MINUTES * 60_000, limit = AbortSignal.any([stop, AbortSignal.timeout(MINUTES * 60_000)]);
   let all = "", peeked = false, problem = "";
   for (let turn = 0; turn < 2; turn++) {
     let said = "", buf = "";
     try {
-      const res = await call("/api/chat", { messages, session, settings: { model: model || undefined, thinkingLevel: "medium", effort: "medium" } }, limit), dec = new TextDecoder();
+      const res = await call("/api/chat", { messages, session, settings: { model: model || undefined, thinkingLevel: "medium", effort: "medium", minutes: (until - Date.now()) / 60_000 } }, limit), dec = new TextDecoder();
       for await (const part of res.body) {
         buf += dec.decode(part, { stream: true });
         const blocks = buf.split("\n\n");

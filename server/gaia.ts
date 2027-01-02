@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
+import { testAsks } from "./ownTest.ts";
 
 const PAGE = "https://huggingface.co/datasets/gaia-benchmark/GAIA", FROM = `${process.env.IDARA_GAIA_URL || PAGE}/resolve/main/2023/validation`;
 const HOME = process.env.IDARA_GAIA ?? "", TABLE = path.join(HOME, "level1.parquet"), FILES = path.join(HOME, "files");
@@ -47,6 +48,7 @@ export async function load(key: string): Promise<{ need?: boolean; questions: Ar
 export function lay(id: string) {
   const row = rows?.find((r) => r.id === id);
   if (!row) throw new Error("no such question");
+  testAsks(row.question);
   fs.mkdirSync(DESK, { recursive: true });
   for (const f of fs.readdirSync(DESK)) fs.rmSync(path.join(DESK, f), { recursive: true, force: true });
   if (row.file) fs.copyFileSync(path.join(FILES, row.file), path.join(DESK, row.file));

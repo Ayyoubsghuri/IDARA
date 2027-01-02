@@ -1,5 +1,12 @@
 # What changed in each version of IDARA (ORDO before 1.47)
 
+## 1.73.0
+
+- Hard searches on the web: a local model that searches again and again without finding anything new is told so, takes another way, and answers in the end with what it found and what it did not.
+- Excel: IDARA sees the colours of the cells. "Add up the green rows" and "which ones are yellow?" work. Colours that come from a rule of Excel (conditional formatting) are not seen yet.
+- With thinking on, a local model works out a figure from code, or the answer to a question about a file, once more from zero before you see it. This takes the place of the review that only looked at the answer. It finds some mistakes, not all. Nothing changes for the small window and for short requests.
+- `idara gaia`: after 12 of the 15 minutes the model gives its best answer, where it gave none before. Pages about the test itself are left out of its web searches, so the score is its own work. Start with `idara gaia again`.
+
 ## 1.72.0
 
 - Drawing in Paint is done in a new way. The AI chooses the parts (walls, roof, door, sun), their size and their colour, and says what stands on what; IDARA counts the places, so the roof sits on the walls and the door on the ground. Before, the AI had to give single lines by their place, and the drawing fell apart.

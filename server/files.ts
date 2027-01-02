@@ -11,6 +11,7 @@ import { createHash, randomUUID } from "crypto";
 import { pipeline } from "stream/promises";
 import JSZip from "jszip";
 import * as XLSX from "xlsx";
+import { coloredCells, colorsSaid } from "./cellColors.ts";
 import {
   AlignmentType,
   Document,
@@ -188,6 +189,19 @@ export function loadFrame(file: string, sheet = ""): Frame {
   });
   return { columns, rows, sheets: wb.SheetNames, sheet: name };
 }
+
+/** The colours beside the rows of loadFrame: for each of them {column: colour}, and by address for all the cells. */
+export function frameColors(file: string, f: Frame): { colors: Array<Record<string, string>>; colorOf: Record<string, string> } {
+  const p = workPath(file), all = coloredCells(p, f.sheet), colorOf = Object.fromEntries(all.map((x) => [XLSX.utils.encode_cell(x), x.color]));
+  if (!all.length) return { colors: f.rows.map(() => ({})), colorOf };
+  // The lines without a value are not in the rows: where each row is in the sheet.
+  const ws = readWorkbook(p).Sheets[f.sheet], lines = XLSX.utils.sheet_to_json<any>(ws, { header: "A", defval: null, blankrows: false, raw: true }).map((r) => r.__rowNum__ as number).slice(-f.rows.length || Infinity);
+  const from = ws?.["!ref"] ? XLSX.utils.decode_range(ws["!ref"]).s.c : 0, at = new Map(lines.map((r, i) => [r, i]));
+  const colors: Array<Record<string, string>> = f.rows.map(() => ({}));
+  for (const x of all) { const i = at.get(x.r), c = f.columns[x.c - from]; if (i !== undefined && c) colors[i][c] = x.color; }
+  return { colors, colorOf };
+}
+const colorsIn = (file: string, sheet: string) => { try { return colorsSaid(coloredCells(workPath(file), sheet)); } catch { return ""; } };
 
 /** Written without a look: excelLook.ts dresses them when they go to the user. */
 export const rawExcel = new Set<string>();
@@ -376,7 +390,7 @@ export function read_excel({ path: file, sheet = "", rows = upTo(10, 0), from = 
   const f = loadFrame(file, sheet);
   if (whole()) {
     const asked = Math.max(0, Math.trunc(Number(rows)) || 0);
-    return { text: `${JSON.stringify({ file, sheets: f.sheets, sheet: f.sheet, rows: f.rows.length, columns: columnTypes(f) })}\n${wholeTable(f, Math.max(1, Math.trunc(Number(from)) || 1), asked || Infinity, asked ? MOST - 5000 : 12_000)}` };
+    return { text: `${JSON.stringify({ file, sheets: f.sheets, sheet: f.sheet, rows: f.rows.length, columns: columnTypes(f) })}\n${wholeTable(f, Math.max(1, Math.trunc(Number(from)) || 1), asked || Infinity, asked ? MOST - 5000 : 12_000)}${colorsIn(file, f.sheet)}` };
   }
   return {
     text: JSON.stringify({
@@ -386,7 +400,7 @@ export function read_excel({ path: file, sheet = "", rows = upTo(10, 0), from = 
       rows: f.rows.length,
       columns: columnTypes(f),
       preview: previewRows(f, Math.min(50, Number(rows) || 10)),
-    }),
+    }) + colorsIn(file, f.sheet),
   };
 }
 

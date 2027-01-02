@@ -12,7 +12,7 @@ import { Worker } from "worker_threads";
 import * as XLSX from "xlsx";
 import { OUT, WORK, rel, safeName, workPath } from "./config.ts";
 import { upTo, whole } from "./room.ts";
-import { Cell, ToolOutput, loadFrame, rawExcel, read_document, studioBook, studioSheet, titleFor, writeDocx } from "./files.ts";
+import { Cell, ToolOutput, frameColors, loadFrame, rawExcel, read_document, studioBook, studioSheet, titleFor, writeDocx } from "./files.ts";
 import { acronyms } from "./acronyms.ts";
 import { asTable } from "./tables.ts";
 
@@ -21,7 +21,7 @@ const TEXT_EXT = new Set([".txt", ".md", ".json", ".csv", ".tsv", ".html", ".xml
 
 export const CODE_HELP = `The code is the body of an async function: use await with every helper, and \`return\` a value to see it.
 Paths are relative to the work folder (uploads/ = user's files). A bare file name is saved in resultats/.
-- await readExcel(path, sheet?) -> {columns, rows, sheets}; rows are objects keyed by column name (also reads .csv, and the tables of a .docx / .pdf: readExcel(path, tableNumber))
+- await readExcel(path, sheet?) -> {columns, rows, sheets, colors}; rows are objects keyed by column name, colors[i] = {column: colour of the cell} of rows[i] (also reads .csv, and the tables of a .docx / .pdf: readExcel(path, tableNumber))
 - await writeExcel(path, rows, {columns?, sheet?}) or writeExcel(path, {"Sheet A": rows, "Sheet B": rows}) -> saved path
 - await writeCsv(path, rows) ; await readText(path) ; await writeText(path, text)
 - await readDocument(path) -> text of a PDF or Word file ; await writeWord(path, title, markdownBody)
@@ -169,7 +169,7 @@ async function helper(op: string, a: unknown[], st: RunState): Promise<unknown> 
       const src = String(a[0] ?? "");
       const isDoc = /\.(docx|pdf)$/i.test(src);
       const f = loadFrame(isDoc ? await asTable(src, Number(a[1]) || 0) : src, isDoc ? "" : String(a[1] ?? ""));
-      return { columns: f.columns, rows: f.rows, sheets: f.sheets, sheet: f.sheet };
+      return { columns: f.columns, rows: f.rows, sheets: f.sheets, sheet: f.sheet, ...(isDoc ? {} : frameColors(src, f)) };
     }
     case "writeExcel": {
       if (whole() && /\.(pptx?|docx?|pdf)$/i.test(String(a[0] ?? ""))) throw new Error(`writeExcel makes Excel files only, a name does not change that. For ${path.extname(String(a[0]))} use the tool ${/ppt/i.test(String(a[0])) ? "create_presentation" : "write_report"}`);

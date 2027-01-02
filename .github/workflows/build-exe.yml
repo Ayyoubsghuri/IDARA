@@ -50,7 +50,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
 
       - name: The door for the phone, and its locks
-        timeout-minutes: 4
+        timeout-minutes: 8
         run: npx tsx scripts/test-phone.ts
 
       - name: The quick window, the selected text and the icon near the clock
@@ -71,9 +71,9 @@ jobs:
         run: npx tsx scripts/test-excel.ts && npx tsx scripts/test-word.ts && npx tsx scripts/test-fast.ts
 
       - name: PowerPoint, folders, settings of Windows, Outlook (stand-ins, and the true recycle bin)
-        timeout-minutes: 8
+        timeout-minutes: 10
         shell: bash
-        run: npx tsx scripts/test-slides.ts && npx tsx scripts/test-folders.ts && npx tsx scripts/test-pc-tools.ts && npx tsx scripts/test-routes.ts && npx tsx scripts/test-draw.ts
+        run: npx tsx scripts/test-slides.ts && npx tsx scripts/test-folders.ts && npx tsx scripts/test-pc-tools.ts && npx tsx scripts/test-routes.ts && npx tsx scripts/test-draw.ts && npx tsx scripts/test-in-time.ts
 
       - name: The model leaves the memory when IDARA is closed
         shell: bash

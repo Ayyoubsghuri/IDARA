@@ -4,6 +4,7 @@
  * the code is IDARA's own and needs no Python: the desktop app's Chromium is driven through the DevTools
  * protocol, or Playwright's when the server runs outside the desktop app.
  */
+import { LEFT_OUT, tells } from "./ownTest.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "fs";
 import path from "path";
@@ -487,6 +488,7 @@ export const FENCE_END = "--- END OF PAGE CONTENT ---";
 
 export async function report(d: Driver, done: string, textFrom = 0, textMax = upTo(2800, 16_000), find = "", again = false): Promise<BrowserResult> {
   const s = await evaluate<Snap>(d, SNAPSHOT);
+  if (tells(s.url, s.title, s.text)) return { text: `ERROR: ${LEFT_OUT}.` };
   if (/^(chrome-error|about):/.test(s.url)) return { text: `ERROR: ${done ? done + " " : ""}The page did not open (no connection, wrong address, or it is blocked). Check the address, or tell the user.` };
   // The same page after a click: a model that keeps its pages gets what is new.
   const fresh = again && !find && !textFrom ? newLines(s.url, s.text)?.slice(0, textMax) ?? null : null;
@@ -1090,6 +1092,7 @@ export async function fetchPage(d: Driver, url: string, ms = 12_000): Promise<Pa
     if (r.status >= 400) return { ...none, error: `the site answered ${r.status}` };
     if (!/html|xml|text\/plain|json/i.test(r.type || "text/html")) return { ...none, url: r.url, file: r.type.split(";")[0] };
     const html = pageText(r.body, r.type);
+    if (tells(r.url, html.replace(/<[^>]+>/g, " "))) return { ...none, error: LEFT_OUT };
     if (/text\/plain|json/i.test(r.type)) return { ...none, url: r.url, text: html };
     return { ...readHtml(html), url: r.url, html };
   } catch (err: any) {
@@ -1124,7 +1127,7 @@ export async function inParallel<A, B>(list: A[], n: number, f: (x: A, i: number
 export async function readShown(d: Driver, url: string): Promise<PageRead | null> {
   try {
     const s = await alone(async () => { await goTo(d, url); return evaluate<Snap>(d, SNAPSHOT); });
-    return /^(chrome-error|about):/.test(s.url) ? null : { url: s.url, title: s.title, text: s.text, date: "", description: "" };
+    return /^(chrome-error|about):/.test(s.url) || tells(s.url, s.title, s.text) ? null : { url: s.url, title: s.title, text: s.text, date: "", description: "" };
   } catch {
     return null;
   }
@@ -1161,7 +1164,7 @@ async function goInside(d: Driver, pages: PageRead[], question: string, max: num
 /** What the search engines give for these words. */
 export interface FoundPage { title: string; url: string; about: string; /** What the page says, when the search gives it. */ text?: string }
 export async function engineList(d: Driver, q: string, also: string[] = []): Promise<{ found: FoundPage[]; problem: string }> {
-  const net = (await netSearch(q, also)).filter((p) => !urlProblem(p.url));
+  const net = (await netSearch(q, also)).filter((p) => !urlProblem(p.url) && !tells(p.url, p.title, p.text));
   if (net.length) return { found: net, problem: "" };
   const LIST = `(() => { const c = (e, n) => e ? e.innerText.replace(/\\s+/g, ' ').trim().slice(0, n) : '';
     const pick = (rows, link, text) => [...document.querySelectorAll(rows)].map((r) => { const a = r.querySelector(link); return a && { title: c(a, 140), url: a.href, about: c(r.querySelector(text), 260) }; }).filter((x) => x && x.title && /^https?:/.test(x.url));
@@ -1176,12 +1179,12 @@ export async function engineList(d: Driver, q: string, also: string[] = []): Pro
       problem = String(err?.message ?? err);
     }
   }
-  return { found, problem };
+  return { found: found.filter((f) => !tells(realLink(f.url), f.title, f.about)), problem };
 }
 
 /** A quick look on the web, without a page in front of the user when the search gives the text itself. */
 export async function quickLook(words: string): Promise<FoundPage[]> {
-  const net = (await netSearch(words)).filter((p) => !urlProblem(p.url));
+  const net = (await netSearch(words)).filter((p) => !urlProblem(p.url) && !tells(p.url, p.title, p.text));
   if (net.length) return net;
   try {
     const d = await open(), list = (await engineList(d, words)).found.map((f) => ({ ...f, url: realLink(f.url) })).filter((f) => !urlProblem(f.url)).slice(0, 4);
