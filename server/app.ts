@@ -1824,7 +1824,8 @@ export async function startServer(opts: StartOptions = {}): Promise<number> {
         return Boolean(done);
       };
       // "Draw a house" in Paint: the AI says its parts, and they are put on the sheet.
-      if (pcReady() && !CLI && useTools && !lastHasFiles && !body.board && !/<text>/.test(question) && (body.quick || /\bpaint\b|الرسام/i.test(question))) {
+      if (pcReady() && !CLI && useTools && !lastHasFiles && !body.board && !/<text>/.test(question) && (body.quick || /\bpaint\b|الرسام/i.test(question)) && forPaint(question, conv, "mspaint")) {
+        // Windows is asked for the program behind only when the words are about a drawing: every other request goes on at once.
         const front = body.quick ? (await windowBehind(question, abort.signal, true).catch(() => null))?.program ?? "" : "";
         if (forPaint(question, conv, front)) {
           const done = await inProgram("the drawing", "Drawing in Paint", "paint", (w) => onPaint(w, conv));
